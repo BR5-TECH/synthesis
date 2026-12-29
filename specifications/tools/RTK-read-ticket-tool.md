@@ -8,7 +8,8 @@ The tool that an agent uses to read a GitHub issue that the author puts into the
 
 ## Functional requirements
 1. **RTK-FR-PZOX** `read_ticket` is a `rig` portable tool that conforms to `TLC-tool-conventions.md` in full, and is declared read-only (per TLC-FR-17). It changes nothing on GitHub, writes no file, and mutates no store.
-2. **RTK-FR-ZHGS** The tool is attached on the terms of `../ai/CVL-conversation-loop.md` CVL-FR-JQUM. It needs no delivery plan: it works for each delivery source, and for a project with none.
+2. **RTK-FR-ZHGS** The tool is attached on the terms of `../ai/CVL-conversation-loop.md` CVL-FR-JQUM. It answers only in a turn whose trigger is a comment of a person or a speech. Every other turn, for example one that an event of the Factory started, gets the **no person asked** refusal. It needs no delivery plan, and it works for each delivery source.
+   - *Why:* the text of a stranger must not reach an agent that nobody watches.
 3. **RTK-FR-EDKU** The argument `ticket` is the address of an issue page, or the number of an issue with or without a leading `#`. The address can carry a query or a fragment, which the tool ignores. Another value is the **not a ticket address** refusal.
 4. **RTK-FR-WOLG** The tool reads issues of the polling repository only (per `../core/GPP-github-polling.md` GPP-FR-RGNM). An address of another repository, or of another host, is the **another repository** refusal, and no request is sent.
 5. **RTK-FR-ETSG** A number that names a pull request is the **pull request** refusal. A number that names nothing the token can read is the **no such ticket** refusal.
@@ -48,6 +49,8 @@ ReadTicketOutput {
 
 ### Refusals
 - **no open project** — the shared refusal (per TLC-FR-13).
+- **no person asked** — `PermissionDenied`, not retryable: *"Only a message of the author lets you read a ticket. Work with what you have."*
+- **no repository** — `NotFound`, not retryable: *"The project has no GitHub repository that this application can read. Ask the author for the text of the ticket, or tell them to set the repository and the token."*
 - **not a ticket address** — `InvalidArgs`, retryable: *"Give the address of a GitHub issue, or its number."*
 - **another repository** — `InvalidArgs`, not retryable: *"This ticket is not in the repository of this project. Ask the author for its text."*
 - **pull request** — `InvalidArgs`, not retryable: *"This number is a pull request and no ticket."*

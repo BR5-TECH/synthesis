@@ -191,6 +191,10 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if !change && !intake {
         tail.push(task_tool);
     }
+    // CVL-FR-JQUM.
+    if !intake {
+        tail.push("read_ticket");
+    }
     // MRT-FR-YTMG, DLG-FR-DJSK: after the set, the tool that reads an earlier
     // discussion and the tool that delegates.
     tail.extend(["read_discussion", "delegate_tasks"]);
@@ -198,7 +202,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     assert_eq!(ends, tail, "{what}: the plan-work set is not last, in order: {names:?}");
 }
 
-// CVL-FR-HDQY, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
+// CVL-FR-HDQY, CVL-FR-JQUM, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
 // every target (a file, a task, a note, an OpenSpec change, the Map, a
 // document, and every Factory surface) is offered `read_file`,
 // `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_task`, last and

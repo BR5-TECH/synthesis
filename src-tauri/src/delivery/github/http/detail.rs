@@ -125,6 +125,16 @@ pub(super) fn detail_of(value: &Value, project_id: &str) -> Option<IssueDetail> 
     })
 }
 
+/// The fields that a read of one issue in full takes, apart from its Project.
+pub(super) fn detail_fields() -> String {
+    let fields = issue_fields();
+    format!(
+        "{fields} milestone {{ number title }} \
+         labels(first: {DETAIL_PAGE}) {{ nodes {{ name }} }} \
+         subIssues(first: {DETAIL_PAGE}) {{ nodes {{ {LINK_FIELDS} }} }}"
+    )
+}
+
 /// The most pages of assignable people that one read takes: 1000 people.
 const ASSIGNABLE_PAGES: usize = 10;
 
@@ -178,13 +188,10 @@ impl GithubTracker {
         number: u64,
         project_id: &str,
     ) -> Result<Option<IssueDetail>, String> {
-        let fields = issue_fields();
+        let fields = detail_fields();
         let query = format!(
             "query($owner: String!, $name: String!, $number: Int!) {{ repository(owner: $owner, name: $name) {{ \
              issueOrPullRequest(number: $number) {{ __typename ... on Issue {{ {fields} \
-             milestone {{ number title }} \
-             labels(first: {DETAIL_PAGE}) {{ nodes {{ name }} }} \
-             subIssues(first: {DETAIL_PAGE}) {{ nodes {{ {LINK_FIELDS} }} }} \
              projectItems(first: 20) {{ nodes {{ project {{ id }} \
              fieldValueByName(name: \"Status\") {{ ... on ProjectV2ItemFieldSingleSelectValue {{ name }} }} }} }} \
              }} }} }} }}"

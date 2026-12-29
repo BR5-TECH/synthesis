@@ -143,7 +143,7 @@ pub struct PlanIssueRead {
     pub read_at: Option<String>,
 }
 
-fn close_reason_of(state: &str, reason: Option<StateReason>) -> Option<String> {
+pub(crate) fn close_reason_of(state: &str, reason: Option<StateReason>) -> Option<String> {
     (state != "open").then(|| {
         match reason {
             Some(StateReason::NotPlanned) | Some(StateReason::Duplicate) => "not_planned",

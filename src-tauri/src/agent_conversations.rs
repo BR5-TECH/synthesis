@@ -320,7 +320,7 @@ fn conversation_tools<R: tauri::Runtime>(
     if origin.is_factory() {
         return factory_turn_tools(app, session, roots, origin, author, flags, budget, skills);
     }
-    let ContributionFlags { asked, asked_questions, proposed, plan_card, images, .. } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, images, by_person, .. } = flags;
     let input_files = plan_references::input_files_of(app, roots, &origin.target);
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
@@ -523,7 +523,7 @@ fn conversation_tools<R: tauri::Runtime>(
     // `propose_new_task` to every turn except one on an OpenSpec change, which
     // has `propose_new_openspec_change`. A call of `propose_new_task` outside a
     // task conversation is refused by the tool.
-    tools.extend(plan_work_tools(app, roots, origin, author, proposed));
+    tools.extend(plan_work_tools(app, roots, origin, author, proposed, by_person));
     // MRT-FR-YTMG: the tools that read the memory and an earlier discussion.
     tools.extend(turn_memory::reading_tools(app, roots, author));
     // CVL-FR-TJZI: the tools of the ready MCP servers of the project, last.

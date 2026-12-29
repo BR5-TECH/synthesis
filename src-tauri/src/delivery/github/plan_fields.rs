@@ -16,6 +16,8 @@ const HLD_PREFIX: &str = "HLD:";
 const RELEASE_PREFIX: &str = "Release:";
 /// GDP-FR-PHUU, GDP-FR-LXYJ: the prefix of a release label.
 pub const RELEASE_LABEL: &str = "release:";
+/// MPR-FR-VIAQ: the prefix of a ticket line.
+const TICKET_PREFIX: &str = "Ticket:";
 /// GDP-FR-AWXU, GDP-FR-JSPL: the prefix of a priority label.
 pub const PRIORITY_LABEL: &str = "priority:";
 
@@ -84,6 +86,18 @@ pub fn split_hld(body: &str) -> (String, Option<Vec<String>>) {
 pub fn with_hld(body: &str, ids: &[String]) -> String {
     let line = (!ids.is_empty()).then(|| format!("{HLD_PREFIX} {}", ids.join(", ")));
     with_line(body, line_index(body, HLD_PREFIX, true), line)
+}
+
+/// MPR-FR-VIAQ: `description` with a ticket line for the issue at `url`.
+pub fn with_ticket(description: &str, url: &str) -> String {
+    let line = Some(format!("{TICKET_PREFIX} {url}"));
+    with_line(description, line_index(description, TICKET_PREFIX, true), line)
+}
+
+/// MPR-FR-VIAQ: the address on the ticket line of a Flow item, or `None`.
+pub fn ticket_url(description: &str) -> Option<&str> {
+    let index = line_index(description, TICKET_PREFIX, true)?;
+    Some(line_value(description, index, TICKET_PREFIX)).filter(|url| !url.is_empty())
 }
 
 /// GDP-FR-XLST: the new body of a `set_description` edit. It keeps the HLD

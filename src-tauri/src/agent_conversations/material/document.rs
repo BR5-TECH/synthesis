@@ -48,6 +48,7 @@ pub(in crate::agent_conversations) fn unreadable_document_line(document_id: &str
 /// frontend stores it. AGC-FR-QKUE: a document that cannot be read gives a
 /// section that names the id, says so, and holds no text.
 pub(in crate::agent_conversations) fn document_material(
+    root: &crate::fs::RootFs,
     document_id: &str,
     fragment: Option<(usize, usize)>,
     budget: &DocumentBudget,
@@ -60,12 +61,32 @@ pub(in crate::agent_conversations) fn document_material(
                     char_offset_of_utf16(&document.text, end),
                 )
             });
+            let markdown = crate::document_images::is_markdown(&document.name);
             let attributes = vec![
                 ("document".to_string(), document.name),
                 ("id".to_string(), document_id.to_string()),
             ];
-            let mut material =
-                fitted(&document.text, fragment, budget, attributes, &text_parts, ("", ""));
+            // AGC-FR-FYVS, AGC-FR-MOQP: as for a file of the project.
+            let reduced = crate::document_images::reduce(&document.text);
+            let fragment =
+                fragment.map(|(from, to)| (reduced.offset_of(from), reduced.offset_of(to)));
+            let place = document.project_path.as_deref().map(|path| {
+                crate::document_images::Place::of(root.access(), root.path(), Some(path))
+            });
+            let with_images = |text: &str, prefix: &str, suffix: &str| {
+                document_material_images::image_parts(
+                    text,
+                    prefix,
+                    suffix,
+                    &reduced,
+                    place.as_ref(),
+                )
+            };
+            let parts: PartsOf<'_> = match markdown {
+                true => &with_images,
+                false => &text_parts,
+            };
+            let mut material = fitted(&reduced.text, fragment, budget, attributes, parts, ("", ""));
             if let Some(section) = material.section.as_mut() {
                 section.tag = TAG_REFERENCE_DOCUMENT.to_string();
             }

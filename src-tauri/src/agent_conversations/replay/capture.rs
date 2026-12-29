@@ -169,6 +169,8 @@ pub(in crate::agent_conversations) fn rounds_of(
     if let CaptureEnd::Contribution { calls, ending, result } = end {
         rounds.extend(ending_results(calls, *ending, result));
     }
+    // ERP-FR-LMMT.
+    let rounds = viewed_images::without_images(rounds);
     let rounds = without_bound_thinking(&plan.provider, rounds);
     match plan.provider == crate::tools::web_search::ANTHROPIC {
         true => anthropic_search::without_searches(rounds),

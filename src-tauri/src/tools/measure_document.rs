@@ -176,7 +176,8 @@ pub fn measure(
         // SBS-FR-VOTB: a change is not in the reach of the session.
         Target::Task(id) => task_text(stored, id)?,
     };
-    let size = DocumentSize::of(&text);
+    // MDT-FR-YSUB: the text that the read tools give.
+    let size = DocumentSize::of(&crate::document_images::reduce(&text).text);
     let limit_tokens = budget.limit_tokens();
     Ok(MeasureDocumentOutput {
         lines: size.lines,

@@ -249,7 +249,9 @@ pub(super) fn multimodal_message_of(sections: &[InputSection]) -> Option<rig::co
 /// it does not model is one the provider will read from the payload itself. What
 /// this must never do is substitute a *different* type — a WEBP announced as a
 /// PNG is a request a provider is entitled to reject.
-fn rig_image_media_type(media_type: &str) -> Option<rig::completion::message::ImageMediaType> {
+pub(super) fn rig_image_media_type(
+    media_type: &str,
+) -> Option<rig::completion::message::ImageMediaType> {
     use rig::completion::message::ImageMediaType;
     match media_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
         "image/png" => Some(ImageMediaType::PNG),

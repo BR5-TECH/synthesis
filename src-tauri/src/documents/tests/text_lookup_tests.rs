@@ -31,11 +31,19 @@ fn the_text_lookup_gives_the_name_and_the_text() {
     docs.refresh();
     assert_eq!(
         text_in(&docs.collection, &docs.fs, &docs.log, &docs.id_of("refs/a.md")),
-        Ok(ReferenceText { name: "a.md".into(), text: "# Title\n\nbody".into() })
+        Ok(ReferenceText {
+            name: "a.md".into(),
+            text: "# Title\n\nbody".into(),
+            ..Default::default()
+        })
     );
     assert_eq!(
         text_in(&docs.collection, &docs.fs, &docs.log, &docs.id_of("refs/b.pdf")),
-        Ok(ReferenceText { name: "b.pdf".into(), text: "extracted pdf text".into() })
+        Ok(ReferenceText {
+            name: "b.pdf".into(),
+            text: "extracted pdf text".into(),
+            ..Default::default()
+        })
     );
 }
 
@@ -89,7 +97,7 @@ fn the_text_lookup_serves_test_documents_and_refuses_without_a_project() {
     let id = "doc-00000000000000000000000000000001";
     crate::documents::clear_test_documents();
     assert_eq!(crate::documents::reference_text(id), Err(DocumentsError::NoProjectOpen));
-    let doc = ReferenceText { name: "n.md".into(), text: "t".into() };
+    let doc = ReferenceText { name: "n.md".into(), text: "t".into(), ..Default::default() };
     crate::documents::set_test_document(id, Ok(doc.clone()));
     assert_eq!(crate::documents::reference_text(id), Ok(doc));
     crate::documents::set_test_document(id, Err(DocumentsError::Unavailable));

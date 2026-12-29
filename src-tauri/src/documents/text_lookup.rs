@@ -11,10 +11,12 @@ use super::model::DocumentsError;
 use crate::fs::FsAccessState;
 
 /// The file name and the full text of one document.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReferenceText {
     pub name: String,
     pub text: String,
+    /// DCL-FR-HYAF: the path in the project, for a document that is in it.
+    pub project_path: Option<String>,
 }
 
 type TextLookup = Box<dyn Fn(&str) -> Result<ReferenceText, DocumentsError> + Send + Sync>;
@@ -53,7 +55,7 @@ pub(super) fn text_in(
 ) -> Result<ReferenceText, DocumentsError> {
     let entry = collection.resolve_document(id)?;
     let text = collection.document_text(fs, log, id)?;
-    Ok(ReferenceText { name: entry.name, text })
+    Ok(ReferenceText { name: entry.name, text, project_path: entry.project_path })
 }
 
 /// A document for the lookup of the current test process.

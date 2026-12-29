@@ -159,6 +159,16 @@ pub(super) fn bytes_are(kind: &ImageKind, bytes: &[u8]) -> bool {
     }
 }
 
+/// DIM-FR-LDTL: the type of a raster image that a view can draw, from its first
+/// bytes, or `None` for every other file.
+pub fn raster_type_of_bytes(bytes: &[u8]) -> Option<&'static str> {
+    ["png", "jpg", "gif", "webp", "bmp", "avif"]
+        .iter()
+        .filter_map(|extension| kind_of_extension(extension))
+        .find(|kind| bytes_are(kind, bytes))
+        .map(|kind| kind.media_type)
+}
+
 /// Whether an ISO base-media-format file's `ftyp` box names one of `brands`.
 ///
 /// The box is `[u32 size][b"ftyp"][major brand][minor version][compatible

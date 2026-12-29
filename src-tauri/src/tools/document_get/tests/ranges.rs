@@ -145,3 +145,17 @@ fn a_line_range_keeps_terminators_and_clamps() {
     assert_eq!(lines(text, Some(4), Some(1)), "", "past the last line");
     assert_eq!(lines(text, Some(99), None), "");
 }
+
+// GDT-FR-ZGBZ: both range forms count in the reduced text, and the list of the
+// returned part follows it.
+#[test]
+fn a_range_counts_in_the_text_without_the_bytes_of_images() {
+    let (uri, encoded) = crate::document_images::tests::data_uri("e");
+    let (fixture, id) = with_document(&format!("![A]({uri})\nafter\n![B](b.png)\n"));
+    let whole = get(&fixture, args(&id)).unwrap();
+    assert!(!whole.contains(&encoded[..40]), "{whole}");
+    assert!(whole.contains("b.png \"B\": outside the project"), "{whole}");
+    let at = whole.find("after").unwrap() as i64;
+    let bytes = GetDocumentArgs { byte_offset: Some(at), byte_length: Some(6), ..args(&id) };
+    assert_eq!(get(&fixture, bytes).unwrap(), "after\n");
+}

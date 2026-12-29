@@ -788,6 +788,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("submit_surface_action", ENVIRONMENT),
     ("read_surface_media", ENVIRONMENT),
     ("save_surface_document", ENVIRONMENT),
+    // Document images (DIM-document-images.md).
+    ("read_document_image", ENVIRONMENT),
     // Embeddings index (EMB-embeddings-index.md).
     ("load_embeddings_settings", ENVIRONMENT),
     ("save_embeddings_settings", ENVIRONMENT),

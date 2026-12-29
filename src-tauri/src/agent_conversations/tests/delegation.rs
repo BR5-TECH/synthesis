@@ -645,6 +645,7 @@ fn every_tool_of_a_delegating_turn_is_given_or_withheld() {
                 proposed: &unset,
                 plan_card: &Arc::default(),
                 cause: None,
+                images: Some(&Arc::default()),
             },
             DocumentBudget::default_window(),
             &crate::skills::SkillFilter::for_agent(Vec::<String>::new(), Vec::<String>::new()),

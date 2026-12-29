@@ -26,9 +26,11 @@
 //! lines when the cut is made.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::Deserialize;
 
+use super::view_image::TurnImages;
 use super::{
     log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal, PATH_BLANK,
 };
@@ -290,13 +292,60 @@ fn logged_path(path: &str) -> String {
 /// the entry itself and resolves nothing (FSA-FR-23), so a symbolic link reports
 /// as a link rather than as whatever it points at. It stats and reads nothing,
 /// which leaves the spec's "one whole-file read and no more" intact.
+///
+/// RFT-FR-RXFJ, RFT-FR-PISH: the lines are those of the reduced text, and the
+/// image list of a Markdown file follows them. `accepts` is whether the model
+/// of the turn accepts images, and `None` where the turn has no `view_image`.
+pub fn read_in_turn(
+    access: &FsAccess,
+    root: &crate::fs::RootFs,
+    input_files: &[String],
+    args: &ReadFileArgs,
+    accepts: Option<bool>,
+) -> Result<String, ToolRefusal> {
+    let (absolute, text) = text_of(access, root, input_files, &args.path)?;
+    let reduced = crate::document_images::reduce(&text);
+    let (offset, limit) = normalize_range(args.offset, args.limit);
+    let lines = slice_lines(&reduced.text, offset, limit);
+    let place = place_of(access, root, &absolute);
+    let list = crate::document_images::is_markdown(&args.path)
+        .then(|| crate::document_images::image_list(lines, &reduced, Some(&place), accepts))
+        .flatten();
+    Ok(match list {
+        Some(list) => format!("{}\n\n{list}", lines.trim_end_matches(['\r', '\n'])),
+        None => lines.to_string(),
+    })
+}
+
+/// [`read_in_turn`] in a turn with no `view_image`.
+#[cfg(test)]
 pub fn read(
     access: &FsAccess,
     root: &crate::fs::RootFs,
     input_files: &[String],
     args: &ReadFileArgs,
 ) -> Result<String, ToolRefusal> {
-    let absolute = resolve(root.path(), &args.path)?;
+    read_in_turn(access, root, input_files, args, None)
+}
+
+/// VIM-FR-HVMI: where the image references of the file at `absolute` resolve.
+pub(crate) fn place_of<'a>(
+    access: &'a FsAccess,
+    root: &crate::fs::RootFs,
+    absolute: &std::path::Path,
+) -> crate::document_images::Place<'a> {
+    let relative = absolute.strip_prefix(root.path()).map(crate::scanning::to_forward);
+    crate::document_images::Place::of(access, root.path(), relative.ok().as_deref())
+}
+
+/// The path and the whole text of a readable file, or the refusal of this tool.
+pub(crate) fn text_of(
+    access: &FsAccess,
+    root: &crate::fs::RootFs,
+    input_files: &[String],
+    path: &str,
+) -> Result<(PathBuf, String), ToolRefusal> {
+    let absolute = resolve(root.path(), path)?;
 
     // A folder is the one kind the read cannot tell apart usefully: it fails
     // with an I/O error indistinguishable from any other, and RFT-FR-14 wants
@@ -320,8 +369,7 @@ pub fn read(
     }
 
     let text = read_regular_text(access, &absolute).map_err(refusal_for)?;
-    let (offset, limit) = normalize_range(args.offset, args.limit);
-    Ok(slice_lines(&text, offset, limit).to_string())
+    Ok((absolute, text))
 }
 
 // ---------------------------------------------------------------------------
@@ -340,6 +388,7 @@ pub struct FileReadTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
     session: String,
     input_files: Vec<String>,
+    images: Option<Arc<TurnImages>>,
     buffer: &'static LogBuffer,
 }
 
@@ -347,12 +396,24 @@ impl<R: tauri::Runtime> FileReadTool<R> {
     /// TLC-FR-19: this tool's own constructor. A caller attaches it by name,
     /// naming the agent session whose reach this tool is to have.
     pub fn new(app: tauri::AppHandle<R>, session: impl Into<String>) -> Self {
-        FileReadTool { app, session: session.into(), input_files: Vec::new(), buffer: &BUFFER }
+        FileReadTool {
+            app,
+            session: session.into(),
+            input_files: Vec::new(),
+            images: None,
+            buffer: &BUFFER,
+        }
     }
 
     /// RFT-FR-GPAX: the same tool in a turn with these input files.
     pub(crate) fn with_input_files(mut self, input_files: Vec<String>) -> Self {
         self.input_files = input_files;
+        self
+    }
+
+    /// DIM-FR-DXSM: the same tool in a turn with `view_image`.
+    pub(crate) fn with_images(mut self, images: Option<Arc<TurnImages>>) -> Self {
+        self.images = images;
         self
     }
 
@@ -363,7 +424,7 @@ impl<R: tauri::Runtime> FileReadTool<R> {
         session: impl Into<String>,
         buffer: &'static LogBuffer,
     ) -> Self {
-        FileReadTool { app, session: session.into(), input_files: Vec::new(), buffer }
+        FileReadTool { app, session: session.into(), input_files: Vec::new(), images: None, buffer }
     }
 
     /// This session's instance, as it stands right now (FSA-FR-29).
@@ -390,7 +451,8 @@ impl<R: tauri::Runtime> FileReadTool<R> {
         let outcome = require_open_project(&self.app).and_then(|indexer| {
             let root = indexer.root_fs().ok_or(ToolRefusal::NoProjectOpen)?;
             let access = self.access()?;
-            read(&access, &root, &self.input_files, &args)
+            let accepts = self.images.as_ref().map(|turn| turn.accepts());
+            read_in_turn(&access, &root, &self.input_files, &args, accepts)
         });
         match &outcome {
             // RFT-FR-20: the path asked for and the byte count. The path is the

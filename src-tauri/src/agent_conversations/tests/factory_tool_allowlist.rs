@@ -11,9 +11,9 @@ use super::plan_chaining::plan_project;
 use super::*;
 use crate::comments::FactorySurface;
 
-/// CVL-FR-08: the twelve gathering tools, except `read_file`, which a Factory
+/// CVL-FR-08: the thirteen gathering tools, except `read_file`, which a Factory
 /// turn has with the plan-work set (CVL-FR-ETSC, CVL-FR-HDQY).
-const GATHERING: [&str; 11] = [
+const GATHERING: [&str; 12] = [
     "search_specifications",
     "search_tasks",
     "read_task",
@@ -21,6 +21,7 @@ const GATHERING: [&str; 11] = [
     "search_notes",
     "search_documents",
     "get_document",
+    "view_image",
     "search_skills",
     "list_skills",
     "load_skill",

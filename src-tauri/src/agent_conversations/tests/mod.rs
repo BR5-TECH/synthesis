@@ -732,6 +732,7 @@ mod delegation;
 mod diagram_corrections;
 mod disclosure;
 mod dispatch;
+mod document_images;
 mod document_input;
 mod document_limit;
 mod document_limit_turns;

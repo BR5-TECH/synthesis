@@ -40,6 +40,10 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
         // fields of a cut-off object — a tool that ran on them would act on
         // half of what the model meant to send.
         Ok(Err(undecodable_arguments()))
+    } else if name != crate::tools::view_image::NAME
+        && crate::document_images::holds_mark(&sent.to_string())
+    {
+        Ok(Err(mark_in_arguments()))
     } else {
         let arguments = call.function.arguments_value();
         // The tools are synchronous underneath (each resolves before its
@@ -87,7 +91,8 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
                     "durationMs" => started.elapsed().as_millis() as u64,
                 },
             );
-            (output.render(), ToolCallState::Done)
+            // CVL-FR-UGPP: no encoded image goes to the model as text.
+            (crate::document_images::reduce(&output.render()).text, ToolCallState::Done)
         }
         Ok(Err(error)) => {
             // TLC-FR-14: a call whose arguments never decoded is refused
@@ -220,6 +225,18 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
             )
         }
     }
+}
+
+/// CVL-FR-EZRH: the refusal of a call that holds the mark of an embedded image.
+/// The mark in an accepted edit would replace the picture of the author.
+fn mark_in_arguments() -> rig::tool::ToolExecutionError {
+    crate::tools::ToolRefusal::Fixed {
+        kind: crate::tools::FixedKind::InvalidArgs,
+        message: "Your text holds a mark such as [image-3fa9c1d2-left-out]. The mark stands for the bytes of a picture that is in the document, and it is not a part of the text. Leave the line with the picture out of your edit, and call again.",
+        code: "image_mark",
+        retryable: true,
+    }
+    .to_execution_error()
 }
 
 /// TLC-FR-SPRR: the arguments of a call as the model sent them.

@@ -113,6 +113,7 @@ fn targets(h: &Harness) -> Vec<Target> {
         Ok(crate::documents::ReferenceText {
             name: "manual.md".into(),
             text: "# Manual\n\nThe device restarts.\n".into(),
+            ..Default::default()
         }),
     );
     let document =

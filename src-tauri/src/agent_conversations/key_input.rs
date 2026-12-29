@@ -24,6 +24,7 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         "measure_document" => &["path", "task_id", "change_id", "draft_id", "changeId", "draftId"],
         "read_task" => &["task_id", "change_id", "draft_id", "changeId", "draftId"],
         "get_document" => &["id"],
+        "view_image" => &["image"],
         "load_skill" | "propose_new_task" => &["name"],
         // MRT-FR-NFTM.
         "remember" => &["title"],

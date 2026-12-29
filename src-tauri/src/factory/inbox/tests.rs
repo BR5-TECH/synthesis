@@ -68,6 +68,7 @@ pub(crate) fn item(
         held_by: None,
         waits_for_slot: false,
         start_accepted: false,
+        waits_after_discard: false,
         hld: vec!["A-1".into()],
         off_hld: false,
         delivered_outside: false,
@@ -331,6 +332,9 @@ fn a_feature_makes_one_go_item() {
     fx.items[4].level = AutonomyLevel::NextGate;
     fx.items.remove(5);
     assert!(!kinds(&fx.derive()).contains(&InboxKind::Go), "nothing to decide");
+    // DIB-FR-RRRB: after a discard, only the author starts it.
+    fx.items[4].waits_after_discard = true;
+    assert_eq!(go_of(&fx.derive(), "go:f1").go.as_ref().unwrap().starts, ["t4"]);
 }
 
 // DIB-FR-HNCP: work on the shelf, and work delivered outside the Factory, waits

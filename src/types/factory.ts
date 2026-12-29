@@ -92,6 +92,8 @@ export interface FactoryItem {
   waitsForSlot?: boolean;
   /** FOR-FR-FJZW: the author started the item already. Absent from an older backend's answer. */
   startAccepted?: boolean;
+  /** FOR-FR-GCCA: its run was discarded, so only the author starts it again. Absent from an older backend's answer. */
+  waitsAfterDiscard?: boolean;
   /** HLD feature ids the item cites, its own or its feature's. */
   hld: string[];
   offHld: boolean;

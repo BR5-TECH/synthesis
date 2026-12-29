@@ -34,7 +34,7 @@ use std::time::SystemTime;
 
 use serde::Serialize;
 
-use crate::bm25_index::{self, Bm25Indexer, IndexId, MAX_FILE_BYTES};
+use crate::bm25_index::{self, Bm25Indexer, IndexId};
 
 pub mod builtin;
 
@@ -589,6 +589,10 @@ pub(crate) fn dedupe_project_skills(
     kept
 }
 
+/// DSL-FR-23, LSK-FR-WJFE: the largest file of a skill that the application reads. An agent
+/// gets such a file as one text.
+pub const MAX_SKILL_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
 /// Read a `SKILL.md`, parse its frontmatter, and report its modification time
 /// (DSL-FR-17), refusing a symlink and anything over the ceiling (DSL-FR-05,
 /// DSL-FR-23).
@@ -607,7 +611,7 @@ fn read_skill(
     if link.kind != crate::fs::EntryKind::File {
         return Err(REASON_NO_FRONTMATTER);
     }
-    if link.size > MAX_FILE_BYTES {
+    if link.size > MAX_SKILL_FILE_BYTES {
         return Err(REASON_TOO_LARGE);
     }
     // DSL-FR-23: through the FSA gate, so a file that does not decode as UTF-8

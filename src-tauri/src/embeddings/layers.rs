@@ -186,10 +186,12 @@ pub fn root_chunks(repo: &Repository, tip: &str, prefix: &str) -> Result<RootRea
         .and_then(|text| toml::from_str(&text).ok())
         .unwrap_or_default();
     let read_text = |blob: &git2::Oid| -> Option<String> {
-        let bytes = crate::git::objects::read_blob(repo, *blob).ok()?;
-        if bytes.len() as u64 > bm25_index::MAX_FILE_BYTES {
+        // The size is asked for first, so an object above the bound is not loaded.
+        let (size, _) = repo.odb().ok()?.read_header(*blob).ok()?;
+        if size as u64 > bm25_index::MAX_READ_BYTES {
             return None;
         }
+        let bytes = crate::git::objects::read_blob(repo, *blob).ok()?;
         String::from_utf8(bytes).ok()
     };
     let content = |rel: &str| -> ContentFacts {

@@ -68,10 +68,9 @@ use crate::scanning::ArtifactType;
 /// reads (EMB-FR-OJRK).
 pub const MAX_CHUNK_TOKENS: usize = 400;
 
-/// The per-file size ceiling of BMI-FR-09. A file above it contributes no
-/// chunks and is skipped with a `WARN`, exactly as a file that does not decode
-/// as UTF-8 is.
-pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+/// BMI-FR-09: the most bytes that a pass reads from one file. It protects the memory and is
+/// no limit on the text: a file is divided into chunks, whatever its length is.
+pub const MAX_READ_BYTES: u64 = crate::documents::manager::MAX_DOCUMENT_BYTES;
 
 /// BMI-FR-21: the window over which triggers collapse into one pass. A pull
 /// that rewrites three hundred files, or a burst of keystroke-driven task

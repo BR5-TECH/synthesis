@@ -166,14 +166,15 @@ fn refusal_for(error: FsError) -> ToolRefusal {
 /// RFT-FR-LHSW, RGF-FR-BBFK, MDT-FR-KFPP: the most a read tool reads of one
 /// file. It guards the memory of the application and is not a bound of the
 /// context.
-pub(crate) const MAX_READ_BYTES: u64 = 16 * 1024 * 1024;
+/// The same as a pass of the index (BMI-FR-09), so an agent can open what a search finds.
+pub(crate) const MAX_READ_BYTES: u64 = crate::bm25_index::MAX_READ_BYTES;
 
 /// RFT-FR-UDBH, RGF-FR-BBFK: the words of the not-a-regular-file refusal.
 pub(crate) const NOT_REGULAR: &str = "That path names a pipe, a socket, or a device rather than a regular file. Call again with the path of a regular file.";
 
 /// RFT-FR-LHSW, RGF-FR-BBFK: the words of the too-large refusal.
 pub(crate) const TOO_LARGE: &str =
-    "That file is larger than 16 MiB, which is the most this tool reads. It cannot be returned.";
+    "That file is larger than 64 MiB, which is the most this tool reads. It cannot be returned.";
 
 /// RFT-FR-UDBH: a FIFO, a socket, or a device where a file was wanted.
 pub(crate) fn not_regular_refusal() -> ToolRefusal {

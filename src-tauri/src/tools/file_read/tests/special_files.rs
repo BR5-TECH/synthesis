@@ -1,5 +1,5 @@
 //! RFT-FR-05, RFT-FR-UDBH, RFT-FR-LHSW: only a regular file is read, and at
-//! most 16 MiB of it.
+//! most 64 MiB of it.
 
 use super::*;
 
@@ -29,7 +29,7 @@ fn a_fifo_is_refused_and_never_blocks() {
     writer.release();
 }
 
-// RFT-FR-LHSW: a file over 16 MiB is the not-retryable too-large refusal, also
+// RFT-FR-LHSW: a file over 64 MiB is the not-retryable too-large refusal, also
 // for a call that names a line range.
 #[test]
 fn a_file_over_the_limit_is_refused_also_for_a_line_range() {
@@ -46,10 +46,11 @@ fn a_file_over_the_limit_is_refused_also_for_a_line_range() {
         assert_eq!(refusal.kind(), ToolErrorKind::Other);
         assert!(!refusal.retryable());
         assert_eq!(refusal.to_string(), TOO_LARGE);
+        assert!(TOO_LARGE.contains(&format!("{} MiB", MAX_READ_BYTES >> 20)));
     }
 }
 
-// RFT-FR-05, RFT-FR-06, RFT-FR-LHSW: a file of exactly 16 MiB is read whole.
+// RFT-FR-05, RFT-FR-06, RFT-FR-LHSW: a file of exactly 64 MiB is read whole.
 #[test]
 fn a_file_at_the_limit_is_read_whole() {
     let project = project();
@@ -66,9 +67,9 @@ fn a_file_at_the_limit_is_read_whole() {
 fn the_too_large_record_carries_no_content() {
     static BUFFER: LogBuffer = LogBuffer::new();
     let project = project();
-    let mut body = BINARY_MARKER.as_bytes().to_vec();
-    body.resize(MAX_READ_BYTES as usize + 1, b'x');
-    std::fs::write(project.root.join("huge.txt"), &body).unwrap();
+    std::fs::write(project.root.join("huge.txt"), BINARY_MARKER).unwrap();
+    let huge = std::fs::OpenOptions::new().write(true).open(project.root.join("huge.txt"));
+    huge.unwrap().set_len(MAX_READ_BYTES + 1).unwrap();
 
     let tool = project.logged_tool(&BUFFER);
     let args = ReadFileArgs { path: "huge.txt".to_string(), offset: None, limit: None };

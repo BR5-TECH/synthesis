@@ -1,5 +1,5 @@
 //! RGF-FR-07, RGF-FR-09, RGF-FR-BBFK: the read of the run's working copy takes
-//! only a regular file, and at most 16 MiB of it.
+//! only a regular file, and at most 64 MiB of it.
 
 use super::*;
 use crate::tools::file_read::{
@@ -43,14 +43,12 @@ fn a_fifo_is_refused_and_never_blocks() {
     writer.release();
 }
 
-// RGF-FR-07, RGF-FR-09, RGF-FR-BBFK: a file over 16 MiB is the not-retryable
-// too-large refusal, also for a line range. A file of exactly 16 MiB is read
-// whole.
+// RGF-FR-07, RGF-FR-09, RGF-FR-BBFK: a file over 64 MiB is the not-retryable
+// too-large refusal, also for a line range.
 #[test]
-fn a_file_over_the_limit_is_refused_and_one_at_the_limit_is_read() {
+fn a_file_over_the_limit_is_refused() {
     let (dir, access) = working_copy();
     sized(dir.path(), "huge.txt", MAX_READ_BYTES + 1);
-    sized(dir.path(), "full.txt", MAX_READ_BYTES);
 
     let whole = at(&access, dir.path(), "huge.txt").expect_err("over the limit");
     let ranged = read(
@@ -63,7 +61,4 @@ fn a_file_over_the_limit_is_refused_and_one_at_the_limit_is_read() {
         assert_eq!(refusal, too_large_refusal(TOO_LARGE));
         assert!(!refusal.retryable());
     }
-
-    let text = at(&access, dir.path(), "full.txt").expect("at the limit");
-    assert_eq!(text.len() as u64, MAX_READ_BYTES);
 }

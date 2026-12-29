@@ -136,12 +136,12 @@ fn a_skill_the_registry_excludes_cannot_be_loaded() {
         .unwrap();
         std::os::unix::fs::symlink(&real, root.join(".claude/skills/linked")).unwrap();
     }
-    // Over the indexing ceiling (DSL-FR-23), which the registry refuses to
+    // Over the limit of a skill file (DSL-FR-23), which the registry refuses to
     // admit — so the one file this tool would happily have returned whole
     // (LSK-FR-14) is unreachable because there is no descriptor for it.
     let huge = root.join(".claude/skills/huge");
     std::fs::create_dir_all(&huge).unwrap();
-    let filler = "x".repeat(crate::bm25_index::MAX_FILE_BYTES as usize + 1);
+    let filler = "x".repeat(crate::skills::MAX_SKILL_FILE_BYTES as usize + 1);
     std::fs::write(
         huge.join("SKILL.md"),
         format!("---\nname: huge\ndescription: Over the ceiling.\n---\n{filler}"),

@@ -152,7 +152,7 @@ pub fn read(
         EntryKind::Other => return Err(file_read::not_regular_refusal()),
         EntryKind::File | EntryKind::Symlink => {}
     }
-    // RGF-FR-07, RGF-FR-BBFK: at most 16 MiB of a regular file.
+    // RGF-FR-07, RGF-FR-BBFK: at most 64 MiB of a regular file.
     let text = file_read::read_regular_text(access, &absolute).map_err(refusal_for)?;
     // RGF-FR-09 … RGF-FR-12: the same paging the read-file tool performs, and
     // for the same reason — each line keeps the terminator the file gave it, so

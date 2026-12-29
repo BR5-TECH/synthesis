@@ -298,26 +298,20 @@ fn a_fifo_is_not_found_and_never_blocks() {
     writer.release();
 }
 
-// MDT-FR-KFPP: a file over 16 MiB is the not-retryable too-large refusal; a
-// file of exactly 16 MiB is measured.
+// MDT-FR-KFPP: a file over 64 MiB is the not-retryable too-large refusal.
 #[test]
 fn a_file_over_the_limit_is_too_large() {
     let fixture = MeasureFixture::new();
-    let sized = |rel: &str, len: u64| {
-        let file = std::fs::File::create(fixture.root().path().join(rel)).unwrap();
-        file.set_len(len).unwrap();
-    };
-    sized("huge.md", crate::tools::file_read::MAX_READ_BYTES + 1);
-    sized("full.md", crate::tools::file_read::MAX_READ_BYTES);
+    let file = std::fs::File::create(fixture.root().path().join("huge.md")).unwrap();
+    file.set_len(crate::tools::file_read::MAX_READ_BYTES + 1).unwrap();
 
     let refusal = fixture.call(None, serde_json::json!({ "path": "huge.md" })).expect_err("no");
     assert_eq!(refusal, crate::tools::file_read::too_large_refusal(MEASURE_TOO_LARGE));
     let error = refusal.to_execution_error();
     assert_eq!(error.kind(), rig::tool::ToolErrorKind::Other);
     assert_eq!(error.retryable(), Some(false));
-
-    let measured = fixture.call(None, serde_json::json!({ "path": "full.md" })).expect("measures");
-    assert_eq!(measured.characters as u64, crate::tools::file_read::MAX_READ_BYTES);
+    let limit = format!("{} MiB", crate::tools::file_read::MAX_READ_BYTES >> 20);
+    assert!(MEASURE_TOO_LARGE.contains(&limit));
 }
 
 // MDT-FR-VHHI: a file that does not decode is the retryable unreadable

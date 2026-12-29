@@ -596,7 +596,7 @@ fn an_unreadable_skill_is_excluded_rather_than_fatal() {
     let huge = root.join(".claude/skills/huge");
     std::fs::create_dir_all(&huge).unwrap();
     let mut body = String::from("---\ndescription: enormous\n---\n");
-    body.push_str(&"x".repeat((MAX_FILE_BYTES + 1) as usize));
+    body.push_str(&"x".repeat((MAX_SKILL_FILE_BYTES + 1) as usize));
     std::fs::write(huge.join("SKILL.md"), body).unwrap();
 
     let binary = root.join(".claude/skills/binary");

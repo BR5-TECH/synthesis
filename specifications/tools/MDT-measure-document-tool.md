@@ -23,7 +23,7 @@ The tool an agent reaches for before it decides to read a whole document. It tak
 11. **MDT-FR-FHWP** `above_limit` is true when `estimated_tokens` is greater than `limit_tokens`, and false otherwise.
 13. **MDT-FR-PPCH** The output carries the five fields of the contract surface and no text of the document, no path, and no metadata of the task.
 14. **MDT-FR-VHHI** A file or a prompt that does not decode as UTF-8, or whose read fails, is the retryable unreadable refusal of the contract surface, normalised to kind `Other`. No byte of it reaches the message or a log record.
-14. **MDT-FR-KFPP** The tool reads a file through `../core/FSA-filesystem-access.md`'s bounded read of a regular file (FSA-FR-NRQE), with a limit of 16 MiB. A larger file is the not-retryable too-large refusal of the contract surface.
+14. **MDT-FR-KFPP** The tool reads a file through `../core/FSA-filesystem-access.md`'s bounded read of a regular file (FSA-FR-NRQE), with a limit of 64 MiB. A larger file is the not-retryable too-large refusal of the contract surface.
 15. **MDT-FR-OPKM** With no project open the tool produces the shared no-open-project refusal (per TLC-FR-13).
 16. **MDT-FR-CGXO** The tool is read-only (per TLC-FR-17): it creates, modifies, and deletes no file, no task, and no store, and it touches no repository state. It answers from disk as it stands and waits on no index, scan, or watcher (per TLC-FR-16).
 17. **MDT-FR-DAVA** Each call emits under the `ai` and `backend` domains (per TLC-FR-14): an `INFO` record naming the tool, the target argument, and `estimated_tokens`, and a `WARN` record naming the tool, the target argument, and the reason when it refuses. `path` and `task_id` are loggable, each bounded to 512 characters. No record carries text of the document.
@@ -74,7 +74,7 @@ MeasureDocumentOutput {
 - **unknown task ID** — kind `NotFound`, retryable: *"No task exists with that ID in the open project. Check the ID or search for the task again."*
 - **inconsistent task** — kind `Other`, retryable: *"That task does not contain its required single live prompt, so it cannot be measured. It must be resolved outside this tool before a later call can succeed."*
 - **unreadable** — kind `Other`, retryable: *"That document could not be read. It may not be text, or it may have changed since it was found."*
-- **too large** — kind `Other`, not retryable: *"That file is larger than 16 MiB, which is the most this tool reads. It is far above the size limit for documents."*
+- **too large** — kind `Other`, not retryable: *"That file is larger than 64 MiB, which is the most this tool reads. It is far above the size limit for documents."*
 
 ### Side effects
 None. The tool is read-only (MDT-FR-CGXO).

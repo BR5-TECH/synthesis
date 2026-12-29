@@ -177,6 +177,7 @@ mod image_input;
 mod local_models;
 mod read_paths;
 mod reasoning;
+mod refresh;
 mod session_logging;
 mod stored_keys;
 mod turn_timeout;

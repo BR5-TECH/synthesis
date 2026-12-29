@@ -2,7 +2,7 @@
 //! layout and the unknown keys of the side that it starts from. Pure.
 
 use serde_json::Value;
-use toml_edit::{Document, Item, Table};
+use toml_edit::{DocumentMut, Item, Table};
 
 use super::pieces::{long_text, outcome, set, Clash, Joined, Outcome, Piece, PieceKind};
 
@@ -11,7 +11,7 @@ const TIMES: [&str; 2] = ["updatedAt", "updated_at"];
 
 /// Join two versions of a record. `None` where one of them is no TOML.
 pub fn join(before: &str, here: &str, there: &str) -> Option<Joined> {
-    let read = |text: &str| text.parse::<Document>().ok();
+    let read = |text: &str| text.parse::<DocumentMut>().ok();
     let (before, here, there) = (read(before)?, read(here)?, read(there)?);
     let mut result = there.clone();
     let mut walk = Walk { clashes: Vec::new(), fitted: 0, path: Vec::new() };
@@ -162,7 +162,7 @@ fn strings(value: &Option<Value>) -> Option<Vec<String>> {
 
 /// The value of a key now.
 pub fn get(text: &str, key: &[String]) -> Option<Value> {
-    let document = text.parse::<Document>().ok()?;
+    let document = text.parse::<DocumentMut>().ok()?;
     let mut item = document.as_item();
     for part in key {
         item = item.as_table_like()?.get(part)?;
@@ -172,7 +172,7 @@ pub fn get(text: &str, key: &[String]) -> Option<Value> {
 
 /// The record with another value of a key. `None` removes the key.
 pub fn put(text: &str, key: &[String], to: Option<&Value>) -> Option<String> {
-    let mut document = text.parse::<Document>().ok()?;
+    let mut document = text.parse::<DocumentMut>().ok()?;
     let (last, tables) = key.split_last()?;
     let mut table = document.as_table_mut();
     for part in tables {

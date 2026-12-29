@@ -5,7 +5,7 @@
 # The test copies this file, `probe.sh`, a scenario template, and the mock crate
 # into a temporary build context. Nothing else of the repository is sent.
 
-FROM rust:1.95-slim-bookworm AS mock
+FROM rust:1.101-slim-bookworm AS mock
 WORKDIR /build
 COPY agentic-cli-mock/Cargo.toml agentic-cli-mock/Cargo.lock ./
 COPY agentic-cli-mock/src ./src

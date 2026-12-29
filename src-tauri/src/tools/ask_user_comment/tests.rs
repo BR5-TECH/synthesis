@@ -445,7 +445,7 @@ fn the_call_resolves_without_being_polled() {
     // executor saw it: the tool waits for nothing.
     use std::future::Future as _;
     let tool = fixture.tool();
-    let mut future = Box::pin(tool.call(args("which way?", None)));
+    let mut future = std::pin::pin!(tool.call(args("which way?", None)));
     let waker = std::task::Waker::noop();
     let mut context = std::task::Context::from_waker(waker);
     match future.as_mut().poll(&mut context) {

@@ -190,7 +190,7 @@ pub(super) fn ftyp_brand_is(bytes: &[u8], brands: &[&str]) -> bool {
     // hostile or merely damaged file — and this runs both on a store the author
     // asked for and inside the housekeeping worker, where a panic would take
     // the pass down mid-sweep.
-    bytes.get(16..).is_some_and(|tail| tail.chunks_exact(4).any(matches))
+    bytes.get(16..).is_some_and(|tail| tail.as_chunks::<4>().0.iter().any(|brand| matches(brand)))
 }
 
 /// Whether the leading bytes read as an XML document naming an `<svg>` element.

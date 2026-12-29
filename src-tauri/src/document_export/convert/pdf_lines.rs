@@ -86,7 +86,7 @@ impl Metrics {
                 self.face
                     .glyph_index(c)
                     .and_then(|g| self.face.glyph_hor_advance(g))
-                    .map_or(self.fallback, |w| w)
+                    .unwrap_or(self.fallback)
             })
             .map(u64::from)
             .sum();

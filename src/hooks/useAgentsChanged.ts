@@ -6,13 +6,18 @@
  * The Settings window is a webview of its own, so a write made there reaches the
  * main window only as this event. A surface mounted in either window calls this
  * once, and a write made in either window bumps the revision of both.
+ *
+ * A model list that the refresh at start replaced bumps the same revision
+ * (`AGT-agents.md` AGT-FR-PRVQ), because availability comes from that list.
  */
 import { useEffect } from "react";
 import { onAgentsChanged } from "../events";
 import { logWarn } from "../logging";
 import { notifyAgentRegistryChanged } from "../state/agentRegistry";
+import { useAiApiModelsChanged } from "./useAiApiModelsChanged";
 
 export function useAgentsChanged(): void {
+  useAiApiModelsChanged(notifyAgentRegistryChanged);
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;

@@ -23,6 +23,9 @@ const promptMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: () => Promise.resolve(() => {}),
+}));
 
 // `formatRelative` (imported transitively via ProjectPicker) pulls in
 // @tauri-apps/api/window through that module; mock it so the import resolves

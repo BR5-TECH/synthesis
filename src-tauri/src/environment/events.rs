@@ -10,6 +10,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "agent-turn-state-changed",
     "agent-memory-changed",
     "agents-changed",
+    "ai-api-models-changed",
     "artifact-changed-externally",
     "branches-changed",
     "change-action-requests-changed",
@@ -150,7 +151,7 @@ mod tests {
         sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src"), &mut files);
         let constant = regex::Regex::new(r#"const ([A-Z][A-Z_0-9]+)\s*=\s*"([^"]+)""#).unwrap();
         let heard = regex::Regex::new(
-            r#"\blisten(?:Project)?(?:<[^;]*?>)?\(\s*(?:events\.)?([A-Z][A-Z_0-9]+|"[^"]+")"#,
+            r#"\blisten(?:Project|Here)?(?:<[^;]*?>)?\(\s*(?:events\.)?([A-Z][A-Z_0-9]+|"[^"]+")"#,
         )
         .unwrap();
         let names: HashMap<String, String> = files

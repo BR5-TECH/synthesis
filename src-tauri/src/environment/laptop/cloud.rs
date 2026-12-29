@@ -123,10 +123,12 @@ pub fn start(app: &AppHandle) {
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut complete = true;
         let mut told = Vec::new();
-        for tick in 0u64.. {
+        let mut tick = 0u64;
+        loop {
             timer.tick().await;
             // A service of an environment makes no cloud host.
-            let again = !complete && tick % TICKS_OF_A_SCAN == 0;
+            let again = !complete && tick.is_multiple_of(TICKS_OF_A_SCAN);
+            tick = tick.wrapping_add(1);
             if cfg!(feature = "desktop") && (manager.hosts.take_scan((manager.now_ms)()) || again) {
                 if let Ok(providers) = manager.registry.list(&settings) {
                     complete = manager.scan_hosts(&providers).await;

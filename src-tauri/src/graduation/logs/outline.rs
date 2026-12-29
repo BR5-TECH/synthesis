@@ -143,8 +143,8 @@ fn steps_of(folded: &Folded) -> Vec<GraduationLogStep> {
         }
     };
     let mut out: Vec<GraduationLogStep> = folded.plan.iter().map(|at| step_at(*at)).collect();
-    for at in 0..folded.steps.len() {
-        if !folded.steps[at].dropped {
+    for (at, step) in folded.steps.iter().enumerate() {
+        if !step.dropped {
             continue;
         }
         let dropped = step_at(at);

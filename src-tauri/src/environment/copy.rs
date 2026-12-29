@@ -14,7 +14,7 @@ use crate::agent_protocols::ProtocolBackendRecord;
 use crate::agentic::{AgenticRecord, AuthMode};
 use crate::agents::default_agent::DefaultAgentRecord;
 use crate::agents::Agent;
-use crate::ai_api::AiApiRecord;
+use crate::ai_api::{AiApiIntegrations, AiApiRecord};
 use crate::compute::registry::{
     is_cloud_host, ProviderKind, ProviderRecord, SshAuth, PROVIDER_SECRETS,
 };
@@ -263,7 +263,15 @@ fn merge_with<T>(
 
 /// Put a bundle to the settings of this environment. The secrets go first, so no
 /// record stands with no secret.
-pub fn unpack(store: &GlobalSettingsStore, vault: &Vault, bundle: Bundle) -> Result<(), String> {
+pub fn unpack(
+    store: &GlobalSettingsStore,
+    ai: &AiApiIntegrations,
+    vault: &Vault,
+    bundle: Bundle,
+) -> Result<(), String> {
+    // AAP-FR-VRPI: held until the keys and records are written, so a refresh of
+    // these providers discards its result.
+    let _writing = ai.lock_for_replace(&bundle.ai_api)?;
     let hint_alone = bundle.secrets_only;
     let known = [
         crate::agentic::VAULT_NAMESPACE,
@@ -417,7 +425,7 @@ mod tests {
             let vault = empty_vault();
             let (bundle, _) = pack(&laptop, &vault, &[Group::PersonalAgents], false).unwrap();
             assert!(bundle.default_agent.iter().all(|record| record.identity.is_empty()));
-            unpack(&host, &vault, bundle).unwrap();
+            unpack(&host, &AiApiIntegrations::default(), &vault, bundle).unwrap();
             host.load_default_agent_record().unwrap().unwrap().title
         };
         assert_eq!(copy(), "Host");
@@ -532,7 +540,7 @@ mod tests {
         let own = api("mistral", "https://m.example");
         environment.save_ai_api_registry(vec![own], Some("mistral".to_string())).unwrap();
         let theirs = empty_vault();
-        unpack(&environment, &theirs, bundle).unwrap();
+        unpack(&environment, &AiApiIntegrations::default(), &theirs, bundle).unwrap();
         let (agents, active) = environment.load_agentic_registry().unwrap();
         assert_eq!(active.as_deref(), Some("claude_code"));
         assert_eq!((&agents[0].binary_path, &agents[0].verified_at), (&None, &None));

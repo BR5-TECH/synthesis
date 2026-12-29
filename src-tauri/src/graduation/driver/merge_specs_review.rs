@@ -24,7 +24,7 @@ use crate::openspec::{OpenSpec, OpenSpecReadError, ProjectValidation, Validation
 /// and no review turn may be dispatched. A mode that went off during the run
 /// rests it too, with the cause `openspec_mode_inactive`: the gate is not
 /// skipped.
-pub async fn specs_validation<R: tauri::Runtime>(
+pub(crate) async fn specs_validation<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     checkout: &Path,

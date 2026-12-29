@@ -342,8 +342,8 @@ fn check_file(disk: &Disk<'_>, conflict: &Conflict, value: Option<&Value>) -> Re
     let is_record = conflict.piece.key.first().is_some_and(|rel| rel == crate::tasks::RECORD_FILE);
     let is_valid = match (super::tree::rule_of(&conflict.unit.path).1, String::from_utf8(bytes)) {
         (Join::Plan, Ok(text)) => crate::flow_validation::model::parse_valid(&text).is_ok(),
-        (Join::Record, Ok(text)) => text.parse::<toml_edit::Document>().is_ok(),
-        (_, Ok(text)) if is_record => text.parse::<toml_edit::Document>().is_ok(),
+        (Join::Record, Ok(text)) => text.parse::<toml_edit::DocumentMut>().is_ok(),
+        (_, Ok(text)) if is_record => text.parse::<toml_edit::DocumentMut>().is_ok(),
         (Join::Plan | Join::Record, Err(_)) => false,
         _ => !is_record,
     };

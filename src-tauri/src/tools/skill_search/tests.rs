@@ -647,37 +647,6 @@ fn a_skill_the_registry_excludes_is_unreachable_through_this_tool() {
 }
 
 // ---------------------------------------------------------------------------
-// SST-FR-14 — never blocks (SST-FR-14)
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a_call_resolves_without_waiting_on_an_index_pass() {
-    // SST-FR-14: `block_on` polls exactly once and panics on `Pending`, so a
-    // call that waited on anything would fail here rather than hang.
-    let dir = tempfile::TempDir::new().unwrap();
-    write_skill(dir.path(), ".claude/skills", "a", "name: a\ndescription: Does a thing.", "# Body");
-    let root = crate::changes::canonicalize_lenient(dir.path());
-    let app = crate::tools::tests::mock_app();
-    let handle = app.handle().clone();
-    {
-        // Mounted but never passed over: the state the first build is in
-        // moments after a project opens.
-        let indexer = app.state::<crate::bm25_index::Bm25Indexer>();
-        indexer.mount(&crate::fs::RootFs::for_root(&root));
-    }
-
-    let output = block_on(
-        SkillSearchTool::new(handle, crate::skills::SkillFilter::all_project())
-            .call(SkillSearchArgs { query: "does a thing".to_string(), limit: None }),
-    )
-    .expect("SST-FR-14: answers from the index as it stands");
-    assert!(
-        output.skills.is_empty(),
-        "nothing has been indexed yet, and the call returned rather than waiting",
-    );
-}
-
-// ---------------------------------------------------------------------------
 // SST-FR-15 — read-only (SST-FR-15)
 // ---------------------------------------------------------------------------
 

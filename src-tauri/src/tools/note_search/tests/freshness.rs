@@ -6,24 +6,6 @@ use super::*;
 // NST-FR-17, NST-FR-18, NST-FR-19: freshness, passes, and read-only posture
 // ---------------------------------------------------------------------------
 
-/// NST-FR-17: the call never blocks on an index pass.
-#[test]
-fn a_call_made_before_the_first_build_finishes_returns_immediately() {
-    // `block_on` polls exactly once and panics on `Pending`, so a call that
-    // waited on a pass would fail here rather than hang (TLC-FR-16).
-    let fixture = NoteFixture::new();
-    fixture.note("a note nobody has indexed yet");
-    // Deliberately no `reindex()`: the note is on disk and the index does not
-    // know about it, which is the state a call during the first build sees.
-    let output =
-        block_on(fixture.tool().call(NoteSearchArgs { query: "indexed".into(), limit: None }))
-            .expect("it answers from what has been indexed so far");
-    assert!(output.notes.is_empty());
-
-    fixture.reindex();
-    assert_eq!(fixture.search("indexed", None).len(), 1);
-}
-
 /// NST-FR-18: a change reaches this tool on the next pass, in every direction.
 #[test]
 fn a_note_change_reaches_this_tool_on_the_next_pass() {

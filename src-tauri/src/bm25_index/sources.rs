@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::logging::{log_warn, Domain, BUFFER};
 use crate::scanning::{Candidate, CandidateStore};
 
-use super::{documents, FileRef, IndexId, IndexSet, PassScope, SourceFile, MAX_FILE_BYTES};
+use super::{documents, Cut, FileRef, IndexId, IndexSet, PassScope, SourceFile, MAX_FILE_BYTES};
 
 /// Read every file the pass should consider.
 ///
@@ -96,7 +96,7 @@ pub(super) fn collect_sources<R: tauri::Runtime>(
             index: IndexId::Skills,
             file: FileRef::artifact(skill.path.clone()),
             text: Ok(skill.document()),
-            plain_text: false,
+            cut: Cut::Markdown,
             revision: None,
         });
     }
@@ -119,7 +119,7 @@ pub(super) fn builtin_skill_sources() -> (Vec<SourceFile>, Vec<crate::skills::Sk
             index: IndexId::Skills,
             file: FileRef::artifact(skill.path.clone()),
             text: Ok(skill.document()),
-            plain_text: false,
+            cut: Cut::Markdown,
             revision: None,
         })
         .collect();
@@ -171,7 +171,7 @@ pub(super) fn read_artifact(
         Ok(abs) => read_bounded(root, &abs),
         Err(e) => Err(format!("refused: {e}")),
     };
-    SourceFile { index, file, text, plain_text: false, revision: None }
+    SourceFile { index, file, text, cut: Cut::Markdown, revision: None }
 }
 
 /// BMI-FR-28: the `notes` index's documents — one per persisted note, each the
@@ -196,7 +196,7 @@ pub(super) fn collect_notes(root: &crate::fs::RootFs) -> Vec<SourceFile> {
             } else {
                 Ok(document.body)
             },
-            plain_text: false,
+            cut: Cut::Markdown,
             revision: None,
         })
         .collect();
@@ -204,7 +204,7 @@ pub(super) fn collect_notes(root: &crate::fs::RootFs) -> Vec<SourceFile> {
         index: IndexId::Notes,
         file: FileRef::note(skip.note_id),
         text: Err(skip.reason.to_string()),
-        plain_text: false,
+        cut: Cut::Markdown,
         revision: None,
     }));
     sources
@@ -216,7 +216,7 @@ pub(super) fn read_task_file(root: &crate::fs::RootFs, task_id: &str, path: &str
         Ok(abs) => read_bounded(root, &abs),
         Err(e) => Err(e),
     };
-    SourceFile { index: IndexId::Tasks, file, text, plain_text: false, revision: None }
+    SourceFile { index: IndexId::Tasks, file, text, cut: Cut::Markdown, revision: None }
 }
 
 /// BMI-FR-09: a file above the size ceiling, or one that does not decode as

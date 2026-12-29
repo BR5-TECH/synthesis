@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project,
-    require_stored_root, ToolRefusal, EMPTY_NOTE_QUERY,
+    require_stored_root, wait_for_index, ToolRefusal, EMPTY_NOTE_QUERY,
 };
 use crate::bm25_index::{self, Bm25Indexer, IndexId};
 use crate::log_fields;
@@ -326,11 +326,15 @@ impl<R: tauri::Runtime> NoteSearchTool<R> {
     }
 
     /// The whole call, with its logging (TLC-FR-14, NST-FR-20).
-    fn run(&self, args: NoteSearchArgs) -> Result<NoteSearchOutput, ToolRefusal> {
+    fn run(
+        &self,
+        ready: Result<(), ToolRefusal>,
+        args: NoteSearchArgs,
+    ) -> Result<NoteSearchOutput, ToolRefusal> {
         // NST-FR-15: with no project open, the shared refusal rather than the
         // empty list `bm25_index::search` answers with — a model told "no note
         // matched" would conclude the project has none and stop looking.
-        let outcome = require_open_project(&self.app).and_then(|indexer| {
+        let outcome = ready.and_then(|()| require_open_project(&self.app)).and_then(|indexer| {
             let root = require_stored_root(&self.app, &self.session)?;
             search(&indexer, &root, &args)
         });
@@ -377,13 +381,10 @@ impl<R: tauri::Runtime> rig::tool::PortableTool for NoteSearchTool<R> {
         error.to_execution_error()
     }
 
-    fn call(
-        &self,
-        arguments: Self::Args,
-    ) -> impl std::future::Future<Output = Result<Self::Output, Self::Error>> + Send {
-        // NST-FR-17: an in-memory lookup against the published snapshot plus the
-        // record reads it survived, so it resolves before the future is polled
-        // and waits on no index pass.
-        std::future::ready(self.run(arguments))
+    async fn call(&self, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+        // NST-FR-17, TLC-FR-VAZY: after the first build this is a lookup in memory, and it
+        // resolves on the first poll.
+        let ready = wait_for_index(&self.app, crate::bm25_index::IndexId::Notes).await;
+        self.run(ready, arguments)
     }
 }

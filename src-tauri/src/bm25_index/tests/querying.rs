@@ -403,3 +403,21 @@ fn chunks_and_hit_read_the_snapshot() {
     assert_eq!(hit.text, chunks[1].1);
     assert!(set.hit(IndexId::Tasks, &chunks[1].0, 0.5).is_none());
 }
+
+// BMI-FR-GCKY: the words on both sides of a line end or a tab are found, also in a text
+// with a character outside ASCII.
+#[test]
+fn a_line_end_separates_two_words() {
+    for text in
+        ["The relay has limits\nworktree\tteardown", "A — relay has limits\nworktree\tteardown"]
+    {
+        let set = pass(
+            &IndexSet::default(),
+            vec![artifact(IndexId::Spec, "a.md", text)],
+            PassScope::ARTIFACTS,
+        );
+        for word in ["limits", "worktree", "teardown", "é\nworktree\nsomething"] {
+            assert_eq!(search_snapshot(&set, &[IndexId::Spec], word, 5).len(), 1, "{word}: {text}");
+        }
+    }
+}

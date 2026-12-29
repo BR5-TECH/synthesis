@@ -59,22 +59,15 @@ fn the_excerpt_is_a_section_of_the_file_verbatim() {
     let root = fixture.app.state::<Bm25Indexer>().root().expect("mounted");
     let on_disk = std::fs::read_to_string(root.join(&matched.path)).unwrap();
 
-    // A contiguous span of the file, located exactly.
-    let start = on_disk
-        .find(matched.excerpt.as_str())
-        .expect("the excerpt is a span of the file itself, not something composed (SPS-FR-12)");
+    // The place of the section, and then a contiguous span of the file.
+    let (place, section) = matched.excerpt.split_once("\n\n").expect("a context line");
+    assert_eq!(place, "teardown", "BMI-FR-IFYH: the heading above the section");
+    let start = on_disk.find(section).expect("the rest is a span of the file (SPS-FR-12)");
 
-    // And a *complete* section, which is what rules out truncation. `contains`
-    // alone would accept any prefix, so a silently shortened excerpt would pass
-    // — and shortening it makes the "smaller than the file" check more true, not
-    // less. The boundaries are the claim: a section runs from its own heading to
+    // A complete section is what rules out truncation: it runs from its own heading to
     // the next heading of any level (BMI-FR-05).
-    assert!(
-        matched.excerpt.trim_start().starts_with('#'),
-        "an excerpt begins at its heading (SPS-FR-12): {:?}",
-        matched.excerpt,
-    );
-    let rest = &on_disk[start + matched.excerpt.len()..];
+    assert!(section.starts_with('#'), "it begins at its heading: {section:?}");
+    let rest = &on_disk[start + section.len()..];
     assert!(
         rest.is_empty() || rest.trim_start().starts_with('#'),
         "an excerpt runs to the next heading rather than to an arbitrary cut \

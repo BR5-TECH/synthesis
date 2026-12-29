@@ -81,6 +81,8 @@ pub(super) fn revision_of(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexDocument {
     pub id: String,
+    /// The file name, which a chunk of a `text` or `pdf` document names (BMI-FR-CZMJ).
+    pub name: String,
     pub format: DocumentFormat,
     /// The `revision` of the document in the snapshot (DCL-FR-SQEP).
     pub revision: Option<String>,
@@ -356,7 +358,13 @@ impl DocumentsCollection {
                     Err(DocumentsError::NoText) => Err("has no extractable text"),
                     Err(_) => Err("is unavailable"),
                 });
-                IndexDocument { text, id: entry.id, format: entry.format, revision: entry.revision }
+                IndexDocument {
+                    text,
+                    id: entry.id,
+                    name: entry.name,
+                    format: entry.format,
+                    revision: entry.revision,
+                }
             })
             .collect())
     }

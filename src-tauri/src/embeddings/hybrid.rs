@@ -115,7 +115,7 @@ mod tests {
                 index: IndexId::Spec,
                 file: FileRef { task_id: None, path: path.to_string() },
                 text: Ok(text.to_string()),
-                plain_text: false,
+                cut: Default::default(),
                 revision: None,
             })
             .collect();
@@ -167,7 +167,7 @@ mod tests {
         let b = fused.iter().find(|h| h.path == "specifications/b.md").unwrap();
         assert_eq!(b.node_id.as_deref(), Some("specifications/b.md"));
         assert_eq!(b.text, b_text);
-        assert!((b.score - 1.0 / 61.0).abs() < 1e-6);
+        assert!((b.score - 0.25 / 61.0).abs() < 1e-6);
     }
 
     // EMB-FR-CZND, EMB-FR-YLBN: a stored vector of old content is not used, so

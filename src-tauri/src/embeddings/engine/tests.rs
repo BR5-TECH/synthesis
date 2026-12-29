@@ -65,9 +65,7 @@ impl Fixture {
 fn working(files: &[(&str, &str)]) -> Chunks {
     let mut out = Chunks::new();
     for (path, text) in files {
-        for (ordinal, chunk) in
-            crate::bm25_index::chunk_file_text(text, false).into_iter().enumerate()
-        {
+        for (ordinal, chunk) in crate::bm25_index::chunk_text(text).into_iter().enumerate() {
             let id = crate::bm25_index::chunk_id(path, ordinal as u32);
             out.insert(id, Chunk { hash: layers::hash_text(&chunk), text: chunk });
         }
@@ -313,7 +311,7 @@ fn a_moved_root_tip_updates_the_root_layer_by_hash() {
     commit(&fx.repo, &[("specifications/b.md", new_b)]);
     let both = [("specifications/a.md", SPEC_A), ("specifications/b.md", new_b)];
     let outcome = run.eval(&mut store, &fx, &working(&both), &Chunks::new(), false, None).unwrap();
-    assert_eq!(run.take(), crate::bm25_index::chunk_file_text(new_b, false));
+    assert_eq!(run.take(), crate::bm25_index::chunk_text(new_b));
     let root = store.find_layer(LayerKind::Root, None).unwrap().unwrap();
     assert_eq!(root.tip.as_deref(), fx.facts().root_tip());
     assert_eq!(outcome.spec_chunks, 3);

@@ -30,7 +30,7 @@ fn artifact(index: IndexId, path: &str, text: &str) -> SourceFile {
         index,
         file: FileRef::artifact(path),
         text: Ok(text.to_string()),
-        plain_text: false,
+        cut: Cut::Markdown,
         revision: None,
     }
 }
@@ -41,7 +41,7 @@ fn task(task_id: &str, path: &str, text: &str) -> SourceFile {
         index: IndexId::Tasks,
         file: FileRef::task(task_id, path),
         text: Ok(text.to_string()),
-        plain_text: false,
+        cut: Cut::Markdown,
         revision: None,
     }
 }
@@ -52,7 +52,7 @@ fn unreadable(index: IndexId, path: &str, reason: &str) -> SourceFile {
         index,
         file: FileRef::artifact(path),
         text: Err(reason.to_string()),
-        plain_text: false,
+        cut: Cut::Markdown,
         revision: None,
     }
 }
@@ -148,6 +148,7 @@ fn indexed(root: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
     app
 }
 
+mod chunking;
 mod documents_index;
 mod indexing;
 mod notes_index;

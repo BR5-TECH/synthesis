@@ -187,8 +187,9 @@ The detail.
         !chunks[1].contains("## Intent"),
         "a heading must end the chunk above it, not nest inside it"
     );
-    assert!(chunks[2].starts_with("## Intent"));
-    assert!(chunks[3].starts_with("### Detail"));
+    // BMI-FR-IFYH
+    assert!(chunks[2].starts_with("Title\n\n## Intent"));
+    assert!(chunks[3].starts_with("Title › Intent\n\n### Detail"));
 }
 
 #[test]
@@ -215,66 +216,6 @@ More body.
     let chunks = chunk_text(text);
     assert_eq!(chunks.len(), 1, "the fence holds it together: {chunks:#?}");
     assert!(chunks[0].contains("cargo run"));
-}
-
-#[test]
-fn a_heading_less_file_splits_into_bounded_blocks_at_blank_lines() {
-    // BMI-FR-06: no file is ever one unbounded document, and a boundary falls
-    // at a blank line.
-    let paragraph = "lorem ipsum dolor sit amet ".repeat(40); // ~1080 chars
-    let text = std::iter::repeat_n(paragraph.trim(), 12).collect::<Vec<_>>().join("\n\n");
-    assert!(text.chars().count() > MAX_CHUNK_CHARS * 2);
-
-    let chunks = chunk_text(&text);
-    assert!(chunks.len() > 2, "a large file must not be one document");
-    for chunk in &chunks {
-        assert!(
-            chunk.chars().count() <= MAX_CHUNK_CHARS,
-            "every chunk is bounded: {} chars",
-            chunk.chars().count()
-        );
-        assert!(
-            !chunk.starts_with(' ') && !chunk.starts_with('\n'),
-            "a boundary falls at a blank line, not mid-whitespace"
-        );
-    }
-}
-
-#[test]
-fn one_heading_section_over_the_ceiling_is_split_further() {
-    // BMI-FR-06: the same rule applies inside a heading section.
-    // Paragraphs, so the split goes through the blank-line rule rather than
-    // through the hard-split fallback — those are two different code paths and
-    // BMI-FR-06 names this one.
-    let paragraph = "lorem ipsum dolor sit amet consectetur ".repeat(20);
-    let body = std::iter::repeat_n(paragraph.trim(), 15).collect::<Vec<_>>().join("\n\n");
-    let text = format!("# Title\n\n{body}");
-    assert!(text.chars().count() > MAX_CHUNK_CHARS);
-    let chunks = chunk_text(&text);
-    assert!(chunks.len() > 1, "an over-long section splits: {}", chunks.len());
-    for chunk in &chunks {
-        assert!(chunk.chars().count() <= MAX_CHUNK_CHARS);
-        assert!(
-            !chunk.trim_end().ends_with("consectetu"),
-            "a boundary falls between paragraphs, never mid-word: {chunk:?}"
-        );
-    }
-}
-
-#[test]
-fn a_single_paragraph_over_the_ceiling_is_hard_split_on_character_boundaries() {
-    // The one case with no blank line to cut at. Multi-byte characters must
-    // survive the cut.
-    let text = "ü".repeat(MAX_CHUNK_CHARS * 2 + 7);
-    let chunks = chunk_text(&text);
-    assert_eq!(chunks.len(), 3);
-    assert_eq!(chunks[0].chars().count(), MAX_CHUNK_CHARS);
-    assert_eq!(chunks[2].chars().count(), 7);
-    assert_eq!(
-        chunks.concat().chars().count(),
-        MAX_CHUNK_CHARS * 2 + 7,
-        "nothing was lost or duplicated at a boundary"
-    );
 }
 
 #[test]
@@ -447,17 +388,4 @@ fn a_file_that_becomes_unreadable_leaves_the_index() {
     );
     assert_eq!(second.file_count(IndexId::Spec), 0);
     assert!(search_snapshot(&second, &[], "teardown", 10).is_empty());
-}
-
-// BMI-FR-FEXG, CVL-FR-UGPP: a search gives a chunk to an agent, and no chunk of a
-// Markdown file or of a plain text holds a piece of an embedded picture.
-#[test]
-fn no_chunk_holds_a_piece_of_an_embedded_picture() {
-    let encoded = "iVBORw0KGgoAAAAN+ui/".repeat(1_000);
-    let text = format!("# Start\n\nBefore ![a](data:image/png;base64,{encoded}) after.\n");
-    for chunks in [chunk_text(&text), super::super::documents::chunk_plain_text(&text)] {
-        assert_eq!(chunks.len(), 1, "{chunks:?}");
-        assert!(chunks[0].contains("-left-out]) after."), "{chunks:?}");
-        assert!(!chunks[0].contains("ui/"), "{chunks:?}");
-    }
 }

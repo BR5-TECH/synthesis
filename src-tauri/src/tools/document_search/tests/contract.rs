@@ -57,6 +57,7 @@ fn a_match_carries_exactly_the_documented_fields_and_no_path() {
 #[test]
 fn refusals_have_the_documented_kinds_and_messages() {
     let fixture = DocFixture::new();
+    fixture.sync();
     for query in ["", "   \n\t"] {
         let error = refusal(&fixture, query);
         assert_eq!(error, ToolRefusal::InvalidArguments(EMPTY_DOCUMENT_QUERY));

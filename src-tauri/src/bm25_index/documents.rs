@@ -13,7 +13,7 @@ use crate::project_scope::ProjectStores;
 
 use crate::documents::{DocumentFormat, DocumentsCollection};
 
-use super::{FileRef, IndexId, SourceFile, MAX_FILE_BYTES};
+use super::{Cut, FileRef, IndexId, SourceFile, MAX_FILE_BYTES};
 
 /// The skip reason of a document the collection did not read because it was
 /// unchanged (BMI-FR-MWFJ).
@@ -68,45 +68,12 @@ pub(super) fn collect_documents<R: tauri::Runtime>(
                 // not, the document is skipped, never indexed empty.
                 None => Err(UNCHANGED.to_string()),
             },
-            // BMI-FR-FGGU: only a `markdown` document has headings to cut at.
-            plain_text: document.format != DocumentFormat::Markdown,
+            cut: match document.format {
+                DocumentFormat::Markdown => Cut::Markdown,
+                DocumentFormat::Text => Cut::Text(document.name),
+                DocumentFormat::Pdf => Cut::Pdf(document.name),
+            },
             revision: document.revision,
         })
         .collect()
-}
-
-/// BMI-FR-FGGU: split a `text` or `pdf` document into blocks no longer than
-/// `MAX_CHUNK_CHARS`, cut at blank lines. A line that starts with `#` is not a
-/// heading here, because a plain text file has none and extracted PDF text
-/// carries no Markdown.
-pub(super) fn chunk_plain_text(text: &str) -> Vec<String> {
-    // BMI-FR-FEXG: as in `chunk_text`.
-    let reduced = crate::document_images::reduce(text);
-    let text = reduced.text.as_str();
-    let normalised;
-    let text = if text.contains('\r') {
-        normalised = text.replace("\r\n", "\n").replace('\r', "\n");
-        normalised.as_str()
-    } else {
-        text
-    };
-    super::bound_to_blocks(text).into_iter().filter(|block| !block.trim().is_empty()).collect()
-}
-
-#[cfg(test)]
-mod chunk_ceiling {
-    use super::super::MAX_CHUNK_CHARS;
-    use super::*;
-
-    // BMI-FR-FGGU: no block exceeds the chunk ceiling, and a `#` line stays in
-    // the block it belongs to.
-    #[test]
-    fn plain_text_blocks_respect_the_ceiling_and_ignore_headings() {
-        let paragraph = "word ".repeat(300);
-        let text = format!("# not a heading\n\n{paragraph}\n\n{paragraph}\n\n{paragraph}");
-        let blocks = chunk_plain_text(&text);
-        assert!(blocks.len() > 1);
-        assert!(blocks.iter().all(|b| b.chars().count() <= MAX_CHUNK_CHARS));
-        assert!(blocks[0].starts_with("# not a heading"));
-    }
 }

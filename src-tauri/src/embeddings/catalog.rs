@@ -306,7 +306,7 @@ mod tests {
     // change of this digest without a new `SCHEMA_VERSION` is a defect: the
     // stored vectors would mix two prefix sets.
     #[test]
-    fn a_change_of_the_prefixes_needs_a_new_schema_version() {
+    fn a_change_of_the_prefixes_or_the_chunks_needs_a_new_schema_version() {
         let mut text = String::new();
         // Only the models with a prefix: a new model with none changes nothing.
         for spec in all_specs().into_iter().filter(|spec| spec.prefixes != Prefixes::default()) {
@@ -315,10 +315,17 @@ mod tests {
                 spec.entry.id, spec.prefixes.query, spec.prefixes.passage
             ));
         }
+        // The root layer keeps its chunks while its commit stays, so a change of the rules
+        // that divide a text needs a new version too.
+        let item = "1. **ABC-FR-1** It has one more row. See e.g. the limit.\n    - *Why:* x\n";
+        let table =
+            format!("| Key | Meaning |\n|---|---|\n{}", "| k | one more value |\n".repeat(60));
+        let sample = format!("# Top\n\nIntro.\n\n## Rules\n\n{}\n{table}", item.repeat(40));
+        text.push_str(&crate::bm25_index::chunk_text(&sample).join("\u{0}"));
         let digest = crate::fs::sha256_bytes(text.as_bytes());
         assert_eq!(
             (super::super::store::SCHEMA_VERSION, digest.as_str()),
-            ("2", PREFIX_DIGEST),
+            ("3", PREFIX_DIGEST),
             "update SCHEMA_VERSION and this digest together"
         );
     }
@@ -349,5 +356,5 @@ mod tests {
     }
 
     /// The digest of the prefixes that schema version 2 was built with.
-    const PREFIX_DIGEST: &str = "2a4069fefb421ace914edf6bea331baaa3e1376c063dc8e7f8709167b2642759";
+    const PREFIX_DIGEST: &str = "ee0c30b259b70c30fe7440897a5172947f93a24307a0f85babe0d745d69cb0c4";
 }

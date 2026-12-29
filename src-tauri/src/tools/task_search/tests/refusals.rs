@@ -35,25 +35,11 @@ fn no_match_is_an_empty_success() {
     assert!(fixture.search("nonexistentterm", None).is_empty());
 
     let bare = TaskFixture::new();
+    bare.reindex();
     assert!(
         bare.search("teardown", None).is_empty(),
         "a worktree with no task succeeds rather than refusing"
     );
-}
-
-/// DST-FR-18: a call made while a build is still in flight answers from what has
-/// been indexed so far rather than blocking.
-///
-/// [`block_on`] panics on a `Pending`, so every call in this file already
-/// asserts the non-blocking half; this one covers the un-indexed project.
-#[test]
-fn never_blocks_on_an_index_pass() {
-    let fixture = TaskFixture::new();
-    fixture.task("unindexed", "# Plan\n\nteardown\n");
-    // No reindex at all: the tasks index has never seen this prompt.
-    assert!(fixture.search("teardown", None).is_empty(), "answers from the index as it stands");
-    fixture.reindex();
-    assert_eq!(fixture.search("teardown", None).len(), 1);
 }
 
 /// DST-FR-19: a rewritten prompt reaches the tool on the next pass, in both

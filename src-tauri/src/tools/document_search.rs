@@ -27,8 +27,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
-    EMPTY_DOCUMENT_QUERY,
+    bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project,
+    wait_for_index, ToolRefusal, EMPTY_DOCUMENT_QUERY,
 };
 use crate::bm25_index::{self, Bm25Indexer, IndexId};
 use crate::documents::{Availability, DocumentsCollection};
@@ -46,7 +46,7 @@ mod tests;
 pub const NAME: &str = "search_documents";
 
 /// SDT-FR-JMSA: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Search for Documents: find the reference documents the user selected for this project that are most relevant to a topic, ranked by how well each document's text matches the meaning and the words of what you describe. Use this to discover what the user's PDF, Markdown, and text references say about a subject, wherever those files live on the machine. Returns the best matches first, each with the document's id, its name, the folder it sits in, its format, a short passage that matched, and a score that orders this result set. Each document appears at most once. Pass the id to Get Document to read the document. Only the user's selected documents are searched — not specifications, not tasks, not notes, not project files. Nothing that is found is changed. Returns an empty list when nothing matches, which means no selected document bears on that topic.";
+pub const DESCRIPTION: &str = "Search for Documents: find the reference documents the user selected for this project that are most relevant to a topic, ranked by how well each document's text matches the meaning and the words of what you describe. Use this to discover what the user's PDF, Markdown, and text references say about a subject, wherever those files live on the machine. Returns the best matches first, each with the document's id, its name, the folder it sits in, its format, the passage that matched, and a score that orders this result set. Each document appears at most once. Pass the id to Get Document to read the document. Only the user's selected documents are searched — not specifications, not tasks, not notes, not project files. Nothing that is found is changed. Returns an empty list when nothing matches, which means no selected document bears on that topic.";
 
 const QUERY_DESCRIPTION: &str = "A plain description of the topic you want reference documents about, in your own words. For example: 'how the vendor API rate limits requests'.";
 
@@ -62,7 +62,7 @@ pub const MAX_LIMIT: i64 = 20;
 const OVERFETCH_FACTOR: usize = 10;
 
 /// SDT-FR-PJKE: the most characters a snippet carries, ellipsis included.
-pub const SNIPPET_LIMIT: usize = 600;
+pub const SNIPPET_LIMIT: usize = 2_000;
 
 /// How long a `query` may be before a record carries only its head
 /// (SDT-FR-KRWA).
@@ -290,10 +290,14 @@ impl<R: tauri::Runtime> SearchDocumentsTool<R> {
     }
 
     /// The whole call, with its logging (TLC-FR-14, SDT-FR-QSKI).
-    fn run(&self, args: SearchDocumentsArgs) -> Result<SearchDocumentsOutput, ToolRefusal> {
+    fn run(
+        &self,
+        ready: Result<(), ToolRefusal>,
+        args: SearchDocumentsArgs,
+    ) -> Result<SearchDocumentsOutput, ToolRefusal> {
         // SDT-FR-GGYO: with no project open, the shared refusal rather than the
         // empty list the index answers with.
-        let outcome = require_open_project(&self.app).and_then(|indexer| {
+        let outcome = ready.and_then(|()| require_open_project(&self.app)).and_then(|indexer| {
             let collection = self
                 .app
                 .try_project_store::<DocumentsCollection>()
@@ -348,12 +352,10 @@ impl<R: tauri::Runtime> rig::tool::PortableTool for SearchDocumentsTool<R> {
         error.to_execution_error()
     }
 
-    fn call(
-        &self,
-        arguments: Self::Args,
-    ) -> impl std::future::Future<Output = Result<Self::Output, Self::Error>> + Send {
-        // SDT-FR-AMNB: one in-memory lookup and one collection lookup per hit,
-        // so it resolves before the future is polled and waits on no pass.
-        std::future::ready(self.run(arguments))
+    async fn call(&self, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+        // SDT-FR-AMNB, TLC-FR-VAZY: after the first build this is a lookup in memory, and it
+        // resolves on the first poll.
+        let ready = wait_for_index(&self.app, crate::bm25_index::IndexId::Documents).await;
+        self.run(ready, arguments)
     }
 }

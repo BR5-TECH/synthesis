@@ -143,7 +143,7 @@ describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
       property.mockRestore();
     }
     expect(written.length).toBeGreaterThan(0);
-    expect(written.filter((src) => src.includes("example.com"))).toEqual([]);
+    expect(written.filter((src) => !src.startsWith("data:"))).toEqual([]);
   });
 
   it("DTV-FR-SPUB: an image file of the project is read with the path of the document", async () => {

@@ -17,8 +17,11 @@ Participant =
       login,                 // GitHub account login; the empty string on the local participant (CMS-FR-HTOA)
       display_name?,         // the account's display name, absent when GitHub reports none;
                              //   "Me" on the local participant
-      email? }               // the account's email, absent when GitHub reports none;
+      email?,                // the account's email, absent when GitHub reports none;
                              //   always absent on the local participant
+      account_id?            // host and number of the account (CMS-FR-SEBV); absent where it is not known,
+                             //   and always on the local participant
+    }
   | { kind: "agent",
       agent_id,              // stable id of the agent, e.g. an `AGR-agent-registry.md` agent id
       handle,                // short display handle — an agent's nickname, e.g. "arch"
@@ -268,6 +271,7 @@ Errors are typed: `no_project_open`, `store_unavailable`, `discussion_not_found`
 10. **CMS-FR-10** A discussion's `created_at` is the `at` of its opening event and its `updated_at` is the `at` of the latest event folded into it. Neither is ever rewritten, because no event is.
 11. **CMS-FR-11** Every write command resolves the acting human `Participant` before appending anything and stamps it into the event as `by`. The identity is never supplied by the caller and is never re-resolved afterwards, so no frontend call attributes a comment to someone else and a later change of GitHub token rewrites no authorship. Resolution and fragment events stamp the same participant.
 12. **CMS-FR-12** The human identity is read through `GTS-github-token-storage.md`'s `resolve_github_identity_if_stored()` (GTS-FR-ZKOD). A returned GitHub account is stamped as it is. `None`, which means that no token is stored, resolves the local participant (CMS-FR-HTOA). `identity_selection_required`, `github_unreachable`, and `keychain_unavailable` are each returned as their own typed error, nothing is written, and the log is byte-for-byte what it was.
+12. **CMS-FR-SEBV** A human participant of a GitHub account carries `account_id` where the identity gives one (per `GTS-github-token-storage.md` GTS-FR-IPFI). A line without the field reads as an account whose number is not known.
 13. **CMS-FR-13** `resolve_comment_author_identity()` returns that same participant without writing anything, and refuses with the same typed distinction. It is what lets `../ui/CMT-comments.md` CMT-FR-24 decide whether commenting is possible before the author has typed anything.
 14. **CMS-FR-14** `open_discussion(target, fragment_target, body, attachments)` appends a `discussion_opened` event and a `comment_added` event carrying `body` and the stored form of `attachments`, both in one append, and returns the folded discussion. A new discussion is never created empty.
 15. **CMS-FR-15** A discussion whose folded events include no `comment_added`, or no opening event (CMS-FR-05, CMS-FR-83), is not returned by any command.

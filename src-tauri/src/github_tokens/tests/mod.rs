@@ -91,6 +91,7 @@ impl FakeVerifier {
                 login: login.to_string(),
                 display_name: display_name.map(|s| s.to_string()),
                 email: email.map(|s| s.to_string()),
+                account_number: Some(7),
                 scopes: scopes.iter().map(|s| s.to_string()).collect(),
             },
         );
@@ -112,6 +113,7 @@ impl FakeVerifier {
                 login: login.to_string(),
                 display_name: None,
                 email: None,
+                account_number: Some(7),
                 scopes: scopes.iter().map(|s| s.to_string()).collect(),
             },
         );

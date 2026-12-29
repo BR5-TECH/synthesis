@@ -8,6 +8,7 @@ use tauri::{AppHandle, Runtime};
 
 use super::notices::{self, Notice};
 use super::{labels, standing, topics};
+use crate::actors::Actor;
 use crate::agent_conversations::Roots;
 use crate::comments::{self, one_line, Discussion, DiscussionTarget};
 use crate::fs::RootFs;
@@ -118,6 +119,9 @@ pub struct DecisionEntry {
     pub outcome: DecisionOutcome,
     pub subject: DecisionSubject,
     pub words: String,
+    /// CTL-FR-TTEN: who decided. An entry of an earlier build has nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Actor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -327,6 +331,7 @@ fn write_entry<R: Runtime>(
         outcome,
         subject,
         words,
+        by: crate::actors::present_person(app),
         inbox_id: place.inbox_id,
         discussion_id: place.discussion_id,
         comment_id: place.comment_id,

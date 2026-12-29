@@ -21,6 +21,9 @@ pub enum Participant {
         display_name: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         email: Option<String>,
+        /// CMS-FR-SEBV: the host and the number of the account.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_id: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     Agent {
@@ -53,6 +56,7 @@ impl Participant {
             login: String::new(),
             display_name: Some(LOCAL_PARTICIPANT_NAME.to_string()),
             email: None,
+            account_id: None,
         }
     }
 
@@ -75,6 +79,7 @@ impl From<GithubIdentity> for Participant {
             login: identity.login,
             display_name: identity.display_name,
             email: identity.email,
+            account_id: identity.account_id,
         }
     }
 }

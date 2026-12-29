@@ -1,7 +1,7 @@
 ---
 title: Your data and security
 description: Where Synthesis keeps your work and your keys, what it commits and sends, and what an agent can do.
-specs: [SBS, SBY, RMS, FSA, GSS, ASV, MEM, LGC, GRS, EAC, CVL, RFT, CDT, MCT, GTC, RPR, RNV, TRS, AME]
+specs: [SBS, SBY, RMS, FSA, GSS, ASV, MEM, OKF, ACI, LGC, GRS, EAC, CVL, RFT, CDT, MCT, GTC, RPR, RNV, TRS, AME]
 ---
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -74,6 +74,8 @@ Synthesis never forces a push to a branch of yours. For a run on another compute
 | An MCP server that you add | What an agent gives to its tools |
 
 Gerald also reads past discussions when nobody works with him, to put his memory in order. This sends them to your AI provider. To stop it, turn off **Gerald learns while nobody works with him** in **Settings**, **Agents and tools**, **Memory**.
+
+The memory and the record of decisions name people by their GitHub account. They hold no email address. A file that you [export from the memory](/synthesis/extend/memory/#save-the-memory-to-a-file) also has these names.
 
 Semantic search works on your computer: only the download of its model uses the network. How a provider keeps your data is in the terms of that provider.
 

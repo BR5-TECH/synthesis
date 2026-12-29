@@ -30,7 +30,12 @@ const PROMPT: &str = "prompts/review.md";
 const ORIGINAL: &str = "# Review\n\nAlpha line.\n\nBeta line.\n";
 
 fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 fn agent() -> Participant {

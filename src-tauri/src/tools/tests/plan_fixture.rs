@@ -19,7 +19,7 @@ pub(crate) struct PlanFixture {
 }
 
 pub(crate) fn human() -> Participant {
-    Participant::Human { login: "author".into(), display_name: None, email: None }
+    Participant::Human { login: "author".into(), display_name: None, email: None, account_id: None }
 }
 
 pub(crate) fn agent() -> Participant {

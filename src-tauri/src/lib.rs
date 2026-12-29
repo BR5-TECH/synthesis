@@ -10,6 +10,7 @@
 #[cfg(feature = "desktop")]
 use tauri::Manager;
 
+pub mod actors;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;
@@ -725,6 +726,11 @@ pub(crate) fn commands(
         agent_memory::commands::list_agent_memory,
         agent_memory::commands::save_agent_memory_entry,
         agent_memory::commands::pin_agent_memory_entry,
+        agent_memory::commands::confirm_agent_memory_entry,
+        agent_memory::okf::commands::export_agent_memory,
+        agent_memory::okf::commands::preview_agent_memory_import,
+        agent_memory::okf::commands::import_agent_memory,
+        agent_memory::okf::commands::undo_agent_memory_import,
         agent_memory::commands::erase_agent_memory,
         agent_memory::commands::list_agent_memory_events,
         agent_memory::commands::undo_agent_memory_change,

@@ -3,7 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::*;
-use crate::agent_memory::model::MemoryError;
+use crate::actors::Actor;
+use crate::agent_memory::core::SimilarImport;
+use crate::agent_memory::model::{MemoryEntry, MemoryError};
 use crate::agent_memory::AgentMemory;
 use crate::conversation::{decisions, labels, topics, work};
 use crate::factory::maintainer::model::{ActionCause, MaintainerAction};
@@ -88,7 +90,8 @@ fn text_of(said: &[&comments::Comment]) -> String {
     let line = |c: &comments::Comment| {
         let writer = match &c.author {
             Participant::Agent { handle, .. } => format!("{handle} (an agent)"),
-            Participant::Human { login, .. } => format!("{login} (the author)"),
+            // DRM-FR-MIRN.
+            human => format!("{} (the author)", handle_of(human)),
         };
         format!("[{}] {writer}:\n{}", c.created_at, comments::visible_body(&c.body).trim())
     };
@@ -242,7 +245,11 @@ fn piece_of_lines(key: &str, about: &str, lines: Vec<(String, String, String)>) 
 }
 
 /// The decisions after the last one that was read.
-fn of_decisions(roots: &OwnedRoots, memory: &AgentMemory) -> Result<Option<Piece>, MemoryError> {
+fn of_decisions(
+    roots: &OwnedRoots,
+    memory: &AgentMemory,
+    present: Option<Actor>,
+) -> Result<Option<Piece>, MemoryError> {
     let all = decisions::read(&roots.store);
     let read = memory.read_mark(DECISIONS)?;
     let from = read.and_then(|id| all.iter().position(|d| d.id == id)).map_or(0, |at| at + 1);
@@ -250,9 +257,12 @@ fn of_decisions(roots: &OwnedRoots, memory: &AgentMemory) -> Result<Option<Piece
     let line = |d: &decisions::DecisionEntry| {
         let place = d.discussion_id.as_ref().map(|id| format!(" (discussion {id})"));
         let outcome = serde_json::to_value(d.outcome).unwrap_or_default();
+        // DRM-FR-MIRN.
+        let by = d.by.clone().map(|by| by.shown_as(present.as_ref()).name);
         format!(
-            "- decision {}, {}, {}, about {}: {}{}",
+            "- decision {}, by {}, {}, {}, about {}: {}{}",
             d.id,
+            by.as_deref().unwrap_or("a person who is not recorded"),
             d.at,
             outcome.as_str().unwrap_or_default(),
             d.subject.name,
@@ -269,6 +279,26 @@ fn of_decisions(roots: &OwnedRoots, memory: &AgentMemory) -> Result<Option<Piece
         }
     }
     Ok(piece_of_lines(DECISIONS, "what the author decided with a click or in words", lines))
+}
+
+/// DRM-FR-XQGS: what an import added beside entries that say nearly the same.
+fn of_imports(memory: &AgentMemory) -> Result<Vec<Piece>, MemoryError> {
+    let named = |e: &MemoryEntry| format!("[{}] {}: {}", e.id, e.title, e.body);
+    let piece = |import: SimilarImport| {
+        let line = |(entry, near): &(MemoryEntry, Vec<MemoryEntry>)| {
+            let near = near.iter().map(|e| format!("\n  similar: {}", named(e)));
+            format!("- imported {}{}", named(entry), near.collect::<String>())
+        };
+        Piece {
+            key: format!("import:{}", import.import_id),
+            mark: import.at.clone(),
+            at: import.at,
+            about: "entries that the author imported, and what they are similar to".into(),
+            text: import.pairs.iter().map(line).collect::<Vec<_>>().join("\n"),
+            more: false,
+        }
+    };
+    Ok(memory.similar_imports()?.into_iter().map(piece).collect())
 }
 
 /// MNT-FR-GIMW: the actions of the agent that have a result, in the order of the
@@ -355,7 +385,8 @@ pub(super) fn unread<R: tauri::Runtime>(
     let mut pieces = Vec::new();
     of_topics(roots, memory, quiet_hours, &mut pieces)?;
     of_discussions(roots, memory, quiet_hours, &mut pieces)?;
-    pieces.extend(of_decisions(roots, memory)?);
+    pieces.extend(of_decisions(roots, memory, crate::actors::present_person(app))?);
+    pieces.extend(of_imports(memory)?);
     pieces.extend(of_results(app, memory)?);
     pieces.extend(of_work(roots, memory)?);
     Ok(chosen(pieces))

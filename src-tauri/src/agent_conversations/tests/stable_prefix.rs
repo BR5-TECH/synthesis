@@ -88,6 +88,8 @@ fn keep(h: &Harness, scope: Scope, title: &str) -> String {
         body: format!("What {title} says."),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     let saved = memory_of(app, &owner, Some(&OwnedRoots::new(h.root(), h.root())))
         .remember(scope, draft, &[], &[], &Writer::author())

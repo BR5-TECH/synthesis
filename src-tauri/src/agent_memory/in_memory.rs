@@ -236,6 +236,7 @@ impl MemoryStore for InMemoryStore {
             EventsOf::Entry(id) => e.entry_id == id,
             EventsOf::Discussion(id) => e.discussion_id.as_deref() == Some(id),
             EventsOf::Dream(id) => e.dream_id.as_deref() == Some(id),
+            EventsOf::Import(id) => e.import_id.as_deref() == Some(id),
         };
         Ok(self.of(owner, |kept| kept.events.iter().filter(wanted).cloned().collect()))
     }

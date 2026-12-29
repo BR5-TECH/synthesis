@@ -233,6 +233,7 @@ fn a_rename_carries_the_renamed_artifacts_comment_threads_across() {
             login: "raver119".into(),
             display_name: None,
             email: None,
+            account_id: None,
         },
         "2026-01-01T00:00:00Z",
     )

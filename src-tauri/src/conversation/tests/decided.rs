@@ -176,6 +176,7 @@ fn a_decision_on_a_card_of_the_agent_asks_for_one_answer() {
         outcome,
         subject: crate::conversation::DecisionSubject::project(),
         words: "You merged Card vault".into(),
+        by: None,
         inbox_id: inbox.map(str::to_string),
         discussion_id: Some(w.id.clone()),
         comment_id: comment.map(str::to_string),

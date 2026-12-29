@@ -90,6 +90,8 @@ impl AgentMemory {
             turn_id: writer.turn_id.clone(),
             discussion_id: writer.discussion_id.clone(),
             before: None,
+            actor: self.actor_of(writer),
+            import_id: writer.import_id.clone(),
             undoes: writer.undoes.clone(),
             dream_id: writer.dream_id.clone(),
             reason: None,

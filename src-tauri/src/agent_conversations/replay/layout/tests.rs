@@ -21,7 +21,7 @@ fn agent(id: &str) -> Participant {
 }
 
 fn human() -> Participant {
-    Participant::Human { login: "ada".into(), display_name: None, email: None }
+    Participant::Human { login: "ada".into(), display_name: None, email: None, account_id: None }
 }
 
 impl Fixture {

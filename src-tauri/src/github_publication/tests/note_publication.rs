@@ -132,8 +132,12 @@ fn a_publication_deletes_the_discussion_of_the_note() {
     let (s, id) = note_session();
     let root = s.root();
     let machine = s.machine();
-    let by =
-        crate::comments::Participant::Human { login: "me".into(), display_name: None, email: None };
+    let by = crate::comments::Participant::Human {
+        login: "me".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    };
     crate::comments::get_or_create_note_discussion_in(
         &machine,
         &root,

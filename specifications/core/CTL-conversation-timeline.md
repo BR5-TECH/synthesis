@@ -8,6 +8,7 @@ The backend of the memory line of the Dashboard. An author who returns after a d
 
 ## Functional requirements
 1. **CTL-FR-YFYC** The **decision record** of a project is the append-only log `comments/decisions.jsonl` of the repository machine store. Each entry holds an id, the instant, the kind, the outcome, the subject with its name, the words of the decision, and, where they exist, the ids of the inbox item, the comment, the discussion, and the topic.
+1. **CTL-FR-TTEN** An entry holds the **person** who decided, as an actor of `ACI-actor-identity.md`. The core reads it with `present_person()` when it writes the entry. An entry with no person is not recorded (per ACI-FR-HRKN), and this delays no decision.
 2. **CTL-FR-JIAA** The kinds are `answer`, `go`, `start`, `approve`, `merge`, `send_back`, `restart`, `discard`, `edits`, `plan`, `queue`, `focus`, `follow_up`, `limit`, `resume`, and `topic`. The answers to one question set of a discussion are one `answer` about the project. The creation of tasks is a `plan`.
 3. **CTL-FR-XMCN** An entry is written after the operation of the author succeeded, from the desktop and from a remote client alike. An agent, the merge rule, an automatic start, and the Maintainer write no entry.
 4. **CTL-FR-YXNG** One act of the author writes one entry. A Go writes one entry of the kind `go`, and none for the approvals, tasks, and starts that it caused. An acceptance of several edits of one document writes one entry with their count. An acceptance of recommendations of the inbox writes one entry for each item.
@@ -48,6 +49,7 @@ DecisionEntry {
   id, at, kind, outcome,      // outcome: "done" | "refused" | "undone"
   subject,                    // { kind: "item" | "run" | "file" | "milestone" | "topic" | "project", ref, name }
   words,                      // CTL-FR-WDIJ
+  by?,                        // Actor of `ACI-actor-identity.md` (CTL-FR-TTEN)
   inbox_id?, discussion_id?, comment_id?, topic_id?, undoes?
 }
 

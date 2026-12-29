@@ -45,7 +45,12 @@ fn a_recorded_new_change_ends_the_turn_and_a_second_is_not_carried_out() {
         None,
         "@arch split it".into(),
         Vec::new(),
-        &Participant::Human { login: "raver119".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "raver119".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2026-01-01T00:00:00Z",
     )
     .expect("discussion");

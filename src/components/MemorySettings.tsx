@@ -1,57 +1,41 @@
 /**
  * The sections **Memory** and **Project memory** of the Settings window
- * (`specifications/ui/MMU-memory-ui.md` MMU-FR-FFHM to MMU-FR-ZNDB): what
+ * (`specifications/ui/MMU-memory-ui.md` MMU-FR-FFHM to MMU-FR-MHPD): what
  * Gerald remembers, as a list that the author can search, correct, and erase.
  * Each action applies at once.
  */
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import { memoryErrorMessage } from "../api/memory";
-import { isImeComposing } from "../imeComposition";
 import { logInfo, logWarn } from "../logging";
+import { formatSectionAddress } from "../settingsWindow";
 import type {
-  MemoryDraft,
-  MemoryEntry,
-  MemoryKind,
+  ImportResult,
   MemoryScope,
   MemorySettings as Switches,
   MemoryStatus,
   RecalledEntry,
 } from "../types";
 import { Icon } from "./icons";
+import { LOCAL } from "./memory/facts";
+import { MemoryExport } from "./memory/MemoryExport";
+import { MemoryImport } from "./memory/MemoryImport";
+import { Confirm, EntryForm, EntryRow, useReturnFocus } from "./memory/MemoryRow";
+import { usePresentPerson } from "./memory/usePresentPerson";
 import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
 
-const KINDS: Record<MemoryKind, string> = {
-  preference: "Preference",
-  decision: "Decision",
-  fact: "Fact",
-  practice: "Practice",
-  observation: "Observation",
-};
 const STATUSES: { value: MemoryStatus | "all"; label: string }[] = [
   { value: "active", label: "Active" },
   { value: "superseded", label: "Replaced" },
   { value: "retired", label: "Forgotten" },
   { value: "all", label: "All" },
 ];
-const STATUS_WORDS: Record<MemoryStatus, string> = {
-  active: "",
-  superseded: "Replaced",
-  retired: "Forgotten",
-};
-
 /** MMU-FR-PSDP: a memory line asked for one entry. */
 export interface MemoryEntryRequest {
   entryId: string;
   nonce: number;
 }
-
-const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
-const dayOf = (at: string) => new Date(at).toLocaleDateString(undefined, DAY);
-/** An end date is a day of the calendar, and the same one in each time zone. */
-const lastDayOf = (at: string) =>
-  new Date(at).toLocaleDateString(undefined, { ...DAY, timeZone: "UTC" });
 
 /** The two switches (MMU-FR-CNEW). */
 function MemorySwitches() {
@@ -110,316 +94,6 @@ function MemorySwitches() {
   );
 }
 
-/** MMU-FR-NIAJ: the fields of a new entry, or of one that is edited in place. */
-function EntryForm({
-  scope,
-  entry,
-  onDone,
-}: {
-  scope: MemoryScope;
-  entry: MemoryEntry | null;
-  /** With the saved entry, or null for a cancel. */
-  onDone: (saved: MemoryEntry | null) => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState<MemoryDraft>({
-    kind: entry?.kind ?? (scope === "author" ? "preference" : "decision"),
-    title: entry?.title ?? "",
-    body: entry?.body ?? "",
-    expiresAt: entry?.expiresAt?.slice(0, 10) ?? null,
-  });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const title = useRef<HTMLInputElement>(null);
-  useEffect(() => title.current?.focus(), []);
-
-  const save = () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    api
-      .saveAgentMemoryEntry(scope, draft, entry?.id ?? null)
-      .then((saved) => {
-        logInfo(["frontend"], "a memory entry was saved", { scope, isNew: entry === null });
-        onDone(saved);
-      })
-      // MMU-FR-ZNDB: the text stays in the field.
-      .catch((e) => {
-        setError(memoryErrorMessage(e));
-        setBusy(false);
-      });
-  };
-
-  return (
-    <form
-      className="mem-form"
-      aria-label={entry ? `Edit ${entry.title}` : "New entry"}
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !isImeComposing(e)) {
-          e.stopPropagation();
-          onDone(null);
-        }
-      }}
-    >
-      <div className="mem-form__line">
-        <select
-          className="select select--sm"
-          aria-label="Kind"
-          value={draft.kind}
-          onChange={(e) => setDraft({ ...draft, kind: e.target.value as MemoryKind })}
-        >
-          {Object.entries(KINDS)
-            // MEM-FR-TNXU: the application and the agent write the observations.
-            .filter(([value]) => value !== "observation" || entry?.kind === "observation")
-            .map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <input
-          ref={title}
-          className="input"
-          aria-label="Title"
-          placeholder="What it is about"
-          maxLength={120}
-          value={draft.title}
-          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-        />
-      </div>
-      <textarea
-        className="textarea"
-        aria-label="Text"
-        aria-describedby={error ? `${id}-error` : undefined}
-        placeholder="What Gerald must know, in words that make sense later"
-        rows={3}
-        maxLength={1000}
-        value={draft.body}
-        onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-      />
-      {error && (
-        <p className="set-error" role="alert" id={`${id}-error`}>
-          {error}
-        </p>
-      )}
-      <div className="mem-form__line">
-        <label className="mem-form__end">
-          True until
-          <input
-            className="input"
-            type="date"
-            value={draft.expiresAt ?? ""}
-            onChange={(e) => setDraft({ ...draft, expiresAt: e.target.value || null })}
-          />
-        </label>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => onDone(null)}>
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="btn btn--primary btn--sm"
-          disabled={!draft.title.trim() || !draft.body.trim()}
-        >
-          Save
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/**
- * MMU-FR-MLWU: a question in the place of the actions that asked it. `Keep`
- * stands last, below the pointer that asked, so that a double click erases
- * nothing.
- */
-function Confirm({
-  question,
-  action,
-  onAnswer,
-}: {
-  question: string;
-  action: string;
-  onAnswer: (yes: boolean) => void;
-}) {
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => keep.current?.focus(), []);
-  return (
-    <div
-      className="mem-confirm"
-      role="group"
-      aria-label={question}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.stopPropagation();
-        onAnswer(false);
-      }}
-    >
-      <span>{question}</span>
-      <div className="mem-confirm__answers">
-        <button type="button" className="btn btn--danger btn--sm" onClick={() => onAnswer(true)}>
-          {action}
-        </button>
-        <button
-          ref={keep}
-          type="button"
-          className="btn btn--default btn--sm mem-confirm__keep"
-          onClick={() => onAnswer(false)}
-        >
-          Keep
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Gives the focus back to the control that opened a form or a question. The
- * control comes back with the change of mode, so the focus waits for it.
- */
-function useReturnFocus<Mode extends string>(mode: Mode | "read") {
-  const controls = useRef(new Map<string, HTMLButtonElement | null>());
-  const before = useRef(mode);
-  useEffect(() => {
-    if (mode === "read" && before.current !== "read") {
-      controls.current.get(before.current)?.focus();
-    }
-    before.current = mode;
-  }, [mode]);
-  return (name: Mode) => (control: HTMLButtonElement | null) => {
-    controls.current.set(name, control);
-  };
-}
-
-function EntryRow({
-  scope,
-  recalled,
-  shown,
-  onChanged,
-  onErased,
-}: {
-  scope: MemoryScope;
-  recalled: RecalledEntry;
-  /** MMU-FR-PSDP: this entry was asked for. */
-  shown: boolean;
-  onChanged: () => void;
-  onErased: () => void;
-}) {
-  const { entry, needsCheck } = recalled;
-  const [mode, setMode] = useState<"read" | "edit" | "erase">("read");
-  const [error, setError] = useState<string | null>(null);
-  const row = useRef<HTMLLIElement>(null);
-  const opener = useReturnFocus<"edit" | "erase">(mode);
-  const active = entry.status === "active";
-
-  useEffect(() => {
-    if (!shown) return;
-    row.current?.scrollIntoView?.({ block: "center" });
-    row.current?.focus({ preventScroll: true });
-  }, [shown]);
-
-  const run = (call: Promise<unknown>, done = onChanged) => {
-    setError(null);
-    call.then(done).catch((e) => setError(memoryErrorMessage(e)));
-  };
-
-  if (mode === "edit") {
-    return (
-      <li className="mem-row">
-        <EntryForm
-          scope={scope}
-          entry={entry}
-          onDone={(saved) => {
-            setMode("read");
-            if (saved) onChanged();
-          }}
-        />
-      </li>
-    );
-  }
-  const facts = [
-    `Confirmed ${dayOf(entry.confirmedAt)}`,
-    entry.expiresAt && `true until ${lastDayOf(entry.expiresAt)}`,
-    entry.discussionId && "from a discussion",
-    STATUS_WORDS[entry.status],
-  ].filter(Boolean);
-  return (
-    <li
-      ref={row}
-      className="mem-row"
-      tabIndex={-1}
-      data-testid="memory-row"
-      data-status={entry.status}
-      data-shown={shown || undefined}
-    >
-      <div className="mem-row__text">
-        <div className="mem-row__title">
-          <span className="mem-row__kind">{KINDS[entry.kind]}</span>
-          {entry.title}
-        </div>
-        <div className="mem-row__body">{entry.body}</div>
-        <div className="mem-row__facts">{facts.join(", ")}</div>
-        {needsCheck.map((source) => (
-          <div key={`${source.kind}:${source.ref}`} className="mem-row__check">
-            <Icon.Warning size={12} aria-hidden="true" />
-            {source.state === "gone" ? "Source is gone" : "Source changed"}: {source.ref}
-          </div>
-        ))}
-        {error && <SettingsError>{error}</SettingsError>}
-      </div>
-      {mode === "erase" ? (
-        <Confirm
-          question="Erase it for good? This can not be undone."
-          action="Erase"
-          onAnswer={(yes) => {
-            setMode("read");
-            if (yes) run(api.eraseAgentMemory(scope, entry.id), onErased);
-          }}
-        />
-      ) : (
-        <div className="mem-row__actions">
-          {active && (
-            <>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                aria-pressed={entry.pinned}
-                aria-label={`Pin ${entry.title}`}
-                title="A pinned entry stays when the memory is full"
-                onClick={() => run(api.pinAgentMemoryEntry(scope, entry.id, !entry.pinned))}
-              >
-                {entry.pinned ? "Pinned" : "Pin"}
-              </button>
-              <button
-                ref={opener("edit")}
-                type="button"
-                className="btn btn--ghost btn--sm"
-                aria-label={`Edit ${entry.title}`}
-                onClick={() => setMode("edit")}
-              >
-                Edit
-              </button>
-            </>
-          )}
-          <button
-            ref={opener("erase")}
-            type="button"
-            className="btn btn--ghost btn--icon btn--sm"
-            aria-label={`Erase ${entry.title}`}
-            title="Erase"
-            onClick={() => setMode("erase")}
-          >
-            <Icon.X size={12} />
-          </button>
-        </div>
-      )}
-    </li>
-  );
-}
-
 /** MMU-FR-MLWU: what **Erase all** removes, of `total` entries with `active` ones. */
 function eraseAllQuestion(scope: MemoryScope, active: number, total: number): string {
   const entries = total === 1 ? "the one entry" : `all ${total} entries`;
@@ -429,6 +103,82 @@ function eraseAllQuestion(scope: MemoryScope, active: number, total: number): st
     scope === "project" && "the record of recent work",
   ].filter(Boolean);
   return `Erase ${parts.join(", and ")}? This can not be undone.`;
+}
+
+/** MMU-FR-DNFB: with no token, the memory names nobody. */
+function ConnectGithub() {
+  const open = () =>
+    void api.openSettingsWindow(formatSectionAddress("global", "github")).catch((e) =>
+      logWarn(["frontend"], "Settings window could not be opened", { error: String(e) }),
+    );
+  return (
+    <div className="mem-note" data-testid="memory-no-github">
+      <span>
+        The memory records people as “Me” until GitHub is connected. Connect it, and each decision
+        has a name.
+      </span>
+      <button type="button" className="btn btn--default btn--sm" onClick={open}>
+        Connect GitHub
+      </button>
+    </div>
+  );
+}
+
+const counted = (count: number, word: string) =>
+  `${count} ${count === 1 ? "entry" : "entries"} ${word}`;
+
+/** MMU-FR-BBCO: what an import did, with its undo. */
+function ImportDone({
+  scope,
+  done,
+  onUndone,
+}: {
+  scope: MemoryScope;
+  done: ImportResult;
+  onUndone: () => void;
+}) {
+  const [undone, setUndone] = useState<{ undone: number; stayed: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const line = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setUndone(null);
+    setError(null);
+  }, [done]);
+  const undo = () => {
+    // The action goes away with the answer, and the line stays.
+    line.current?.focus();
+    setError(null);
+    api.undoAgentMemoryImport(scope, done.importId).then(
+      (result) => {
+        logInfo(["frontend"], "a memory import was undone", { scope, ...result });
+        setUndone(result);
+        onUndone();
+      },
+      (e) => setError(memoryErrorMessage(e)),
+    );
+  };
+  const did = [
+    counted(done.added, "added"),
+    done.updated > 0 && `${done.updated} updated`,
+    done.leftOut > 0 && `${done.leftOut} left out, because the memory changed`,
+  ].filter(Boolean);
+  return (
+    <div ref={line} className="mem-done" role="status" tabIndex={-1} data-testid="memory-imported">
+      <span>
+        {undone === null
+          ? `${did.join(", ")}.`
+          : undone.stayed === 0
+            ? "The import is undone."
+            : `The import is undone. ${counted(undone.stayed, "stayed")}, because of a later change.`}
+        {error && <SettingsError>{error}</SettingsError>}
+      </span>
+      {undone === null && (
+        <button type="button" className="btn btn--default btn--sm" onClick={undo}>
+          Undo import
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** MMU-FR-FFHM: the entries of one scope. */
@@ -446,6 +196,13 @@ function MemoryList({
   /** MMU-FR-MLWU: how many entries the section has, whatever their status. */
   const [total, setTotal] = useState(0);
   const [mode, setMode] = useState<"read" | "add" | "erase">("read");
+  /** MMU-FR-MMEF, MMU-FR-KTYW: the open dialog. */
+  const [dialog, setDialog] = useState<"export" | "import" | null>(null);
+  const [exported, setExported] = useState<{ path: string; count: number } | null>(null);
+  const [imported, setImported] = useState<ImportResult | null>(null);
+  const present = usePresentPerson();
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
   const latest = useRef(0);
   const add = useRef<HTMLButtonElement | null>(null);
   const opener = useReturnFocus<"add" | "erase">(mode);
@@ -506,6 +263,25 @@ function MemoryList({
       testId="memory-list"
       title={scope === "author" ? "What Gerald knows about you" : "What Gerald knows about this project"}
       action={
+        <>
+        <button
+          ref={importButton}
+          type="button"
+          className="btn btn--ghost btn--sm"
+          disabled={error !== null}
+          onClick={() => setDialog("import")}
+        >
+          Import…
+        </button>
+        <button
+          ref={exportButton}
+          type="button"
+          className="btn btn--ghost btn--sm"
+          disabled={error !== null || total === 0}
+          onClick={() => setDialog("export")}
+        >
+          Export…
+        </button>
         <button
           ref={(control) => {
             add.current = control;
@@ -518,8 +294,42 @@ function MemoryList({
         >
           <Icon.Plus size={12} /> Add
         </button>
+        </>
       }
     >
+      {dialog === "export" && (
+        <MemoryExport
+          scope={scope}
+          returnFocus={exportButton.current}
+          onClose={() => setDialog(null)}
+          onDone={(done) => {
+            setDialog(null);
+            setExported(done);
+          }}
+        />
+      )}
+      {dialog === "import" && (
+        <MemoryImport
+          scope={scope}
+          returnFocus={importButton.current}
+          onClose={() => setDialog(null)}
+          onDone={(done) => {
+            setDialog(null);
+            setImported(done);
+            read();
+          }}
+        />
+      )}
+      {present === LOCAL && <ConnectGithub />}
+      {exported && (
+        <div className="mem-done" role="status">
+          <span>
+            {exported.count === 1 ? "1 entry was" : `${exported.count} entries were`} written to{" "}
+            {exported.path.split(/[\\/]/).pop()}.
+          </span>
+        </div>
+      )}
+      {imported && <ImportDone scope={scope} done={imported} onUndone={read} />}
       <div className="mem-filter">
         <input
           className="input"
@@ -573,6 +383,7 @@ function MemoryList({
               key={recalled.entry.id}
               scope={scope}
               recalled={recalled}
+              present={present}
               shown={request?.entryId === recalled.entry.id}
               onChanged={read}
               onErased={erased}

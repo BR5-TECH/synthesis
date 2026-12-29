@@ -33,7 +33,7 @@ mod updating;
 const AT: &str = "2026-03-01T10:00:00Z";
 
 pub(super) fn human() -> Participant {
-    Participant::Human { login: "author".into(), display_name: None, email: None }
+    Participant::Human { login: "author".into(), display_name: None, email: None, account_id: None }
 }
 
 pub(super) fn agent() -> Participant {

@@ -38,7 +38,12 @@ fn open(h: &Harness, stream: &str, fragment: Option<FragmentTarget>) -> Discussi
         fragment,
         "@arch what is missing?".into(),
         Vec::new(),
-        &Participant::Human { login: "raver119".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "raver119".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2026-01-01T00:00:00Z",
     )
     .expect("discussion")
@@ -444,7 +449,12 @@ fn the_history_of_a_change_turn_ends_with_the_split() {
         &thread.id,
         "answer-1".into(),
         "@arch why part one?".into(),
-        &Participant::Human { login: "raver119".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "raver119".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2999-01-01T00:00:00Z",
     )
     .expect("answer");

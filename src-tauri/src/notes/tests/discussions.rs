@@ -185,6 +185,7 @@ fn nothing_can_be_created_for_a_deleted_note() {
                 login: "raver119".into(),
                 display_name: None,
                 email: None,
+                account_id: None,
             },
             "2025-03-04T13:00:00Z",
         )

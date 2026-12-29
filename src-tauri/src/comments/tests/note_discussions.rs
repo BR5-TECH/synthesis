@@ -128,6 +128,7 @@ fn concurrent_openings_resolve_to_one_discussion() {
                             login: "raver119".into(),
                             display_name: None,
                             email: None,
+                            account_id: None,
                         },
                         "2025-03-04T11:00:00Z",
                     )
@@ -536,6 +537,7 @@ fn an_opening_racing_a_deletion_never_orphans_a_discussion() {
                             login: "raver119".into(),
                             display_name: None,
                             email: None,
+                            account_id: None,
                         },
                         "2025-03-04T11:00:00Z",
                     )

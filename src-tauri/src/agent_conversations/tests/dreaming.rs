@@ -349,6 +349,27 @@ fn a_dream_goes_over_what_is_new_one_time() {
     let mut saved = w.saved();
     saved.sort();
     assert_eq!(saved, ["Days", "One option", "Runs with a full disk"]);
+    // MEM-FR-NEAS, MEM-FR-DIZR: the basis gives the person, and a result has none.
+    let whole = [Scope::Author, Scope::Project]
+        .into_iter()
+        .flat_map(|scope| w.memory().list(scope, None, None).unwrap());
+    let mut from: Vec<_> = whole
+        .map(|r| {
+            assert!(r.entry.more.writer.unwrap().actor.unwrap().model.is_some());
+            let people = r.entry.more.people.into_iter();
+            (r.entry.title, people.map(|p| (p.actor.name, p.decision_id)).collect::<Vec<_>>())
+        })
+        .collect();
+    from.sort();
+    let decided = vec![("Me".to_string(), Some(decision.clone()))];
+    assert_eq!(
+        from,
+        [
+            ("Days".to_string(), decided),
+            ("One option".to_string(), vec![("ada".to_string(), None)]),
+            ("Runs with a full disk".to_string(), vec![]),
+        ]
+    );
 
     let (request, _) = &w.h.seam.requests()[0];
     let material: Vec<_> = request.input.iter().filter(|s| s.tag == "material").collect();
@@ -358,7 +379,8 @@ fn a_dream_goes_over_what_is_new_one_time() {
         "the topic &quot;Options&quot;",
         &format!("ada (the author):\n{ASKED}"),
         "Gerald (an agent):\nNoted. Here is one.",
-        &format!("- decision {decision}"),
+        // DRM-FR-MIRN.
+        &format!("- decision {decision}, by Me, "),
         "- outcome ma-1",
         words,
     ] {
@@ -461,6 +483,50 @@ fn a_dream_that_is_stopped_between_two_changes_keeps_the_first() {
     assert!(w.look(), "its material is unread");
 }
 
+// DRM-FR-XQGS: a dream reads the entries of an import that are similar to others, one time.
+#[test]
+fn a_dream_reads_what_an_import_doubled_one_time() {
+    use crate::agent_memory::core::{Chosen, Incoming, Outcome, Writer};
+    use crate::agent_memory::model::{Draft, More, Written};
+    let w = world(vec![]);
+    let vault = Draft {
+        kind: Kind::Fact,
+        title: "Card vault".into(),
+        body: "It runs in Frankfurt.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
+    };
+    w.memory().remember(Scope::Project, vault, &[], &[], &Writer::author()).unwrap();
+    let twin = Incoming {
+        key: "a.md".into(),
+        id: None,
+        kind: Kind::Fact,
+        title: "Card vault".into(),
+        body: "It has one region.".into(),
+        sources: Vec::new(),
+        discussion_id: None,
+        expires_at: None,
+        pinned: false,
+        created_at: None,
+        written: Written { actor: None, at: "2026-01-01T00:00:00Z".into() },
+        more: More::default(),
+    };
+    let chosen = [Chosen { key: "a.md".into(), outcome: Outcome::Similar }];
+    assert_eq!(w.memory().import(Scope::Project, &[twin], &chosen, None).unwrap().added, 1);
+    w.h.seam.push(Ok(ScriptedReply::answer("Both are true.")));
+    assert!(w.look());
+    let given = render_sections(&w.h.seam.requests()[0].0.input);
+    for part in
+        ["Card vault: It has one region.", "similar: [", "Card vault: It runs in Frankfurt."]
+    {
+        assert!(given.contains(part), "{part}: {given}");
+    }
+    w.memory().end_dream(&ended(0), &[], &Default::default(), &Default::default()).unwrap();
+    assert!(!w.look(), "it was read");
+}
+
 // DRM-FR-HJKT: each change of the memory by the author stops the dream.
 #[test]
 fn a_change_of_the_memory_by_the_author_stops_a_dream() {
@@ -475,10 +541,12 @@ fn a_change_of_the_memory_by_the_author_stops_a_dream() {
         body: "B".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     let (scope, id) = (Scope::Author, || "x".to_string());
     type Command<'a> = Box<dyn Fn() + 'a>;
-    let commands: [(&str, Command<'_>); 5] = [
+    let commands: [(&str, Command<'_>); 7] = [
         (
             "save",
             Box::new(|| {
@@ -496,6 +564,24 @@ fn a_change_of_the_memory_by_the_author_stops_a_dream() {
             "pin",
             Box::new(|| {
                 let _ = c::pin_agent_memory_entry(owner(), scope, id(), true, app(), project());
+            }),
+        ),
+        (
+            "confirm",
+            Box::new(|| {
+                let _ = c::confirm_agent_memory_entry(owner(), scope, id(), app(), project());
+            }),
+        ),
+        (
+            "undo an import",
+            Box::new(|| {
+                let _ = crate::agent_memory::okf::commands::undo_agent_memory_import(
+                    owner(),
+                    scope,
+                    id(),
+                    app(),
+                    project(),
+                );
             }),
         ),
         (
@@ -665,6 +751,8 @@ fn a_turn_reads_its_practices() {
         body: "Propose one option.".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     let writer = crate::agent_memory::core::Writer::author();
     w.memory().remember(Scope::Project, draft, &[], &[], &writer).unwrap();
@@ -697,6 +785,8 @@ fn a_dream_does_not_read_a_talk_from_before_an_erase() {
         body: "Propose one option.".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     use crate::agent_memory::core::{Remembered, Writer};
     let turn = Writer::turn(Some("t1".into()), Some(w.thread.id.clone()), true);

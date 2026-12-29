@@ -10,7 +10,7 @@ fn temp_root() -> tempfile::TempDir {
 }
 
 fn human(login: &str) -> Participant {
-    Participant::Human { login: login.into(), display_name: None, email: None }
+    Participant::Human { login: login.into(), display_name: None, email: None, account_id: None }
 }
 
 fn agent(id: &str, handle: &str) -> Participant {

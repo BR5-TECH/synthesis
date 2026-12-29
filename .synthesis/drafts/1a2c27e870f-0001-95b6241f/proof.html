@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of delivery: the highlight stays on its option</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --soft: #8881; --del: #d9363626; --add: #2e9e4a26; }
+  body { font: 15px/1.55 system-ui, sans-serif; max-width: 62rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.5rem; line-height: 1.3; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { font-size: 1rem; margin: 1.5rem 0 .25rem; }
+  code, pre { font-family: ui-monospace, Menlo, monospace; font-size: .85em; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr)); gap: .75rem; }
+  .pair > div { min-width: 0; }
+  .label { font-weight: 600; margin: .4rem 0 .2rem; }
+  pre { margin: 0; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+  del, ins { display: block; text-decoration: none; }
+  del { background: var(--del); }
+  ins { background: var(--add); }
+  blockquote { margin: .5rem 0; padding: .5rem .9rem; border-left: 4px solid var(--line); background: var(--soft); }
+  ol.list { list-style: none; margin: 0; padding: .4rem; border: 1px solid var(--line); border-radius: 6px; }
+  ol.list li { padding: .1rem .5rem; }
+  ol.list li.on { outline: 2px solid currentColor; font-weight: 700; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<h1>An open selector now keeps its highlight on the same option when the list changes</h1>
+
+<h2>What the author asked for</h2>
+<p>The selector in <code>FilterableSelect.tsx</code> held the highlight as a position in the list. When the options changed while the panel was open, the highlight could move to a different option, and Enter then selected that option. You asked for three things:</p>
+<ul>
+  <li>Keep the highlight on the same option id when the list changes.</li>
+  <li>Apply the rule to each surface that uses the selector.</li>
+  <li>State the rule in the specification, next to AII-FR-40.</li>
+</ul>
+
+<h2>What the work did</h2>
+<ul>
+  <li><strong>Enter selects the option that you highlighted</strong>, also when options appear or go away above it.</li>
+  <li><strong>If the highlighted option leaves the list or becomes unavailable</strong>, the highlight moves to the first option that you can select. It does not jump back if the old option returns.</li>
+  <li><strong>The pointer moves the highlight only when the pointer moves.</strong> A list that changes below a pointer at rest is meant to leave the highlight alone.</li>
+  <li><strong>The table of contents keeps its highlight on the same heading.</strong> Its ids were list positions, so the fix in the selector was not enough there.</li>
+  <li><strong>The specification states both rules</strong> (AII-FR-SSVL and EDT-FR-HKMJ).</li>
+</ul>
+<p>The selector rule is in the shared component. Thus it applies to each surface that renders it: the AI model and reasoning selectors, the default agent settings, the persona fields, the parent issue selector, the features selector, the destination folder selector, the insert menus, and the table of contents.</p>
+
+<h2>Before and after</h2>
+<p>These comparisons start at <code>69571b40</code>, the commit before this task, and end at <code>8a8a4365</code>. The recorded base commit of this proof, <code>fb887c7f</code> (&ldquo;Abandoned implementation turn&rdquo;), is part of this task and already holds most of the work. The diff from that base shows only two test files.</p>
+
+<h3>What you see</h3>
+<p>You highlight <em>Model B</em>. Then a new model arrives at the top of the list. The highlighted row has a frame and the mark &#9654;.</p>
+<div class="pair">
+  <div>
+    <div class="label">Before: Enter selects Model A</div>
+    <ol class="list">
+      <li>New model</li>
+      <li class="on">&#9654; Model A</li>
+      <li>Model B</li>
+      <li>Model C</li>
+    </ol>
+  </div>
+  <div>
+    <div class="label">After: Enter selects Model B</div>
+    <ol class="list">
+      <li>New model</li>
+      <li>Model A</li>
+      <li class="on">&#9654; Model B</li>
+      <li>Model C</li>
+    </ol>
+  </div>
+</div>
+
+<p>In the code below, a line that starts with <strong>&minus;</strong> was removed. A line that starts with <strong>+</strong> was added.</p>
+
+<h3>The selector remembers an id, not a position</h3>
+<p><code>src/components/FilterableSelect.tsx</code></p>
+<div class="pair">
+<div>
+<div class="label">Before</div>
+<pre><del>- const [highlight, setHighlight] = useState(0);</del>
+  ...
+<del>- useEffect(() =&gt; {
+-   setHighlight((h) =&gt; {
+-     if (h &lt; shown.length &amp;&amp; !shown[h]?.disabled)
+-       return h;
+-     const first = shown.findIndex((o) =&gt; !o.disabled);
+-     return first === -1 ? 0 : first;
+-   });
+- }, [shown]);</del></pre>
+</div>
+<div>
+<div class="label">After</div>
+<pre><ins>+ const [highlightId, setHighlightId] =
++   useState&lt;string | null&gt;(null);</ins>
+  ...
+<ins>+ const kept = shown.findIndex(
++   (o) =&gt; o.id === highlightId &amp;&amp; !o.disabled);
++ const highlight = kept !== -1 ? kept
++   : Math.max(0, shown.findIndex((o) =&gt; !o.disabled));
++ const shownHighlightId = shown[highlight]?.id ?? null;
++ if (open &amp;&amp; shownHighlightId !== highlightId)
++   setHighlightId(shownHighlightId);</ins></pre>
+</div>
+</div>
+<p>The last lines also store the first option when no key or pointer chose it. Thus a new option above it does not take the highlight.</p>
+
+<h3>Arrow keys, filter, and pointer set the id</h3>
+<div class="pair">
+<div>
+<div class="label">Before</div>
+<pre><del>- setHighlight((h) =&gt; step(h, 1));   // ArrowDown
+- setHighlight((h) =&gt; step(h, -1));  // ArrowUp
+- setHighlight(0);                   // filter typed
+- onMouseEnter={() =&gt;
+-   !option.disabled &amp;&amp; setHighlight(index)}</del></pre>
+</div>
+<div>
+<div class="label">After</div>
+<pre><ins>+ setHighlightId(shown[step(highlight, 1)]?.id ?? null);
++ setHighlightId(shown[step(highlight, -1)]?.id ?? null);
++ setHighlightId(null);              // filter typed
++ onMouseMove={() =&gt;
++   !option.disabled &amp;&amp; setHighlightId(option.id)}</ins></pre>
+</div>
+</div>
+
+<h3>Table of contents: the id names the heading</h3>
+<p><code>src/components/Editor/TocControl.tsx</code>. The new id holds the level, the text, and the order among headings with the same level and text.</p>
+<div class="pair">
+<div>
+<div class="label">Before</div>
+<pre><del>- entries.flatMap((entry, index) =&gt; ... {
+-   id: String(index),</del>
+  ...
+<del>- const entry = entries[Number(id)];</del></pre>
+</div>
+<div>
+<div class="label">After</div>
+<pre><ins>+ const name = `${entry.level}:${entry.text}`;
++ const nth = seen.get(name) ?? 0;
++ seen.set(name, nth + 1);
++ listedById.set(`${nth}:${name}`, entry);</ins>
+  ...
+<ins>+ const entry = listedById.get(id);</ins></pre>
+</div>
+</div>
+
+<h3>Specification</h3>
+<p><code>specifications/ui/AII-ai-integrations.md</code>. Before, AII-FR-40 did not say what happens to the highlight when the options change. This text is new, directly after it:</p>
+<blockquote><ins>+ <strong>AII-FR-SSVL</strong> The highlight belongs to an option identifier and not to a position in the list. When the options change while the panel is open, the highlight stays on the option with the same identifier, so Enter commits that option. When that option leaves the list or becomes not selectable, the highlight moves to the first selectable option. A change of the filter also moves the highlight to the first selectable option that the filter shows. The pointer moves the highlight only when the pointer moves: a list that changes below a pointer at rest does not move the highlight. This requirement applies to each surface that renders this selector, also where that surface cites only some of AII-FR-36 to AII-FR-40.</ins></blockquote>
+<p><code>specifications/ui/EDT-editor.md</code>, new:</p>
+<blockquote><ins>+ <strong>EDT-FR-HKMJ</strong> The identifier of an entry (per <code>AII-ai-integrations.md</code> AII-FR-SSVL) comes from the level of its heading, its text, and its order among the headings with the same level and text. It does not come from the position of the entry in the list. Thus an edit that adds or removes a heading with a different level or text above the highlighted entry leaves the highlight on the same heading.</ins></blockquote>
+
+<h3>Tests</h3>
+<ul>
+  <li>New file <code>FilterableSelect.highlight.test.tsx</code>. It covers an option added above, an option removed above, a highlighted option that leaves and comes back, one that becomes unavailable, the first option that nobody chose, a filter change, and a pointer at rest.</li>
+  <li>New test in <code>TocControl.test.tsx</code>: headings added above the highlighted entry leave the highlight on its heading.</li>
+</ul>
+
+<h2>How it was checked</h2>
+<p><strong>Last review verdict: ready.</strong> No findings. The rationale of the reviewer:</p>
+<blockquote>The selector now holds its highlight as an option id, so Enter commits the same option after the list changes. The rule is in the shared component, and thus applies to each surface that renders it. The table of contents used list positions as ids, and now uses ids that come from the heading. The specification states the rule next to AII-FR-40 (AII-FR-SSVL) and the heading ids in EDT-FR-HKMJ. Most of this work is in the branch commit fb887c7f; the uncommitted change set only adjusts two test files, and I read both together. The record shows that the frontend tests, the build, the test type check and both specification checks passed on these files. <code>task docs</code> failed on Node 22, and your decision 1 waives that failure. I ran no check and did not see the application run.</blockquote>
+<p><strong>Your decision.</strong></p>
+<ul>
+  <li><em>Question:</em> <code>task docs</code> cannot run to the end on Node 22.23.4 in this environment. What should I do?</li>
+  <li><em>Answer:</em> Waive the failed <code>task docs</code> check for this run. Its parts passed separately, and CI uses Node 26.</li>
+</ul>
+<p>No test was run to write this page.</p>
+
+<h2>What was not done, and what is not clear</h2>
+<ul>
+  <li><strong>Your example was not tried.</strong> The event <code>ai-api-models-changed</code> is not in the code of this branch. It is on <code>main</code>, which has moved on since this branch started. The tests give the selector a new option list directly. The fix does not depend on what causes the change, but nobody tried it with that event.</li>
+  <li><strong>Nobody saw the application run.</strong> The pointer rule is tested only in the simulated DOM of the tests, not in a real window.</li>
+  <li><strong>Table of contents, same heading twice.</strong> A new heading with the same level and text, added above the highlighted one, can still move the highlight.</li>
+  <li><strong>Table of contents, edited heading.</strong> If an edit changes the text or level of the highlighted heading while the panel is open, its id changes. The highlight then moves to the first entry. Before, it stayed at the same position.</li>
+  <li><strong>User documentation</strong> in <code>website/</code> is not changed.</li>
+  <li><strong><code>task docs</code></strong> did not run to the end (waived, see above).</li>
+</ul>
+
+</body>
+</html>

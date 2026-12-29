@@ -428,6 +428,8 @@ impl CompletionSeam for ScriptedCompletion {
         let is_compaction = request.instructions == compaction_instructions
             || request.instructions == translation_instructions
             || request.instructions == card_instructions
+            // CVL-FR-NSSA: nor is the image check.
+            || request.instructions == super::image_check_request().instructions
             // MNT-FR-YOAL: nor is the triage of an event.
             || request.instructions
                 == crate::prompts::instruction_text(crate::factory::maintainer::triage::PROMPT);

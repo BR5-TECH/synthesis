@@ -54,7 +54,7 @@ fn input_message(request: &AgentRequest, with_images: bool) -> rig::completion::
         // text-and-metadata request while reporting the opposite, so it is a
         // condition to know about rather than one to paper over. It is
         // unreachable: `multimodal_user_message` answers `None` only where the
-        // input holds no image, and `with_images` is false in that case.
+        // input holds no image.
         debug_assert!(
             !input_has_images(&request.input),
             "a turn carrying images must build the multimodal request",

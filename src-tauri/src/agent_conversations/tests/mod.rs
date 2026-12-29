@@ -457,13 +457,20 @@ impl Harness {
             .expect("registry");
     }
 
+    /// AAP-FR-35: the same verified provider, whose models declare that they
+    /// take **no** image content.
+    fn seed_text_only_provider(&self) {
+        self.seed_verified_provider();
+        let (mut records, active) = self.store().load_ai_api_registry().expect("registry");
+        for model in records.iter_mut().flat_map(|record| &mut record.models) {
+            *model = std::mem::take(model).with_declared_image_input(Some(false));
+        }
+        self.store().save_ai_api_registry(records, active).expect("registry");
+    }
+
     /// AAP-FR-35: the same verified provider, whose model `m` **declares that
-    /// it takes image content**.
-    ///
-    /// Every other harness model declares nothing about its input modalities,
-    /// which AAP-FR-35 reads as absent — so without this no turn in this crate
-    /// could ever carry a picture, and every assertion about a multimodal
-    /// request would be an assertion about a text-only one.
+    /// it takes image content**. Every other harness model declares nothing,
+    /// and gets pictures until it refuses one.
     fn seed_image_capable_provider(&self) {
         self.store()
             .save_ai_api_registry(
@@ -745,6 +752,7 @@ mod factory_tool_allowlist;
 mod factory_turns;
 mod image_checks;
 mod image_probe;
+mod image_refusals;
 mod images;
 mod intake_turns;
 mod invalid_arguments;

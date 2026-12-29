@@ -5,7 +5,7 @@ use super::*;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
-// AAP-FR-OFTU: one section with the text and then the 1×1 PNG, and no tool.
+// AAP-FR-OFTU: one section with the text and then the PNG, and no tool.
 #[test]
 fn the_request_holds_the_text_and_the_image() {
     let request = image_check_request();
@@ -22,15 +22,15 @@ fn the_request_holds_the_text_and_the_image() {
     }
 }
 
-// AAP-FR-OFTU: the image is a PNG of 1×1 pixels.
+// AAP-FR-OFTU: the image is a good PNG of 64×64 pixels. A damaged one would turn images off
+// for each model that sees them, so the whole picture is decoded.
 #[test]
-fn the_image_is_one_pixel() {
+fn the_image_is_a_good_picture_of_64_pixels() {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD.decode(IMAGE_CHECK_PNG).unwrap();
-    assert_eq!(&bytes[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
-    assert_eq!(&bytes[12..16], b"IHDR");
-    assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 1);
-    assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 1);
+    let picture = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .expect("a picture that decodes");
+    assert_eq!((picture.width(), picture.height()), (64, 64));
 }
 
 struct Recording {

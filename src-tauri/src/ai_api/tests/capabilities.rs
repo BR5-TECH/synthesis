@@ -69,8 +69,7 @@ fn aap_ts36_a_probe_that_declares_input_modalities_settles_the_capability() {
 fn aap_ts36_the_shipped_catalog_settles_what_the_probe_left_unsaid() {
     // A provider whose probe reports no input modalities at all. The shipped
     // descriptor's own catalog entry settles the capability for the model it
-    // names, and a model neither declares anything about carries false —
-    // undeclared being absent rather than guessed at.
+    // names, and a model neither declares anything about carries true.
     let prober = FakeProber::returning(&[]);
     prober.set_rich_models(vec![
         with_modalities("gpt-5", None),
@@ -90,7 +89,7 @@ fn aap_ts36_the_shipped_catalog_settles_what_the_probe_left_unsaid() {
     let models = &find(&listed, "openai").models;
     let by = |id: &str| models.iter().find(|m| m.id == id).unwrap().accepts_image_input;
     assert!(by("gpt-5"), "the catalog declares this one image-capable");
-    assert!(!by("some/unknown-model"), "neither declared anything about this one");
+    assert!(by("some/unknown-model"), "neither declared anything about this one");
 }
 
 // AAP-FR-35: the Anthropic probe declares no input modalities, so the shipped

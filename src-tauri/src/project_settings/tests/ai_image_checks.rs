@@ -83,23 +83,31 @@ fn a_save_replaces_by_exact_key() {
     assert_eq!(m.result, ImageCheckResult::Unsupported);
 }
 
-// AAP-FR-HNRT: the switch changes a `supported` entry only. With no such
-// entry it writes nothing.
+// AAP-FR-HNRT: the switch changes an entry that is not `unsupported`, and makes
+// one for a model that nobody checked.
 #[test]
-fn the_switch_changes_a_supported_entry_only() {
+fn the_switch_does_not_change_an_unsupported_entry() {
     let dir = TempDir::new().unwrap();
     let root = root_of(&dir);
     save_ai_image_check(&root, &check("https://a", "u", ImageCheckResult::Unsupported)).unwrap();
     save_ai_image_check(&root, &check("https://a", "s", ImageCheckResult::Supported)).unwrap();
     let before = local_text(&dir);
-    for model in ["u", "missing"] {
-        assert_eq!(set_ai_image_check_enabled(&root, "custom", "https://a", model, true), Ok(None));
-    }
+    let set = |model: &str, enabled: bool| {
+        let unchecked = check("https://a", model, ImageCheckResult::NotChecked);
+        set_ai_image_check_enabled(&root, unchecked, enabled).unwrap()
+    };
+    assert_eq!(set("u", true), None);
     assert_eq!(local_text(&dir), before);
-    let changed = set_ai_image_check_enabled(&root, "custom", "https://a", "s", false).unwrap();
-    assert!(!changed.unwrap().images_enabled);
-    let stored = load_ai_image_checks(&root);
-    assert!(!stored.iter().find(|c| c.model_id == "s").unwrap().images_enabled);
+    for (model, result) in
+        [("s", ImageCheckResult::Supported), ("new", ImageCheckResult::NotChecked)]
+    {
+        for enabled in [false, true, false] {
+            let changed = set(model, enabled).expect("an entry");
+            assert_eq!((changed.result, changed.images_enabled), (result, enabled), "{model}");
+        }
+        let stored = load_ai_image_checks(&root);
+        assert!(!stored.iter().find(|c| c.model_id == model).unwrap().images_enabled);
+    }
 }
 
 // PSS-FR-GHXF: a write of the section drops an entry of another shape, as the

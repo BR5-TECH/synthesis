@@ -411,7 +411,7 @@ fn cvl_ts66_a_retry_presents_the_identical_content_parts() {
 fn agc_ts55_a_text_only_model_answers_and_the_turn_records_that_it_omitted_images() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
     let (task_id, first, _) = task_with_two_embedded_images(&h);
-    h.seed_verified_provider();
+    h.seed_text_only_provider();
     h.create_agent("arch", "Argue about structure.");
     let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let prompt_before = std::fs::read(
@@ -434,9 +434,6 @@ fn agc_ts55_a_text_only_model_answers_and_the_turn_records_that_it_omitted_image
     // captured events could name another turn's altogether.
     let terminal = wait_for_terminal(&h, &dispatched.id);
 
-    // The seeded model declares nothing about its input modalities and the
-    // shipped catalog names it nowhere, so the capability is absent — which is
-    // the fallback an unknown endpoint gets (AGC-FR-36).
     let seen = h.seam.requests();
     let (_, endpoint) = seen.first().expect("one call");
     assert!(!endpoint.accepts_image_input);
@@ -680,47 +677,13 @@ fn cvl_ts66_a_retry_of_a_multimodal_turn_repeats_it_byte_for_byte() {
     assert!(!payloads.contains(&encoded(&first)));
 }
 
-/// AGC-FR-37, AGC-FR-36, CVL-FR-20: a model whose provider declares **nothing** about its input
-/// modalities is treated as taking no image, so the turn sends the
-/// text-and-metadata request of AGC-FR-37.
-#[test]
-fn agc_ts56_an_undeclared_capability_gets_the_fallback() {
-    let h = Harness::new(vec![Ok("Answered.".into())]);
-    let (task_id, first, _) = task_with_two_embedded_images(&h);
-    // The ordinary harness provider: model `m` declares no input modalities at
-    // all, and the shipped catalog for `openrouter` names no model.
-    h.seed_verified_provider();
-    h.create_agent("arch", "Argue about structure.");
-    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
-
-    let dispatched = h
-        .dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
-        .expect("dispatched");
-    // Waited out on this turn's own terminal event rather than on `settle()`.
-    // `settle()` returns when the in-flight set empties, and `terminate` empties
-    // it **before** the terminal event is published, so everything below it read
-    // a turn that had not finished announcing itself — and `last()` on the
-    // captured events could name another turn's altogether.
-    let terminal = wait_for_terminal(&h, &dispatched.id);
-
-    let (_, endpoint) = h.seam.requests().first().cloned().expect("one call");
-    assert!(
-        !endpoint.accepts_image_input,
-        "an undeclared capability is absent rather than guessed at",
-    );
-    let wire = format!("{:?}", h.seam.exchanges());
-    assert!(!wire.contains(&encoded(&first)), "no payload reached the request");
-    assert!(wire.contains("not shown"), "the metadata stood where the picture was");
-    assert!(terminal.images_omitted);
-}
-
 /// AGC-FR-18, AGC-FR-21, AGC-FR-39 / CTA-FR-ARBB: the notice registry answers for a conversation whose
 /// turn actually ran, and is retired by a later turn that carried its images.
 #[test]
 fn agc_ts58_the_registry_follows_a_real_turn_and_its_successor() {
     let h = Harness::new(vec![Ok("First.".into()), Ok("Second.".into())]);
     let (task_id, _, _) = task_with_two_embedded_images(&h);
-    h.seed_verified_provider();
+    h.seed_text_only_provider();
     h.create_agent("arch", "Argue about structure.");
     let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let origin = ConversationOrigin::of(&discussion);

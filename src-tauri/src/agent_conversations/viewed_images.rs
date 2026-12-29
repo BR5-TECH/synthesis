@@ -27,12 +27,17 @@ pub(super) fn append(images: &TurnImages, exchange: &mut Vec<Message>) {
 }
 
 /// ERP-FR-LMMT: the rounds with a line in the place of each image.
-pub(super) fn without_images(mut rounds: Vec<Message>) -> Vec<Message> {
+pub(super) fn without_images(rounds: Vec<Message>) -> Vec<Message> {
+    with_line_for_images(rounds, IMAGE_NOT_KEPT)
+}
+
+/// The messages with `line` in the place of each image.
+pub(super) fn with_line_for_images(mut rounds: Vec<Message>, line: &str) -> Vec<Message> {
     for message in &mut rounds {
         let Message::User { content } = message else { continue };
         for part in content.iter_mut() {
             if matches!(part, UserContent::Image(_)) {
-                *part = UserContent::text(IMAGE_NOT_KEPT);
+                *part = UserContent::text(line);
             }
         }
     }

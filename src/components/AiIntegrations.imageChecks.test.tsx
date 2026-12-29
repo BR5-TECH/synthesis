@@ -43,7 +43,8 @@ const MODELS: ModelOption[] = [
     detectedContextSize: 8192,
     detectedCapabilities: null,
   },
-  { id: "gw-seen", label: "gw-seen", acceptsImageInput: true },
+  { id: "gw-seen", label: "gw-seen", acceptsImageInput: true, imageInputDeclared: true },
+  { id: "gw-text", label: "gw-text", acceptsImageInput: false, imageInputDeclared: true },
 ];
 
 /** An hour and a half before now, which every renderer shows as "1h ago". */
@@ -95,12 +96,13 @@ describe("imagesStatusText (AII-FR-GBTN)", () => {
     const now = new Date("2026-12-01T12:00:00Z");
     const at = "2026-12-01T11:58:00Z";
     const check = (result: ModelImageCheck["result"]) => ({ ...stored("m", result), checkedAt: at });
-    expect(imagesStatusText(check("supported"), false, now)).toBe("supported · checked 2m ago");
-    expect(imagesStatusText(check("unsupported"), true, now)).toBe(
-      "not supported · checked 2m ago",
-    );
-    expect(imagesStatusText(undefined, true, now)).toBe("declared by gateway");
-    expect(imagesStatusText(undefined, false, now)).toBe("not checked");
+    const [silent, seen, text] = MODELS;
+    expect(imagesStatusText(check("supported"), text, now)).toBe("supported · checked 2m ago");
+    expect(imagesStatusText(check("unsupported"), seen, now)).toBe("not supported · checked 2m ago");
+    expect(imagesStatusText(undefined, seen, now)).toBe("declared by gateway");
+    expect(imagesStatusText(undefined, text, now)).toBe("text only, declared by gateway");
+    expect(imagesStatusText(undefined, silent, now)).toBe("not checked");
+    expect(imagesStatusText(check("not_checked"), silent, now)).toBe("not checked");
   });
 });
 
@@ -148,13 +150,12 @@ describe("Check images (AII-FR-RYPC)", () => {
     await waitFor(() => expect(argsOf(LIST)).toEqual({ provider: "custom" }));
   });
 
-  it("AII-FR-RYPC, AII-FR-QJTA: a check runs for the selected model, the action is disabled while it runs, and the result enables Send images", async () => {
+  it("AII-FR-RYPC, AII-FR-QJTA: a check runs for the selected model, the action is disabled while it runs, and the result shows", async () => {
     const pending = deferred<ModelImageCheck>();
     backend(customWith(MODELS, "gw-a"), { [CHECK]: () => pending.promise });
     render(<BothLevels />);
     const user = await openCustom();
     await status();
-    expect(send()).toBeDisabled();
 
     await user.click(checkButton());
     expect(argsOf(CHECK)).toEqual({ provider: "custom", modelId: "gw-a" });
@@ -287,7 +288,7 @@ describe("no open project (AII-FR-NHZD)", () => {
     await user.click(apiLevel().getByRole("button", { name: "Verify" }));
     expect(await status()).toHaveTextContent("not checked");
     expect(checkButton()).not.toHaveAttribute("aria-disabled");
-    expect(send()).toBeDisabled();
+    expect(send()).toBeEnabled();
   });
 
   it("AII-FR-NHZD: another refusal keeps the row, with no result", async () => {
@@ -349,22 +350,40 @@ describe("Send images (AII-FR-QJTA)", () => {
   });
 
   it.each([
-    { name: "not supported", model: "gw-a", list: [stored("gw-a", "unsupported", true)], checked: false },
-    { name: "not checked", model: "gw-a", list: [], checked: false },
-    { name: "declared by gateway", model: "gw-seen", list: [], checked: true },
+    { name: "not supported", model: "gw-seen", list: [stored("gw-seen", "unsupported", true)] },
+    { name: "text only, declared by gateway", model: "gw-text", list: [stored("gw-text", "not_checked", true)] },
   ])(
-    "AII-FR-QJTA: $name is disabled, and checked only when declared by gateway",
-    async ({ name, model, list, checked }) => {
+    "AII-FR-QJTA: Send images is off and disabled for $name",
+    async ({ name, model, list }) => {
       backend(customWith(MODELS, model), { [LIST]: () => list });
       render(<BothLevels />);
       const user = await openCustom();
       await waitFor(() => expect(statusNow()).toHaveTextContent(new RegExp(`^${name}`)));
       expect(send()).toBeDisabled();
-      expect(send().checked).toBe(checked);
+      expect(send()).not.toBeChecked();
       await user.click(send());
       expect(commands()).not.toContain(SET);
     },
   );
+
+  it.each([
+    { name: "not checked", model: "gw-a" },
+    { name: "declared by gateway", model: "gw-seen" },
+  ])("AII-FR-QJTA: Send images is on for $name, and the author turns it off", async ({ name, model }) => {
+    backend(customWith(MODELS, model), {
+      [LIST]: () => [],
+      [SET]: (args) => ({ ...stored(model, "not_checked"), imagesEnabled: args?.enabled }),
+    });
+    render(<BothLevels />);
+    const user = await openCustom();
+    await waitFor(() => expect(statusNow()).toHaveTextContent(new RegExp(`^${name}`)));
+    expect(send()).toBeChecked();
+    await user.click(send());
+    expect(argsOf(SET)).toEqual({ provider: "custom", modelId: model, enabled: false });
+    await waitFor(() => expect(send()).not.toBeChecked());
+    expect(statusNow()).toHaveTextContent(new RegExp(`^${name}`));
+    expect(send()).toBeEnabled();
+  });
 
   it("AII-FR-QJTA: a refused change renders inline and keeps the stored value", async () => {
     backend(customWith(MODELS, "gw-a"), {

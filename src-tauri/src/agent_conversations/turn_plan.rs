@@ -54,6 +54,9 @@ pub(super) struct TurnPlan {
     /// AGC-FR-MPWR: the provider's message of the last invocation that ended
     /// on `refused_request`. The terminal state writes it to the turn.
     pub(super) refused_message: std::sync::Mutex<Option<String>>,
+    /// CVL-FR-UONV: the status of the last invocation that ended on an image
+    /// refusal, else 0. The loop clears it.
+    pub(super) image_refusal: std::sync::atomic::AtomicU16,
     /// CVL-FR-28: the turn's input tokens, split by whether the provider served
     /// them from its cache (CVL-FR-23), accumulated over every call that
     /// reported the split.

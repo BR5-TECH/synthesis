@@ -15,6 +15,9 @@ pub const AI_IMAGE_CHECKS_KEY: &str = "aiImageChecks";
 pub enum ImageCheckResult {
     Supported,
     Unsupported,
+    /// AAP-FR-HNRT: nobody checked the model, and the entry holds the choice of
+    /// the author alone.
+    NotChecked,
 }
 
 /// The `ModelImageCheck` of the AAP contract surface: the stored result of one
@@ -64,24 +67,29 @@ pub fn save_ai_image_check(
     })
 }
 
-/// AAP-FR-HNRT: set `images_enabled` of the stored `supported` entry of that
-/// key. `Ok(None)` where no such entry is stored, and nothing is written then.
+/// AAP-FR-HNRT: set `images_enabled` of the entry of the key of `unchecked`,
+/// which is stored where there is none. `Ok(None)` for an `unsupported` entry,
+/// and nothing is written then.
 pub fn set_ai_image_check_enabled(
     root: &crate::fs::RootFs,
-    provider: &str,
-    base_url: &str,
-    model_id: &str,
+    unchecked: ModelImageCheck,
     enabled: bool,
 ) -> Result<Option<ModelImageCheck>, String> {
     let mut changed = None;
     change_ai_image_checks(root, |checks| {
-        let Some(check) = checks.iter_mut().find(|c| {
-            c.is_for(provider, base_url, model_id) && c.result == ImageCheckResult::Supported
-        }) else {
+        let key = unchecked.clone();
+        let at = checks
+            .iter()
+            .position(|c| c.is_for(&key.provider, &key.base_url, &key.model_id))
+            .unwrap_or_else(|| {
+                checks.push(unchecked);
+                checks.len() - 1
+            });
+        if checks[at].result == ImageCheckResult::Unsupported {
             return Err(NOTHING_TO_CHANGE.to_string());
-        };
-        check.images_enabled = enabled;
-        changed = Some(check.clone());
+        }
+        checks[at].images_enabled = enabled;
+        changed = Some(checks[at].clone());
         Ok(())
     })
     .or_else(|e| if e == NOTHING_TO_CHANGE { Ok(()) } else { Err(e) })?;

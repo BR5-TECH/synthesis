@@ -11,27 +11,25 @@ use crate::project_settings::ai_image_checks::{
 /// A turn of a plain agent on the Custom provider, whose model `m` declares no
 /// image input, with `stored` in the project-local store. Returns whether the
 /// endpoint took images, the image count of the request, and the omitted flag.
-fn custom_turn(stored: Option<bool>) -> (bool, usize, bool) {
+fn custom_turn(images_enabled: bool) -> (bool, usize, bool) {
     use rig::completion::message::UserContent;
 
     let h = Harness::new(vec![Ok("Answered.".into())]);
     h.mount();
     let (task_id, first, _) = task_with_two_embedded_images(&h);
     h.seed_second_provider("custom");
-    if let Some(images_enabled) = stored {
-        save_ai_image_check(
-            &h.root(),
-            &ModelImageCheck {
-                provider: "custom".into(),
-                base_url: "https://provider.example/v1".into(),
-                model_id: "m".into(),
-                result: ImageCheckResult::Supported,
-                checked_at: "2026-12-01T10:00:00Z".into(),
-                images_enabled,
-            },
-        )
-        .expect("stored");
-    }
+    save_ai_image_check(
+        &h.root(),
+        &ModelImageCheck {
+            provider: "custom".into(),
+            base_url: "https://provider.example/v1".into(),
+            model_id: "m".into(),
+            result: ImageCheckResult::Supported,
+            checked_at: "2026-12-01T10:00:00Z".into(),
+            images_enabled,
+        },
+    )
+    .expect("stored");
     h.create_plain_agent("arch");
     let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let dispatched = h
@@ -56,18 +54,12 @@ fn custom_turn(stored: Option<bool>) -> (bool, usize, bool) {
 // turn carry its pictures.
 #[test]
 fn a_supported_check_makes_the_turn_carry_its_pictures() {
-    assert_eq!(custom_turn(Some(true)), (true, 2, false));
+    assert_eq!(custom_turn(true), (true, 2, false));
 }
 
 // AGC-FR-14, AAP-FR-HNRT: images stopped by the author give the text-only
 // request.
 #[test]
 fn images_stopped_give_the_text_only_request() {
-    assert_eq!(custom_turn(Some(false)), (false, 0, true));
-}
-
-// AGC-FR-14, AAP-FR-VKMX: with no check the declaration decides.
-#[test]
-fn no_check_gives_the_declared_value() {
-    assert_eq!(custom_turn(None), (false, 0, true));
+    assert_eq!(custom_turn(false), (false, 0, true));
 }

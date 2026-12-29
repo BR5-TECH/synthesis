@@ -481,6 +481,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             physical_calls: AtomicUsize::new(0),
             overflowed: AtomicBool::new(false),
             refused_message: std::sync::Mutex::new(None),
+            image_refusal: Default::default(),
             cached_input_tokens: AtomicU64::new(0),
             uncached_input_tokens: AtomicU64::new(0),
             tokens_reported: AtomicBool::new(false),

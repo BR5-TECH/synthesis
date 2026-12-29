@@ -184,8 +184,7 @@ pub struct AiApiProvider {
     /// shipped descriptor declares about its **image input** (AAP-FR-35). The
     /// third field settles the capability where the provider's probe reported
     /// nothing about input modalities; a model neither declares anything about
-    /// carries `false`, an undeclared capability being treated as absent rather
-    /// than guessed at.
+    /// carries `true`.
     pub model_catalog: &'static [(&'static str, &'static str, bool)],
 }
 
@@ -280,8 +279,7 @@ fn catalog_models(descriptor: &AiApiProvider) -> Vec<ModelOption> {
 ///
 /// The second of the requirement's three steps: it settles the capability where
 /// the provider's probe reported nothing about input modalities, and it says
-/// nothing about a model it has never heard of — which leaves `false`, an
-/// undeclared capability being absent rather than guessed at.
+/// nothing about a model it has never heard of, which leaves `true`.
 fn catalog_image_input(descriptor: &AiApiProvider, model_id: &str) -> Option<bool> {
     descriptor.model_catalog.iter().find(|(id, _, _)| *id == model_id).map(|(_, _, images)| *images)
 }
@@ -290,7 +288,7 @@ fn catalog_image_input(descriptor: &AiApiProvider, model_id: &str) -> Option<boo
 ///
 /// The probe's own declaration wins where it made one; the shipped catalog
 /// settles what the probe left unsaid; and a model neither declares anything
-/// about carries `false`. Applied at the one place a model list is produced, so
+/// about carries `true`. Applied at the one place a model list is produced, so
 /// `list_ai_api_integrations`, `resolve_ai_api_endpoint`, and the selector
 /// cannot disagree about what a model takes.
 fn settle_image_input(
@@ -328,7 +326,7 @@ fn available_models(record: &AiApiRecord, descriptor: &AiApiProvider) -> Vec<Mod
     } else {
         // AAP-FR-35: a persisted record carries the probe's answer without its
         // provenance, so the shipped catalog is consulted again here for every
-        // model the store did not mark image-capable. This is the one place a
+        // model whose capability the provider did not declare. This is the one place a
         // stored list becomes the list callers read, so it is the one place the
         // three-step decision has to be made.
         settle_image_input(record.models.clone(), descriptor)
@@ -627,9 +625,8 @@ pub struct AiApiCall {
     /// The flag of the model that was resolved rather than of the provider in
     /// general — two models of one provider differ in it freely — so the caller
     /// about to build a request learns what the model in front of it takes
-    /// (per `AGC-agent-conversations.md` AGC-FR-36). False where nothing
-    /// declared it, an undeclared capability being absent rather than guessed
-    /// at.
+    /// (per `AGC-agent-conversations.md` AGC-FR-36). True where nothing
+    /// declared it.
     pub accepts_image_input: bool,
     /// AAP-FR-RTMZ: the route metadata of the resolved model. `None` means both
     /// routes; only a Custom gateway model carries a value.

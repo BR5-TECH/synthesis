@@ -242,20 +242,21 @@ interface ImagesRowProps {
 /** AII-FR-GBTN: the status line of the selected model's image input. */
 export function imagesStatusText(
   check: ModelImageCheck | undefined,
-  declared: boolean,
+  model: Pick<ModelOption, "acceptsImageInput" | "imageInputDeclared">,
   now: Date = new Date(),
 ): string {
-  if (check) {
+  if (check && check.result !== "not_checked") {
     const status = check.result === "supported" ? "supported" : "not supported";
     return `${status} · checked ${formatRelative(check.checkedAt, now)}`;
   }
-  return declared ? "declared by gateway" : "not checked";
+  if (!model.imageInputDeclared) return "not checked";
+  return model.acceptsImageInput ? "declared by gateway" : "text only, declared by gateway";
 }
 
 /**
  * AII-FR-GBTN / AII-FR-RYPC / AII-FR-NHZD / AII-FR-QJTA: the images row of the
  * selected Custom model. Its status, the Check images action, and the Send
- * images checkbox, which is enabled only for a supported result.
+ * images checkbox, which is off and disabled where the model takes no image.
  */
 export function AiApiImagesRow({
   provider,
@@ -268,9 +269,13 @@ export function AiApiImagesRow({
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const declared = model.acceptsImageInput === true;
-  const supported = check?.result === "supported";
-  const sendChecked = check ? supported && check.imagesEnabled : declared;
+  // AAP-FR-VKMX: the check decides, then the model, which takes images unless its
+  // gateway says that it does not.
+  const takesImages =
+    check && check.result !== "not_checked"
+      ? check.result === "supported"
+      : model.acceptsImageInput !== false;
+  const sendChecked = takesImages && (check?.imagesEnabled ?? true);
 
   if (!projectOpen) {
     return (
@@ -304,7 +309,7 @@ export function AiApiImagesRow({
   };
 
   const toggle = async (enabled: boolean) => {
-    if (saving || !supported) return;
+    if (saving || !takesImages) return;
     setError("");
     setSaving(true);
     try {
@@ -329,7 +334,7 @@ export function AiApiImagesRow({
       >
         <span className="picker-field__label">Images</span>
         <span className="t-muted" data-testid="ai-api-images-status">
-          {imagesStatusText(check, declared)}
+          {imagesStatusText(check, model)}
         </span>
         <button
           type="button"
@@ -355,7 +360,7 @@ export function AiApiImagesRow({
           type="checkbox"
           data-testid="ai-api-images-send"
           checked={sendChecked}
-          disabled={!supported}
+          disabled={!takesImages}
           // A change in flight keeps the box focusable: a disabled element
           // loses the focus, so the keyboard user would lose their place.
           aria-disabled={saving || undefined}

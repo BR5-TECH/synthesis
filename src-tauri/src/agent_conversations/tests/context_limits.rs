@@ -34,7 +34,7 @@ pub(super) fn refusal(status: u16, message: &str) -> CallFailure {
 
 /// A structured refusal of the request itself, as both carriers report a 4xx
 /// status other than 401, 403, 408, and 429 (CVL-FR-ACWU).
-fn refused_request(status: u16, message: &str) -> CallFailure {
+pub(super) fn refused_request(status: u16, message: &str) -> CallFailure {
     CallFailure {
         status: Some(status),
         provider_message: Some(message.to_string()),

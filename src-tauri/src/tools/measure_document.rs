@@ -119,7 +119,7 @@ fn file_refusal(error: FsError) -> ToolRefusal {
 }
 
 /// MDT-FR-KFPP: the words of the too-large refusal.
-const MEASURE_TOO_LARGE: &str = "That file is larger than 16 MiB, which is the most this tool reads. It is far above the size limit for documents.";
+const MEASURE_TOO_LARGE: &str = "That file is larger than 64 MiB, which is the most this tool reads. It is far above the size limit for documents.";
 
 /// MDT-FR-TWVZ: the text of a project file.
 fn file_text(
@@ -144,7 +144,7 @@ fn file_text(
         }
         crate::fs::EntryKind::Symlink => {}
     }
-    // MDT-FR-KFPP: at most 16 MiB of it.
+    // MDT-FR-KFPP: at most 64 MiB of it.
     super::file_read::read_regular_text(root.access(), &absolute).map_err(file_refusal)
 }
 

@@ -136,7 +136,7 @@ fn a_skill_that_is_only_frontmatter_succeeds_with_empty_text() {
 fn a_large_body_is_returned_whole_with_no_marker_of_truncation() {
     let dir = tempfile::TempDir::new().unwrap();
     // A megabyte of instructions: over any page a tool might have imposed, and
-    // deliberately under the indexing ceiling so the registry still admits it —
+    // deliberately under the limit of a skill file so the registry still admits it —
     // the point is that this tool adds no ceiling of its own.
     let paragraph = "Follow this step carefully and do not skip it.\n";
     let body: String = paragraph.repeat(1_000_000 / paragraph.len() + 1);

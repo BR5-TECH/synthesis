@@ -7,7 +7,8 @@ use std::path::Path;
 use crate::logging::{log_warn, Domain, BUFFER};
 use crate::scanning::{Candidate, CandidateStore};
 
-use super::{documents, Cut, FileRef, IndexId, IndexSet, PassScope, SourceFile, MAX_FILE_BYTES};
+use super::chunking::without_embedded_data;
+use super::{documents, Cut, FileRef, IndexId, IndexSet, PassScope, SourceFile, MAX_READ_BYTES};
 
 /// Read every file the pass should consider.
 ///
@@ -245,11 +246,23 @@ pub(super) fn read_bounded(root: &crate::fs::RootFs, abs: &Path) -> Result<Strin
     if link.kind != crate::fs::EntryKind::File {
         return Err("not a regular file".to_string());
     }
-    if link.size > MAX_FILE_BYTES {
-        return Err(format!("exceeds the {MAX_FILE_BYTES}-byte ceiling"));
+    if link.size > MAX_READ_BYTES {
+        return Err(format!("exceeds the {MAX_READ_BYTES}-byte ceiling"));
     }
-    root.read_text(abs).map_err(|e| match e {
+    // A pass holds the text of each file, so the bytes of a picture go before the next read.
+    root.read_text(abs).map(reduced).map_err(|e| match e {
         crate::fs::FsError::Utf8 { .. } => "not valid UTF-8 text".to_string(),
         other => format!("unreadable: {other}"),
     })
+}
+
+/// BMI-FR-XXQG: `text` with no embedded bytes, in no more memory than it needs.
+pub(super) fn reduced(text: String) -> String {
+    match without_embedded_data(&text) {
+        std::borrow::Cow::Borrowed(_) => text,
+        std::borrow::Cow::Owned(mut reduced) => {
+            reduced.shrink_to_fit();
+            reduced
+        }
+    }
 }

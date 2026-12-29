@@ -13,7 +13,7 @@ use crate::project_scope::ProjectStores;
 
 use crate::documents::{DocumentFormat, DocumentsCollection};
 
-use super::{Cut, FileRef, IndexId, SourceFile, MAX_FILE_BYTES};
+use super::{Cut, FileRef, IndexId, SourceFile};
 
 /// The skip reason of a document the collection did not read because it was
 /// unchanged (BMI-FR-MWFJ).
@@ -21,7 +21,7 @@ const UNCHANGED: &str = "is unchanged";
 
 /// BMI-FR-WBKZ: one source per available document of the collection.
 ///
-/// A document with no text, and one over the ceiling of BMI-FR-09, comes back as
+/// A document with no text comes back as
 /// a skip with a fixed reason, so the pass drops what the index held for it and
 /// carries on. An unavailable document, and one that left the collection, is not
 /// listed at all, so a pass removes its chunks (BMI-FR-MWNQ).
@@ -58,10 +58,7 @@ pub(super) fn collect_documents<R: tauri::Runtime>(
             index: IndexId::Documents,
             file: FileRef::document(document.id),
             text: match document.text {
-                Some(Ok(text)) if text.len() as u64 > MAX_FILE_BYTES => {
-                    Err(format!("exceeds the {MAX_FILE_BYTES}-byte ceiling"))
-                }
-                Some(Ok(text)) => Ok(text),
+                Some(Ok(text)) => Ok(super::sources::reduced(text)),
                 Some(Err(reason)) => Err(reason.to_string()),
                 // The revision matches what the index holds, so `reconcile`
                 // keeps the chunks before it looks at the text. Should it

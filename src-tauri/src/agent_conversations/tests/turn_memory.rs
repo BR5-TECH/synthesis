@@ -356,6 +356,31 @@ fn a_basis_of_a_turn_names_the_person_of_an_earlier_comment() {
     assert_eq!(saved.more.tags, ["payments"]);
     assert_eq!(saved.more.check_at.as_deref(), Some("2027-06-01T00:00:00Z"));
 
+    // MRT-FR-HMWC, MEM-FR-HCLY: with no `ref`, the words stand in the present discussion, and the
+    // one who said them first counts.
+    let quoted = w.thread("d.md", "We freeze releases in May.");
+    crate::comments::add_comment_to(
+        &w.h.root(),
+        quoted.log_ref(),
+        &quoted.id,
+        "ada wrote: We freeze releases in May. Remember it.".into(),
+        Vec::new(),
+        Vec::new(),
+        crate::comments::Stamp { by: &human("ben"), at: "2026-01-03T00:00:00Z" },
+    )
+    .expect("a comment");
+    let remember = json!({
+        "scope": "project", "kind": "fact", "title": "Freeze", "body": "No release in May.",
+        "basis": { "kind": "author_words", "words": "We freeze releases in May" },
+    });
+    w.h.seam.push(Ok(ScriptedReply::calls(REMEMBER, remember)));
+    w.h.seam.push(Ok(ScriptedReply::answer("Done.")));
+    w.turn(GERALD, &folded_thread(&w, &quoted.id));
+    let freeze = w.memory().recall("freeze", None).unwrap().entries.remove(0).entry;
+    assert_eq!(freeze.title, "Freeze");
+    assert_eq!(freeze.more.people[0].actor.name, "ada");
+    w.memory().erase(&freeze.id, &Writer::author()).unwrap();
+
     let confirm = json!({ "id": saved.id, "check_at": "2028-01-01" });
     w.h.seam.push(Ok(ScriptedReply::calls(crate::tools::memory_tools::CONFIRM, confirm)));
     w.h.seam.push(Ok(ScriptedReply::answer("Done.")));

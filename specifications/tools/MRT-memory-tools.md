@@ -14,6 +14,7 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
 4. **MRT-FR-JVSF** The description of `remember` says when to use it: the author asks for it, states a preference, corrects the agent, or makes a decision that matters after this discussion. It says when not to: the specifications, the HLD, the plan, or a task already hold the text, or it matters in this discussion alone.
 5. **MRT-FR-ZCXO** `recall` takes a `query` and an optional `scope`. It answers with entries and episodes, each with its id, its date, and its discussion id. An entry also has its people, its writer, its trust, and its mark `needs_check` where it has one.
 5. **MRT-FR-DOUT** The prompt of an agent with a memory says which of two entries that disagree to follow: the one with the higher trust, then the one that is not marked `needs_check`, then the newer one. The present words of the author win over each entry.
+5. **MRT-FR-HMWC** In a turn, `basis` has the kind `author_words` or `entries`, and `author_words` with no `ref` means the present discussion.
 5. **MRT-FR-XPCI** No argument of these tools names a person or an agent. The core sets each actor (per `../core/ACI-actor-identity.md` ACI-FR-GRYU).
 6. **MRT-FR-OBAQ** `confirm_memory` takes an `id` and an optional `check_at`. Its description says to read the source of a marked entry first.
 7. **MRT-FR-OVNP** `forget` takes an `id` and a `reason`: `outdated`, `wrong`, or `author_request`. The first two retire the entry. `author_request` erases it for good.

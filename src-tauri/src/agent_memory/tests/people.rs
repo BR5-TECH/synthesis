@@ -66,6 +66,14 @@ fn an_entry_of_a_turn_names_whose_words_it_rests_on() {
             (Some("c1"), Some("dc-1")),
         ),
         ("a page", from_page(Kind::Fact), by_ben(), vec![], (None, None)),
+        ("what the agent found out", draft(Kind::Fact, "", ""), by_ben(), vec![], (None, None)),
+        (
+            "a fact that somebody told",
+            draft(Kind::Fact, "", ""),
+            by_ben().because(None, Some(basis(BasisKind::AuthorWords, "d1", words))),
+            vec!["ann"],
+            (Some("c1"), None),
+        ),
         (
             "a rule with a page",
             from_page(Kind::Practice),
@@ -96,6 +104,51 @@ fn an_entry_of_a_turn_names_whose_words_it_rests_on() {
     let refused =
         w.memory.remember(Scope::Project, draft(Kind::Decision, "X", "Y"), &[], &[], &false_basis);
     assert_eq!(refused.unwrap_err().code(), "memory_no_evidence");
+}
+
+// MEM-FR-NRTW, MEM-FR-XSWB: a new text for the decision of ann, while ben talks, says whose words
+// it rests on. A person who says an entry again is one of its people.
+#[test]
+fn a_replacement_never_names_the_one_who_happens_to_talk() {
+    let words = "ben changes it to weekly";
+    let entries = || Some(basis(BasisKind::Entries, "", ""));
+    let said = || Some(basis(BasisKind::AuthorWords, "d1", words));
+    let by = |who: Actor| agent().heard(vec![said_by(who, "2026-02-01T00:00:00Z")]);
+    for (name, kind, writer, people) in [
+        ("ben talks", Kind::Decision, by(ben()), Err("memory_no_evidence")),
+        ("ann talks", Kind::Decision, by(ann()), Ok(vec!["ann"])),
+        (
+            "ann still carries it",
+            Kind::Decision,
+            by(ben()).because(None, entries()),
+            Ok(vec!["ann"]),
+        ),
+        ("words that change it", Kind::Decision, by(ben()).because(None, said()), Ok(vec!["ann"])),
+        ("a fact names nobody", Kind::Fact, by(ben()), Ok(vec![])),
+    ] {
+        let w = world();
+        w.evidence.0.lock().unwrap().push(format!("AuthorWords d1 {words}"));
+        let old = draft(Kind::Decision, "Release day", "Monday");
+        let old = added(w.memory.remember(Scope::Project, old, &[], &[], &turn()));
+        let new = draft(kind, "Release day", "Tuesday");
+        let done = w.memory.remember(Scope::Project, new, &[old.id], &[], &writer);
+        let found = done.as_ref().map_err(|error| error.code()).map(|done| match done {
+            Remembered::Added(entry) => names(entry),
+            other => panic!("{name}: {other:?}"),
+        });
+        assert_eq!(found, people, "{name}");
+    }
+    let w = world();
+    let same = || draft(Kind::Decision, "Release day", "Monday");
+    let alone = by(ann()).because(None, entries());
+    let refused = w.memory.remember(Scope::Project, same(), &[], &[], &alone);
+    assert_eq!(refused.unwrap_err().code(), "memory_no_evidence", "it replaces nothing");
+    w.memory.remember(Scope::Project, same(), &[], &[], &agent()).unwrap();
+    for who in [ann(), ben()] {
+        let again = w.memory.remember(Scope::Project, same(), &[], &[], &by(who)).unwrap();
+        assert!(matches!(again, Remembered::Already(_)));
+    }
+    assert_eq!(names(&w.memory.list(Scope::Project, None, None).unwrap()[0].entry), ["ann", "ben"]);
 }
 
 // MEM-FR-NEAS: a merge keeps the people of what it replaces, each one time.
@@ -246,6 +299,14 @@ fn each_event_names_its_actor() {
     assert_eq!(by, [Some("Gerald"), Some("ann"), Some("ben"), None]);
 
     let local = person("Me", "local");
-    let more = More { people: vec![said_by(local, "2026-02-01T00:00:00Z")], ..More::default() };
-    assert_eq!(more.shown_to(Some(&ann())).people[0].actor, ann());
+    // The same person from before and after the GitHub connection is one name.
+    let at = |day: u8| format!("2026-02-{day:02}T00:00:00Z");
+    let more = More {
+        people: vec![said_by(local.clone(), &at(1)), said_by(ann(), &at(2))],
+        checks: vec![Check { actor: ann(), at: at(4) }, Check { actor: local, at: at(3) }],
+        ..More::default()
+    };
+    let shown = more.shown_to(Some(&ann()));
+    assert_eq!(shown.people, [said_by(ann(), &at(2))]);
+    assert_eq!(shown.checks, [Check { actor: ann(), at: at(4) }]);
 }

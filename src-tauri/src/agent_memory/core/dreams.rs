@@ -19,6 +19,9 @@ const FALSE_BASIS: &str = "The basis does not hold. For `author_words`, give the
 const NEEDS_THE_AUTHOR: &str = "A preference, a decision, and a practice rest on words of the author, on a decision, or on the result of an action. A document is not enough. Use one of these, or save a `fact`.";
 const NEEDS_A_SOURCE: &str =
     "With the basis `source`, the entry must name that source, and the source must exist.";
+const NO_REPLACED: &str =
+    "The basis `entries` needs an entry in `replaces`: the new one rests on what those rest on.";
+const WHOSE_WORDS: &str = "The entry that you replace rests on the words of another person, so say what the new one rests on. Use the basis `author_words` with the words that change it, or `entries` where the same words still carry it.";
 const NO_MERGE: &str = "The basis `entries` is for a merge: `replaces` names two entries or more of one kind, and the new entry has that kind and says what they say, in their words.";
 
 impl AgentMemory {
@@ -82,8 +85,21 @@ impl AgentMemory {
         }
         if writer.cause != Cause::Dream {
             // MEM-FR-WSUU: a turn needs no basis, and a false one is refused.
-            let named = writer.basis.as_ref().filter(|_| writer.cause == Cause::Agent);
-            return named.map_or(Ok(()), |basis| self.proves(basis));
+            if writer.cause != Cause::Agent {
+                return Ok(());
+            }
+            return match &writer.basis {
+                Some(basis) if basis.kind == BasisKind::Entries => match replaced.is_empty() {
+                    true => Err(MemoryError::NoEvidence(NO_REPLACED)),
+                    false => Ok(()),
+                },
+                Some(basis) => self.proves(basis),
+                // MEM-FR-NRTW.
+                None if draft.kind != Kind::Fact && has_others(replaced, &writer.people) => {
+                    Err(MemoryError::NoEvidence(WHOSE_WORDS))
+                }
+                None => Ok(()),
+            };
         }
         let basis = self.why(writer)?;
         let is_rule =
@@ -327,6 +343,13 @@ impl AgentMemory {
         }
         Ok(out)
     }
+}
+
+/// MEM-FR-NRTW: whether an entry that is replaced rests on somebody else than the people
+/// who talk now.
+fn has_others(replaced: &[MemoryEntry], heard: &[Person]) -> bool {
+    let talks = |person: &Person| heard.iter().any(|now| now.actor.is_same(&person.actor));
+    replaced.iter().flat_map(|entry| &entry.more.people).any(|person| !talks(person))
 }
 
 /// DRM-FR-QRWE.

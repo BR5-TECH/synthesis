@@ -54,8 +54,10 @@ impl AgentMemory {
             text::same_text(&e.title, &draft.title) && text::same_text(&e.body, &draft.body)
         });
         if let Some(entry) = equal.filter(|e| !replaces.contains(&e.id)) {
-            let check_at = draft.check_at.or(entry.more.check_at.clone());
-            return self.confirm_held(&entry.id, check_at, writer).map(Remembered::Already);
+            let check_at = draft.check_at.clone().or(entry.more.check_at.clone());
+            // MEM-FR-WSUU: a person who says it again is one of its people.
+            let people = self.people_of(&draft, &replaced, writer)?;
+            return self.confirm_held(&entry.id, check_at, people, writer).map(Remembered::Already);
         }
         let mut similar =
             store.similar(&self.owner, &draft.title, &draft.body, active.len()).map_err(failed)?;
@@ -204,13 +206,14 @@ impl AgentMemory {
         if writer.cause == Cause::Dream {
             self.check_known(&self.active(id)?.1, writer)?;
         }
-        self.confirm_held(id, check_at, writer)
+        self.confirm_held(id, check_at, Vec::new(), writer)
     }
 
     fn confirm_held(
         &self,
         id: &str,
         check_at: Option<String>,
+        people: Vec<Person>,
         writer: &Writer,
     ) -> MemoryResult<MemoryEntry> {
         let (store, before) = self.active(id)?;
@@ -228,6 +231,7 @@ impl AgentMemory {
             .collect();
         let expires_at = self.end_of_kind(before.kind, before.expires_at.clone());
         let mut more = More { check_at, ..before.more.clone() };
+        more.add_people(people);
         more.add_check(self.actor_of(writer), &self.now());
         let after = MemoryEntry { sources, expires_at, more, ..before.clone() }.settled();
         self.put(store, ChangeKind::Confirmed, &before, after, writer)
@@ -268,7 +272,8 @@ impl AgentMemory {
                     Some(Person { actor: said.person?, at, comment_id, decision_id })
                 }));
             }
-            None if draft.kind == Kind::Fact && !draft.sources.is_empty() => {}
+            // The person who asked did not say what the agent found out.
+            None if draft.kind == Kind::Fact => {}
             None => found.add_people(writer.people.clone()),
         }
         Ok(found.people)

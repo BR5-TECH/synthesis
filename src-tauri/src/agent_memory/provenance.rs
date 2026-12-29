@@ -136,6 +136,14 @@ impl More {
         self.checks.iter_mut().for_each(|check| show(&mut check.actor));
         self.writer.iter_mut().filter_map(|w| w.actor.as_mut()).for_each(show);
         self.imported.iter_mut().filter_map(|i| i.by.as_mut()).for_each(show);
+        // `Me` and the account of the same person are one name now.
+        let people = std::mem::take(&mut self.people);
+        self.add_people(people);
+        let mut checks = std::mem::take(&mut self.checks);
+        checks.sort_by(|a, b| a.at.cmp(&b.at));
+        for check in checks {
+            self.add_check(Some(check.actor), &check.at);
+        }
         self
     }
 }

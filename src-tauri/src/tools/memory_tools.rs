@@ -262,7 +262,14 @@ where
 
     fn writer(&self, why: Why) -> Writer {
         let writer = self.writer.clone().allowed((self.may_write)());
-        let writer = writer.because(why.reason, why.basis);
+        // MRT-FR-HMWC: the words of the present discussion need no id.
+        let basis = why.basis.map(|mut basis| {
+            if self.dream.is_none() && basis.reference.trim().is_empty() {
+                basis.reference = self.writer.discussion_id.clone().unwrap_or_default();
+            }
+            basis
+        });
+        let writer = writer.because(why.reason, basis);
         match self.dream.is_some() {
             true => writer,
             false => writer.heard(self.people()),
@@ -461,13 +468,13 @@ fn definition(name: &str) -> (&'static str, Value) {
                     "tags": ids("At most 5 short words for the subject, each one at most 40 characters."),
                     "basis": {
                         "type": "object",
-                        "description": "Whose words this rests on, where it is not the comment that you answer now: an earlier comment of a person, or an earlier decision. The entry then names that person.",
+                        "description": "Whose words the entry rests on. The entry then names that person. Give it for a fact that a person told you, for the words of an earlier comment, and when you replace an entry that rests on the words of another person.",
                         "properties": {
-                            "kind": { "type": "string", "enum": ["author_words", "decision"] },
-                            "ref": { "type": "string", "description": "The id of the discussion, or of the decision." },
+                            "kind": { "type": "string", "enum": ["author_words", "entries"], "description": "`author_words`: a comment of a person. `entries`: the entry still rests on what the ones in `replaces` rest on, for example after a change of a source." },
+                            "ref": { "type": "string", "description": "For `author_words` in another discussion: its id. Leave it out for this discussion." },
                             "words": { "type": "string", "description": "For `author_words`: a part of the comment, copied character for character, with at least 12 characters." },
                         },
-                        "required": ["kind", "ref"],
+                        "required": ["kind"],
                     },
                     "replaces": ids("The ids of the entries that this one makes untrue."),
                     "keeps": ids("The ids of similar entries that stay true beside this one."),

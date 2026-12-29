@@ -18,7 +18,7 @@ The export of the memory of an agent to a file, and the import of one, in the Op
 ### Fields
 6. **OKF-FR-QQGC** `type` is the kind with a capital letter, or the type of the file that the entry was imported from. `title`, `tags`, and the body are the ones of the entry. `description` is the first sentence of the body.
 7. **OKF-FR-BDEY** `generated` holds the writer in `by` and its instant in `at`. `verified` holds each check in the same form. A writer that is not recorded is written as `unknown:not-recorded`.
-8. **OKF-FR-IQCV** An actor is written as `human:<id>` for a person, `agent:<id>` for an agent, and `process:synthesis` for the application. The keys `x-synthesis-name` and `x-synthesis-model` beside it hold the name and the model.
+8. **OKF-FR-IQCV** An actor is written as `human:<id>` for a person, `agent:<id>` for an agent, and `process:synthesis` for the application. The keys `x-synthesis-name` and `x-synthesis-model` beside it hold the name and the model, and `x-synthesis-claimed` marks an actor that came from an earlier file.
 9. **OKF-FR-QKUC** Each of the people of an entry is one item of `sources`: the person in `author`, the comment or the decision in `resource`, and the instant in `last_modified`.
 10. **OKF-FR-RVTS** Each source of an entry is one item of `sources`. A web page has its address in `resource`. Each other source has a `synthesis:` address with its kind and its reference, and its fingerprint in `x-synthesis-fingerprint`.
 11. **OKF-FR-QDZR** An active entry has `status: stable`. Another one has `status: deprecated`, and `superseded_by` where the entry that replaced it is in the bundle. `stale_after` is the check date, or the end date where there is no check date.
@@ -41,7 +41,7 @@ The export of the memory of an agent to a file, and the import of one, in the Op
 24. **OKF-FR-ZPON** An instant with no time zone, or one that can not be read, is absent. An instant after the present is read as the present. A concept with no `generated.at` gets the instant of the import.
     - *Why:* the newer text wins in a match, so a false date must not win for ever.
 25. **OKF-FR-FURE** `stale_after` gives the check date, except where it is equal to `x-synthesis-expires-at`, which gives the end date. A `stale_after` that can not be read gives the instant of the import as the check date.
-26. **OKF-FR-WOQJ** A `sources` item with an `http` or `https` address gives a web page, and one with a `synthesis:` address gives that source with its fingerprint. The first 5 are used. Each other item is kept as an unknown key.
+26. **OKF-FR-WOQJ** A `sources` item with an `http` or `https` address gives a web page, and one with a `synthesis:` address gives that source with its fingerprint. The first 5 are used. Each other item, and an item with more than an entry can hold, is kept as an unknown key.
 
 ### Import
 27. **OKF-FR-QFAG** `preview_agent_memory_import(owner, scope, path)` reads the bundle, changes nothing, and gives each concept with its outcome (per `MEM-agent-memory.md` MEM-FR-GPIU), its people, and a digest of the bundle.
@@ -81,5 +81,5 @@ Errors are typed: `bundle_unreadable`, `bundle_empty`, `bundle_unsafe`, `bundle_
 
 ## Non-functional requirements
 - An exported bundle passes the validator of the OKF project with no error and no warning.
-- An export, an import into an empty memory, and a second export give the same active entries, with the same people, writers, and checks.
+- An export, an import into an empty memory, and a second export give the same active entries, with the same people, writers, and checks, each one marked as claimed.
 - The rules of the memory know nothing of OKF. A new version of the format changes this module alone.

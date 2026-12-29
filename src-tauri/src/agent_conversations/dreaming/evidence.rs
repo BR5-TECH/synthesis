@@ -26,7 +26,14 @@ impl<R: tauri::Runtime> Evidence for ProjectEvidence<R> {
                     matches!(c.author, Participant::Human { .. })
                         && text::quotes(&c.body, &basis.words)
                 };
-                let said = discussion.comments.iter().rev().find(own)?;
+                // MEM-FR-HCLY: who said it first said it, and who repeats it can quote. The
+                // newest comment of that person counts, because an erase hides the older ones.
+                let first = &discussion.comments.iter().find(own)?.author;
+                let first = crate::actors::person_of(first)?;
+                let by_first = |c: &&comments::Comment| {
+                    crate::actors::person_of(&c.author).is_some_and(|by| by.is_same(&first))
+                };
+                let said = discussion.comments.iter().rev().filter(own).find(by_first)?;
                 Some(Said {
                     at: said.created_at.clone(),
                     discussion_id: Some(discussion.id.clone()),

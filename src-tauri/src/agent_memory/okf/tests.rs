@@ -13,7 +13,7 @@ use crate::agent_memory::core::{Adapters, AgentMemory, Chosen, Outcome};
 use crate::agent_memory::in_memory::InMemoryStore;
 use crate::agent_memory::model::*;
 use crate::agent_memory::ports::{Batch, MemoryStore, Probe, SourceProbe, Write};
-use crate::agent_memory::store_contract_tests::{entry, me};
+use crate::agent_memory::store_contract_tests::{entry, entry as entry_of_tests, me};
 use crate::agent_memory::tests::person;
 
 const NOW: &str = "2027-01-15T08:00:00Z";
@@ -185,7 +185,19 @@ fn an_entry_goes_out_and_comes_back_with_everything() {
     };
     assert_eq!(same_apart_from_the_import, claimed(full("a1")));
     let again = write_bundle("Title", "About", &[back]).unwrap();
-    assert_eq!(files_of(&again), files_of(&bytes));
+    // OKF-FR-IQCV: a reader of the second file learns that its names are claims.
+    let (first, second) = (files_of(&bytes), files_of(&again));
+    assert!(second[1].1.contains("x-synthesis-claimed: true\n"));
+    let bare = |text: &str| {
+        text.lines()
+            .filter(|line| !line.contains("x-synthesis-claimed"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let bare = |files: &[(String, String)]| {
+        files.iter().map(|(name, text)| (name.clone(), bare(text))).collect::<Vec<_>>()
+    };
+    assert_eq!(bare(&second), bare(&first));
 }
 
 // OKF-FR-QDZR, OKF-FR-FURE, OKF-FR-RISS: an end date is no check date after the way back, and two
@@ -289,6 +301,24 @@ fn a_concept_of_another_tool_becomes_a_fact() {
     assert_eq!(listed.entry.sources.len(), 5);
     let others = &listed.entry.more.foreign.keys["x-synthesis-other-sources"];
     assert_eq!(others, &serde_json::json!(["https://a.example/5", "a wiki", 7]));
+    // A page with more than an entry can hold is a source, and goes out again as it was.
+    let rich = concept(
+        "---\ntype: Fact\nsources: { resource: 'https://a.example/', title: Wiki, author: 'team:docs' }\n---\nText\n",
+    );
+    let item = serde_json::json!([{
+        "resource": "https://a.example/", "title": "Wiki", "author": "team:docs",
+    }]);
+    assert_eq!(rich.entry.more.foreign.keys["x-synthesis-other-sources"], item);
+    let out = MemoryEntry {
+        sources: rich.entry.sources.clone(),
+        more: rich.entry.more.clone(),
+        ..entry_of_tests("m2", "T", "Text")
+    };
+    let back = concept(&document::write(&out, &Default::default()));
+    assert_eq!(
+        (back.entry.sources, back.entry.more.foreign),
+        (rich.entry.sources, rich.entry.more.foreign)
+    );
     // The keys have a limit of their own, and a short one after a long one fits.
     let long = "word ".repeat(900);
     let limited = concept(&format!("---\ntype: decision\nlong: {long}\nshort: x\n---\nText\n"));

@@ -40,8 +40,12 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 
 ### People, writer, and checks
 13. **MEM-FR-VPLM** The **people** of an entry are the persons whose words or decision it rests on. Each one is an actor of `ACI-actor-identity.md` with the id of the comment or of the decision and its instant.
-13. **MEM-FR-WSUU** In a turn, a `remember` that names a basis takes the person of that basis. One with no basis takes the person of each comment of the author that the turn received. A `fact` with a source and no basis has no people.
+13. **MEM-FR-WSUU** In a turn, a `remember` that names a basis takes the person of that basis. One with no basis takes the person of each comment of the author that the turn received. A `fact` with no basis has no people.
     - *Why:* the person who asked a question did not say what a document answers.
+13. **MEM-FR-NRTW** In a turn, a `remember` with no basis that replaces an entry with other people than the ones of the turn is refused with `memory_no_evidence`, except a `fact`. The basis is then the words that change it, or `entries` where the new entry rests on what the replaced ones rest on.
+    - *Why:* the agent can correct a decision of one person while it talks with another one.
+13. **MEM-FR-HCLY** The basis `author_words` names the person whose comment held the words first, with the newest comment of that person that holds them.
+    - *Why:* a later comment can quote them.
 13. **MEM-FR-NEAS** In a dream, the people are the ones of the basis. A merge keeps the people of each entry that it replaces, each one time.
 13. **MEM-FR-DIZR** The **writer** of an entry is the actor that gave it its present title, body, and kind, with the instant. A change of another part changes neither. For an agent, the actor holds the model that made the call.
 13. **MEM-FR-KEQC** A **check** is an actor and an instant: this actor compared the entry with what it rests on and found it true. An entry keeps the newest check of each actor. A new entry of an agent, of a dream, or of the application has none.
@@ -57,7 +61,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 14. **MEM-FR-BMZB** `remember` first searches the active entries of the same scope for entries that are similar. Where it finds one that the call does not name in `replaces` or in `keeps`, it writes nothing and answers `similar_exists` with those entries.
     - *Why:* two entries that say different things about one subject are worse than none, and only the agent can judge if they agree.
 15. **MEM-FR-ROWS** A `remember` with `replaces` writes the new entry, and gives each named entry the status `superseded` with the id of the new one, in one transaction. An id that names no active entry of that scope is refused with `memory_not_found`, and nothing is written.
-16. **MEM-FR-XSWB** A `remember` whose title and body equal those of an active entry of the scope writes no second entry. It adds a check of the writer to that entry and answers with it.
+16. **MEM-FR-XSWB** A `remember` whose title and body equal those of an active entry of the scope writes no second entry. It adds a check of the writer and the people of the call to that entry, and answers with it.
 17. **MEM-FR-LMVB** `revise` changes the title, the body, the tags, the sources, the end date, or the check date of an active entry, sets its last change, and keeps its id.
 18. **MEM-FR-ZZDG** A scope holds at most 500 active entries of one owner. A `remember` past that limit retires the entry with the oldest last use. An entry with a pin, a `preference`, and a `practice` are never retired this way. Where no entry can go, the call is refused with `memory_full`.
 

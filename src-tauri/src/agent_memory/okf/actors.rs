@@ -43,6 +43,10 @@ pub(super) fn put(into: &mut Mapping, key: &str, actor: Option<&Actor>) {
     if actor.name != actor.id {
         into.insert(own("name"), actor.name.clone().into());
     }
+    // OKF-FR-IQCV: an earlier file said so, and nobody checked it here.
+    if actor.claimed {
+        into.insert(own("claimed"), true.into());
+    }
     if let Some(model) = &actor.model {
         into.insert(own("model"), model.clone().into());
     }

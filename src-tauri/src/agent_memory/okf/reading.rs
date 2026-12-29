@@ -176,6 +176,16 @@ fn person_of(item: &Mapping, now: &str) -> Option<Person> {
     })
 }
 
+/// OKF-FR-WOQJ: whether a source that is a web page says more than an entry can hold.
+fn has_more_keys(item: &Mapping, of_person: bool) -> bool {
+    let held = |key: &str| {
+        key == "resource"
+            || key.starts_with(OWN_KEYS)
+            || (of_person && matches!(key, "author" | "last_modified"))
+    };
+    item.keys().any(|key| !key.as_str().is_some_and(held))
+}
+
 /// OKF-FR-SDZX: a heading that says the title again.
 fn without_heading<'a>(body: &'a str, title: &str) -> &'a str {
     let body = body.trim();
@@ -270,14 +280,19 @@ pub fn read(path: &str, file: &str, now: &str) -> File {
             continue;
         };
         let person = person_of(of_item, now);
-        let source = source_of(of_item).filter(|_| sources.len() < MAX_SOURCES);
+        let source = source_of(of_item)
+            .filter(|source| sources.contains(source) || sources.len() < MAX_SOURCES);
         // The address of a person's own words says nothing more.
         let of_words = text(of_item, "resource")
             .is_some_and(|resource| resource == WORDS || resource.starts_with(OWN_ADDRESS));
-        if source.is_none() && !(person.is_some() && of_words) {
+        // OKF-FR-WOQJ: what the entry has no place for goes out again with the item.
+        let is_page = source.as_ref().is_some_and(|kept| kept.source.kind == SourceKind::Url);
+        let says_more = is_page && has_more_keys(of_item, person.is_some());
+        if says_more || (source.is_none() && !(person.is_some() && of_words)) {
             others.push(item.clone());
         }
         more.add_people(person);
+        let source = source.filter(|source| !sources.contains(source));
         sources.extend(source);
     }
     let tag = |tag: &Value| {

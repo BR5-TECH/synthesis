@@ -21,6 +21,7 @@ import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { EntryRow, PlanCardContext, type PlanEntryProps } from "../MapPlanProposal/Entry";
 import { ChangedText, ChangeLine, newNameOf, useGoChanges, type GoChange } from "./goChanges";
+import { bodiesOf } from "../MapPlanProposal/BodyDiff";
 import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
 import { freeSlots, holdList, limitLine, pausedLine, refusalWords, startedWords, type HoldChoice } from "./tabs/btdModel";
@@ -166,7 +167,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   };
   const offered = useGoChanges((taskId) => rows.find((r) => taskIdOf(r) === taskId)?.id);
   const author = useDefaultAgentName();
-  const changeOf = (id: string) => offered.changes.find((c) => c.id === id) ?? null;
+  const changesOf = (id: string) => offered.changes.filter((c) => c.id === id);
   const kept = rows.filter((r) => !cleared.has(r.id));
   const taken = pending ? [] : offered.changes.filter((c) => !cleared.has(c.id));
   const ids = kept.map((r) => r.id);
@@ -356,7 +357,9 @@ export function GoWindow({ go }: { go: GoRequest }) {
       item?.taskText ?? (row.creates?.taskId ? { kind: "task", taskId: row.creates.taskId } : null);
     const others = (now?.creates ?? []).filter((c) => c.featureId === row.featureId && c.id !== row.id);
     const areas = plan.data?.byId.get(row.id)?.footprint ?? [];
-    const change = changeOf(row.id);
+    // BTD-FR-SHWK: the Go takes each change, so each one shows.
+    const changes = changesOf(row.id);
+    const renamed = changes.flatMap((c) => newNameOf(c) ?? []).pop();
     const when = off ? "not in this Go" : starts.get(row.id) ?? "";
     return (
       <li key={row.id} className="fac-go__row" data-off={off ? "true" : undefined} data-go-row={row.id} data-testid={`go-row-${row.id}`}>
@@ -375,11 +378,11 @@ export function GoWindow({ go }: { go: GoRequest }) {
           </span>
         )}
         <Opens
-          shown={change !== null}
+          shown={changes.length > 0}
           summary={
             <>
-              <span className="fac-go__name">{(change && newNameOf(change)) ?? nameOf(row.id)}</span>
-              {change && <span className="badge badge--warn">changed by {author}</span>}
+              <span className="fac-go__name">{renamed ?? nameOf(row.id)}</span>
+              {changes.length > 0 && <span className="badge badge--warn">changed by {author}</span>}
               {changed.has(row.id) && <span className="badge badge--warn">changed</span>}
               {approvedNow(row.id) && <span className="badge badge--ok">done</span>}
             </>
@@ -387,12 +390,14 @@ export function GoWindow({ go }: { go: GoRequest }) {
         >
           {() => {
             const text = own ? <DocumentMarkdown text={own.text} /> : taskText && <RowText key={fingerprintOf(row.id)} taskText={taskText} />;
-            return change ? (
-              <ChangedText change={change} busy={busy} onUndo={() => void undo(change)}>
-                {text}
-              </ChangedText>
-            ) : (
-              text
+            if (changes.length === 0) return text;
+            return (
+              <>
+                {changes.map((change) => (
+                  <ChangedText key={`${change.proposal.id} ${change.row.key}`} change={change} busy={busy} onUndo={() => void undo(change)} />
+                ))}
+                {changes.every((c) => bodiesOf(c.row) === null) && text}
+              </>
             );
           }}
         </Opens>

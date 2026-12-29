@@ -49,6 +49,7 @@ export function resetProposalActsForTest(): void {
   states.clear();
   goOn.clear();
   toApprove.clear();
+  open.clear();
 }
 
 /**
@@ -56,6 +57,16 @@ export function resetProposalActsForTest(): void {
  * author read for it. The same call continues it while those rows are the same.
  */
 const goOn = new Map<string, { args: Parameters<typeof api.goFactory>[0]; rows: ReadonlyMap<string, string> }>();
+
+/** The packages of a proposal whose Go stopped, so the same call goes on also where each row is accepted. */
+export const stoppedPackages = (proposal: MapPlanProposal): ReadonlySet<string> =>
+  new Set(proposal.rows.map((r) => r.key).filter((key) => goOn.has(rowId(proposal.id, key))));
+
+/**
+ * What an act that stopped still has to do, by proposal: the rows that it covers,
+ * and the tasks of its last call. After a stop, neither the rows nor the plan say it.
+ */
+const open = new Map<string, { act: "go" | "plan"; rows: Set<string>; tasks: Map<string, string[]> }>();
 
 /** DPR-FR-AZKO: the items that an act which stopped still has to approve, by proposal. */
 const toApprove = new Map<string, readonly string[]>();
@@ -143,17 +154,44 @@ async function acceptRest(store: MapPlanReviewStore, proposal: MapPlanProposal):
   }
 }
 
-/** The tasks that the accepted rows made, by the feature that they belong to. */
-export type TasksOf = (proposal: MapPlanProposal) => Promise<Map<string, string[]>>;
+export interface NewTasks {
+  /** The tasks that the accepted rows made and that are not in the plan, by their feature. */
+  tasks: Map<string, string[]>;
+  /** The features of `tasks` that this proposal made and that are not approved. */
+  features: string[];
+}
+/** `rows` limits the answer to some rows of the proposal. */
+export type TasksOf = (proposal: MapPlanProposal, rows: ReadonlySet<string> | null) => Promise<NewTasks>;
 
-/** DPR-FR-MCWG, DPR-FR-YBQI: add the tasks to the plan, and approve them where `approve` is true. */
-async function addTasks(tasks: Map<string, string[]>, approve: boolean): Promise<void> {
-  for (const [featureId, taskIds] of tasks) {
-    const answer = await api.goFeatureTasks(featureId, taskIds, approve).catch((e: unknown) => {
+/** The rows that `act` covers: the ones that wait or can be retried now, and the ones of the same act that stopped. */
+function covered(proposal: MapPlanProposal, act: "go" | "plan"): { act: "go" | "plan"; rows: Set<string>; tasks: Map<string, string[]> } {
+  const before = open.get(proposal.id);
+  const own = before?.act === act ? before : { act, rows: new Set<string>(), tasks: new Map<string, string[]>() };
+  for (const row of proposal.rows) if (row.state === "waiting" || isRetryable(row)) own.rows.add(row.key);
+  open.set(proposal.id, own);
+  return own;
+}
+
+/** DPR-FR-MCWG, DPR-FR-YBQI: add the new tasks to the plan, and approve them where the act is a Go. */
+async function addTasks(proposal: MapPlanProposal, tasksOf: TasksOf, own: { act: "go" | "plan"; rows: ReadonlySet<string> | null; tasks: Map<string, string[]> }): Promise<void> {
+  const step = <T>(work: Promise<T>) =>
+    work.catch((e: unknown) => {
       throw new Stopped(e);
     });
+  const found = await step(tasksOf(proposal, own.rows));
+  const all = new Map([...own.tasks, ...found.tasks].map(([id]) => [id, [...new Set([...(own.tasks.get(id) ?? []), ...(found.tasks.get(id) ?? [])])]]));
+  for (const [featureId, taskIds] of all) {
+    // A call that stops can have the plan item and no approval, so it is made again.
+    own.tasks.set(featureId, taskIds);
+    if (own.act === "go" && found.features.includes(featureId)) {
+      const { planRevision } = await step(api.getFactoryState());
+      await step(api.approveFactoryItem(featureId, planRevision));
+    }
+    const answer = await step(api.goFeatureTasks(featureId, taskIds, own.act === "go"));
     if (!answer.complete) throw new Stopped(answer.error);
+    own.tasks.delete(featureId);
   }
+  open.delete(proposal.id);
 }
 
 export interface GoPlan {
@@ -172,6 +210,7 @@ export interface GoPlan {
 export const giveGo = ({ store, proposal, packages, seenOf, tasksOf, at }: GoPlan): Promise<boolean> =>
   runAct(proposal.id, "go", { packages: packages.length, rows: proposal.rows.length }, async () => {
     const { discussionId, rows: read } = proposal;
+    const own = covered(proposal, "go");
     const held = () => store.proposalOf(discussionId, proposal.id);
     let did = false;
     /** After the first package something is done, so a refusal stops the act. */
@@ -203,7 +242,11 @@ export const giveGo = ({ store, proposal, packages, seenOf, tasksOf, at }: GoPla
       }
       did ||= kept !== null;
       const { args } = call;
-      const answer = await step(() => api.goFactory(args, at));
+      const answer = await step(() => api.goFactory(args, at)).catch((e: unknown) => {
+        // The plan moved since the call that stopped, so it cannot go on.
+        if (LOOK_AGAIN.has(factoryErrorCode(e instanceof Stopped ? e.reason : e))) goOn.delete(id);
+        throw e;
+      });
       did = true;
       if (!answer.complete) {
         if (LOOK_AGAIN.has(answer.error?.code ?? "")) goOn.delete(id);
@@ -214,19 +257,23 @@ export const giveGo = ({ store, proposal, packages, seenOf, tasksOf, at }: GoPla
     }
     if (did) await store.read(discussionId);
     await step(() => acceptRest(store, proposal));
-    await addTasks(await tasksOf(held() ?? proposal), true);
+    await addTasks(held() ?? proposal, tasksOf, own);
   });
 
 /** DPR-FR-MCWG: everything in the plan, and nothing approved. */
 export const addToPlan = (store: MapPlanReviewStore, proposal: MapPlanProposal, tasksOf: TasksOf): Promise<boolean> =>
   runAct(proposal.id, "plan", { rows: proposal.rows.length }, async () => {
+    const own = covered(proposal, "plan");
     await acceptRest(store, proposal);
-    await addTasks(await tasksOf(store.proposalOf(proposal.discussionId, proposal.id) ?? proposal), false);
+    await addTasks(store.proposalOf(proposal.discussionId, proposal.id) ?? proposal, tasksOf, own);
   });
 
 /** DPR-FR-LWFN: the tasks of a decided proposal that are not in the plan. */
 export const addDecidedTasks = (proposal: MapPlanProposal, tasksOf: TasksOf, approve: boolean): Promise<boolean> =>
-  runAct(proposal.id, approve ? "go" : "plan", {}, async () => addTasks(await tasksOf(proposal), approve));
+  runAct(proposal.id, approve ? "go" : "plan", {}, () => {
+    const own = covered(proposal, approve ? "go" : "plan");
+    return addTasks(proposal, tasksOf, { ...own, rows: null });
+  });
 
 /** DPR-FR-AZKO: accept each row, and approve again what lost its approval. */
 export const acceptAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, approve: readonly string[]): Promise<boolean> =>

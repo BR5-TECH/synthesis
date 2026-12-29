@@ -3,7 +3,7 @@
  * operation with the place of the decision, and each card folds after it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -19,6 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { batchDecisionRequest } from "../../../state/batchDecision";
 import { EditSessionStore } from "../../../state/editSessions";
 import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import { noteFollowUpRead } from "../../../state/graduation/followUpRead";
 import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { publishProjectAgents } from "../../../state/agentRegistry";
@@ -274,8 +275,17 @@ describe("the card of a run", () => {
     await press("Payout schedule");
     expect(host.onShow).toHaveBeenCalledWith({ kind: "run", runId: "r4", view: "run" });
     expect(screen.getByTestId("card-follow-up")).toHaveTextContent("Startsafter Payout schedule merges");
+    // The card shows one line, so a text that the agent changed is read on the page first.
+    const [entry] = (backend.answers.get_graduation_run as { followUps: object[] }).followUps;
+    backend.answers.get_graduation_run = { ...RUN, followUps: [{ ...entry, description: "To the store.\n\nAnd to the cache.", revision: 1 }] };
+    backend.emit("graduation-run-changed", { runId: "r4" });
+    await userEvent.click(await screen.findByRole("button", { name: "Read the change" }));
+    expect(host.onShow).toHaveBeenLastCalledWith({ kind: "follow_up", runId: "r4", followUpId: "fu1" });
+    expect(screen.queryByRole("button", { name: "Go" })).toBeNull();
+    act(() => noteFollowUpRead("r4 fu1", { revision: 1, title: "Move the window", text: "" }));
+
     await press("Go");
-    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "go", revision: 0, ...at("i4") }]);
+    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "go", revision: 1, ...at("i4") }]);
   });
 });
 

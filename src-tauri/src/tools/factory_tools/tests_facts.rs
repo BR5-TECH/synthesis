@@ -79,7 +79,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         rig::tool::tool_definition(&MessageRunTool::new(app.clone(), None)),
         rig::tool::tool_definition(&RestartRunTurnTool::new(app.clone(), None)),
         rig::tool::tool_definition(&HoldItemTool::new(app.clone(), None)),
-        rig::tool::tool_definition(&ReviseFollowUpTool::new(app.clone())),
+        rig::tool::tool_definition(&ReviseFollowUpTool::new(app.clone(), None)),
     ];
     // The texts of the section "The descriptions" of the spec.
     let spec: [(&str, &str, &[&str], &[&str]); 18] = [

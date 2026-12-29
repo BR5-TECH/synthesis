@@ -71,14 +71,17 @@ fn a_follow_up_that_waits_takes_a_new_text() {
         None,
     )
     .unwrap();
-    let call = |id: &str, deliverable: &str| {
+    let call_as = |cause: Option<ActionCause>, id: &str, deliverable: &str| {
         let args = serde_json::json!({
             "run_id": " run-1 ", "follow_up_id": id, "title": "Update the Dockerfile",
             "deliverable": deliverable, "context": "The check fails on Node 22.",
             "requirements": ["The image has Node 26."], "acceptance_checks": ["The check passes."],
         });
-        ReviseFollowUpTool::new(app.clone()).run(serde_json::from_value(args).unwrap())
+        ReviseFollowUpTool::new(app.clone(), cause).run(serde_json::from_value(args).unwrap())
     };
+    let call = |id: &str, deliverable: &str| call_as(Some(ActionCause::Author), id, deliverable);
+    let event = call_as(Some(ActionCause::Event), "f1", "A Dockerfile.").unwrap_err();
+    assert_eq!((event.code, event.retryable), ("not_allowed", false));
     for (id, deliverable, code, retryable) in [
         ("f1", " ", "bad_follow_up", true),
         ("f2", "A Dockerfile.", "follow_up_decided", false),

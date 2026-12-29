@@ -83,6 +83,7 @@ describe("the primary act", () => {
     ["a package with another change", [...ONE, change], null, "go", `${first} It also applies 1 other change.`],
     ["a new task of a feature of the plan", [task("t1", null)], null, "go", " adds 1 task to the plan, approves it, and starts 1 task.", []],
     ["a new task that waits for another one", [task("n", null, [{ id: "t9", name: "Other" } as never])], null, "go", " adds 1 task to the plan and approves it.", []],
+    ["a new task of a feature that is not approved", [task("t1", null)], factoryState({ items: [item("f1", "feature", { approval: "proposed" })] }), "go", " adds 1 task to the plan and approves it. No task of Card capture starts before you approve that feature.", []],
     ["a feature with no task", [createRow("f", "F")], null, "accept", " adds 1 item to the plan. Nothing starts before you approve it."],
     ["a change of an item that is not approved", [change], null, "accept", " applies 1 change to the plan."],
     ["a change of an approved item", [change], approved, "accept_and_approve", " changes 1 thing of the plan. The approval of 1 item ends with it, so you approve again."],

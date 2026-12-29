@@ -206,8 +206,8 @@ export function takeBackKeys(proposal: MapPlanProposal, key: string): string[] {
 }
 
 /** The packages that a Go still has to do, in the order of the work. */
-export const openPackages = (proposal: MapPlanProposal): MapPlanRow[] =>
-  orderedItems(proposal).filter((row) => packageOfRow(proposal, row.key) !== null && packageIsOpen(proposal, row));
+export const openPackages = (proposal: MapPlanProposal, stopped: ReadonlySet<string> = new Set()): MapPlanRow[] =>
+  orderedItems(proposal).filter((row) => packageOfRow(proposal, row.key) !== null && (packageIsOpen(proposal, row) || stopped.has(row.key)));
 
 /** DPR-FR-YBQI: the new tasks of a feature that the plan has, which wait or were just made. */
 export const looseTasks = (proposal: MapPlanProposal) =>
@@ -220,14 +220,26 @@ export const looseTasks = (proposal: MapPlanProposal) =>
 export type ActKind = "go" | "accept" | "accept_and_approve" | "unpublished" | "retry" | "none";
 
 /** The tasks that the proposal made and that are not in the plan, by their feature (DPR-FR-LWFN). */
-export function notInPlan(proposal: MapPlanProposal, state: FactoryState | null): Map<string, string[]> {
+export function notInPlan(proposal: MapPlanProposal, state: FactoryState | null, rows: ReadonlySet<string> | null = null): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const row of proposal.rows) {
+  for (const row of proposal.rows.filter((r) => rows === null || rows.has(r.key))) {
     const taskId = row.kind === "new_draft" && row.state === "accepted" ? row.result?.draftId : undefined;
     const held = taskId ? state?.unpublished.find((u) => u.taskId === taskId && u.itemId === null) : undefined;
     if (taskId && held) out.set(held.featureId, [...(out.get(held.featureId) ?? []), taskId]);
   }
   return out;
+}
+
+/** The features that this proposal made and that are not approved, so none of their tasks can start. */
+export function openFeatures(proposal: MapPlanProposal, state: FactoryState | null): string[] {
+  const made = proposal.rows.flatMap((row) => (row.kind === "create_issue" && row.state === "accepted" ? [acceptedItemId(row, sourceOf(proposal))] : []));
+  return (state?.items ?? []).filter((i) => i.kind === "feature" && i.approval !== "approved" && made.includes(i.itemId)).map((i) => i.itemId);
+}
+
+/** The features of the plan that new tasks of the proposal belong to and that are not approved. The Go does not approve them. */
+function waitingFeatures(tasks: readonly MapPlanRow[], state: FactoryState | null): string[] {
+  const names = new Map(tasks.flatMap((r) => (r.kind === "new_draft" && r.fields.item?.kind === "feature" ? [[String(r.fields.item.id), r.fields.item.name] as const] : [])));
+  return [...names].filter(([id]) => state?.items.some((i) => i.itemId === id && i.approval !== "approved")).map(([, name]) => name);
 }
 
 /** The approved items whose text the waiting rows change, so that their approval ends (DPR-FR-AZKO). */
@@ -298,14 +310,18 @@ export function actSentence(
   ].filter((w): w is string => w !== null);
   const startKeys = new Set([
     ...previews.flatMap((p) => p.startsNow),
-    ...tasks.filter((p) => loose.has(p.key) && p.row.kind === "new_draft" && (p.row.fields.after ?? []).length === 0).map((p) => p.key),
+    ...tasks
+      .filter((p) => loose.has(p.key) && p.row.kind === "new_draft" && (p.row.fields.after ?? []).length === 0 && waitingFeatures([p.row], state).length === 0)
+      .map((p) => p.key),
   ]);
   const starting = going.filter((p) => startKeys.has(p.key));
   const one = starting.length === 1 && starting[0].number !== null && heads.length === 1 ? `task ${starting[0].number}` : count(starting.length, "task");
   const starts = state?.paused ? null : starting.length > 0 ? `starts ${one}` : null;
   const approves = `approves ${heads.length + tasks.length === 1 ? "it" : "them"}`;
+  const closed = waitingFeatures(tasks.map((p) => p.row), state);
+  const notYet = closed.length > 0 ? ` No task of ${sentenceOf(closed)} starts before you approve that feature.` : "";
   const does = starts ? `, ${approves}, and ${starts}` : ` and ${approves}`;
-  return ` adds ${sentenceOf(things)} to the plan${does}.${rest > 0 ? ` It also applies ${count(rest, "other change")}.` : ""}${state?.paused ? " New runs are paused, so nothing starts until you resume." : ""}${left}`;
+  return ` adds ${sentenceOf(things)} to the plan${does}.${rest > 0 ? ` It also applies ${count(rest, "other change")}.` : ""}${notYet}${state?.paused ? " New runs are paused, so nothing starts until you resume." : ""}${left}`;
 }
 
 export const STATUS_WORDS: Readonly<Record<FactoryItemStatus, string>> = {

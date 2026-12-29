@@ -14,7 +14,7 @@ function Scenario({ title, text }: { title: string; text: string }) {
   const lines = text.split("\n").filter((l) => l.trim() !== "" && !/^\s*(Scenario|@)/.test(l));
   return (
     <section className="card dash-scenario" aria-label={title}>
-      <h5>{capital(title)}</h5>
+      <p className="dash-scenario__name">{capital(title)}</p>
       <dl>
         {lines.map((line, i) => {
           const step = STEP.exec(line);
@@ -32,7 +32,7 @@ function Scenario({ title, text }: { title: string; text: string }) {
 
 export function PartText({ text }: { text: string }) {
   return (
-    <div className="dash-part__text">
+    <div className="dash-part__text doc doc--ui">
       {splitScenarios(separateFactLines(text)).map((part, i) =>
         part.kind === "scenario" ? <Scenario key={i} title={part.title} text={part.text} /> : <DocumentMarkdown key={i} text={part.text} />,
       )}

@@ -10,6 +10,7 @@ use tauri::{AppHandle, Runtime};
 use super::queue::portable;
 use super::refusal::FactoryToolRefusal;
 use super::*;
+use crate::factory::maintainer::model::ActionCause;
 use crate::logging::{LogSink, BUFFER};
 use crate::tools::author_tools::FOLLOW_UP_TITLE_LIMIT;
 use crate::tools::follow_up_text::{checked_text, with_parts, FollowUpParts};
@@ -31,14 +32,16 @@ pub struct ReviseFollowUpOutput {
 
 pub struct ReviseFollowUpTool<R: Runtime> {
     app: AppHandle<R>,
+    cause: Option<ActionCause>,
 }
 
 impl<R: Runtime> ReviseFollowUpTool<R>
 where
     AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    pub fn new(app: AppHandle<R>) -> Self {
-        Self { app }
+    /// TLC-FR-15: bound to the cause of one turn.
+    pub fn new(app: AppHandle<R>, cause: Option<ActionCause>) -> Self {
+        Self { app, cause }
     }
 
     pub fn run(
@@ -53,6 +56,10 @@ where
 
     fn revise(&self, args: ReviseFollowUpArgs) -> Result<ReviseFollowUpOutput, FactoryToolRefusal> {
         let app = &self.app;
+        // FTL-FR-NQVI: only a message of the author asks for another text.
+        if self.cause != Some(ActionCause::Author) {
+            return Err(FactoryToolRefusal::not_asked());
+        }
         crate::factory::settings::project_root(app)
             .map_err(|_| FactoryToolRefusal::no_project())?;
         let title = checked_text("title", &args.title, FOLLOW_UP_TITLE_LIMIT, false);

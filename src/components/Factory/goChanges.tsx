@@ -95,9 +95,10 @@ export function useGoChanges(rowOf: (taskId: string) => string | undefined): GoC
     changes: [...shown.values()].flat(),
     shown,
     take: async (taken) => {
-      for (const change of taken) {
+      for (const [at, change] of taken.entries()) {
         const why = await decide(change, "accept");
-        if (why) return `${change.row.fields.name}: ${why}`;
+        const done = at > 0 ? ` ${at === 1 ? "One other change is" : `${at} other changes are`} accepted.` : "";
+        if (why) return `${change.row.fields.name}: ${why}${done}`;
       }
       return null;
     },
@@ -112,7 +113,7 @@ export function newNameOf({ row }: GoChange): string | null {
 }
 
 /** BTD-FR-LZQE: the new text of a task with marks, and the way back. */
-export function ChangedText({ change, busy, onUndo, children }: { change: GoChange; busy: boolean; onUndo: () => void; children: ReactNode }) {
+export function ChangedText({ change, busy, onUndo }: { change: GoChange; busy: boolean; onUndo: () => void }) {
   const bodies = bodiesOf(change.row);
   const name = newNameOf(change);
   return (
@@ -125,7 +126,7 @@ export function ChangedText({ change, busy, onUndo, children }: { change: GoChan
           <del>{change.row.fields.name}</del> <ins>{name}</ins>
         </p>
       )}
-      {bodies ? <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} /> : children}
+      {bodies && <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} />}
     </>
   );
 }

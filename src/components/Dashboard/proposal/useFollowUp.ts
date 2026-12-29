@@ -2,12 +2,13 @@
  * A follow-up of a run and its one decision (`DPR-dashboard-proposal-review.md`
  * DPR-FR-OZTN to DPR-FR-SVAH, `RNF-run-notes-and-follow-ups.md` RNF-FR-DWOT).
  */
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import * as api from "../../../api";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import { factoryErrorMessage } from "../../../state/factoryErrors";
 import { originIsKnown, originOf, waitsForOrigin } from "../../../state/graduation/followUpOrigin";
+import { noteFollowUpRead, useFollowUpRead, type ReadText } from "../../../state/graduation/followUpRead";
 import { splitTyped } from "../../../state/graduation/messages";
 import { useActState, runAct, type ActState } from "../../../state/mapPlan/proposalActs";
 import type { FactoryItem, FactoryState, FollowUp, FollowUpDecision, GraduationRun } from "../../../types";
@@ -20,8 +21,7 @@ export function followUpRefusal(reason: unknown): string {
   if (typeof reason === "string") {
     const [code, message] = splitTyped(reason);
     if (code === "no_feature") return "This run belongs to no feature, so its follow-up has no place in the plan.";
-    if (code === "follow_up_changed") return "The text of the follow-up changed while you read it. Read it again.";
-    if (["unknown_follow_up", "follow_up_decided", "run_not_found"].includes(code)) return notesRefusal(reason);
+    if (["unknown_follow_up", "follow_up_decided", "follow_up_changed", "run_not_found"].includes(code)) return notesRefusal(reason);
     return message || factoryErrorMessage(reason);
   }
   return factoryErrorMessage(reason);
@@ -40,6 +40,10 @@ export interface FollowUpReview {
   after: FactoryItem | null;
   /** RNF-FR-CZLT: it is accepted, and its task is not in the plan, or not approved. */
   unfinished: boolean;
+  /** DPR-FR-OZTN: the text that showed before the agent changed it, or null where it is the same. */
+  before: ReadText | null;
+  /** Show the text without marks. */
+  noteRead: () => void;
   /** The plan item of its task, once it exists. */
   item: FactoryItem | null;
   state: ActState;
@@ -67,6 +71,14 @@ export function useFollowUp({
   const origin = originOf(runId, factory, plan);
   const id = `${runId} ${followUpId}`;
   const state = useActState(id);
+  const seen = useFollowUpRead(id);
+  const noteRead = () => {
+    if (entry) noteFollowUpRead(id, { revision: entry.revision ?? 0, title: entry.title, text: entry.description });
+  };
+  const first = entry !== null && seen === null;
+  // The first text that shows is the one that a change is compared with.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => (first ? noteRead() : undefined), [first]);
   const taskId = entry?.draftId ?? null;
   const item = factory?.items.find((i) => taskId !== null && i.taskText?.kind === "task" && i.taskText.taskId === taskId) ?? null;
   return {
@@ -77,7 +89,9 @@ export function useFollowUp({
     origin,
     known: originIsKnown(runId, factory, plan),
     after: waitsForOrigin(origin),
-    unfinished: entry?.state === "accepted" && (item ? item.status === "not_approved" : (factory?.unpublished.some((u) => u.taskId === taskId) ?? false)),
+    unfinished: entry?.state === "accepted" && taskId !== null && origin !== null && (item === null || item.status === "not_approved"),
+    before: entry && seen && seen.revision !== (entry.revision ?? 0) ? seen : null,
+    noteRead,
     item,
     state,
     decide: (decision) =>

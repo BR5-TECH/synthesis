@@ -15,6 +15,7 @@ import { listenProject } from "../../projectEvents";
 import { logDebug, logInfo, logWarn } from "../../logging";
 import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
 import { noteConversationRead, useDashboardView, type SideThing } from "../../state/dashboardView";
+import { postReply } from "../../hooks/useConversationSession";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
@@ -281,7 +282,8 @@ export function Dashboard({
   const sayIn = useCallback(
     async (discussionId: string, text: string): Promise<boolean> => {
       try {
-        await api.addComment({ discussionId, body: `@${agent} ${text}`, quotes: [], attachments: [] });
+        // The surface starts the turn of an agent that a message names.
+        await postReply({}, discussionId, `@${agent} ${text}`, [], [], discussions.agents);
         return true;
       } catch (e) {
         logWarn(["frontend"], "a message about a proposal was not sent", { code: factoryErrorCode(e) });
@@ -289,7 +291,7 @@ export function Dashboard({
         return false;
       }
     },
-    [agent],
+    [agent, discussions.agents],
   );
   const shownSide = view.side;
   const host = useCardHost({

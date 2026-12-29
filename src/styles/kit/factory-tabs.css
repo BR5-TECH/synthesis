@@ -182,7 +182,7 @@
 .fac-go__edit { float: right; margin-left: var(--sp-2); }
 .fac-go__renamed { margin: 0 0 var(--sp-2); font-weight: 600; }
 .fac-go__change-line {
-  display: block; width: 100%; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); text-align: left; font: inherit; font-size: var(--fs-ui-sm);
+  display: block; box-sizing: border-box; width: 100%; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); text-align: left; font: inherit; font-size: var(--fs-ui-sm);
   color: var(--fg-1); background: var(--bg-canvas); border: 1px solid var(--border-1); border-radius: var(--r-md); cursor: pointer;
 }
 .fac-go__change-line > span { color: var(--fg-3); }

@@ -234,10 +234,16 @@ describe("the decision", () => {
     expect(onSay).not.toHaveBeenCalled();
   });
 
-  it("DPR-FR-DQSY: a Go that stops says why, and Try again makes the same call", async () => {
+  it.each([
+    ["before the last part", ["f", "t1"], "tasks"],
+    ["at the approval, with each part accepted", ["f", "t1", "t2"], "approvals"],
+  ])("DPR-FR-DQSY: a Go that stops %s says why, and Try again makes the same call", async (_, done, step) => {
     show(PACKAGE);
     const give = backend.answers.go_factory;
-    backend.answers.go_factory = { complete: false, step: "tasks", error: { code: "io", message: "GitHub did not answer.", id: "t2" } };
+    backend.answers.go_factory = () => {
+      done.forEach((rowKey) => accept({ rowKey }));
+      return { complete: false, step, error: { code: "io", message: "GitHub did not answer.", id: "t2" } };
+    };
     await press("Go");
     expect(await screen.findByRole("alert")).toHaveTextContent("GitHub did not answer. What is done stays done.");
     backend.answers.go_factory = give;
@@ -245,6 +251,18 @@ describe("the decision", () => {
     await waitFor(() => expect(backend.calls("go_factory")).toHaveLength(2));
     const [first, again] = backend.calls("go_factory");
     expect(again).toEqual(first);
+  });
+
+  it("DPR-FR-DQSY: a kept call that the core refuses as old is not sent again", async () => {
+    show(PACKAGE);
+    backend.answers.go_factory = { complete: false, step: "tasks", error: { code: "io", message: "GitHub did not answer.", id: "t2" } };
+    await press("Go");
+    await screen.findByRole("alert");
+    given = 4;
+    backend.answers.go_factory = refuse("stale_plan", "The plan changed.");
+    await press("Try again");
+    await press("Go");
+    await waitFor(() => expect(backend.calls("go_factory").map((c) => c.planRevision)).toEqual(["rev-1", "rev-1", "rev-5"]));
   });
 
   it("DPR-FR-TLXD: an edit after a Go that stopped goes with a new Go, and not with the old call", async () => {
@@ -277,6 +295,34 @@ describe("the decision", () => {
     backend.state = factoryState({ items: [], unpublished: [{ featureId: "f1", taskId: "d-n", after: [], itemId: null }] });
     await press("Go");
     await waitFor(() => expect(backend.calls("go_feature_tasks")).toEqual([{ featureId: "f1", taskIds: ["d-n"], approve: true }]));
+  });
+
+  it("DPR-FR-YBQI, DPR-FR-DQSY: a Go covers the parts that wait and no earlier one, and Try again asks for the approval that is left", async () => {
+    const at = { item: { id: "f1", name: "Card capture", kind: "feature" } } as const;
+    const earlier = { ...task("old", "Accepted before", "D.", at), state: "accepted", result: { draftId: "d-old" } } as MapPlanRow;
+    show([earlier, task("n", "One more", "D.", at)]);
+    const out = (...ids: string[]) => ids.map((taskId) => ({ featureId: "f1", taskId, after: [], itemId: null }));
+    backend.state = factoryState({ items: [], unpublished: out("d-old", "d-n") });
+    backend.answers.go_feature_tasks = () => {
+      // The plan has the item now, and the approval failed.
+      backend.state = factoryState({ items: [], unpublished: out("d-old") });
+      return { complete: false, error: { code: "io", message: "GitHub did not answer." }, tasks: [], statusError: null };
+    };
+    await press("Go");
+    expect(await screen.findByRole("alert")).toHaveTextContent("What is done stays done.");
+    backend.answers.go_feature_tasks = { complete: true, error: null, tasks: [], statusError: null };
+    await press("Try again");
+    const call = { featureId: "f1", taskIds: ["d-n"], approve: true };
+    await waitFor(() => expect(backend.calls("go_feature_tasks")).toEqual([call, call]));
+  });
+
+  it("DPR-FR-LWFN: a Go on the tasks that an earlier act left out of the plan also approves the new feature", async () => {
+    const done = PACKAGE.slice(0, 2).map((r) => ({ ...r, state: "accepted", result: r.kind === "new_draft" ? { draftId: "d-t1" } : { issueNumber: 40 } }) as MapPlanRow);
+    show(done, factoryState({ items: [item("issue-40", "feature", { approval: "proposed" })], unpublished: [{ featureId: "issue-40", taskId: "d-t1", after: [], itemId: null }] }));
+    backend.answers.approve_factory_item = {};
+    await press("Go");
+    await waitFor(() => expect(backend.calls("go_feature_tasks")).toEqual([{ featureId: "issue-40", taskIds: ["d-t1"], approve: true }]));
+    expect(backend.calls("approve_factory_item")).toEqual([{ itemId: "issue-40", planRevision: "rev-1" }]);
   });
 
   it("DPR-FR-AZKO: a change of an approved item is accepted and approved again in one act", async () => {

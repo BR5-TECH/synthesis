@@ -13,8 +13,9 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
+import { resetFollowUpReadForTest } from "../../../state/graduation/followUpRead";
 import { resetProposalActsForTest } from "../../../state/mapPlan/proposalActs";
-import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
+import { dashboardBackend, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { factoryState, item, plan } from "../../../test/factoryFixtures";
 import type { FactoryState } from "../../../types";
 import { FollowUpPage } from "./FollowUpPage";
@@ -40,6 +41,7 @@ const task = (over: Parameters<typeof item>[2]) => item("t9", "task", { taskText
 beforeEach(() => {
   backend = dashboardBackend(invokeMock, listeners);
   resetProposalActsForTest();
+  resetFollowUpReadForTest();
 });
 afterEach(cleanup);
 
@@ -49,10 +51,10 @@ describe("the page of a follow-up", () => {
     expect(await screen.findByText("Move it to the store.")).toBeInTheDocument();
     expect(screen.getByTestId("follow-up-page")).toHaveTextContent(/Go adds the task to the plan, approves it, and starts it after .+ merges\./);
     expect(names()).not.toContain("Edit");
-    backend.answers.decide_follow_up = refuse("follow_up_changed", "follow_up_changed");
+    backend.answers.decide_follow_up = () => Promise.reject("follow_up_changed");
     await userEvent.click(screen.getByRole("button", { name: "Add to the plan only" }));
     expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "f1", decision: "plan", revision: 2, decidedAt: AT }]);
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The text of the follow-up changed while you read it. Read it again.");
     expect(screen.getByRole("button", { name: "Go" })).toBeEnabled();
   });
 

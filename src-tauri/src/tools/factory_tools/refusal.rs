@@ -52,6 +52,17 @@ impl FactoryToolRefusal {
         )
     }
 
+    /// FTL-FR-UOWA: **not allowed**, in a turn that the author did not start.
+    pub fn not_asked() -> Self {
+        FactoryToolRefusal {
+            retryable: false,
+            ..Self::invalid(
+                "not_allowed",
+                "Only a message of the author can ask for another text of a follow-up. Tell the author what you would change.",
+            )
+        }
+    }
+
     /// FTL-FR-UOWA: **bad follow-up**, with the part at fault.
     pub fn bad_follow_up(cause: String) -> Self {
         Self::invalid("bad_follow_up", cause)

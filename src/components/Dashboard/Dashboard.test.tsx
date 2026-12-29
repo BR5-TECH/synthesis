@@ -588,6 +588,14 @@ describe("the side", () => {
     expect(await screen.findByTestId("proposal-page")).toHaveTextContent("Use one Node version.");
     expect(backend.calls("list_map_plan_proposals")).toContainEqual({ discussionId: "other" });
     expect(backend.calls("open_factory_discussion").filter((c) => (c.target as { surface: string }).surface === "roadmap")).toEqual([]);
+    // The message goes to the discussion of the proposal, and starts the turn of the agent.
+    const said_ = said("me", "@Gerald About \"Node version\": Use 26.", 0);
+    backend.answers.add_comment = { ...backend.thread(), id: "other", comments: [said_] };
+    await press("Discuss Node version");
+    await userEvent.type(screen.getByRole("textbox", { name: "Message about Node version" }), "Use 26.");
+    await press("Send", screen.getByTestId("proposal-page"));
+    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: "other", body: '@Gerald About "Node version": Use 26.' }]));
+    await waitFor(() => expect(backend.calls("dispatch_agent_turn")).toMatchObject([{ nickname: "Gerald", triggerCommentId: said_.id }]));
   });
 
   it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {

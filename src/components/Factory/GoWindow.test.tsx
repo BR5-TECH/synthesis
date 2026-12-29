@@ -319,7 +319,8 @@ describe("a change of an agent in the Go window", () => {
   let held: MapPlanProposal;
   const base = () => invokeMock.getMockImplementation()!;
   beforeEach(() => {
-    held = proposal([change("c1", "d1", "The card is encrypted.")], { id: "pp", discussionId: "batch" });
+    const renamed = { ...change("c2", "d1", ""), fields: { draftId: "d1", name: "Store the card", item: { id: "f1", name: "Card capture", kind: "feature" }, changes: [{ field: "name", before: "Store the card", after: "Encrypt the card" }] } } as unknown as MapPlanRow;
+    held = proposal([change("c1", "d1", "The card is encrypted."), renamed], { id: "pp", discussionId: "batch" });
     const rest = base();
     invokeMock.mockImplementation((cmd: string, args: { rowKey: string }) => {
       if (cmd === "list_factory_inbox") return Promise.resolve([{ kind: "go", proposalRef: { kind: "plan", id: "pp", discussionId: "batch" } }]);
@@ -333,24 +334,29 @@ describe("a change of an agent in the Go window", () => {
     });
   });
 
-  it("BTD-FR-LZQE, BTD-FR-SHWK: it shows in the row of its task, and one Go takes it and approves the new text", async () => {
+  it("BTD-FR-LZQE, BTD-FR-SHWK: each one shows in the row of its task, and one Go takes it and approves the new text", async () => {
     await open();
     const row = await screen.findByTestId("go-row-d1");
     await waitFor(() => expect(row.querySelector("ins")).toHaveTextContent("encrypted"));
     expect(within(row).getByText(/^changed by /)).toBeInTheDocument();
-    expect(screen.getByTestId("go-takes")).toHaveTextContent("Takes 1 change of");
+    expect(row).toHaveTextContent("Encrypt the card");
+    expect(within(row).getAllByRole("button", { name: "Undo the change" })).toHaveLength(2);
+    expect(screen.getByTestId("go-takes")).toHaveTextContent("Takes 2 changes of");
     await give();
     await waitFor(() => expect(calls("go_factory")).toHaveLength(1));
     expect(calls("go_factory")[0].seen).toContainEqual({ id: "d1", fingerprint: "d1-2" });
-    expect(calls("accept_map_plan_row")).toHaveLength(1);
+    expect(calls("accept_map_plan_row")).toHaveLength(2);
   });
 
   it("BTD-FR-LZQE, BTD-FR-SHWK: Undo the change rejects it, and the change of a cleared row stays open", async () => {
     await open();
     const row = await screen.findByTestId("go-row-d1");
-    await userEvent.click(await within(row).findByRole("button", { name: "Undo the change" }));
-    await waitFor(() => expect(within(row).queryByText(/^changed by /)).toBeNull());
-    expect(calls("reject_map_plan_row")).toHaveLength(1);
+    for (const left of [1, 0]) {
+      await userEvent.click((await within(row).findAllByRole("button", { name: "Undo the change" }))[0]);
+      await waitFor(() => expect(within(row).queryAllByRole("button", { name: "Undo the change" })).toHaveLength(left));
+    }
+    expect(within(row).queryByText(/^changed by /)).toBeNull();
+    expect(calls("reject_map_plan_row")).toHaveLength(2);
     await give();
     await waitFor(() => expect(calls("go_factory")).toHaveLength(1));
     expect(calls("accept_map_plan_row")).toEqual([]);

@@ -14,7 +14,7 @@ import type { DecisionContext } from "../../../types/conversation";
 import { goFeatures, goRows, seenOf } from "../../Factory/tabs/goModel";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { useMapPlan } from "../../MapPlanProposal";
-import { actOf, endsApprovalOf, leaveOutKeys, notInPlan, openPackages, takeBackKeys, type ActKind, type KindOfType } from "./proposalModel";
+import { actOf, endsApprovalOf, leaveOutKeys, notInPlan, openFeatures, openPackages, takeBackKeys, type ActKind, type KindOfType } from "./proposalModel";
 
 const NONE: ReadonlySet<string> = new Set();
 const NO_PREVIEWS: readonly (GoPreview | null)[] = [];
@@ -27,7 +27,11 @@ const seenIn = (preview: GoPreview, plan: FactoryPlan | null) => {
 };
 
 /** The tasks of the proposal that are not in the plan now. */
-const tasksOf: acts.TasksOf = async (proposal) => notInPlan(proposal, await api.getFactoryState());
+const tasksOf: acts.TasksOf = async (proposal, rows) => {
+  const state = await api.getFactoryState();
+  const tasks = notInPlan(proposal, state, rows);
+  return { tasks, features: openFeatures(proposal, state).filter((id) => tasks.has(id)) };
+};
 
 export interface ProposalReview {
   /** Undefined until the first read, and null where the discussion does not hold it. */
@@ -81,7 +85,8 @@ export function useProposalReview({
   const proposal = useMemo(() => (held ? store.viewOf(held) : null), [store, held, snap.drafts, snap.bases]);
   const state = acts.useActState(proposalId);
 
-  const packages = useMemo(() => (proposal ? openPackages(proposal) : []), [proposal]);
+  // DPR-FR-DQSY: a package whose Go stopped goes on, also where each of its rows is accepted.
+  const packages = proposal ? openPackages(proposal, acts.stoppedPackages(proposal)) : [];
   const scopes = held ? packages.map((p) => packageScope(store, held, p.key)) : [];
   // The text of a row is a part of what the author reads, so an update reads the previews again.
   const key = JSON.stringify([scopes, packages.map((p) => [p.fields, orderedTaskRows(proposal!, p.key).map((t) => [t.fields, t.state])])]);
@@ -110,7 +115,7 @@ export function useProposalReview({
     // DPR-FR-TLXD: with no preview the author read no effect, so there is no Go.
     if (!held || !ready) return;
     if (overlapAt >= 0) return void openPackageGo(store, discussionId, proposalId, packages[overlapAt].key);
-    if (act === "unpublished") return void after(acts.addDecidedTasks(held, tasksOf, true));
+    if (act === "unpublished" && packages.length === 0) return void after(acts.addDecidedTasks(held, tasksOf, true));
     void after(
       acts.giveGo({
         store,

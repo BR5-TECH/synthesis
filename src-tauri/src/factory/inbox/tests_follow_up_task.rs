@@ -131,6 +131,14 @@ fn a_decision_continues_for_an_accepted_follow_up() {
         assert_eq!(items(), before + 1);
         assert_eq!(decide(&h, &fx, "f1", decision).unwrap_err(), "follow_up_decided");
     }
+    // An approved task that does not run to the next gate is not where a go puts it.
+    crate::factory::settings::change_record(&h.root(), |record| {
+        record.item_autonomy.clear();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(decide(&h, &fx, "f1", FollowUpDecision::Go).unwrap(), task);
+    assert_eq!(levels(&h).len(), 1);
 }
 
 // FOR-FR-PASU, DIB-FR-OSKZ: a new task of a feature whose

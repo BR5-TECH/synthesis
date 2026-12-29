@@ -235,27 +235,16 @@ describe("the measure and the one breakpoint (DDS-FR-ZMXQ, DDS-FR-LWPC)", () => 
 });
 
 describe("the answering block belongs to this column (DQA-FR-VNKQ)", () => {
-  it("DQA-FR-VNKQ: the question area takes the canvas tone every card here takes", () => {
-    // Outside this column the block's ground is white in neither theme. Here it
-    // is the tone the question card and the change row sit on, which is what
-    // makes the block one of them rather than a region of its own.
-    const group = blocksFor(
-      style(),
-      ".dds-discussion .discussion-questions__group",
-    )[0];
-    expect(group, "no rule for the answer group in this column").toBeDefined();
-    expect(decl(group, "background")).toContain("--bg-canvas");
-    expect(decl(group, "border")).toContain("--border-1");
-    expect(decl(group, "border-radius")).toContain("--r-md");
-
-    // And the fieldset around it carries no second box, or the question would
-    // sit in a border it notches.
-    const fieldset = blocksFor(
-      style(),
-      ".dds-discussion .discussion-questions__question",
-    )[0];
-    expect(decl(fieldset, "background")).toBe("none");
-    expect(decl(fieldset, "border")).toBe("0");
+  it("DQA-FR-VNKQ: the question and its answers have no fill and no box in any host", () => {
+    for (const part of ["__question", "__group"]) {
+      for (const block of blocksFor(style(), `.discussion-questions${part}`)) {
+        expect([null, "none"], part).toContain(decl(block, "background"));
+        expect([null, "0"], part).toContain(decl(block, "border"));
+      }
+      for (const host of [".dds-discussion", ".graduation__escalation", ".dash-talk"]) {
+        expect(blocksFor(style(), `${host} .discussion-questions${part}`), `${host} ${part}`).toEqual([]);
+      }
+    }
   });
 
   it("DQA-FR-VNKQ: the group adds no box of its own where no card is drawn", () => {

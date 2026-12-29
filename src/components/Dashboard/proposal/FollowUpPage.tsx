@@ -3,7 +3,7 @@
  * (`DPR-dashboard-proposal-review.md` DPR-FR-OZTN, DPR-FR-LKQE): its full text,
  * where it comes from, when it starts, and one decision.
  */
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryItem, FactoryState } from "../../../types";
@@ -38,9 +38,11 @@ export function FollowUpPage({
 }) {
   const review = useFollowUp({ runId, followUpId, factory, plan, at, onDecided });
   const { entry } = review;
-  // DPR-FR-OZTN: the first text that shows is the one that a change of the agent is compared with.
-  const [read, setRead] = useState<string | null>(null);
-  if (entry && read === null) setRead(entry.description);
+  const { before } = review;
+  // The author read the page when it closes.
+  const noteRead = useRef(review.noteRead);
+  noteRead.current = review.noteRead;
+  useEffect(() => () => noteRead.current(), []);
   if (!entry) {
     return (
       <p className="dash-side__note" role="status">
@@ -76,7 +78,14 @@ export function FollowUpPage({
               </button>
             )}
           </div>
-          <h4 className="dash-part__name">{entry.title}</h4>
+          <h4 className="dash-part__name">
+            {before && before.title !== entry.title && (
+              <>
+                <del>{before.title}</del>{" "}
+              </>
+            )}
+            {entry.title}
+          </h4>
           <dl className="dash-card__facts">
             <div>
               <dt>From</dt>
@@ -91,15 +100,15 @@ export function FollowUpPage({
               <dd>{entry.reason}</dd>
             </div>
           </dl>
-          {read !== null && read !== entry.description ? (
+          {before ? (
             <>
               <p className="dash-part__note" role="status">
                 The agent changed the text.{" "}
-                <button type="button" className="dash-link" onClick={() => setRead(entry.description)}>
+                <button type="button" className="dash-link" onClick={review.noteRead}>
                   Show the text without marks
                 </button>
               </p>
-              <TextDiff before={read} after={entry.description} />
+              <TextDiff before={before.text} after={entry.description} />
             </>
           ) : (
             <PartText text={entry.description} />

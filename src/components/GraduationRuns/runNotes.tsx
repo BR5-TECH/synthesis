@@ -52,6 +52,8 @@ export function notesRefusal(reason: unknown): string {
       return "This run belongs to no feature, so its follow-up has no place in the plan.";
     case "follow_up_decided":
       return "This follow-up has a decision already.";
+    case "follow_up_changed":
+      return "The text of the follow-up changed while you read it. Read it again.";
     case "run_not_found":
       return "The run was not found.";
     default:

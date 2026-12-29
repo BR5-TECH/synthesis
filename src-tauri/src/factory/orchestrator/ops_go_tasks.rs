@@ -17,7 +17,9 @@ use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
 
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
-use super::model::{ApprovalState, FeatureTask, FeatureTasksAnswer, FeatureTasksError};
+use super::model::{
+    ApprovalState, FactoryItem, FeatureTask, FeatureTasksAnswer, FeatureTasksError,
+};
 use super::oplog::Op;
 use super::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
 use super::ready::approve_at_and_mark;
@@ -34,12 +36,16 @@ fn placed(snapshot: &Snapshot, task_ids: &[String]) -> Vec<FeatureTask> {
 /// returns a small value.
 type ReleaseError = Box<(FactoryError, Option<String>)>;
 
-/// Whether nothing is left to do for the task: its creation ended, and it is
-/// approved where `approve` asks for that.
+/// Whether nothing is left to do for the task: its creation ended, and where
+/// `approve` asks for it, the item is approved and runs to the next gate.
 pub fn is_placed(snapshot: &Snapshot, task_id: &str, approve: bool) -> bool {
     let open = snapshot.unpublished().iter().any(|u| u.task_id == task_id);
     let item = snapshot.plan_item_of(task_id).and_then(|id| snapshot.view.item(&id));
-    !open && item.is_some_and(|i| !approve || i.approval == ApprovalState::Approved)
+    let runs = |i: &FactoryItem| {
+        let goes = i.level == AutonomyLevel::NextGate || i.status.is_finished();
+        i.approval == ApprovalState::Approved && goes
+    };
+    !open && item.is_some_and(|i| !approve || runs(i))
 }
 
 /// Add the named tasks that are not in the plan. `None` where each one is in it.

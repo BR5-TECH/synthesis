@@ -496,7 +496,19 @@ export function FollowUpCard({ item, at, state, plan, onShow, onDecided, onClose
       onClose={onClose}
       testId="card-follow-up"
       actions={
-        shown ? <span className="dash-card__note dash-proposal-card__at">Read it and decide at the right.</span> : <FollowUpActs review={review} />
+        shown ? (
+          <span className="dash-card__note dash-proposal-card__at">Read it and decide at the right.</span>
+        ) : review.before ? (
+          // DPR-FR-OZTN: the card shows one line, so the author reads a change on the page.
+          <>
+            <button type="button" className="btn btn--primary btn--sm" onClick={read}>
+              Read the change
+            </button>
+            <span className="dash-card__note">The agent changed the text.</span>
+          </>
+        ) : (
+          <FollowUpActs review={review} />
+        )
       }
     />
   );

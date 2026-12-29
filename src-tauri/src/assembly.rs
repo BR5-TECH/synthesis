@@ -155,7 +155,8 @@ pub(crate) fn start_services(handle: &AppHandle) {
     // modules that own secrets what they stored. Installed here rather
     // than run here: migration happens on the first secret operation
     // the process performs, so a launch that never touches a secret
-    // never asks the OS keychain to authenticate.
+    // (no configured AI API provider, among others) never asks the OS
+    // keychain to authenticate.
     let vault = secret_vault::global();
     vault.install_log_sink(handle.clone());
     let store_handle = handle.clone();

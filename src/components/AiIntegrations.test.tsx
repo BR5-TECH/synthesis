@@ -7,6 +7,7 @@ import {
   vi,
 } from "vitest";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -50,6 +51,13 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
+const listeners = new Map<string, () => void>();
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (name: string, handler: () => void) => {
+    listeners.set(name, handler);
+    return () => listeners.delete(name);
+  },
+}));
 
 const backend = backendFor(invokeMock);
 const commands = commandsFor(invokeMock);
@@ -59,6 +67,7 @@ beforeEach(() => {
   // AII-FR-OTQY logs when a read-only tab opens. The flush timer must not
   // go to the next test.
   resetLogBufferForTest();
+  listeners.clear();
 });
 
 afterEach(cleanup);
@@ -496,5 +505,70 @@ describe("aiErrorMessage", () => {
     expect(aiErrorMessage("something odd")).toBe("something odd");
     expect(aiErrorMessage(new Error("boom"))).toBe("boom");
     expect(aiErrorMessage(undefined)).toBe("operation failed");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The refresh at application start
+// ---------------------------------------------------------------------------
+
+describe("the model lists that the start refreshes", () => {
+  it("AII-FR-FMRF: are read again on the event, with the open tab, the typed fields, and errors kept", async () => {
+    const listing = (id: string, label: string, selectedModel: string | null) =>
+      API_ALL.map((p) =>
+        p === "openai"
+          ? apiVerified(p, "https://api.openai.com/v1", {
+              models: [{ id, label }],
+              selectedModel,
+            })
+          : apiIntegration(p),
+      );
+    let records = listing("gpt-old", "GPT Old", "gpt-old");
+    let fail = false;
+    backend(
+      {},
+      {
+        list_ai_api_integrations: () => {
+          if (fail) throw new Error("unavailable");
+          return records;
+        },
+        verify_ai_api_integration: () => {
+          throw AI_ERRORS.rejected;
+        },
+      },
+    );
+    render(<BothLevels />);
+    const user = userEvent.setup();
+    await openApiTab(user, apiLevel(), /OpenAI/);
+    const panel = within(screen.getByTestId("ai-api-panel-openai"));
+    await user.type(panel.getByLabelText("API key"), "sk-typed");
+    // An edit of a field clears a shown error, so the URL comes first.
+    await user.clear(panel.getByLabelText("Base URL"));
+    await user.type(panel.getByLabelText("Base URL"), "https://typed.example/v1");
+    await user.click(panel.getByRole("button", { name: "Verify" }));
+    expect(await panel.findByText(/refused that key/)).toBeInTheDocument();
+    expect(panel.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT Old");
+
+    records = listing("gpt-new", "GPT New", null);
+    await waitFor(() => expect(listeners.has("ai-api-models-changed")).toBe(true));
+    act(() => listeners.get("ai-api-models-changed")!());
+
+    await user.click(panel.getByRole("combobox", { name: "Model" }));
+    expect(await panel.findByRole("option", { name: "GPT New" })).toBeInTheDocument();
+    expect(panel.queryByRole("option", { name: "GPT Old" })).not.toBeInTheDocument();
+    expect(panel.getByRole("combobox", { name: "Model" })).not.toHaveTextContent("GPT Old");
+    expect(panel.getByLabelText("API key")).toHaveValue("sk-typed");
+    expect(panel.getByLabelText("Base URL")).toHaveValue("https://typed.example/v1");
+    expect(panel.getByText(/refused that key/)).toBeInTheDocument();
+
+    // A later read that fails keeps the lists that are shown, with no notice.
+    fail = true;
+    const before = commands().filter((c) => c === "list_ai_api_integrations").length;
+    act(() => listeners.get("ai-api-models-changed")!());
+    await waitFor(() =>
+      expect(commands().filter((c) => c === "list_ai_api_integrations")).toHaveLength(before + 1),
+    );
+    expect(screen.getByTestId("ai-api-panel-openai")).toBeInTheDocument();
+    expect(screen.queryByText(/unavailable/)).not.toBeInTheDocument();
   });
 });

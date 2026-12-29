@@ -4463,6 +4463,12 @@ const aiApis = [
 ];
 
 /**
+ * AAP-FR-JOQC: a check changes a model list here, as the refresh at start does,
+ * and then calls `window.__fireBusEvent("ai-api-models-changed")`.
+ */
+(globalThis as Record<string, unknown>).__mockAiApis = aiApis;
+
+/**
  * AAP-FR-ZCOB, PSS-FR-KWIM: the demo project's image checks. The mock answers
  * every model with `supported` except `plain-model`, which refuses the image.
  */
@@ -13358,7 +13364,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "list_ai_api_integrations":
     case "set_active_ai_api_integration":
     case "clear_ai_api_integration":
-      return aiApis;
+      // A fresh copy for each answer, as the IPC bridge gives.
+      return structuredClone(aiApis);
     // The keychain-free view the agent surfaces read: same providers and
     // models, nothing key-derived, and `state` computed with the key assumed
     // present — so a provider whose key cannot be read is still `verified` here.
@@ -13371,7 +13378,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       }));
     // AAP-FR-APRV: the catalog of the provider active for the open project.
     case "get_active_ai_api_catalog":
-      return activeAiApiResolution();
+      return structuredClone(activeAiApiResolution());
     case "verify_ai_api_integration":
     case "set_ai_api_reasoning":
       return aiApis[0];
@@ -13379,7 +13386,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const record = aiApis.find((i: Record<string, unknown>) => i.provider === a.provider);
       if (!record) throw "unknown_provider";
       record.selectedModel = a.modelId ?? null;
-      return record;
+      return structuredClone(record);
     }
     // AAP-FR-PWSH, AAP-FR-QDLE: the image check of a Custom model.
     case "check_ai_api_model_images": {

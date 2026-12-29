@@ -225,8 +225,12 @@ export function FilterableSelect({
     onOpenChange?.(next);
   };
   const [filter, setFilter] = useState("");
-  /** Index into the *filtered* list, which is what the arrows walk. */
-  const [highlight, setHighlight] = useState(0);
+  /**
+   * The id of the highlighted option (AII-FR-SSVL). An id and not an index, so
+   * the highlight moves with its option when the list changes. null means the
+   * first selectable option.
+   */
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -237,6 +241,18 @@ export function FilterableSelect({
     () => options.filter((o) => matches(o, filter)),
     [options, filter, matches],
   );
+
+  // An option that left the list, or that the caller marked unavailable, gives
+  // the highlight to the first selectable one.
+  const kept = shown.findIndex((o) => o.id === highlightId && !o.disabled);
+  /** Index into the *filtered* list, which is what the arrows walk. */
+  const highlight =
+    kept !== -1 ? kept : Math.max(0, shown.findIndex((o) => !o.disabled));
+  const shownHighlightId = shown[highlight]?.id ?? null;
+  // Hold the option that shows the highlight, also one that no key or pointer
+  // chose. Thus the next change of the list does not move the highlight, and an
+  // option that comes back does not take it again.
+  if (open && shownHighlightId !== highlightId) setHighlightId(shownHighlightId);
 
   // NAW-FR-XTGP: measured before paint, and again when the window resizes or
   // anything scrolls, so the panel never shows outside the window.
@@ -283,22 +299,12 @@ export function FilterableSelect({
     if (open) filterRef.current?.focus({ preventScroll: true });
   }, [open]);
 
-  // A narrowing filter can strand the highlight past the end of the list, or on
-  // an option the caller marked unavailable.
-  useEffect(() => {
-    setHighlight((h) => {
-      if (h < shown.length && !shown[h]?.disabled) return h;
-      const first = shown.findIndex((o) => !o.disabled);
-      return first === -1 ? 0 : first;
-    });
-  }, [shown]);
-
   const close = (restoreFocus: boolean) => {
     setOpen(false);
     // AII-FR-36: what was typed is discarded, so the selector reopens showing
     // everything the record offers rather than a stale narrowing.
     setFilter("");
-    setHighlight(0);
+    setHighlightId(null);
     if (restoreFocus) buttonRef.current?.focus();
   };
 
@@ -356,11 +362,11 @@ export function FilterableSelect({
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setHighlight((h) => step(h, 1));
+        setHighlightId(shown[step(highlight, 1)]?.id ?? null);
         break;
       case "ArrowUp":
         e.preventDefault();
-        setHighlight((h) => step(h, -1));
+        setHighlightId(shown[step(highlight, -1)]?.id ?? null);
         break;
       case "Enter": {
         e.preventDefault();
@@ -492,7 +498,7 @@ export function FilterableSelect({
               placeholder="Filter…"
               onChange={(e) => {
                 setFilter(e.target.value);
-                setHighlight(0);
+                setHighlightId(null);
               }}
               onKeyDown={onKeyDown}
             />
@@ -533,7 +539,9 @@ export function FilterableSelect({
                 // focus off the filter box would close the panel before the
                 // click that selects ever lands.
                 onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => !option.disabled && setHighlight(index)}
+                // A move and not an enter: a list that changes below a pointer
+                // at rest enters a new row, and must not move the highlight.
+                onMouseMove={() => !option.disabled && setHighlightId(option.id)}
                 onClick={() => commit(option.id)}
               >
                 <span className="fsel__option-label">{option.label}</span>

@@ -83,6 +83,21 @@ describe("TocControl", () => {
     expect(outline.reveal).toHaveBeenCalledWith(after);
   });
 
+  it("EDT-FR-HKMJ, AII-FR-SSVL: a heading added above the highlighted entry leaves the highlight on its heading", () => {
+    const one = entry(2, "Notes", 0);
+    const two = entry(2, "Notes", 10);
+    const { outline, set } = fakeOutline([one, two]);
+    render(<TocControl outline={outline} />);
+    fireEvent.click(trigger());
+    fireEvent.keyDown(filter(), { key: "ArrowDown" });
+
+    const moved = entry(2, "Notes", 20);
+    // One new heading differs only in level, and one only in text.
+    set([entry(1, "Notes", 0), entry(2, "New", 5), entry(2, "Notes", 10), moved]);
+    fireEvent.keyDown(filter(), { key: "Enter" });
+    expect(outline.reveal).toHaveBeenCalledExactlyOnceWith(moved);
+  });
+
   it("EDT-FR-QWZN, EDT-FR-KJLQ, EDT-FR-EBNU: the open list follows a heading that gains or loses its text", () => {
     const { outline, set } = fakeOutline([entry(2, "", 0), entry(2, " ", 4)]);
     render(<TocControl outline={outline} />);
@@ -151,7 +166,7 @@ describe("TocControl", () => {
     expect(options().map((o) => o.textContent)).toEqual(["Filtering", "Persistence of filters"]);
     expect(screen.getByTestId("toc-count")).toHaveTextContent("2 of 3 shown");
 
-    // The id of an entry is its index, which the filter never matches.
+    // The id of an entry holds its level, which the filter never matches.
     fireEvent.change(filter(), { target: { value: "2" } });
     expect(options()).toHaveLength(0);
 

@@ -79,6 +79,7 @@ pub enum AgentRole {
     Review,
     SemanticRebase,
     PrMaintenance,
+    DriftCheck,
 }
 
 impl AgentRole {
@@ -90,6 +91,7 @@ impl AgentRole {
             Self::Review => "review",
             Self::SemanticRebase => "semantic_rebase",
             Self::PrMaintenance => "pr_maintenance",
+            Self::DriftCheck => "drift_check",
         }
     }
 }
@@ -103,6 +105,7 @@ impl TurnKind {
             Self::Review | Self::MergeReview => AgentRole::Review,
             Self::SemanticRebase => AgentRole::SemanticRebase,
             Self::PrMaintenance => AgentRole::PrMaintenance,
+            Self::DriftCheck => AgentRole::DriftCheck,
         }
     }
 }

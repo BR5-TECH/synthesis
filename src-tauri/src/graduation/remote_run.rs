@@ -408,7 +408,11 @@ pub(crate) fn launch_of<R: Runtime>(
     let (Some(exchange), Some(scope)) = (&request.exchange, &request.sandbox_scope) else {
         return Ok(None);
     };
-    if matches!(request.turn_kind, TurnKind::SemanticRebase | TurnKind::PrMaintenance) {
+    // EXP-FR-HERE: these turns run on this machine.
+    if matches!(
+        request.turn_kind,
+        TurnKind::SemanticRebase | TurnKind::PrMaintenance | TurnKind::DriftCheck
+    ) {
         return Ok(None);
     }
     let run_id = exchange.run_id.clone();

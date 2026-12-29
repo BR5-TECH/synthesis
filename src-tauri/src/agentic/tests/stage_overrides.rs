@@ -27,7 +27,13 @@ fn cli(h: &Harness, kind: Option<&str>) -> (String, Option<String>, Option<Strin
 fn unset_stages_follow_the_project() {
     let h = two_clis();
     let stages = get_project_stages_impl(&h.store, &h.ai, "/dev/acme").unwrap();
-    for stage in [&stages.work, &stages.review, &stages.semantic_rebase, &stages.pr_maintenance] {
+    for stage in [
+        &stages.work,
+        &stages.review,
+        &stages.semantic_rebase,
+        &stages.pr_maintenance,
+        &stages.drift_check,
+    ] {
         assert_eq!(stage.resolution, ProjectResolution::Inherited);
         assert_eq!(stage.vendor.as_deref(), Some("claude_code"));
         assert_eq!(stage.override_vendor, None);
@@ -131,7 +137,7 @@ fn each_stage_runs_on_its_own_vendor_with_that_vendors_selections() {
         ("claude_code".to_string(), Some("opus".into()), Some("max".into())),
         "the review stage has no override and follows the project",
     );
-    for kind in [Some("semantic_rebase"), Some("pr_maintenance"), None] {
+    for kind in [Some("semantic_rebase"), Some("pr_maintenance"), Some("drift_check"), None] {
         assert_eq!(cli(&h, kind).0, "claude_code", "{kind:?} has no override");
     }
 
@@ -191,14 +197,15 @@ fn resolve_stage_reads_the_override_against_the_project() {
 #[test]
 fn each_stage_override_moves_its_own_turns_alone() {
     use crate::implementation_agents::TurnKind::{self, *};
-    const KINDS: [TurnKind; 7] =
-        [Work, MergeWork, Proof, Review, MergeReview, SemanticRebase, PrMaintenance];
+    const KINDS: [TurnKind; 8] =
+        [Work, MergeWork, Proof, Review, MergeReview, SemanticRebase, PrMaintenance, DriftCheck];
     let h = two_clis();
     for (stage, moved) in [
         ("work", &[Work, MergeWork, Proof][..]),
         ("review", &[Review, MergeReview]),
         ("semantic_rebase", &[SemanticRebase]),
         ("pr_maintenance", &[PrMaintenance]),
+        ("drift_check", &[DriftCheck]),
     ] {
         let set =
             set_project_stage_impl(&h.store, &h.ai, "/dev/acme", stage, Some("codex")).unwrap();
@@ -207,6 +214,7 @@ fn each_stage_override_moves_its_own_turns_alone() {
             ("review", &set.review),
             ("semantic_rebase", &set.semantic_rebase),
             ("pr_maintenance", &set.pr_maintenance),
+            ("drift_check", &set.drift_check),
         ] {
             let vendor = if name == stage { "codex" } else { "claude_code" };
             assert_eq!(resolved.vendor.as_deref(), Some(vendor), "{stage} is set: {name}");

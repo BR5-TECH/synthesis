@@ -566,6 +566,12 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
             when: ANOTHER_AGENT,
           },
           {
+            item: "drift-check-agent",
+            label: "Drift check agent",
+            words: "cli claude codex mistral vibe hld specifications code compare difference",
+            when: ANOTHER_AGENT,
+          },
+          {
             item: "execution-time-limit",
             label: "Execution time limit",
             note: "Bounds each conversation turn whose provider sets no turn timeout. It does not bound implementation turns, and empty uses 2 hours.",

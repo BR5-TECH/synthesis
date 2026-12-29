@@ -2,8 +2,9 @@
 //!
 //! A project can give each kind of work its own agentic CLI: the `work` and the
 //! `review` of a graduation run, the `semantic_rebase` turn of a stream update,
-//! and the `pr_maintenance` turn that writes pull request text. `work` and
-//! `review` can also name a protocol agent backend of `crate::agent_protocols`
+//! the `pr_maintenance` turn that writes pull request text, and the
+//! `drift_check` turns that compare the HLD, the specifications, and the code.
+//! `work` and `review` can also name a protocol agent backend of `crate::agent_protocols`
 //! as `protocol:<backend id>`. An unset stage, and a
 //! stage whose vendor no longer verifies, follow the project's own integration
 //! (AIC-FR-16). A stage whose backend no longer serves it refuses the turn
@@ -15,7 +16,8 @@ use crate::agent_protocols::{Protocol, ProtocolBackend, Suitability, Transport};
 
 /// AIC-FR-HOCA: the stages a project can override, in the order the UI shows
 /// them.
-pub const AGENT_STAGES: [&str; 4] = ["work", "review", "semantic_rebase", "pr_maintenance"];
+pub const AGENT_STAGES: [&str; 5] =
+    ["work", "review", "semantic_rebase", "pr_maintenance", "drift_check"];
 
 /// AIC-FR-TYCZ: how one stage resolved.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -52,6 +54,7 @@ pub struct ProjectAgenticStageIntegrations {
     pub review: StageIntegration,
     pub semantic_rebase: StageIntegration,
     pub pr_maintenance: StageIntegration,
+    pub drift_check: StageIntegration,
     /// The verified vendors, in catalog order.
     pub choosable: Vec<String>,
     /// Every protocol agent backend, ordered by name.
@@ -70,6 +73,7 @@ pub fn stage_of_turn(turn_kind: Option<&str>) -> Option<&'static str> {
         "review" | "merge_review" => Some("review"),
         "semantic_rebase" => Some("semantic_rebase"),
         "pr_maintenance" => Some("pr_maintenance"),
+        "drift_check" => Some("drift_check"),
         _ => None,
     }
 }
@@ -185,6 +189,7 @@ pub fn get_project_stages_impl(
         review: stage("review"),
         semantic_rebase: stage("semantic_rebase"),
         pr_maintenance: stage("pr_maintenance"),
+        drift_check: stage("drift_check"),
         choosable: VENDORS
             .iter()
             .filter(|v| is_verified(v.vendor))
@@ -253,7 +258,7 @@ pub enum StageSelection {
 /// AIC-FR-ZTTQ: what the stage override of `turn_kind` selects, or `None` when
 /// the project's own resolution applies. `work` and `merge_work` read the
 /// `work` override, and `review` and `merge_review` the `review` one.
-/// `semantic_rebase` and `pr_maintenance` read their own. A
+/// `semantic_rebase`, `pr_maintenance`, and `drift_check` read their own. A
 /// backend override that does not resolve refuses with
 /// `stage_backend_unavailable`.
 pub fn stage_selection_for(

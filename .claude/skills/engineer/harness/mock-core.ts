@@ -4173,6 +4173,7 @@ const AGENTIC_TURN_KINDS = [
   "review",
   "semantic_rebase",
   "pr_maintenance",
+  "drift_check",
 ];
 
 /**
@@ -9521,6 +9522,7 @@ function stageIntegrations() {
     review: stage("review"),
     semanticRebase: stage("semantic_rebase"),
     prMaintenance: stage("pr_maintenance"),
+    driftCheck: stage("drift_check"),
     choosable: ["claude_code", "codex", "mistral_vibe"],
     // AIC-FR-TYCZ / SET-FR-BUDZ: every protocol backend, with its suitability.
     backends: protocolStageChoices(),

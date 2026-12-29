@@ -103,12 +103,12 @@ fn turn_of(fx: &Fixture, turn_kind: TurnKind) -> AgentExecutionRequest {
     }
 }
 
-// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, EXP-FR-KEEP: which turn
+// REX-FR-TRGT, REX-FR-LOCL, REX-FR-KIND, REX-FR-BULD, EXP-FR-KEEP, EXP-FR-HERE: which turn
 // goes to another machine, with which provider and which image way.
 #[test]
 fn a_turn_leaves_this_computer_only_on_a_remote_executor() {
     use ImageDelivery::{Auto, Build, Ship};
-    use TurnKind::{PrMaintenance, Review, SemanticRebase, Work};
+    use TurnKind::{DriftCheck, PrMaintenance, Review, SemanticRebase, Work};
     let fx = Fixture::new();
     let ledger = Arc::new(Ledger::in_memory());
     fx.compute(ledger.clone());
@@ -116,7 +116,7 @@ fn a_turn_leaves_this_computer_only_on_a_remote_executor() {
 
     // The provider and whether the image is built, or the code of a refusal.
     type Expected = Result<Option<(&'static str, bool)>, &'static str>;
-    let rows: [(Option<&str>, ImageDelivery, TurnKind, Expected); 8] = [
+    let rows: [(Option<&str>, ImageDelivery, TurnKind, Expected); 9] = [
         (None, Ship, Work, Ok(None)),
         (Some("box"), Ship, Work, Ok(Some(("box", false)))),
         (Some("box"), Build, Review, Ok(Some(("box", true)))),
@@ -126,6 +126,7 @@ fn a_turn_leaves_this_computer_only_on_a_remote_executor() {
         (Some("gone"), Ship, Work, Err(ERR_PROVIDER_MISSING)),
         (Some("box"), Ship, SemanticRebase, Ok(None)),
         (Some("box"), Ship, PrMaintenance, Ok(None)),
+        (Some("box"), Ship, DriftCheck, Ok(None)),
     ];
     for (provider, image_delivery, turn_kind, expected) in rows {
         let pool = ExecutorPool { image_delivery, ..Default::default() };

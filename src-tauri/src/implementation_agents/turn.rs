@@ -37,6 +37,9 @@ pub enum TurnKind {
     /// GXD-FR-KOEX: the proof turn of `POD-proof-of-delivery.md`. It resolves
     /// the author's `work` selections and is not masked.
     Proof,
+    /// EAC-FR-IRRD / GRL-FR-VCTL: a turn of a drift run. It resolves the
+    /// author's `drift_check` selections and is not masked.
+    DriftCheck,
 }
 
 impl TurnKind {
@@ -57,6 +60,7 @@ impl TurnKind {
             Self::MergeReview => "merge_review",
             Self::PrMaintenance => "pr_maintenance",
             Self::Proof => "proof",
+            Self::DriftCheck => "drift_check",
         }
     }
 }

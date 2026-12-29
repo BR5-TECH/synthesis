@@ -16,10 +16,14 @@ A run agent finds things while it works that the author must know, but that are 
 6. **RNF-FR-YTJE** The task of a note is created in the root of the tasks folder, through `DRS-task-storage.md`. Its prompt is the text of the note, and it follows the run (DRS-FR-MUWV). The note records the `draftId`, and a note in the state `new` moves to `acknowledged` with the instant, in the same write.
 6. **RNF-FR-LKPZ** The name of the task of a note is the first line of the note that has text, without the spaces around it. A line of more than 80 characters is cut at the last space inside that limit, or at the limit where it has no space there. A name holds at most 200 bytes.
 6. **RNF-FR-VCXB** The task of a note becomes a task of the run's feature on the terms of RNF-FR-GWOJ, and the note records the `changeRequestFeatureId`. A task that cannot be created, and one that the Factory cannot record, follow RNF-FR-ALUP: the first refuses the request and leaves the note as it was, and the second keeps the task.
-7. **RNF-FR-DWOT** `decide_follow_up(run_id, follow_up_id, decision)` takes the decision `accept` or `dismiss` for a follow-up in the state `proposed`, and returns the run. A follow-up in another state is refused with `follow_up_decided`, an unknown one with `unknown_follow_up`, and an unknown run with `run_not_found`. A refusal changes nothing.
+7. **RNF-FR-DWOT** `decide_follow_up(run_id, follow_up_id, decision)` takes the decision `go`, `plan`, `accept`, or `dismiss` for a follow-up in the state `proposed`, and returns the run. A follow-up in another state is refused with `follow_up_decided`, less the case of RNF-FR-CZLT, an unknown one with `unknown_follow_up`, and an unknown run with `run_not_found`. A refusal changes nothing.
 8. **RNF-FR-WOXR** `dismiss` moves the follow-up to `dismissed` and records the instant. It creates nothing.
 9. **RNF-FR-OBWT** `accept` creates one task in the root of the tasks folder, through `DRS-task-storage.md`, with the title of the follow-up as its name and its description as its prompt. The follow-up moves to `accepted`, and records the instant and the `draftId`, in the same write.
-10. **RNF-FR-GWOJ** Where the run belongs to a Factory item whose plan places it under a feature (per `FOR-factory-orchestrator.md`), `accept` also records the new task as an unpublished task of that feature through `record_unpublished_task` (FOR-FR-KZHC), and the follow-up records the feature id as `changeRequestFeatureId`. Where the run belongs to no such item, the task is the whole result.
+9. **RNF-FR-UYGH** `plan` does what `accept` does, and then adds that one task to the plan on the terms of FOR-FR-NVRM of `FOR-factory-orchestrator.md`, with no approval. `go` does what `plan` does, approves the new plan item, and sets the level `next_gate` for that item alone. No other item of the feature changes.
+9. **RNF-FR-CZLT** `plan` and `go` are refused with `no_feature` before any write where the run belongs to no Factory item under a feature. A failure after the accept returns its typed error, and what is done stays done. The same call again continues for an accepted follow-up whose task is not in the plan or not approved, and makes no second task.
+10. **RNF-FR-GWOJ** Where the run belongs to a Factory item whose plan places it under a feature (per `FOR-factory-orchestrator.md`), `accept`, `plan`, and `go` also record the new task as an unpublished task of that feature through `record_unpublished_task` (FOR-FR-KZHC), and the follow-up records the feature id as `changeRequestFeatureId`. Where the run belongs to no such item, the task is the whole result.
+10. **RNF-FR-MBVE** The record of RNF-FR-GWOJ gives the task an order: it waits for the item of the run that proposed it, unless that item is `merged` or `dropped`. The record and its order are one write. The task of a note (RNF-FR-VCXB) gets the same order.
+    - *Why:* A follow-up builds on the work that found it, and the two runs change the same files.
 11. **RNF-FR-ALUP** A task that cannot be created refuses the accept with the typed error of the task storage, and the follow-up stays `proposed`. A task that the Factory cannot record keeps the `accepted` state, and logs one `WARN` record.
 12. **RNF-FR-BTXR** The three commands are accepted in every run state, a terminal state included, because a note and a follow-up outlive the run that made them.
 13. **RNF-FR-ZODV** Each command and each appended note or follow-up logs one record with the run id, the id of the note or follow-up, the level or the kind, and the outcome. No record holds a text, a title, a description, or a reason.
@@ -30,7 +34,7 @@ A run agent finds things while it works that the author must know, but that are 
 ### Tauri commands
 - `"acknowledge agent note"` → `acknowledge_agent_note(run_id, note_id)` → `GraduationRun`, or `unknown_note`, `run_not_found` (RNF-FR-SNBO).
 - `"create note task"` → `create_note_task(run_id, note_id)` → `GraduationRun`, or `unknown_note`, `note_has_task`, `run_not_found`, and the typed errors of the task storage (RNF-FR-QDWK, RNF-FR-VCXB).
-- `"decide follow up"` → `decide_follow_up(run_id, follow_up_id, decision)` → `GraduationRun`, or `unknown_follow_up`, `follow_up_decided`, `run_not_found`, and the typed errors of the task storage (RNF-FR-DWOT, RNF-FR-ALUP).
+- `"decide follow up"` → `decide_follow_up(run_id, follow_up_id, decision)` → `GraduationRun`, or `unknown_follow_up`, `follow_up_decided`, `run_not_found`, `no_feature`, and the typed errors of the task storage and of `FOR-factory-orchestrator.md` (RNF-FR-DWOT, RNF-FR-ALUP, RNF-FR-CZLT).
 
 ### Internal (Rust API)
 - `record_agent_note(run_id, level, text, turn_kind, pass)` → `AgentNote`, called by `../tools/NAT-notify-author-tool.md` through the author desk.
@@ -65,7 +69,7 @@ FollowUp {
   changeRequestFeatureId?   // the feature of the task (RNF-FR-GWOJ)
 }
 
-FollowUpDecision = "accept" | "dismiss"
+FollowUpDecision = "go" | "plan" | "accept" | "dismiss"
 ```
 
 ## Non-functional requirements

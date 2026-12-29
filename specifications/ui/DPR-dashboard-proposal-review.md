@@ -4,7 +4,7 @@
 **HLD:** FA-2, FA-4, FA-14
 
 ## Intent
-Where the author reads and decides the work that the agent proposes in the Dashboard conversation. A proposal is a card in the conversation and one page in the side: the feature with its stories, and each task with its full text, with nothing folded and no list to click through. One act decides all of it. The author reads the page while the talk stays in view, so a doubt becomes a message and not a second visit. After the decision the same page stays one click away, read-only. Out of scope: the review sheet of the other tabs, which is `MPV-map-proposal-review.md`'s, the Go window with its choices for each row, which is `BTD-batch-decision.md`'s, and the rules of a decision, which their modules own.
+Where the author reads and decides the work that the agent proposes in the Dashboard conversation. A proposal is a card in the conversation and one page in the side: the feature with its stories, and each task with its full text, with nothing folded and no list to click through. One act decides all of it. The author reads the page while the talk stays in view, so a doubt becomes a message and not a second visit. After the decision the same page stays one click away, read-only. A follow-up that a run proposed has the same page and the same acts, so it takes one decision too. Out of scope: the review sheet of the other tabs, which is `MPV-map-proposal-review.md`'s, the Go window with its choices for each row, which is `BTD-batch-decision.md`'s, and the rules of a decision, which their modules own.
 
 ## Functional requirements
 ### The card
@@ -39,12 +39,17 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 24. **DPR-FR-RVEH** **Reject…** asks what is wrong, in one field that can stay empty. **Reject** rejects each row that waits. A text goes into the conversation as a message of the author, so the agent answers it.
 25. **DPR-FR-DQSY** An act is single-flight on the card and the page together. A refusal, and an act that stops, keeps the page open, says what is done and what is not, and offers **Try again**, which continues.
 26. **DPR-FR-LWFN** A decided page is read-only. Each part shows its state now, such as `in the plan`, `an agent works on it`, or `merged`, with the way to it. A task that is not in the plan has **Add to the plan** and **Go…** in the foot.
-27. **DPR-FR-HGPC** Each act logs its kind, its counts, and its outcome through `LOG-logs.md`, with no name and no text.
+### A follow-up of a run
+27. **DPR-FR-OZTN** A follow-up in the state `proposed` (per `../core/RNF-run-notes-and-follow-ups.md`) has a page in the side with one part: its title, the run that proposed it, the reason, its full text, and after which task it starts. It has **Discuss** and no **Edit**.
+28. **DPR-FR-LKQE** The foot says what **Go** does, for example `Go adds the task to the plan, approves it, and starts it after <task> merges.` The acts are **Go**, **Add to the plan only**, and **Dismiss**, with the decisions `go`, `plan`, and `dismiss`.
+29. **DPR-FR-SVAH** Each item of the kind follow-up in **Waits for you** opens this page and its card. A decided follow-up shows its state as DPR-FR-LWFN says.
+30. **DPR-FR-HGPC** Each act logs its kind, its counts, and its outcome through `LOG-logs.md`, with no name and no text.
 
 ## User stories
 - As an author, I want to read the whole plan of a feature on one page, so that I decide with no hunt for the texts.
 - As an author, I want to ask about a task while I read it.
 - As an author, I want one act that adds, approves, and starts the work, and another one that only keeps it in the plan.
+- As an author, I want to read a follow-up, talk about it, and start it with one act, after the work that found it.
 - As an author, I want to open a decided proposal again, so that I see what I approved.
 
 ## Wireframes
@@ -68,6 +73,7 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 - **Owned by the UI**: the card and its line, the order of the parts, the marks against the text that the author saw, the edits that are not sent, the words of the acts and of each state, and focus.
 - **Delegated to backend (abstract)**:
   - `"list map plan proposals (discussion id)"`, the decisions on one row, and the event `"map plan proposals changed"` — owned by `../core/MPR-map-plan-proposals.md`.
+  - `"decide follow up (run_id, follow_up_id, decision)"` and the event `"graduation run changed"` — owned by `../core/RNF-run-notes-and-follow-ups.md`.
   - `"preview factory go (scope, order)"`, `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"create feature tasks (feature_id, plan_revision, order, approve)"`, `"approve factory item (item_id, plan_revision)"`, `"get factory state"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
 
 ## Non-functional requirements

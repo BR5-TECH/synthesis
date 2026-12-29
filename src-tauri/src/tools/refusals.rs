@@ -241,6 +241,9 @@ pub const SET_OPTION_DESCRIPTION_BLANK: &str = "Every option must carry a descri
 /// ADQ-FR-LGKM: one option's label is more than seven words.
 pub const SET_LABEL_TOO_MANY_WORDS: &str = "An option label is more than 7 words, which is its limit. Name the answer in a few words and put the detail in the description.";
 
+/// ADQ-FR-ZBQH: the context of the set is above its named limit.
+pub const SET_CONTEXT_TOO_LONG: &str = "The context is longer than 2 KiB, which is its limit. Say what the request touches in a few short lines.";
+
 /// ADQ-FR-ZBQH: one question's text is above its named limit.
 pub const SET_QUESTION_TOO_LONG: &str =
     "The question is longer than 2 KiB, which is its limit. Ask one thing, more briefly.";

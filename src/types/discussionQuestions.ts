@@ -24,6 +24,11 @@ export interface PendingQuestionSet {
    */
   askedBy: Participant;
   askedAt: string;
+  /**
+   * ADQ-FR-EXXW: the agent's text for all the questions, in Markdown. Absent on
+   * a set recorded without one.
+   */
+  context?: string;
   questions: PendingQuestion[];
   /** TPL-FR-QHKG: the topic that the set was recorded with. */
   topicId?: string | null;

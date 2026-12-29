@@ -269,6 +269,7 @@ fn reserve_set<R: tauri::Runtime>(
         asked_at: crate::notes::now_rfc3339(),
         tool_calls: Vec::new(),
         advisors: None,
+        context: None,
         questions: recording
             .questions
             .iter()

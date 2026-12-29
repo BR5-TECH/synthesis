@@ -62,6 +62,10 @@ pub struct PendingQuestionSet {
     /// after a restart as before one (ADQ-FR-PZWD).
     pub asked_by: Participant,
     pub asked_at: String,
+    /// CMS-FR-YZGW: the agent's text for all the questions. Absent on a set
+    /// recorded without one (ADQ-FR-YTOQ).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     pub questions: Vec<PendingQuestion>,
     /// CMS-FR-WQNE: the tool list of the turn that recorded the set. The
     /// submission writes it on the first question comment (CMS-FR-TXRB).

@@ -154,6 +154,7 @@ pub(super) fn question_set(w: &World) -> comments::PendingQuestionSet {
         tool_calls: Vec::new(),
         advisors: None,
         topic_id: None,
+        context: None,
     }
 }
 

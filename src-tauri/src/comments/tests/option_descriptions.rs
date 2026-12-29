@@ -96,7 +96,30 @@ fn a_set_recorded_without_descriptions_still_submits() {
     assert_eq!(questions[0].body, "first?\n\n1. one\n2. two");
 }
 
-/// CMS-FR-TVOF, ADQ-FR-RTDD: a record an older build wrote, with no
+/// ADQ-FR-YDMD, CMS-FR-YZGW, ADQ-FR-YTOQ: the first question comment starts with
+/// the context of the set, and no other comment holds it. A set with none starts
+/// with the question.
+#[test]
+fn the_first_question_comment_starts_with_the_context_of_the_set() {
+    for (context, start) in
+        [(Some("It changes one rule."), "It changes one rule.\n\nfirst?"), (None, "first?")]
+    {
+        let (dir, _, thread) = discussion();
+        let root = crate::fs::RootFs::for_root(dir.path());
+        let mut set = set_for(&thread.id, "s1", &["first?", "second?"]);
+        set.context = context.map(str::to_string);
+
+        let folded = submit(&root, &thread, &set);
+
+        let body = |id: &str| folded.comments.iter().find(|c| c.id == id).unwrap().body.clone();
+        assert!(body("s1:01-1q").starts_with(&format!("{start}\n\n1. ")), "{}", body("s1:01-1q"));
+        assert!(body("s1:02-1q").starts_with("second?\n\n1. "));
+        assert!(!body("s1:01-2a").contains("one rule") && !body("s1:02-2a").contains("one rule"));
+    }
+}
+
+/// CMS-FR-TVOF, ADQ-FR-RTDD, ADQ-FR-YTOQ: a record an older build wrote, with no
+/// context and no
 /// `description` on any option, reads back with none.
 #[test]
 fn a_record_written_without_descriptions_reads_back() {

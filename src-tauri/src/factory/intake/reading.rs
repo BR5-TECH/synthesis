@@ -244,8 +244,10 @@ pub fn read_impl<R: Runtime>(
     let request = file.get(request_id).cloned().ok_or_else(unknown_request)?;
     let known = Reader::new(app, turns)?.know(&request);
     let open = known.thread.as_ref().is_some_and(|t| !t.resolved);
+    let waiting = known.questions.filter(|_| open);
     Ok(RequestView {
-        questions: questions_of(known.questions.filter(|_| open)),
+        questions_context: waiting.as_ref().and_then(|set| set.context.clone()),
+        questions: questions_of(waiting),
         proposed: proposed_of(app, &known.proposals),
         work: known.work.unwrap_or_default(),
         messages: messages_of(known.thread.as_ref(), &request.source),

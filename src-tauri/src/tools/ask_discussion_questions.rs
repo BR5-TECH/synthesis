@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
-    SET_LABEL_TOO_MANY_WORDS, SET_OPTION_BLANK, SET_OPTION_DESCRIPTION_BLANK,
+    SET_CONTEXT_TOO_LONG, SET_LABEL_TOO_MANY_WORDS, SET_OPTION_BLANK, SET_OPTION_DESCRIPTION_BLANK,
     SET_OPTION_DESCRIPTION_TOO_LONG, SET_OPTION_TOO_LONG, SET_QUESTION_BLANK,
     SET_QUESTION_TOO_LONG, WRONG_OPTION_COUNT, WRONG_QUESTION_SET_COUNT,
 };
@@ -56,7 +56,9 @@ pub const NAME: &str = "ask_discussion_questions";
 /// Written so a model reading every tool description in a discussion turn can
 /// tell this one from `ask_user_comment`'s on its first sentence: this one asks
 /// several things with options, that one asks one thing openly.
-pub const DESCRIPTION: &str = "Put several questions to the author at once, when more than one thing about this discussion is unsettled and you can propose the likely answers to each. Ask up to ten, each with two or three options the author picks between. Give each option a short label of at most 7 words and 50 characters, and a description of at most 300 characters that says its pros, cons, and impact, so the author can decide. Reach for it instead of guessing and instead of answering every reading in turn. Your questions are recorded against this discussion and your turn ends there — this call brings you no answer back, and you will be asked again later with every question and the author's chosen answers in front of you. Ask everything you are stuck on here: anything else you asked for in the same message is not carried out. Use it only where you can propose options; for one open question with no options to offer, use `ask_user_comment` instead. While a set already waits for the author's answers, do not call it: reply to the author's comment with a comment, and the set that waits stays. It records against the discussion you were asked in and nowhere else, and it changes no file of the project.";
+pub const DESCRIPTION: &str = "Put several questions to the author at once, when more than one thing about this discussion is unsettled and you can propose the likely answers to each. Ask up to ten, each with two or three options the author picks between. Give each option a short label of at most 7 words and 50 characters, and a description of at most 300 characters that says its pros, cons, and impact, so the author can decide. Where the author needs a fact for all the questions, for example what a request touches, or what the last answers changed, give it in `context`. Reach for it instead of guessing and instead of answering every reading in turn. Your questions are recorded against this discussion and your turn ends there — this call brings you no answer back, and you will be asked again later with every question and the author's chosen answers in front of you. Ask everything you are stuck on here: anything else you asked for in the same message is not carried out. Use it only where you can propose options; for one open question with no options to offer, use `ask_user_comment` instead. While a set already waits for the author's answers, do not call it: reply to the author's comment with a comment, and the set that waits stays. It records against the discussion you were asked in and nowhere else, and it changes no file of the project.";
+
+const CONTEXT_DESCRIPTION: &str = "What the author must know for all the questions, at most 2 KiB of Markdown: what the request touches, with the names of the specifications and the plan items, or what the last answers changed and why you ask again. The author reads it above the questions. Leave it out when the questions say enough.";
 
 const QUESTIONS_DESCRIPTION: &str = "Everything about this discussion you are stuck on, between one and ten entries, in the order you want them answered. Ask them all here: your turn ends on this call, so a thing you leave out is a thing you cannot ask about later.";
 
@@ -89,8 +91,9 @@ pub const MAX_OPTIONS: usize = 3;
 /// Each exists because the set is persisted and rendered, and the comments it
 /// generates travel to a later turn inside an input already bounded by
 /// `AGC-agent-conversations.md` AGC-FR-11.
-/// The question limit counts bytes; the label and description limits count
+/// The context and question limits count bytes; the label and description limits count
 /// characters (Unicode scalar values), because the author reads characters.
+pub const CONTEXT_LIMIT: usize = 2 * 1024;
 pub const QUESTION_LIMIT: usize = 2 * 1024;
 pub const LABEL_CHAR_LIMIT: usize = 50;
 pub const DESCRIPTION_CHAR_LIMIT: usize = 300;
@@ -105,6 +108,9 @@ pub const LABEL_WORD_LIMIT: usize = 7;
 /// the constructor (ADQ-FR-HTGC), and its absence is the containment.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AskDiscussionQuestionsArgs {
+    /// ADQ-FR-EXXW: one text for all the questions. Null reads as absent.
+    #[serde(default)]
+    pub context: Option<String>,
     #[serde(default)]
     pub questions: Vec<AskedQuestion>,
 }
@@ -172,6 +178,10 @@ pub fn parameters() -> serde_json::Value {
     serde_json::json!({
         "type": "object",
         "properties": {
+            "context": {
+                "type": "string",
+                "description": CONTEXT_DESCRIPTION,
+            },
             "questions": {
                 "type": "array",
                 "description": QUESTIONS_DESCRIPTION,
@@ -256,6 +266,18 @@ pub fn normalize(questions: &[AskedQuestion]) -> Result<Vec<PendingQuestion>, To
         out.push(PendingQuestion { position, text: text.to_string(), options });
     }
     Ok(out)
+}
+
+/// ADQ-FR-EXXW, ADQ-FR-ZBQH: the trimmed context of the set. A blank one is no
+/// context, because the questions can stand without it.
+fn normalize_context(context: Option<&str>) -> Result<Option<String>, ToolRefusal> {
+    let Some(text) = context.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    if text.len() > CONTEXT_LIMIT {
+        return Err(ToolRefusal::InvalidArguments(SET_CONTEXT_TOO_LONG));
+    }
+    Ok(Some(text.to_string()))
 }
 
 /// Check one option and return its trimmed label and description, or the
@@ -343,7 +365,7 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
         let count = args.questions.len();
         let outcome = self.ask(args);
         // ADQ-FR-RMBC: the tool, the discussion, and the question count.
-        // ADQ-FR-LZHV: no question text, no option value, no note, and no part
+        // ADQ-FR-LZHV: no context, no question text, no option value, no note, and no part
         // of the conversation — all of it material the model composed out of a
         // conversation it is having (TLC-FR-14). The count is the one thing this
         // tool names as loggable beyond the discussion its constructor bound it
@@ -372,6 +394,7 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
         // root this tool holds was bound when the turn began, and a turn can
         // outlive the project being open.
         require_open_project(&self.app)?;
+        let context = normalize_context(args.context.as_deref())?;
         let questions = normalize(&args.questions)?;
         let mut set = PendingQuestionSet {
             set_id: crate::notes::new_note_id(),
@@ -382,6 +405,7 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
             // so far, which the submission writes on the first question.
             tool_calls: comments::turn_tool_list(self.origin.discussion_id(), &self.author),
             advisors: comments::turn_advisors_mark(self.origin.discussion_id(), &self.author),
+            context,
             questions,
             topic_id: None,
         };
@@ -408,6 +432,14 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
         for question in &mut set.questions {
             let taken = comments::take_topic_tag(&question.text);
             question.text = taken.body;
+            if read == comments::TopicRead::None {
+                read = taken.read;
+            }
+        }
+        if let Some(context) = set.context.take() {
+            // ADQ-FR-EXXW: a tag that the model wrote here never reaches the author.
+            let taken = comments::take_topic_tag(&context);
+            set.context = Some(taken.body).filter(|text| !text.trim().is_empty());
             if read == comments::TopicRead::None {
                 read = taken.read;
             }

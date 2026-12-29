@@ -191,6 +191,7 @@ impl World {
             tool_calls: Vec::new(),
             advisors: None,
             topic_id: None,
+            context: Some("It touches the mail settings.".into()),
         };
         let root = self.h.root();
         comments::reserve_question_set_record(&self.h.machine_store(), &root, &thread.id, &set)
@@ -575,6 +576,7 @@ fn a_source_answers_the_questions_of_the_agent() {
     w.end_turn(&id, None);
     let view = w.view(&id);
     assert_eq!(view.state, RequestState::NeedsAnswers);
+    assert_eq!(view.questions_context.as_deref(), Some("It touches the mail settings."));
     assert_eq!(view.questions[1].question, "Also in the log?");
     assert_eq!(view.questions[1].options[0].label, "Yes");
     let waiting = waiting_requests(&w.h.handle()).unwrap();

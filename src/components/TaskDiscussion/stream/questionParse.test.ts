@@ -60,6 +60,14 @@ describe("the chosen option is marked in place (DQA-FR-KYWR)", () => {
     expect(card!.options[2].chosen).toBe(true);
   });
 
+  it("DQA-FR-SNBP: the context of a set stands above its first question", () => {
+    // ADQ-FR-YDMD: a list in the context is no option of the question.
+    const context = "The request touches:\n\n1. Asset upload\n2. Issue creation";
+    const card = questionCardOf(`${context}\n\n${QUESTION}`, null);
+    expect(card!.text.startsWith(`${context}\n\nIf asset upload succeeds`)).toBe(true);
+    expect(card!.options).toHaveLength(3);
+  });
+
   it("DQA-FR-KYWR: an exchange with no answer yet marks nothing", () => {
     const card = questionCardOf(QUESTION, null);
     expect(card!.options.every((o) => !o.chosen)).toBe(true);

@@ -151,6 +151,7 @@ fn a_question_set_that_cannot_be_reserved_is_reserved_on_continue() {
             options: Vec::new(),
         }],
         topic_id: None,
+        context: None,
     };
     crate::comments::reserve_discussion_question_set(
         &fx.app,

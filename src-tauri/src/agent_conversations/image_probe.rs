@@ -2,7 +2,7 @@
 //! AAP-FR-PWSH, AAP-FR-OFTU).
 //!
 //! The call goes through the completion seam that every conversation call
-//! uses, with an input of one section that holds a short text and one 1×1 PNG
+//! uses, with an input of one section that holds a short text and one small PNG
 //! image. The caller reads the outcome and decides what it means.
 
 use std::time::Duration;
@@ -20,14 +20,15 @@ pub const IMAGE_CHECK_TIMEOUT: Duration = Duration::from_secs(60);
 pub const IMAGE_CHECK_OUTPUT_LIMIT: u64 = 16;
 /// AAP-FR-OFTU: the text of the check message.
 pub const IMAGE_CHECK_PROMPT: &str = "Reply with OK.";
-/// AAP-FR-OFTU: one transparent 1×1 PNG, base64-encoded.
+/// AAP-FR-OFTU: one blue 64×64 PNG, base64-encoded. Some endpoints refuse a
+/// picture of a few pixels.
 pub const IMAGE_CHECK_PNG: &str =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsItjJhMbywi+hcEKLNXzWgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQELgtZCaEttSk+KwAAAABJRU5ErkJggg==";
 
 /// AAP-FR-OFTU: the request of the check: no tool, and one section that holds
 /// the text and the image.
 pub fn image_check_request() -> AgentRequest {
-    let metadata = "[image: image/png, 1×1 test image]".to_string();
+    let metadata = "[image: image/png, 64×64 test image]".to_string();
     AgentRequest {
         instructions: "This is a check that you can read an image.".to_string(),
         input: vec![InputSection {

@@ -110,6 +110,24 @@ fn no_check_falls_back_to_the_declaration() {
     }
 }
 
+// AAP-FR-VKMX: an entry that no check made holds the choice of the author, and the
+// gateway still decides that a model is text-only.
+#[test]
+fn an_unchecked_entry_only_stops_images() {
+    let h = verified_gateway();
+    let (_dir, root) = project();
+    for (model, enabled, expected) in
+        [("gw-a", true, true), ("gw-a", false, false), ("gw-text", true, false)]
+    {
+        save_ai_image_check(
+            &root,
+            &check("custom", GW, model, ImageCheckResult::NotChecked, enabled),
+        )
+        .unwrap();
+        assert_eq!(resolved(&h, Some(&root), "custom", model), expected, "{model} {enabled}");
+    }
+}
+
 // AAP-FR-VKMX: a check matches by provider, base URL, and model id. An entry
 // that differs in any of them is not used.
 #[test]

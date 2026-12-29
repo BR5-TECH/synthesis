@@ -271,7 +271,10 @@ export function AiApiImagesRow({
   const [saving, setSaving] = useState(false);
   // AAP-FR-VKMX: the check decides, then the model, which takes images unless its
   // gateway says that it does not.
-  const takesImages = check ? check.result !== "unsupported" : model.acceptsImageInput !== false;
+  const takesImages =
+    check && check.result !== "not_checked"
+      ? check.result === "supported"
+      : model.acceptsImageInput !== false;
   const sendChecked = takesImages && (check?.imagesEnabled ?? true);
 
   if (!projectOpen) {

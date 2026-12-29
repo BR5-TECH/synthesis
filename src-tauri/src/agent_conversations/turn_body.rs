@@ -179,8 +179,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // capability (AGC-FR-14, per `AAP-ai-api-integrations.md` AAP-FR-35) — and
     // it is **all or nothing for the turn**. A turn whose endpoint accepts image
     // content carries every image its material holds; one whose endpoint does
-    // not carries none of them. A capability the provider declares nothing about
-    // counts as absent, so the fallback is what an unknown endpoint gets.
+    // not carries none of them. A capability that nobody declares counts as
+    // present, until the model refuses a picture (CVL-FR-UONV).
     let image_count = request_image_count(&plan.request);
     let carries_images = image_count > 0;
     // A turn whose material holds no image can still take one in a steering message.

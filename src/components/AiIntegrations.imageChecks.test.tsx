@@ -351,7 +351,7 @@ describe("Send images (AII-FR-QJTA)", () => {
 
   it.each([
     { name: "not supported", model: "gw-seen", list: [stored("gw-seen", "unsupported", true)] },
-    { name: "text only, declared by gateway", model: "gw-text", list: [] },
+    { name: "text only, declared by gateway", model: "gw-text", list: [stored("gw-text", "not_checked", true)] },
   ])(
     "AII-FR-QJTA: Send images is off and disabled for $name",
     async ({ name, model, list }) => {

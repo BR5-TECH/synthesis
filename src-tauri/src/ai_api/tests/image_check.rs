@@ -300,7 +300,7 @@ fn the_call_has_its_own_limits() {
     assert!(request.tools.is_empty() && request.native_tools.is_empty());
 }
 
-// AAP-FR-OFTU, AAP-FR-PWSH: the call carries the text and the 1×1 PNG, also
+// AAP-FR-OFTU, AAP-FR-PWSH: the call carries the text and the PNG, also
 // for a model that declares no image input.
 #[test]
 fn the_call_carries_the_text_and_the_image() {
@@ -553,21 +553,6 @@ fn the_switch_refusals() {
         ERR_LOCAL_STORE_UNREADABLE
     );
     assert_eq!(local_text(&dir).as_deref(), Some("not = [toml"));
-}
-
-// AAP-FR-HNRT, AAP-FR-VKMX: the author stops images for a model that nobody checked.
-#[test]
-fn the_switch_stops_images_for_an_unchecked_model() {
-    let h = verified_gateway();
-    let (_dir, root) = project();
-    for enabled in [false, true] {
-        let set = set_model_images_enabled_impl(&h.store, Some(&root), "custom", "gw-a", enabled)
-            .unwrap();
-        assert_eq!((set.result, set.images_enabled), (ImageCheckResult::NotChecked, enabled));
-        let endpoint =
-            resolve_ai_api_endpoint(&h.store, &h.ai, Some(&root), "custom", "gw-a", None).unwrap();
-        assert_eq!(endpoint.accepts_image_input, enabled);
-    }
 }
 
 // AAP-FR-EPOL, AAP-FR-VKMX: a refusal of a Custom model stands in the project, and a new

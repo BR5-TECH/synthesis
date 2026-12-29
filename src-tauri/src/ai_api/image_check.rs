@@ -91,7 +91,12 @@ pub fn effective_image_input(
         .into_iter()
         .find(|c| c.is_for(&record.provider, base_url, model_id))
         .map_or(declared, |check| {
-            check.result != ImageCheckResult::Unsupported && check.images_enabled
+            check.images_enabled
+                && match check.result {
+                    ImageCheckResult::Supported => true,
+                    ImageCheckResult::Unsupported => false,
+                    ImageCheckResult::NotChecked => declared,
+                }
         })
 }
 
@@ -103,7 +108,11 @@ pub fn classify_image_check(outcome: &Result<(), CallFailure>) -> Result<ImageCh
         Err(failure) => failure,
     };
     match failure.status {
-        Some(status) if IMAGE_REFUSAL_STATUSES.contains(&status) => {
+        Some(status)
+            if IMAGE_REFUSAL_STATUSES.contains(&status)
+                || (!matches!(status, 401 | 403 | 429)
+                    && conversations::names_the_image(failure)) =>
+        {
             return Ok(ImageCheckResult::Unsupported);
         }
         Some(401 | 403) => return Err(ERR_REJECTED.to_string()),

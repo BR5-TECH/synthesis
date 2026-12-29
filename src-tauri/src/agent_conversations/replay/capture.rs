@@ -156,8 +156,7 @@ pub(in crate::agent_conversations) fn rounds_of(
 ) -> Vec<rig::completion::Message> {
     let opening = opening_of(&plan.request);
     // CVL-FR-YLCI: the line of a turn whose time was over goes too.
-    let lines =
-        [LAST_CALL_LINE, TIME_OVER_LINE, PICTURES_REFUSED_LINE].map(rig::completion::Message::user);
+    let lines = [LAST_CALL_LINE, TIME_OVER_LINE].map(rig::completion::Message::user);
     let of_speech = plan.trigger_comment_id.is_none();
     let mut rounds: Vec<rig::completion::Message> = conversation
         .exchange
@@ -170,8 +169,8 @@ pub(in crate::agent_conversations) fn rounds_of(
     if let CaptureEnd::Contribution { calls, ending, result } = end {
         rounds.extend(ending_results(calls, *ending, result));
     }
-    // ERP-FR-LMMT.
-    let rounds = viewed_images::without_images(rounds);
+    // ERP-FR-LMMT, ERP-FR-GWPG.
+    let rounds = without_refused_line(viewed_images::without_images(rounds));
     let rounds = without_bound_thinking(&plan.provider, rounds);
     match plan.provider == crate::tools::web_search::ANTHROPIC {
         true => anthropic_search::without_searches(rounds),

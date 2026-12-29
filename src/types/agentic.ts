@@ -102,7 +102,7 @@ export interface ModelOption {
    * the provider or the shipped catalog declares that it does not.
    */
   acceptsImageInput?: boolean;
-  /** AAP-FR-35: whether the provider or the shipped catalog declares it. */
+  /** AAP-FR-35: whether the provider declares it. */
   imageInputDeclared?: boolean;
 }
 

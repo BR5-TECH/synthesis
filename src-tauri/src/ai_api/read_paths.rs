@@ -172,7 +172,7 @@ pub fn resolve_context_window(store: &GlobalSettingsStore, provider: &str, model
 /// them.
 ///
 /// `project` is the worktree root of the open project, or `None`. It decides the
-/// effective image input of a Custom model (AAP-FR-VKMX).
+/// effective image input of the model (AAP-FR-VKMX).
 ///
 /// Deliberately **not** a `#[tauri::command]`: it returns a cleartext key.
 pub fn resolve_ai_api_endpoint(

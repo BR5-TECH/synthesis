@@ -461,7 +461,9 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         let answered = answer_waits
             && failure.failure == FAIL_EMPTY_REPLY
             && !turns.has_steering(&plan.turn_id);
-        let budget_left = attempt < policy.max_attempts && !overflow && !answered;
+        // CVL-FR-UONV: nor does an image refusal.
+        let image_refusal = is_image_refusal(&failure, exchange);
+        let budget_left = attempt < policy.max_attempts && !overflow && !image_refusal && !answered;
         let time_left = !(turns.deadline_of(&plan.turn_id, deadline) + closing)
             .saturating_duration_since(std::time::Instant::now())
             .is_zero();
@@ -567,7 +569,7 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                 plan.overflowed.store(true, Ordering::SeqCst);
             }
             // CVL-FR-UONV: so is an image refusal.
-            if !compaction && !overflow && is_image_refusal(failure.status, exchange) {
+            if !compaction && image_refusal {
                 plan.image_refusal.store(failure.status.unwrap_or_default(), Ordering::SeqCst);
             }
             // AGC-FR-MPWR: the provider's own message, which the turn carries
@@ -687,7 +689,7 @@ fn wait_before_retry<R: tauri::Runtime>(
 /// billed (CVL-FR-NOHO). A failed attempt was never answered and an empty reply
 /// was billed for nothing, so neither passes here: counting them would report a
 /// turn as having paid for input it was not charged for.
-fn count_answered_call<R: tauri::Runtime>(
+pub(super) fn count_answered_call<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     plan: &TurnPlan,
     model_calls: usize,

@@ -206,6 +206,7 @@ use change_material::*;
 pub(crate) use material::artifact_text_for_test;
 use material::*;
 use provider_memory::*;
+pub(crate) use recovery::names_the_image;
 use recovery::*;
 pub use registry::*;
 pub use replay::ReplayMemory;

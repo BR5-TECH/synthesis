@@ -3,7 +3,7 @@
 
 use rig::completion::message::UserContent;
 
-use super::context_limits::refused_request;
+use super::context_limits::{refusal, refused_request};
 use super::images::{encoded, open_task_discussion, png_bytes, task_with_two_embedded_images};
 use super::*;
 use crate::project_settings::ai_image_checks::{load_ai_image_checks, ImageCheckResult};
@@ -26,6 +26,39 @@ fn images_of_calls(h: &Harness) -> Vec<usize> {
                 .sum()
         })
         .collect()
+}
+
+fn failure(status: u16, message: &str) -> CallFailure {
+    CallFailure {
+        status: Some(status),
+        provider_message: Some(message.to_string()),
+        ..CallFailure::new(FAIL_UNREACHABLE, class::HTTP_STATUS)
+    }
+}
+
+// CVL-FR-UONV: which failures are an image refusal. A server error is one only where its
+// message names the image, as llama.cpp does.
+#[test]
+fn the_status_and_the_message_tell_an_image_refusal() {
+    let with = opening_exchange(&image_check_request(), true);
+    let without = opening_exchange(&image_check_request(), false);
+    let hint = "image input is not supported - hint: you may need to provide the mmproj";
+    for (status, message, refused) in [
+        (400, "bad request", true),
+        (404, "No endpoints found that support image input", true),
+        (413, "", true),
+        (415, "", true),
+        (422, "", true),
+        (500, hint, true),
+        (500, "internal error", false),
+        (401, hint, false),
+        (429, hint, false),
+        (400, "prompt is too long: 250000 tokens", false),
+    ] {
+        let failure = failure(status, message);
+        assert_eq!(is_image_refusal(&failure, &with), refused, "{status} {message}");
+        assert!(!is_image_refusal(&failure, &without), "{status}: no image, no refusal");
+    }
 }
 
 /// One turn on a task with two pictures.
@@ -64,6 +97,7 @@ fn a_refusal_costs_no_answer_and_a_check_decides_about_the_model() {
     for (provider, check, found, next) in [
         ("custom", Some(400), "unsupported", 0),
         ("openai", Some(404), "unsupported", 0),
+        ("anthropic", Some(400), "unsupported", 0),
         ("openai", None, "supported", 2),
         ("openai", Some(429), "not known", 2),
     ] {
@@ -81,6 +115,8 @@ fn a_refusal_costs_no_answer_and_a_check_decides_about_the_model() {
         assert!(without.contains("flow diagram") && without.contains("not shown"), "{without}");
         assert!(!without.contains(&encoded(&png_bytes("first"))));
         assert!(without.contains("say that you could not see it"), "{without}");
+        // Some chat templates refuse two messages of the author in a row.
+        assert_eq!(h.seam.exchanges()[1].len(), 1);
 
         let record = find(
             &records_where("turnId", &first.id),
@@ -145,4 +181,79 @@ fn a_refusal_in_a_later_round_removes_a_viewed_picture() {
     assert!(format!("{last:?}").contains("The model did not accept this picture"));
     let results = tool_results(&last);
     assert!(results[0].contains("shown") && results[1].contains("does not accept images"));
+}
+
+// CVL-FR-UONV, CVL-FR-QJLU, CVL-FR-NSSA: one turn takes both recoveries, in each order, and
+// the check still runs.
+#[test]
+fn a_turn_recovers_from_a_refusal_and_an_overflow() {
+    let overflow = || refusal(400, "prompt is too long: 250000 tokens > 200000 maximum");
+    let picture = || refused_request(400, "no image input");
+    let summary = || Ok(ScriptedReply::unspoken("SUMMARY"));
+    for (first, second, replies) in [
+        (picture(), overflow(), vec![REFUSED, REFUSED, summary(), answer(), REFUSED]),
+        (overflow(), picture(), vec![REFUSED, summary(), REFUSED, answer(), REFUSED]),
+    ] {
+        let (h, task_id) = harness("openai", replies);
+        [first, second, picture()].into_iter().for_each(|f| h.seam.push_structured(f));
+        let discussion = open_task_discussion(&h, &task_id, "An earlier word.");
+        let after = crate::comments::add_comment_to(
+            &h.root(),
+            crate::comments::ThreadRef::discussion(&task_id),
+            &discussion.id,
+            "@arch and now?".to_string(),
+            Vec::new(),
+            Vec::new(),
+            crate::comments::Stamp { by: &human("ada"), at: "2026-01-01T00:09:00Z" },
+        )
+        .expect("reply");
+        let trigger = after.comments.last().unwrap().id.clone();
+        let origin = ConversationOrigin::of(&after);
+        let turn = h.dispatch("arch", origin, &trigger).expect("dispatched");
+        let terminal = wait_for_terminal(&h, &turn.id);
+        h.join_turns();
+        assert_eq!(terminal.state, AgentTurnState::Delivered);
+        assert!(terminal.images_omitted);
+        let record = find(
+            &records_where("turnId", &turn.id),
+            "the model refused the pictures of a turn; the turn went on without them",
+        );
+        assert_eq!(field(&record, "imageCheck"), "unsupported");
+        crate::ai_api::forget_image_refusals_for_test();
+    }
+}
+
+// CVL-FR-AECA, ERP-FR-GWPG, ERP-FR-LMMT: a later turn replays neither the line of a refusal
+// nor the picture that was refused.
+#[test]
+fn a_replay_holds_no_line_of_a_refusal() {
+    let arguments = serde_json::json!({ "document": "notes.md", "image": "plan.png" });
+    let h = Harness::scripted(vec![
+        Ok(ScriptedReply::calls("view_image", arguments)),
+        REFUSED,
+        answer(),
+        REFUSED,
+        answer(),
+    ]);
+    h.app.manage(crate::agent_conversations::replay::ReplayMemory::default());
+    h.mount();
+    h.seed_second_provider("openai");
+    h.create_plain_agent("arch");
+    crate::tools::tests::type_every_file(&h.root());
+    std::fs::write(h.root().path().join("plan.png"), png_bytes("plan")).unwrap();
+    std::fs::write(h.root().path().join("notes.md"), "![Plan](plan.png)\n").unwrap();
+    h.seam.push_structured(refused_request(400, "no image input"));
+    h.seam.push_structured(refused_request(400, "no image input"));
+    let thread = h.seed_artifact_thread("spec.md", "Some source.");
+    let turn = h
+        .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
+        .expect("dispatched");
+    assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
+    h.join_turns();
+    super::replay_turns::next_turn(&h, &thread, "@arch and now?", 5);
+    let exchanges = h.seam.exchanges();
+    assert!(format!("{:?}", exchanges[2]).contains(PICTURES_REFUSED_LINE), "turn 1 got the line");
+    let later = format!("{:?}", exchanges[4]);
+    assert!(later.contains("view_image: plan.png"), "the round is replayed: {later}");
+    assert!(!later.contains(PICTURES_REFUSED_LINE), "{later}");
 }

@@ -214,7 +214,7 @@ describe("FactorySettingsSection", () => {
     const proof = () => screen.getByRole("checkbox", { name: /Proof of delivery/ });
     const box = await screen.findByRole("checkbox", { name: /Proof of delivery/ });
     expect(box).toBeChecked();
-    expect(screen.getByText("Each run then makes one HTML page that shows its result.")).toBeInTheDocument();
+    expect(screen.getByText("Each run then makes one page that shows what changed, with pictures of the before and the after.")).toBeInTheDocument();
     await userEvent.click(box);
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].proofOfDelivery).toBe(false);

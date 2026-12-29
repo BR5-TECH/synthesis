@@ -1,5 +1,5 @@
 //! The Git reads and the cleanup of the proof step (`POD-proof-of-delivery.md`
-//! POD-FR-WMGJ, POD-FR-JZRN).
+//! POD-FR-WMGJ, POD-FR-TZAV, POD-FR-JZRN).
 //!
 //! The step commits nothing: each change that the proof turn made is discarded,
 //! because the review judged the committed work and a change after the review
@@ -13,6 +13,19 @@ pub fn head_of(worktree: &Path) -> Result<String, String> {
     let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
     let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
     Ok(head.id().to_string())
+}
+
+/// POD-FR-AGCE: the work commit of `run`: its last commit, or the head where the
+/// run made none or the branch no longer holds it. A restarted step can stand
+/// on a head that holds the work of later runs.
+pub fn work_commit_of(
+    worktree: &Path,
+    run: &crate::graduation::GraduationRun,
+) -> Result<String, String> {
+    let head = head_of(worktree)?;
+    let Some(last) = run.commits.last().filter(|last| **last != head) else { return Ok(head) };
+    let held = straight_change(worktree, last, &head)?.is_some();
+    Ok(if held { last.clone() } else { head })
 }
 
 /// GRL-FR-DCKG / OPU-FR-WINO: the check folder and the scratch folder of a plan
@@ -44,6 +57,34 @@ pub fn head_holds(worktree: &Path, run: &crate::graduation::GraduationRun) -> bo
     commits.filter_map(|commit| git2::Oid::from_str(commit).ok()).any(|commit| {
         commit == head.id() || repo.graph_descendant_of(head.id(), commit).unwrap_or(false)
     })
+}
+
+/// POD-FR-TZAV: the paths that differ between `base` and `work`, or `None`
+/// where `base` is not an ancestor of `work` or a merge commit stands between
+/// them.
+pub fn straight_change(
+    worktree: &Path,
+    base: &str,
+    work: &str,
+) -> Result<Option<Vec<String>>, String> {
+    let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
+    let find = |id: &str| git2::Oid::from_str(id).and_then(|oid| repo.find_commit(oid));
+    // A rewrite of the branch can leave the old commit out of the repository.
+    let Ok(base) = find(base) else { return Ok(None) };
+    let work = find(work).map_err(|e| e.to_string())?;
+    if !repo.graph_descendant_of(work.id(), base.id()).map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    let mut between = repo.revwalk().map_err(|e| e.to_string())?;
+    between.push(work.id()).map_err(|e| e.to_string())?;
+    between.hide(base.id()).map_err(|e| e.to_string())?;
+    for id in between {
+        let commit = id.and_then(|id| repo.find_commit(id)).map_err(|e| e.to_string())?;
+        if commit.parent_count() > 1 {
+            return Ok(None);
+        }
+    }
+    crate::graduation::commit::paths_between(&repo, base.tree_id(), work.tree_id()).map(Some)
 }
 
 /// POD-FR-JZRN: put every path that differs from the head back as the head

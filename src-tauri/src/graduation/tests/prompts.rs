@@ -8,7 +8,7 @@
 
 use super::*;
 
-/// The six instructions this loop compiles in (GRL-FR-GADT), as source.
+/// The instructions this loop compiles in (GRL-FR-GADT), as source.
 fn prompt_sources() -> Vec<(&'static str, &'static str)> {
     vec![
         ("work.md", include_str!("../../../../resources/prompts/graduation/work.md")),
@@ -21,6 +21,7 @@ fn prompt_sources() -> Vec<(&'static str, &'static str)> {
             include_str!("../../../../resources/prompts/graduation/merge-review.md"),
         ),
         ("pr-summary.md", include_str!("../../../../resources/prompts/graduation/pr-summary.md")),
+        ("proof.md", include_str!("../../../../resources/prompts/graduation/proof.md")),
     ]
 }
 
@@ -224,6 +225,12 @@ fn every_input_field_a_prompt_names_exists() {
     // Its sections correct a work turn or a review turn.
     let refusals = [work.clone(), review.clone()].concat();
 
+    let proof: Vec<String> = {
+        let run = GraduationRun::new_for_test("g1", "d1", "2026-12-01T09:00:00Z");
+        let input = driver::proof_input::compose_proof_input(&run, Default::default(), "c");
+        input.to_map().keys().cloned().collect()
+    };
+
     for (name, source) in prompt_sources() {
         // The semantic merge turn carries its own input, composed by the merge
         // rather than by this loop.
@@ -237,6 +244,8 @@ fn every_input_field_a_prompt_names_exists() {
             "merge-review.md" => &merge_review,
             // GRL-FR-SNHR: the PR summary turn is held to its own input.
             "pr-summary.md" => &pr_summary,
+            // POD-FR-AGCE: the proof turn is held to its own input.
+            "proof.md" => &proof,
             _ => &work,
         };
         for field in fields_named(source) {

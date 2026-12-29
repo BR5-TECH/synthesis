@@ -9,10 +9,12 @@ This skill tells you how to work in a Map discussion. A Map discussion is about 
 
 ## The main rule
 
+New work, for example "we also need audit logging", starts with the loop of the `grill-me` skill. Its result is a proposal. An edit of the plan as it is, for example a move to another milestone, needs no questions when it is clear.
+
 When the author asks for an edit to the plan, the edit is a **proposal**. Do not only describe the edit in your comment. Record it with `propose_plan_changes`, so that the author can accept it. Examples:
 
 - "Move the export work to the next milestone" is an edit to the milestone of each export issue.
-- "We also need audit logging" is a new issue, or a new epic with its features.
+- "We also need audit logging" is a new issue, or a new epic with its features, after the questions.
 - "Split issue 12" is new issues under issue 12, and maybe an edit to the body of issue 12.
 - "Drop the offline mode" is a close of each offline mode issue as `not_planned`.
 - "Break down the refund feature" is one or two new tasks under that feature, and not a list of task issues. The author adds the tasks to the plan when the scope is agreed. Read the `task-planning` skill before you write them.
@@ -26,7 +28,7 @@ When your tools do not include `propose_plan_changes`, you cannot change the pla
 
 1. Find what the author wants to change. Read `references/intent.md` when you are not sure which rows a request needs.
 2. Read the plan before you propose: list or search the plan issues, and read each issue that you will change. Use only the labels, Types, milestones, and Status options that exist.
-3. When a request has more than one reading and the difference changes the rows, ask the author before you propose. Do not ask about a thing that you can find in the plan or in the project.
+3. For new work, follow the `grill-me` skill before you propose. For each other request, ask the author when it has more than one reading and the difference changes the rows. Do not ask about a thing that you can find in the plan or in the project.
 4. Write the rows. Read `references/issue-writing.md` for the title, the body, and the acceptance criteria of a new issue.
 5. Put the whole step in one proposal. Read `references/batching.md` for the size of a step, for updates to the proposal in the same turn, and for the turn after the author decided.
 6. When the request is about the design or the order of the work, check the plan against the plan references. Read `references/roadmap-alignment.md`.

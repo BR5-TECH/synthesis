@@ -18,7 +18,8 @@ use crate::tools::{
 };
 
 /// Each Factory skill and the reference files that its `SKILL.md` names.
-const SKILLS: [(&str, &[&str]); 5] = [
+const SKILLS: [(&str, &[&str]); 6] = [
+    ("grill-me", &["references/questions.md"]),
     // DSL-FR-SXYM: the skill of the Maintainer has no reference file.
     ("run-diagnosis", &[]),
     (
@@ -94,7 +95,7 @@ fn each_factory_skill_is_a_builtin_skill_named_like_its_folder() {
     }
 }
 
-// DSL-FR-QQUB, DSL-FR-ZAXS, DSL-FR-YEDR, DSL-FR-ZVAS: the `SKILL.md` of each
+// DSL-FR-QQUB, DSL-FR-ZAXS, DSL-FR-YEDR, DSL-FR-ZVAS, DSL-FR-HDVC: the `SKILL.md` of each
 // skill names exactly its reference files, each one is embedded, and no
 // embedded reference file goes unnamed.
 #[test]
@@ -376,6 +377,29 @@ fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
     }
 }
 
+// DSL-FR-HDVC, DSL-FR-VZAR, DSL-FR-RUHV, DSL-FR-GDPS: the loop, the rules of a
+// round, the reasons for a new one, and the end with no proposal.
+#[test]
+fn the_question_skill_holds_the_loop_and_its_rules() {
+    let text = skill("grill-me");
+    for part in [
+        "1. **Find the blast radius.**",
+        "2. **Ask one round.**",
+        "3. **Check the blast radius again.**",
+        "4. **Give the result.**",
+        "Say in its `context` what the request touches",
+        "Ask first what other decisions depend on.",
+        "At least one question of the first round asks if this is the right work",
+        "Put the option that you recommend first",
+        "There is no fixed number of rounds.",
+        "the work touches more now, two answers disagree, an answer opens the next decision",
+        "Say in the `context` what changed and why you ask again.",
+        "Where the author only asked you to question an idea, give the list of the decisions",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+}
+
 // DSL-FR-PLRM, DSL-FR-GWZT, HLI-FR-RAUK: a requirement states what is built,
 // the open plan items are compared with the requirements, and a large scope is
 // divided between other agents inside the limits of their results.
@@ -417,7 +441,7 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
         (
             "surface-factory-planning",
             surface("factory-planning"),
-            &["feature-decomposition", "task-planning", "gap-analysis"],
+            &["feature-decomposition", "task-planning", "gap-analysis", "grill-me"],
         ),
         (
             "surface-factory-floor",
@@ -428,6 +452,7 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
                 "task-planning",
                 "gap-analysis",
                 "run-diagnosis",
+                "grill-me",
             ],
         ),
         (
@@ -435,11 +460,11 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
             surface("factory-reconcile"),
             &["gap-analysis", "hld-design"],
         ),
-        ("surface-map", surface("map"), &["roadmap", "gap-analysis"]),
+        ("surface-map", surface("map"), &["roadmap", "gap-analysis", "grill-me"]),
         (
             "feature-decomposition/SKILL.md",
             skill("feature-decomposition"),
-            &["roadmap", "task-planning"],
+            &["roadmap", "task-planning", "grill-me"],
         ),
         (
             "hld-design/references/hld-review.md",
@@ -459,7 +484,7 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
         (
             "surface-factory-intake",
             surface("factory-intake"),
-            &["feature-decomposition", "task-planning"],
+            &["feature-decomposition", "task-planning", "grill-me"],
         ),
     ];
     for (file, text, named) in texts {
@@ -499,6 +524,7 @@ fn each_factory_skill_description_names_its_work() {
         ("task-planning", &["task", "tasks"][..]),
         ("gap-analysis", &["gap analysis", "specifications"][..]),
         ("run-diagnosis", &["run", "hangs", "stopped"][..]),
+        ("grill-me", &["questions", "idea", "blast radius"][..]),
     ] {
         let found = skills.iter().find(|s| s.name == name).expect(name);
         let description = found.description.to_lowercase();
@@ -529,6 +555,8 @@ fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
         ("are the tasks of this feature enough for its ticket", "task-planning"),
         ("make a gap analysis of the HLD against the specifications", "gap-analysis"),
         ("what is missing from the implementation compared to the design", "gap-analysis"),
+        ("grill me on this idea", "grill-me"),
+        ("question my idea and find the blast radius of the request", "grill-me"),
     ] {
         let ranked = search_skills(&indexer, query, 5, &SkillFilter::empty());
         let names: Vec<&str> = ranked.iter().map(|r| r.skill.name.as_str()).collect();

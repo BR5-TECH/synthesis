@@ -184,6 +184,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     let image_count = request_image_count(&plan.request);
     let carries_images = image_count > 0;
     let with_images = carries_images && endpoint.accepts_image_input;
+    // VIM-FR-JJOB, DIM-FR-DXSM: the tools of the turn read it.
+    plan.images.set_accepts(endpoint.accepts_image_input);
     // AGC-FR-37: recorded on the turn from the moment the decision is taken, so
     // every payload the turn appears in from here on carries it.
     let images_omitted = carries_images && !endpoint.accepts_image_input;
@@ -661,6 +663,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // Every call of this round has been reported finished by now; this is
         // the backstop that keeps that true whatever is added above.
         activity.finish_all(app, turns, &plan.turn_id);
+        viewed_images::append(&plan.images, &mut conversation.exchange);
     };
 
     // CVL-FR-KYBE: a turn that posted its plan card ends on it. Its answer is

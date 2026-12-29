@@ -59,6 +59,8 @@ pub(super) fn bounded(body: String) -> (String, bool) {
 
 /// [`bounded`] with a bound of its own, in characters (AGC-FR-KLID).
 pub(super) fn bounded_within(body: String, max_chars: usize) -> (String, bool) {
+    // AGC-FR-FYVS.
+    let body = crate::document_images::reduce(&body).text;
     if body.chars().count() <= max_chars {
         return (body, false);
     }
@@ -747,6 +749,8 @@ fn comment_parts_flagged(
     // reply. The stored comment is not changed.
     prose.push_str(&strip_citation_markers(&comment.body));
     prose.push('\n');
+    // AGC-FR-FYVS: a body or a quote can hold the bytes of a picture.
+    let prose = crate::document_images::reduce(&prose).text;
     let mut parts = vec![(InputPart::Text(prose), false)];
     for attachment in &comment.attachments {
         // AGC-FR-VQWY: a PDF or DOCX gives its text and images in place.

@@ -116,6 +116,8 @@ fn every_tool_name_is_snake_case_unique_and_matches_its_definition() {
                 .to_string(),
             <document_get::GetDocumentTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
+            <crate::tools::view_image::ViewImageTool<tauri::test::MockRuntime> as PortableTool>::NAME
+                .to_string(),
             crate::tools::openspec_list_specs::NAME.to_string(),
             crate::tools::openspec_read_spec::NAME.to_string(),
             crate::tools::openspec_list_changes::NAME.to_string(),
@@ -181,6 +183,10 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // GDT-FR-GNCR: the answer to "what do I get back" is the text of the
             // document, whole unless a range was asked for.
             n if n == document_get::NAME => "Returns the whole text by default",
+            // VIM-FR-PPVO, VIM-FR-BOWR.
+            n if n == crate::tools::view_image::NAME => {
+                "The image comes to you in the next message"
+            }
             n if n == task_read::NAME => "It returns the task's stable metadata",
             n if n == skill_list::NAME => "Each entry gives",
             // LOS-FR-UPKL, ROS-FR-AZNY, LOC-FR-YVDP: what each OpenSpec read
@@ -260,6 +266,9 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // GDT-FR-GNCR: the boundary is which files it reaches — only a
             // selected document, never a path a model composed.
             n if n == document_get::NAME => "cannot read any file that is not a selected document",
+            n if n == crate::tools::view_image::NAME => {
+                "cannot open an image that no document refers to"
+            }
             n if n == ask_user_comment::NAME => "it changes nothing in the project",
             // PDC-FR-04: the boundary this one has to draw is what `content`
             // must be, because that is the one mistake it cannot detect.
@@ -326,6 +335,7 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             n if n == note_search::NAME => "notes",
             n if n == document_search::NAME => "documents",
             n if n == document_get::NAME => "document",
+            n if n == crate::tools::view_image::NAME => "one image",
             n if n == read_graduation_file::NAME => "file",
             // ESU-FR-19: its first sentence is "Stop and ask the person who
             // started this implementation what you cannot answer yourself." — the

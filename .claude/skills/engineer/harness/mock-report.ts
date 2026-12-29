@@ -36,6 +36,10 @@ flowchart LR
   rule -->|asks| author[Author]
 \`\`\`
 
+![Two parts of the check](docs/img/check.png)
+
+![An old picture](docs/img/missing.png) and ![Logo](https://example.com/logo.png)
+
 ## Findings
 
 | Area | Requirements | Tested | Risk |

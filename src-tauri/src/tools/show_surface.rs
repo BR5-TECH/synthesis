@@ -240,6 +240,40 @@ where
         outcome
     }
 
+    /// SSF-FR-LDFT: each image of a document is one that its view draws.
+    fn check_images(&self, components: &[Value]) -> Result<(), ToolRefusal> {
+        let root = &self.roots.worktree;
+        let place = crate::document_images::Place::of(root.access(), root.path(), None);
+        for component in components {
+            let text = |name: &str| component.get(name).and_then(Value::as_str);
+            let Some(source) = text("source").filter(|_| text("component") == Some("Document"))
+            else {
+                continue;
+            };
+            let broken: Vec<String> = crate::document_images::images_of(source)
+                .iter()
+                .filter(|image| !crate::document_images::is_raster_data(&image.destination))
+                .filter_map(|image| {
+                    let unseen = place.look(&image.destination).err()?;
+                    Some(format!("{} ({})", image.name(), unseen.reason()))
+                })
+                .collect();
+            if !broken.is_empty() {
+                return Err(ToolRefusal::InvalidSurface {
+                    rule: "bad_image",
+                    component_id: text("id").map(str::to_string),
+                    property: Some("source".to_string()),
+                    expected: format!(
+                        "images of this project, each with its path from the project root and no \
+                         `/` at the start, for example `docs/img/login.png`. Not one: {}",
+                        broken.join(", ")
+                    ),
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn show(&self, args: &ShowSurfaceArgs) -> Result<ShowSurfaceOutput, ToolRefusal> {
         require_open_project(&self.app)?;
         // SSF-FR-EFSU.
@@ -251,6 +285,7 @@ where
         }
         // SSF-FR-CVBB: an absent data model is `{}`.
         let data_model = args.data_model.clone().unwrap_or_else(|| Value::Object(Map::new()));
+        self.check_images(&args.components)?;
         // SSF-FR-FCDS: the loop has already removed the citation markers from
         // every string argument (CVL-FR-VSSU).
         let input = SurfaceInput {

@@ -534,10 +534,12 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::skill_load::NAME,
             crate::tools::measure_document::NAME,
             crate::tools::ask_user_comment::NAME,
-            // CVL-FR-08 / RDX-FR-DFXB: attached to every turn beside the twelve.
+            // CVL-FR-08 / RDX-FR-DFXB: attached to every turn beside the gathering tools.
             crate::tools::request_document_export::NAME,
             // CVL-FR-08 / SSF-FR-DNZK: and so is the surface tool.
             crate::tools::show_surface::NAME,
+            // CVL-FR-08 / VIM-FR-PPVO.
+            crate::tools::view_image::NAME,
         ];
         // CVL-FR-08: a discussion origin gets `ask_discussion_questions` beside
         // the nine, and an anchored comment origin gets none of it. Which of the
@@ -677,6 +679,7 @@ impl CompletionSeam for ScriptedCompletion {
         for mut set in panels.into_iter().chain([factory]) {
             set.push(crate::tools::propose_prompt_changes::NAME);
             set.push(crate::tools::propose_diagram_changes::NAME);
+            set.push(crate::tools::view_image::NAME);
             let mut with_plan = set.clone();
             with_plan.extend([
                 crate::tools::plan_issue_read::LIST_NAME,
@@ -707,7 +710,7 @@ impl CompletionSeam for ScriptedCompletion {
         }
         assert!(
             is_compaction || is_sub_agent || is_dream || permitted.contains(&offered),
-            "every request offers the twelve, then `ask_discussion_questions` on a discussion, then at most one proposal tool, and nothing else: {offered:?}",
+            "every request offers the thirteen, then `ask_discussion_questions` on a discussion, then at most one proposal tool, and nothing else: {offered:?}",
         );
         // CVL-FR-30: asserted on every dispatch the suite makes rather than in
         // one test, so a request that lost the entries on some path, gained them

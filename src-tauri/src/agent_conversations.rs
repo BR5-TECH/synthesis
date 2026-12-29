@@ -102,6 +102,7 @@ mod delivery;
 mod diagram_corrections;
 mod dispatch;
 pub mod document_language;
+mod document_material_images;
 pub(crate) mod dreaming;
 mod estimate;
 mod factory_context;
@@ -150,6 +151,8 @@ mod topic_reply;
 mod translation;
 mod turn_body;
 mod turn_memory;
+mod turn_plan;
+mod viewed_images;
 mod waiting;
 mod wire;
 
@@ -219,6 +222,7 @@ use tool_dispatch::*;
 use tool_wiring::*;
 pub use translation::*;
 use turn_body::*;
+use turn_plan::*;
 pub(crate) use waiting::waiting_text;
 pub use wire::*;
 
@@ -313,29 +317,36 @@ fn conversation_tools<R: tauri::Runtime>(
     if origin.is_factory() {
         return factory_turn_tools(app, session, roots, origin, author, flags, budget, skills);
     }
-    let ContributionFlags { asked, asked_questions, proposed, plan_card, .. } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, images, .. } = flags;
     let input_files = plan_references::input_files_of(app, roots, &origin.target);
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(
             crate::tools::file_read::FileReadTool::new(app.clone(), session)
-                .with_input_files(input_files.clone()),
+                .with_input_files(input_files.clone())
+                .with_images(images.cloned()),
         ),
         erase_tool(crate::tools::task_search::TaskSearchTool::new(app.clone(), session)),
-        erase_tool(crate::tools::task_read::TaskReadTool::new(app.clone(), session)),
+        erase_tool(
+            crate::tools::task_read::TaskReadTool::new(app.clone(), session)
+                .with_images(images.cloned()),
+        ),
         erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
         // CVL-FR-08: the two that reach the user's reference documents. Neither
         // takes the agent session: they read through the Documents collection's
         // own read-only instance and never through the session's (GDT-FR-HCYY).
         erase_tool(crate::tools::document_search::SearchDocumentsTool::new(app.clone())),
-        erase_tool(crate::tools::document_get::GetDocumentTool::new(app.clone())),
+        erase_tool(
+            crate::tools::document_get::GetDocumentTool::new(app.clone())
+                .with_images(images.cloned()),
+        ),
         erase_tool(crate::tools::skill_search::SkillSearchTool::new(app.clone(), skills.clone())),
         erase_tool(crate::tools::skill_list::SkillListTool::new(app.clone(), skills.clone())),
         erase_tool(crate::tools::skill_load::SkillLoadTool::new(app.clone(), skills.clone())),
         // CVL-FR-08, MDT-FR-EEFA: bound to this turn's window and percent.
         erase_tool(
             crate::tools::measure_document::MeasureDocumentTool::new(app.clone(), session, budget)
-                .with_input_files(input_files),
+                .with_input_files(input_files.clone()),
         ),
         erase_tool(crate::tools::ask_user_comment::AskUserCommentTool::new(
             app.clone(),
@@ -365,6 +376,8 @@ fn conversation_tools<R: tauri::Runtime>(
             Arc::clone(asked),
         )),
     ];
+    // CVL-FR-08: beside the read tools, whose image lists name what it takes.
+    tools.extend(view_image_tool(app, session, input_files, images));
     // CVL-FR-DPWP: the three OpenSpec read tools, while OpenSpec mode is active
     // and its CLI is available at the start of the turn. A project that does
     // not use OpenSpec gets exactly the set it gets without OpenSpec support.

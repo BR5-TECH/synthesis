@@ -91,6 +91,8 @@ const REFS_GUIDE_TEXT = [
   "",
   "![logo](https://example.com/logo.png)",
   "",
+  "![A picture of the project](img/check.png)",
+  "",
   ...Array.from({ length: 6 }, (_, i) => [
     `## Section ${i + 1}`,
     "",

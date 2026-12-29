@@ -21,13 +21,15 @@
 
 use crate::project_scope::ProjectStores;
 use serde::Deserialize;
+use std::sync::Arc;
 
 use super::file_read::{normalize_range, slice_lines};
+use super::view_image::TurnImages;
 use super::{
     bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
     DOCUMENT_BOTH_RANGE_FORMS, DOCUMENT_ID_BLANK,
 };
-use crate::documents::{DocumentsCollection, DocumentsError};
+use crate::documents::{DocumentEntry, DocumentsCollection, DocumentsError};
 use crate::fs::FsAccessState;
 use crate::log_fields;
 use crate::logging::{Fields, LogBuffer, BUFFER};
@@ -184,13 +186,13 @@ pub fn slice_bytes(text: &str, offset: Option<i64>, length: Option<i64>) -> &str
 
 /// GDT-FR-NKKK, GDT-FR-QTAA, GDT-FR-RQZS: the text a call asked for. With no
 /// range it is the whole text, whatever its size.
-pub fn cut(text: &str, args: &GetDocumentArgs, form: RangeForm) -> String {
+pub fn cut<'t>(text: &'t str, args: &GetDocumentArgs, form: RangeForm) -> &'t str {
     match form {
-        RangeForm::None => text.to_string(),
-        RangeForm::Bytes => slice_bytes(text, args.byte_offset, args.byte_length).to_string(),
+        RangeForm::None => text,
+        RangeForm::Bytes => slice_bytes(text, args.byte_offset, args.byte_length),
         RangeForm::Lines => {
             let (offset, limit) = normalize_range(args.line_offset, args.line_limit);
-            slice_lines(text, offset, limit).to_string()
+            slice_lines(text, offset, limit)
         }
     }
 }
@@ -206,20 +208,67 @@ pub fn cut(text: &str, args: &GetDocumentArgs, form: RangeForm) -> String {
 /// A blank id and both range forms are refused before the id is resolved or any
 /// text is read (GDT-FR-MVHY). The text is the current content of the document
 /// and nothing this tool composed (GDT-FR-CHWC).
+///
+/// GDT-FR-ZGBZ: `root` is the root of the project, for the images of a document
+/// in it. `accepts` is whether the model of the turn accepts images.
+pub fn read_in_turn(
+    collection: &DocumentsCollection,
+    fs: &FsAccessState,
+    log: &dyn crate::documents::log::DocLog,
+    root: Option<&crate::fs::RootFs>,
+    args: &GetDocumentArgs,
+    accepts: Option<bool>,
+) -> Result<(String, RangeForm), ToolRefusal> {
+    if args.id.trim().is_empty() {
+        return Err(ToolRefusal::InvalidArguments(DOCUMENT_ID_BLANK));
+    }
+    let form = range_form(args)?;
+    let (entry, text) = text_of(collection, fs, log, args.id.trim())?;
+    // GDT-FR-ZGBZ: both range forms apply to the reduced text.
+    let reduced = crate::document_images::reduce(&text);
+    let part = cut(&reduced.text, args, form);
+    let place = root.and_then(|root| place_of(root, &entry));
+    let list = crate::document_images::is_markdown(&entry.name)
+        .then(|| crate::document_images::image_list(part, &reduced, place.as_ref(), accepts))
+        .flatten();
+    let part = match list {
+        Some(list) => format!("{}\n\n{list}", part.trim_end_matches(['\r', '\n'])),
+        None => part.to_string(),
+    };
+    Ok((part, form))
+}
+
+/// [`read_in_turn`] in a turn with no `view_image` and no project files.
+#[cfg(test)]
 pub fn read(
     collection: &DocumentsCollection,
     fs: &FsAccessState,
     log: &dyn crate::documents::log::DocLog,
     args: &GetDocumentArgs,
 ) -> Result<(String, RangeForm), ToolRefusal> {
-    if args.id.trim().is_empty() {
-        return Err(ToolRefusal::InvalidArguments(DOCUMENT_ID_BLANK));
-    }
-    let form = range_form(args)?;
-    let id = args.id.trim();
-    collection.resolve_document(id).map_err(refusal_for)?;
+    read_in_turn(collection, fs, log, None, args, None)
+}
+
+/// The entry and the whole text of the document `id`, or the refusal of this tool.
+pub(crate) fn text_of(
+    collection: &DocumentsCollection,
+    fs: &FsAccessState,
+    log: &dyn crate::documents::log::DocLog,
+    id: &str,
+) -> Result<(DocumentEntry, String), ToolRefusal> {
+    let entry = collection.resolve_document(id).map_err(refusal_for)?;
     let text = collection.document_text(fs, log, id).map_err(refusal_for)?;
-    Ok((cut(&text, args, form), form))
+    Ok((entry, text))
+}
+
+/// VIM-FR-HVMI: where the image references of a document resolve, and `None` for
+/// a document outside the project (DIM-FR-VMHD).
+pub(crate) fn place_of<'a>(
+    root: &'a crate::fs::RootFs,
+    entry: &DocumentEntry,
+) -> Option<crate::document_images::Place<'a>> {
+    let path = entry.project_path.as_deref()?;
+    Some(crate::document_images::Place::of(root.access(), root.path(), Some(path)))
 }
 
 /// Map a collection error onto the refusal a model reads.
@@ -261,31 +310,40 @@ fn logged_arguments(args: &GetDocumentArgs) -> Fields {
 /// through an agent session's instance (GDT-FR-HCYY).
 pub struct GetDocumentTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
+    images: Option<Arc<TurnImages>>,
     buffer: &'static LogBuffer,
 }
 
 impl<R: tauri::Runtime> GetDocumentTool<R> {
     /// TLC-FR-19: this tool's own constructor. A caller attaches it by name.
     pub fn new(app: tauri::AppHandle<R>) -> Self {
-        GetDocumentTool { app, buffer: &BUFFER }
+        GetDocumentTool { app, images: None, buffer: &BUFFER }
+    }
+
+    /// DIM-FR-DXSM: the same tool in a turn with `view_image`.
+    pub(crate) fn with_images(mut self, images: Option<Arc<TurnImages>>) -> Self {
+        self.images = images;
+        self
     }
 
     /// The same tool, reporting into `buffer`.
     #[cfg(test)]
     pub fn with_buffer(app: tauri::AppHandle<R>, buffer: &'static LogBuffer) -> Self {
-        GetDocumentTool { app, buffer }
+        GetDocumentTool { app, images: None, buffer }
     }
 
     /// The whole call, with its logging (TLC-FR-14, GDT-FR-VZXF).
     fn run(&self, args: GetDocumentArgs) -> Result<String, ToolRefusal> {
-        let outcome = require_open_project(&self.app).and_then(|_| {
+        let outcome = require_open_project(&self.app).and_then(|indexer| {
             let collection = self
                 .app
                 .try_project_store::<DocumentsCollection>()
                 .filter(|collection| collection.is_open())
                 .ok_or(ToolRefusal::NoProjectOpen)?;
             let fs = crate::fs::project_fs_state(&self.app).ok_or(ToolRefusal::NoProjectOpen)?;
-            read(&collection, &fs, &self.app, &args)
+            let accepts = self.images.as_ref().map(|turn| turn.accepts());
+            let root = indexer.root_fs();
+            read_in_turn(&collection, &fs, &self.app, root.as_ref(), &args, accepts)
         });
         match &outcome {
             Ok((text, form)) => {

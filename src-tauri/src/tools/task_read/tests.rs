@@ -690,3 +690,38 @@ fn logs_a_bounded_task_id() {
     assert_eq!(record.fields["tool"], serde_json::json!(NAME));
     assert_eq!(record.fields["reason"], serde_json::json!("task_not_found"));
 }
+
+// RDT-FR-IDKC: the list of the images stands in a field of its own.
+#[test]
+fn the_images_of_a_prompt_are_listed_beside_it() {
+    let fixture = TaskFixture::new();
+    let plain = fixture.task("plain", "No picture.\n");
+    assert_eq!(fixture.read(&plain).unwrap().images, None);
+
+    let id = fixture.task("pictures", "x");
+    let stored = crate::task_assets::store_image_impl(
+        &fixture.root(),
+        &id,
+        "image/png",
+        Some("a.png"),
+        &{
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD
+                .encode(crate::document_images::tests::png("a"))
+        },
+        &|_: &str| {},
+    )
+    .expect("stored");
+    let (uri, encoded) = crate::document_images::tests::data_uri("e");
+    let prompt = crate::tasks::require_prompt(&fixture.root(), &id).unwrap();
+    let body = format!("![A]({})\n![E]({uri})\n![P](docs/a.png)\n", stored.reference);
+    crate::tasks::save_task_file_impl(&fixture.root(), &id, &prompt, &body).unwrap();
+    let output = fixture.read(&id).unwrap();
+    assert!(!output.content.contains(&encoded[..40]), "{}", output.content);
+    let images = output.images.expect("a list");
+    assert!(
+        images.contains(&format!("1. {} \"A\" (image/png, 9 bytes)", stored.reference)),
+        "{images}"
+    );
+    assert!(images.contains("3. docs/a.png \"P\": outside the project"), "{images}");
+}

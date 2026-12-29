@@ -9,6 +9,7 @@ import { useEffect, useMemo } from "react";
 import { artifactReviewKey, revealHunk } from "../../../state/taskDiscussion";
 import type { EditSessionStore } from "../../../state/editSessions";
 import type { DecisionContext } from "../../../types/conversation";
+import { editorImageHost } from "../../documentImages";
 import { Editor } from "../../Editor";
 import type { EmbeddedEditor } from "../../Editor/hunkHost";
 import { subjectRoutes } from "./subjectRoutes";
@@ -39,9 +40,18 @@ export function DocumentView({
     () => ({ ...subjectRoutes(path, onSubject), lockWhileProposal: true, agentName: agent, decidedAt }),
     [path, onSubject, agent, decidedAt],
   );
+  // EDT-FR-OFQM: the images of the file.
+  const imageHost = useMemo(() => editorImageHost(path), [path]);
   return (
     <div className="dash-document">
-      <Editor key={path} artifactId={path} artifactName={fileName(path)} sessions={sessions} embedded={embedded} />
+      <Editor
+        key={path}
+        artifactId={path}
+        artifactName={fileName(path)}
+        sessions={sessions}
+        embedded={embedded}
+        imageHost={imageHost}
+      />
     </div>
   );
 }

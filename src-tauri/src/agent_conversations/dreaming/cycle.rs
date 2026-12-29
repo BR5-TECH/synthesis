@@ -135,6 +135,8 @@ fn tools_of<R: tauri::Runtime>(
             proposed: &unread,
             plan_card: &Arc::default(),
             cause: None,
+            // A dream reads no pictures.
+            images: None,
         },
         DocumentBudget::default_window(),
         &crate::skills::SkillFilter::of(agent),

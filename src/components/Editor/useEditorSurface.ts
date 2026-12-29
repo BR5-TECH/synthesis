@@ -197,7 +197,10 @@ export function useEditorSurface(deps: EditorSurfaceDeps) {
       // EDT-FR-QXEK: the first change on an unconfirmed main branch is held.
       // EDT-FR-UPNU: a store of the synthesis root holds none.
       ...(guarded ? [MainBranchEditGate] : []),
-    ], { linkHost: () => linkHostRef.current }),
+    ], {
+      linkHost: () => linkHostRef.current,
+      imagesHosted: () => Boolean(imageHostRef.current),
+    }),
     // The ProseMirror node carries the `doc` class so the existing document
     // typography (.doc h1/p/ul/blockquote/code…) styles the WYSIWYG content.
     editorProps: {
@@ -216,7 +219,7 @@ export function useEditorSurface(deps: EditorSurfaceDeps) {
       // has none to remove, and its arrow keys are left exactly as they were
       // (EDT-FR-86).
       handleKeyDown: (view, event) => {
-        if (!imageHostRef.current) return false;
+        if (!imageHostRef.current?.accept) return false;
         if (!event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) {
           return false;
         }

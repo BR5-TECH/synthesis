@@ -73,6 +73,12 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         )),
         rig::tool::tool_definition(&document_search::SearchDocumentsTool::new(handle.clone())),
         rig::tool::tool_definition(&document_get::GetDocumentTool::new(handle.clone())),
+        rig::tool::tool_definition(&crate::tools::view_image::ViewImageTool::new(
+            handle.clone(),
+            "definitions",
+            Vec::new(),
+            Default::default(),
+        )),
         // LOS-FR-QKCD, ROS-FR-XPYM, LOC-FR-ZDJW: the OpenSpec read tools are held to
         // every convention of the group.
         rig::tool::tool_definition(&crate::tools::openspec_list_specs::ListOpenSpecSpecsTool::new(
@@ -207,7 +213,7 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
 /// Every source file of the group, for the tests that read the group itself
 /// rather than call it. Listed once so a tool added tomorrow is swept by all of
 /// them or by none, rather than by whichever list someone remembered.
-const GROUP_SOURCES: [(&str, &str); 17] = [
+const GROUP_SOURCES: [(&str, &str); 18] = [
     ("tools.rs", include_str!("../../tools.rs")),
     ("skill_search.rs", include_str!("../skill_search.rs")),
     ("skill_list.rs", include_str!("../skill_list.rs")),
@@ -219,6 +225,7 @@ const GROUP_SOURCES: [(&str, &str); 17] = [
     ("note_search.rs", include_str!("../note_search.rs")),
     ("document_search.rs", include_str!("../document_search.rs")),
     ("document_get.rs", include_str!("../document_get.rs")),
+    ("view_image.rs", include_str!("../view_image.rs")),
     ("ask_user_comment.rs", include_str!("../ask_user_comment.rs")),
     // ADQ-FR-JAQE, ADQ-FR-UIYD: swept with the rest of the group, so the claims
     // that it reaches no network, holds no credential, and publishes no

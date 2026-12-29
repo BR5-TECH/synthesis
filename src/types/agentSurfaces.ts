@@ -48,6 +48,13 @@ export interface SurfaceMedia {
   data: string;
 }
 
+/** DIM-FR-IIQW: an image file of the project, read for a view. */
+export interface DocumentImage {
+  mediaType: string;
+  /** Base64 of the bytes. */
+  data: string;
+}
+
 /** AUI-FR-MAXD: what an accepted action returns. */
 export interface SurfaceSubmitResult {
   surface: AgentSurface;

@@ -117,7 +117,7 @@ pub(super) fn resolve_from(dest: &str, base: &[&str]) -> Destination {
 /// makes the two spellings of one filename resolve to one file, and it is done
 /// **after** the scheme and absolute-path tests above rather than before, so a
 /// percent-encoded scheme cannot smuggle a destination past them.
-pub(super) fn percent_decode(path: &str) -> String {
+pub(crate) fn percent_decode(path: &str) -> String {
     let bytes = path.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -222,6 +222,11 @@ pub fn read_references(markdown: &str) -> PromptReferences {
             Event::Text(ref text) => {
                 if let Some((_, _, _, alt)) = open_image.as_mut() {
                     alt.push_str(text);
+                }
+            }
+            Event::SoftBreak | Event::HardBreak => {
+                if let Some((_, _, _, alt)) = open_image.as_mut() {
+                    alt.push(' ');
                 }
             }
             Event::Code(ref text) => {

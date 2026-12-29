@@ -48,6 +48,7 @@ pub mod dialog;
 pub mod doc_extraction;
 pub mod docker;
 pub mod document_export;
+pub mod document_images;
 pub mod documents;
 pub mod edit_redirect;
 pub mod embeddings;
@@ -770,6 +771,8 @@ pub(crate) fn commands(
         agent_surfaces::commands::submit_surface_action,
         agent_surfaces::commands::read_surface_media,
         agent_surfaces::commands::save_surface_document,
+        // Document images (DIM-document-images.md).
+        document_images::read_document_image,
         // Embeddings index (EMB-embeddings-index.md).
         embeddings::load_embeddings_settings,
         embeddings::save_embeddings_settings,

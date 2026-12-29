@@ -159,3 +159,39 @@ fn multi_byte_text_is_cut_on_line_boundaries_not_byte_counts() {
         .unwrap();
     assert_eq!(middle, "β√ç\n");
 }
+
+// RFT-FR-RXFJ, RFT-FR-PISH: the bytes of an embedded image stay out, a range
+// names the same lines, and the image list of the returned lines follows.
+#[test]
+fn a_document_with_images_is_followed_by_their_list() {
+    use crate::document_images::tests::{data_uri, png};
+    let project = project();
+    let (uri, encoded) = data_uri("e");
+    write(&project.root, "docs/pictures.md", &format!("one\n![A]({uri})\n![B](b.png)\nfour\n"));
+    std::fs::write(project.root.join("docs/b.png"), png("b")).unwrap();
+    crate::new_document::type_as_document(
+        &crate::fs::RootFs::for_root(&project.root),
+        "docs/pictures.md",
+    )
+    .expect("a document");
+    let whole = project.at("docs/pictures.md").unwrap();
+    assert!(!whole.contains(&encoded[..40]), "{whole}");
+    assert!(whole.starts_with("one\n![A](data:image/png;base64,[image-"), "{whole}");
+    assert!(
+        whole.contains("\n![B](b.png)\nfour\n\n[Images in this text: 2.\n1. image-"),
+        "{whole}"
+    );
+    let part = |offset, limit| {
+        let args = ReadFileArgs {
+            path: "docs/pictures.md".into(),
+            offset: Some(offset),
+            limit: Some(limit),
+        };
+        project.read(args).unwrap()
+    };
+    assert_eq!(
+        part(2, 1),
+        "![B](b.png)\n\n[Images in this text: 1.\n1. b.png \"B\" (image/png, 9 bytes)]"
+    );
+    assert_eq!(part(3, 1), "four\n", "lines with no image have no list");
+}

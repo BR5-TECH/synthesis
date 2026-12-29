@@ -12,7 +12,7 @@ vi.mock("../logging", async (importOriginal) => ({
   logWarn: vi.fn(),
 }));
 
-import type { Editor } from "@tiptap/react";
+import { Editor } from "@tiptap/react";
 import { AllSelection, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Slice } from "@tiptap/pm/model";
 import { destroyRichEditor, mountRichEditor } from "../test/richEditorFixtures";
@@ -274,6 +274,19 @@ describe("the rich-text flavour", () => {
     expect(dom.querySelector("table th")?.textContent).toBe("a");
     expect(dom.querySelector("table td")?.textContent).toBe("1");
     expect(dom.querySelector("img")?.getAttribute("src")).toBe("https://example.com/i.png");
+  });
+
+  it("EDT-FR-ZFCW, EDT-FR-85: a copy names the image that the surface itself does not load", () => {
+    const ed = new Editor({
+      extensions: markdownExtensions([], { imagesHosted: () => true }),
+      content: "![a](https://example.com/i.png)",
+    });
+    expect(ed.view.dom.querySelector(`img[alt="a"]`)?.getAttribute("src")).toMatch(/^data:image\/gif/);
+    const copied = clipboardDOMSerializer(ed.schema).serializeFragment(ed.state.doc.content);
+    expect((copied as DocumentFragment).querySelector("img")?.getAttribute("src")).toBe(
+      "https://example.com/i.png",
+    );
+    ed.destroy();
   });
 
   it("EDT-FR-ZFCW, EDT-FR-GUQY: an aligned block carries its alignment as a style and its marker as source", () => {

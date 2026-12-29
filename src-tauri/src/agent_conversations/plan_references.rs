@@ -199,7 +199,10 @@ pub(super) fn read_reference(worktree: &crate::fs::RootFs, id: &str) -> ReadRefe
         Ok(bytes) => {
             let fingerprint = crate::map_plan::fingerprint_of(&bytes);
             match String::from_utf8(bytes) {
-                Ok(text) => (Content::Text(text), Some(fingerprint)),
+                // AGC-FR-FYVS.
+                Ok(text) => {
+                    (Content::Text(crate::document_images::reduce(&text).text), Some(fingerprint))
+                }
                 Err(_) => (Content::NotText, Some(fingerprint)),
             }
         }

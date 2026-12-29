@@ -33,7 +33,7 @@ Their descriptions in the parameter schema (per TLC-FR-06):
 - `limit` — *"How many lines to return, starting at `offset`. Defaults to the rest of the file. A value below 1 is treated as 1, and a value reaching past the end returns the lines that exist."*
 
 ### Output
-The file's text, as text (per TLC-FR-08). A document is returned unwrapped, so the model receives the file's own characters and nothing this tool composed.
+The file's text, as text (per TLC-FR-08). A document is returned unwrapped, so the model receives the file's own characters, less the bytes of embedded images (RFT-FR-RXFJ), and after them the image list where the text has an image (RFT-FR-PISH).
 
 ### Refusals
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: kind `NotFound`, not retryable.
@@ -59,12 +59,14 @@ The file's text, as text (per TLC-FR-08). A document is returned unwrapped, so t
     - *Why:* The input cuts a long text, and the agent reads the rest with this tool.
  5. **RFT-FR-WJXE** A `path` that names a regular file that is not a readable file (RFT-FR-KVTB) is the retryable not-an-artifact refusal. No part of the file reaches the model, the refusal message, or any log record.
  5. **RFT-FR-ZHQN** The type is resolved for the one file at the time of the call, from its path, the stored assignments, and its head (per `../core/ASC-artifact-scanning.md` ASC-FR-HWQJ). A type that the author gives to a file or its folder thus applies to the next call.
- 6. **RFT-FR-06** With both `offset` and `limit` absent the whole file is returned. The tool applies no truncation and no elision. The conversation loop bounds what reaches the model (per `../ai/CVL-conversation-loop.md` CVL-FR-XMGI).
+ 6. **RFT-FR-06** With both `offset` and `limit` absent the whole file is returned. The tool applies no truncation, and no elision but that of RFT-FR-RXFJ. The conversation loop bounds what reaches the model (per `../ai/CVL-conversation-loop.md` CVL-FR-XMGI).
  7. **RFT-FR-07** `offset` is a 0-based line index, so `0` names the file's first line. It defaults to `0` when absent, and a negative value is clamped to `0` rather than refused (per TLC-FR-07).
  8. **RFT-FR-08** `limit` is a count of lines beginning at `offset`. It defaults to the rest of the file when absent, a value below `1` is clamped to `1` rather than refused (per TLC-FR-07), and a value reaching past the file's end returns the lines that exist rather than refusing.
  9. **RFT-FR-09** An `offset` at or beyond the file's last line is a success carrying empty text (per TLC-FR-12), the file holding no line at that position to return. An empty file answers the same way, there being nothing to distinguish and nothing lost by not distinguishing it.
-10. **RFT-FR-10** The returned text is the file's own characters and nothing else — a document returned as text and wrapped in nothing (per TLC-FR-08). No path, no line number, no range marker, no count, and no sentence this tool composed is added to it, so a paged read differs from a whole-file read only in which of the file's characters it carries.
+10. **RFT-FR-10** The returned text is the file's own characters and nothing else but the marks of RFT-FR-RXFJ and the image list of RFT-FR-PISH — a document returned as text and wrapped in nothing (per TLC-FR-08). No path, no line number, no range marker, no count, and no sentence this tool composed is added to it, so a paged read differs from a whole-file read only in which of the file's characters it carries.
 11. **RFT-FR-11** A line range carries each line's own terminator exactly as the file holds it, so the text of a range is precisely the span of the file those lines occupy and a file with `\r\n` endings reads back with them. A range ending at the file's last line carries that line's terminator only if the file has one.
+11. **RFT-FR-RXFJ** The returned text is the reduced text of the file (per `../core/DIM-document-images.md` DIM-FR-TSCK), so no encoded image reaches the model as text. A line range names the same lines in both.
+11. **RFT-FR-PISH** Where the returned lines of a Markdown file have an image, the image list of those lines follows them after an empty line (per `../core/DIM-document-images.md` DIM-FR-SBUW).
 12. **RFT-FR-12** A `path` that is empty, or blank once trimmed, is the retryable `InvalidArgs` refusal of the contract surface.
 13. **RFT-FR-13** A `path` naming nothing in the project is the retryable `NotFound` refusal. A model that misremembered a path corrects it on a further call, so telling it otherwise would cost it a file the project holds (per TLC-FR-11).
 14. **RFT-FR-14** A `path` naming a folder is the retryable `InvalidArgs` folder refusal rather than a listing. This tool enumerates nothing, and a model told which mistake it made asks again for a file.

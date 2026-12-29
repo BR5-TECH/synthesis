@@ -1,7 +1,7 @@
 ---
 title: Discuss a task
 description: Talk to an agent until the text of the task says what you want. The agent proposes edits, and only you accept them.
-specs: [DDS, CMT, DCR, DQA, CTA, CMP, AGT, DCP, NTS, CVP, SET, ASF, SDV]
+specs: [DDS, CMT, DCR, DQA, CTA, CMP, AGT, DCP, NTS, CVP, SET, ASF, SDV, DIM, VIM]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -32,6 +32,12 @@ A task can have several discussions. The buttons at the top of the column go fro
 ### Give the agent a file
 
 In the comment field, select the paperclip, **Attach**, then **Attach a file…** or **Attach a link…**. A file can be an image, a PDF, a DOCX, plain text, or Markdown, with at most 10 MB. A scanned PDF has no text, so an agent cannot read it.
+
+### What an agent sees of a picture
+
+An agent sees the pictures of the document that you discuss, up to 20. When it reads another document, it can look at the pictures that matter for its answer. This works for PNG, JPEG, GIF, and WebP files of your project, and for pictures that are inside the text itself. An agent never loads a picture from a web address.
+
+The model must accept images. If it does not, the agent gets the name of each picture in place of the picture, and the discussion says so.
 
 ### Write a comment that no agent answers
 
@@ -127,7 +133,7 @@ A report is only in its conversation. To keep it or to give it to somebody, use 
 - **Save to project** makes a Markdown file of the type **Document**. Select a folder and a name, then **Save**. The file opens, and you can edit it. Synthesis does not commit it.
 - **Export…** makes a PDF or a DOCX file. See [Export to PDF or DOCX](/synthesis/work/editor-and-diagrams/#export-to-pdf-or-docx).
 
-You cannot change a report in its window. Write to the agent what must be different, and it shows the whole report again. A picture from a file of your project shows only after you save or export the report.
+You cannot change a report in its window. Write to the agent what must be different, and it shows the whole report again. A picture shows when it is a file of your project. A picture with a web address does not load.
 
 ## End a discussion
 

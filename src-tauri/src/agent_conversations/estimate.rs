@@ -164,6 +164,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
             proposed: &unset,
             plan_card: &Arc::default(),
             cause: None,
+            images: Some(&Arc::default()),
         },
         budget,
         &filter,

@@ -24,7 +24,7 @@ const CUT_LINE: &str = "\n[The result was cut at 12000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a
 /// sub-agent is attached.
-pub(super) const SUB_AGENT_TOOLS: [&str; 31] = [
+pub(super) const SUB_AGENT_TOOLS: [&str; 32] = [
     // MEM-FR-EZGH.
     crate::tools::memory_tools::RECALL,
     crate::tools::read_discussion::READ_DISCUSSION,
@@ -35,6 +35,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 31] = [
     crate::tools::note_search::NAME,
     crate::tools::document_search::NAME,
     crate::tools::document_get::NAME,
+    crate::tools::view_image::NAME,
     crate::tools::skill_search::NAME,
     crate::tools::skill_list::NAME,
     crate::tools::skill_load::NAME,
@@ -402,6 +403,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
         let asked_questions = Arc::new(AtomicBool::new(false));
         let proposed = Arc::new(AtomicBool::new(false));
         let plan_card = Arc::new(crate::tools::propose_plan_changes::PlanTurnCard::default());
+        let images = Arc::new(crate::tools::view_image::TurnImages::default());
         let document_budget = DocumentBudget::resolve(&store, &provider, &agent.model_id);
         let skill_filter = crate::skills::SkillFilter::of(&agent);
         let mut tools = conversation_tools(
@@ -416,6 +418,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
                 proposed: &proposed,
                 plan_card: &plan_card,
                 cause: None,
+                images: Some(&images),
             },
             document_budget,
             &skill_filter,
@@ -461,6 +464,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             author,
             tool_server,
             plan_card,
+            images,
             max_model_calls: MAX_SUB_AGENT_MODEL_CALLS,
             request: AgentRequest {
                 instructions,

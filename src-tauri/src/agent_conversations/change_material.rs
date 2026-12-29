@@ -72,6 +72,8 @@ pub(super) fn change_material(
                 "[This file is not text. Its content is not included.]\n\n".to_string(),
             )),
             Ok(text) => {
+                // AGC-FR-FYVS.
+                let text = crate::document_images::reduce(&text).text;
                 let size = DocumentSize::of(&text);
                 // AGC-FR-NBZN: each file is whole where it fits the bound.
                 if size.characters as usize <= bound {

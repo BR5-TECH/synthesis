@@ -8,8 +8,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { resetMermaidMock } from "../../test/mermaidMock";
 import { resetMermaidForTest } from "../markdownMermaidRender";
 import { VIEW_DIAGRAM_LABEL, EDIT_DIAGRAM_LABEL } from "../markdownMermaid";
-import { DocumentTextViewer, readerImageHost } from ".";
-import { ID, backend, documentText, readReturns, resetFixtures } from "./viewerFixtures";
+import { DocumentTextViewer } from ".";
+import { ID, backend, documentText, invokeMock, readReturns, resetFixtures } from "./viewerFixtures";
 import { resetReaderStores } from "./viewerStores";
 
 vi.mock("mermaid", async () => (await import("../../test/mermaidMock")).mermaidModule);
@@ -111,7 +111,7 @@ describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
     expect((window as unknown as { __ran?: number }).__ran).toBeUndefined();
   });
 
-  it("DTV-FR-SPUB, DTV-FR-SSQI: a remote, a file, and a relative image make no request and show the placeholder", async () => {
+  it("DTV-FR-SPUB, DTV-FR-SSQI: each image that does not resolve shows the placeholder", async () => {
     const { region } = await rich(
       "![a remote chart](https://example.com/x.png) and ![a file](file:///etc/passwd) and ![rel](./local.png)",
     );
@@ -123,49 +123,41 @@ describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
       expect(region.querySelectorAll(".editor__image--unresolved, [class*='unresolved']").length).toBe(2),
     );
     expect(backend.unknown).toEqual([]);
-    for (const img of pictures) {
-      const src = img.getAttribute("src") ?? "";
-      expect(src.startsWith("data:")).toBe(true);
-      expect(src).not.toContain("example.com");
-      expect(src).not.toContain("passwd");
-    }
   });
 
-  it("DTV-FR-SPUB: the host resolves a raster data URI, and nothing else", async () => {
-    const png = "data:image/png;base64,iVBORw0KGgo=";
-    await expect(readerImageHost.resolve(png)).resolves.toBe(png);
-    for (const raster of [
-      "data:image/jpeg;base64,AA==",
-      "data:image/gif;base64,R0lG",
-      "data:image/webp;base64,UklG",
-      "data:image/avif;base64,AAAA",
-      "data:image/bmp;base64,Qk0=",
-      "data:image/png,%89PNG",
-      "DATA:IMAGE/PNG;base64,AA==",
-    ]) {
-      await expect(readerImageHost.resolve(raster)).resolves.toBe(raster);
+  it("DTV-FR-SPUB, EDT-FR-85: a web address is never the source of an image element, not even for a moment", async () => {
+    // WebKit requests an image when its `src` is set, before a decoration can
+    // replace it. So each write counts, and not only the last one.
+    const written: string[] = [];
+    const attribute = vi.spyOn(Element.prototype, "setAttribute");
+    const property = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+    try {
+      const { region, view } = await rich("![a remote chart](https://example.com/x.png)");
+      await waitFor(() => expect(region.querySelector("[data-unresolved]")).not.toBeNull());
+      // The library draws the document one more time when the surface goes.
+      view.unmount();
+      written.push(...attribute.mock.calls.filter(([name]) => name === "src").map(([, value]) => value));
+      written.push(...property.mock.calls.map(([value]) => value));
+    } finally {
+      attribute.mockRestore();
+      property.mockRestore();
     }
-    await expect(readerImageHost.resolve("  data:image/png;base64,AA==  ")).resolves.toBe(
-      "data:image/png;base64,AA==",
-    );
-    for (const other of [
-      "https://example.com/x.png",
-      "http://example.com/x.png",
-      "file:///etc/passwd",
-      "./local.png",
-      "data:image/svg+xml;base64,PHN2Zz4=",
-      "data:text/html;base64,PHNjcmlwdD4=",
-    ]) {
-      await expect(readerImageHost.resolve(other)).resolves.toBeNull();
-    }
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.filter((src) => !src.startsWith("data:"))).toEqual([]);
   });
 
-  it("DTV-FR-SPUB: an image that holds its own raster bytes is shown", async () => {
-    const png = "data:image/png;base64,iVBORw0KGgo=";
-    const { region } = await rich(`![inline pic](${png})`);
+  it("DTV-FR-SPUB: an image file of the project is read with the path of the document", async () => {
+    backend.images = { "img/a.png": { mediaType: "image/png", data: "QUJD" } };
+    const { region } = await rich("![a](img/a.png)");
     await waitFor(() =>
-      expect(region.querySelector("img[data-destination]")?.getAttribute("src")).toBe(png),
+      expect(region.querySelector("img[data-destination]")?.getAttribute("src")).toBe(
+        "data:image/png;base64,QUJD",
+      ),
     );
+    expect(invokeMock).toHaveBeenCalledWith("read_document_image", {
+      document: "/refs/notes.md",
+      destination: "img/a.png",
+    });
   });
 });
 

@@ -211,6 +211,9 @@ pub(super) struct ContributionFlags<'a> {
     /// MNT-FR-CKVS: what started the turn, for the actions of the Maintainer.
     /// `None` for a turn that can cause none.
     pub(super) cause: Option<crate::factory::maintainer::model::ActionCause>,
+    /// VIM-FR-BOWR, DIM-FR-DXSM: the images of the turn. `None` for a reader that
+    /// adds no image to its exchange.
+    pub(super) images: Option<&'a Arc<crate::tools::view_image::TurnImages>>,
 }
 
 /// MNT-FR-CKVS, MNT-FR-YJOJ: what started a turn on a surface of the `floor`
@@ -232,6 +235,20 @@ pub(super) fn maintainer_cause<R: tauri::Runtime>(
         comments::locate_discussion_of(roots.store, &origin.target, origin.discussion_id())?;
     let comment = thread.comments.iter().find(|c| c.id == comment_id)?;
     crate::factory::maintainer::ops::cause_of(app, comment_id, &comment.author)
+}
+
+/// CVL-FR-08, VIM-FR-BOWR: `view_image`, for a reader that adds its images to
+/// the exchange.
+pub(super) fn view_image_tool<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    session: &str,
+    input_files: Vec<String>,
+    images: Option<&Arc<crate::tools::view_image::TurnImages>>,
+) -> Option<rig::tool::DynamicTool> {
+    let images = Arc::clone(images?);
+    let tool =
+        crate::tools::view_image::ViewImageTool::new(app.clone(), session, input_files, images);
+    Some(erase_tool(tool))
 }
 
 /// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, CVL-FR-HDQY, FDS-FR-BCFZ: the tools of
@@ -258,14 +275,20 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     skills: &crate::skills::SkillFilter,
 ) -> Vec<rig::tool::DynamicTool> {
     use crate::tools::factory_tools as ftl;
-    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause, images } = flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(crate::tools::task_search::TaskSearchTool::new(app.clone(), session)),
-        erase_tool(crate::tools::task_read::TaskReadTool::new(app.clone(), session)),
+        erase_tool(
+            crate::tools::task_read::TaskReadTool::new(app.clone(), session)
+                .with_images(images.cloned()),
+        ),
         erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
         erase_tool(crate::tools::document_search::SearchDocumentsTool::new(app.clone())),
-        erase_tool(crate::tools::document_get::GetDocumentTool::new(app.clone())),
+        erase_tool(
+            crate::tools::document_get::GetDocumentTool::new(app.clone())
+                .with_images(images.cloned()),
+        ),
         erase_tool(crate::tools::skill_search::SkillSearchTool::new(app.clone(), skills.clone())),
         erase_tool(crate::tools::skill_list::SkillListTool::new(app.clone(), skills.clone())),
         erase_tool(crate::tools::skill_load::SkillLoadTool::new(app.clone(), skills.clone())),
@@ -381,10 +404,15 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         author.clone(),
         Arc::clone(proposed),
     )));
+    // CVL-FR-ETSC, VIM-FR-BOWR.
+    tools.extend(view_image_tool(app, session, Vec::new(), images));
     // CVL-FR-VLIN, CVL-FR-RWQB: the plan tools, while the source allows them.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
     // CVL-FR-HDQY: the rest of the plan-work set, the same on every target.
-    tools.push(erase_tool(crate::tools::file_read::FileReadTool::new(app.clone(), session)));
+    tools.push(erase_tool(
+        crate::tools::file_read::FileReadTool::new(app.clone(), session)
+            .with_images(images.cloned()),
+    ));
     tools.extend(plan_work_tools(app, roots, origin, author, proposed));
     // MRT-FR-YTMG, CVL-FR-BGZC: as in every other turn.
     tools.extend(turn_memory::reading_tools(app, roots, author));

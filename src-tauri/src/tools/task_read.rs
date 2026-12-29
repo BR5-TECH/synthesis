@@ -33,7 +33,9 @@
 //! would cost a second call for facts this one already resolved (RDT-FR-05).
 
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
+use super::view_image::TurnImages;
 use super::{
     bounded_argument, log_tool_refusal_with, log_tool_success, require_stored_root, ToolRefusal,
     TASK_ID_BLANK,
@@ -132,6 +134,9 @@ pub struct ReadTaskOutput {
     /// RDT-FR-06, RDT-FR-VQYO: the complete live prompt, or the requested
     /// lines of it. No ceiling, no truncation, no elision, and no summary.
     pub content: String,
+    /// RDT-FR-IDKC: the image list of `content`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub images: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +149,14 @@ pub struct ReadTaskOutput {
 /// Consults no index, so a successful read reflects the newest persisted live
 /// prompt even while the tasks index is still catching up — the freshness
 /// `search_tasks` does not share.
-pub fn read(root: &crate::fs::RootFs, args: &ReadTaskArgs) -> Result<ReadTaskOutput, ToolRefusal> {
+///
+/// RDT-FR-IDKC: `accepts` is whether the model of the turn accepts images, and
+/// `None` where the turn has no `view_image`.
+pub fn read_in_turn(
+    root: &crate::fs::RootFs,
+    args: &ReadTaskArgs,
+    accepts: Option<bool>,
+) -> Result<ReadTaskOutput, ToolRefusal> {
     // RDT-FR-11: a blank id names no task and is the model's own to correct.
     // Checked before resolution so the refusal says which mistake was made
     // rather than reporting a task that does not exist.
@@ -157,14 +169,39 @@ pub fn read(root: &crate::fs::RootFs, args: &ReadTaskArgs) -> Result<ReadTaskOut
     // RDT-FR-VQYO: the range has the meaning `read_file` gives it. RDT-FR-ANEC:
     // the metadata does not change with the range.
     let (offset, limit) = super::file_read::normalize_range(args.offset, args.limit);
-    let content = super::file_read::slice_lines(&resolved.content, offset, limit).to_string();
+    let reduced = crate::document_images::reduce(&resolved.content);
+    let content = super::file_read::slice_lines(&reduced.text, offset, limit);
+    let place = place_of(root, &resolved.task.id);
+    let images = crate::document_images::image_list(content, &reduced, place.as_ref(), accepts);
     Ok(ReadTaskOutput {
         task_id: resolved.task.id,
         name: resolved.task.name,
         status: resolved.task.status,
         prompt_path: resolved.prompt_path,
-        content,
+        content: content.to_string(),
+        images,
     })
+}
+
+/// [`read_in_turn`] in a turn with no `view_image`.
+#[cfg(test)]
+pub fn read(root: &crate::fs::RootFs, args: &ReadTaskArgs) -> Result<ReadTaskOutput, ToolRefusal> {
+    read_in_turn(root, args, None)
+}
+
+/// VIM-FR-HVMI: where the image references of the prompt of a task resolve.
+pub(crate) fn place_of<'a>(
+    root: &'a crate::fs::RootFs,
+    task_id: &str,
+) -> Option<crate::document_images::Place<'a>> {
+    let assets = crate::tasks::task_assets_dir(root, task_id).ok()?;
+    Some(crate::document_images::Place::of_task(root.access(), assets))
+}
+
+/// VIM-FR-DAQZ: the refusal of a task that is there and cannot be read. `None` for
+/// a value that names no task.
+pub(crate) fn refusal_of_known_task(error: &str) -> Option<ToolRefusal> {
+    Some(refusal_for(error)).filter(|refusal| !matches!(refusal, ToolRefusal::TaskNotFound))
 }
 
 /// The storage module's typed failures in this tool's terms (RDT-FR-12,
@@ -225,13 +262,20 @@ fn logged_task_id(task_id: &str) -> String {
 pub struct TaskReadTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
     session: String,
+    images: Option<Arc<TurnImages>>,
     buffer: &'static LogBuffer,
 }
 
 impl<R: tauri::Runtime> TaskReadTool<R> {
     /// TLC-FR-19: this tool's own constructor. A caller attaches it by name.
     pub fn new(app: tauri::AppHandle<R>, session: impl Into<String>) -> Self {
-        TaskReadTool { app, session: session.into(), buffer: &BUFFER }
+        TaskReadTool { app, session: session.into(), images: None, buffer: &BUFFER }
+    }
+
+    /// DIM-FR-DXSM: the same tool in a turn with `view_image`.
+    pub(crate) fn with_images(mut self, images: Option<Arc<TurnImages>>) -> Self {
+        self.images = images;
+        self
     }
 
     /// The same tool, reporting into `buffer`.
@@ -241,15 +285,16 @@ impl<R: tauri::Runtime> TaskReadTool<R> {
         session: impl Into<String>,
         buffer: &'static LogBuffer,
     ) -> Self {
-        TaskReadTool { app, session: session.into(), buffer }
+        TaskReadTool { app, session: session.into(), images: None, buffer }
     }
 
     /// The whole call, with its logging (TLC-FR-14, RDT-FR-17).
     fn run(&self, args: ReadTaskArgs) -> Result<ReadTaskOutput, ToolRefusal> {
         // RDT-FR-14: no project, no worktree to resolve a task in, so the
         // shared refusal rather than an attempt against nothing.
-        let outcome =
-            require_stored_root(&self.app, &self.session).and_then(|root| read(&root, &args));
+        let accepts = self.images.as_ref().map(|turn| turn.accepts());
+        let outcome = require_stored_root(&self.app, &self.session)
+            .and_then(|root| read_in_turn(&root, &args, accepts));
         match &outcome {
             // RDT-FR-17: the id asked for and the size of what came back. Not
             // the prompt, not the name, not the status, not the prompt path —

@@ -783,9 +783,9 @@ impl CompletionSeam for ToolThenGated {
     }
 }
 
-/// CVL-FR-08 / RDX-FR-DFXB / SSF-FR-DNZK: the twelve, and
+/// CVL-FR-08 / RDX-FR-DFXB / SSF-FR-DNZK: the thirteen, and
 /// `request_document_export` and `show_surface` beside them on every turn.
-pub(super) const EXPECTED_TOOLS: [&str; 14] = [
+pub(super) const EXPECTED_TOOLS: [&str; 15] = [
     "search_specifications",
     "read_file",
     "search_tasks",
@@ -800,6 +800,7 @@ pub(super) const EXPECTED_TOOLS: [&str; 14] = [
     "ask_user_comment",
     "request_document_export",
     "show_surface",
+    "view_image",
 ];
 
 /// CVL-FR-HDQY: the tools that every turn on every target is attached after the

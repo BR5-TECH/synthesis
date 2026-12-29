@@ -109,6 +109,13 @@ function rawAttribute(node: PMNode): Record<string, string> {
 export function clipboardDOMSerializer(schema: Schema): DOMSerializer {
   const base = DOMSerializer.fromSchema(schema);
   const nodes: Record<string, ToDOM> = { ...(base.nodes as Record<string, ToDOM>) };
+  if (schema.nodes.image) {
+    // The element on the surface has no destination as its `src` (`HostedImage`).
+    nodes.image = (node) => {
+      const { src, alt, title } = node.attrs as Record<string, string | null>;
+      return ["img", { src, alt, title }];
+    };
+  }
   if (schema.nodes.verticalBreak) {
     nodes.verticalBreak = (node) => [
       "div",

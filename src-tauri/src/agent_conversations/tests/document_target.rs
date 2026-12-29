@@ -26,7 +26,11 @@ fn fragment(id: &str, start: usize, end: usize) -> FragmentTarget {
 fn serve(id: &str, text: &str) {
     crate::documents::set_test_document(
         id,
-        Ok(crate::documents::ReferenceText { name: NAME.into(), text: text.into() }),
+        Ok(crate::documents::ReferenceText {
+            name: NAME.into(),
+            text: text.into(),
+            ..Default::default()
+        }),
     );
 }
 
@@ -289,7 +293,10 @@ fn a_document_fragment_turn_has_the_gathering_tools_alone() {
 // shown to the model; the section says the document could not be read.
 #[test]
 fn a_malformed_id_is_not_shown_in_the_material() {
-    let material = document_material("../secret/notes.md", None, &DocumentBudget::default_window());
+    let material = {
+        let h = Harness::new(Vec::new());
+        document_material(&h.root(), "../secret/notes.md", None, &DocumentBudget::default_window())
+    };
     let section = material.section.expect("a section");
     assert_eq!(section.attributes, vec![("id".to_string(), "invalid".to_string())]);
     assert!(!section.body.contains("secret"), "{}", section.body);

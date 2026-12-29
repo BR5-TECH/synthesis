@@ -1,7 +1,7 @@
 ---
 title: Editor and diagrams
 description: Write Markdown as rich text or as source, draw diagrams from text, and export a document to PDF or DOCX.
-specs: [EDT, ESH, EFR, EPW, EZM, CAD, OAV, FLO, HVW, EXD, DXP]
+specs: [EDT, ESH, EFR, EPW, EZM, CAD, OAV, FLO, HVW, EXD, DXP, DIM]
 ---
 
 import { Steps } from "@astrojs/starlight/components";
@@ -32,6 +32,8 @@ The toolbar shows above rich text. It has bold, italic, inline code, lists, and 
 | **Hx** | Makes the block a heading of level 1 to 4. Select the same level again to make it a paragraph |
 | **Vx** | Adds vertical space above the block, in four sizes |
 | **Ax** | Aligns the block left, center, or right |
+
+A picture shows in rich text when its path starts from the folder of the document, for example `![Login](images/login.png)`. The file can be a PNG, JPEG, GIF, WebP, BMP, or AVIF file of your project, with at most 10 MB. If the picture cannot be read, its place shows the path. To add a picture, save the file in the project and write the path in the source.
 
 To follow a link in a text that you can edit, hold <kbd>⌘</kbd>, or <kbd>Ctrl</kbd> on Linux and Windows, and select the link. To go to a heading, open **Table of contents** at the top of the tab.
 

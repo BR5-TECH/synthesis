@@ -751,7 +751,7 @@ export function EditorView(props: EditorViewProps) {
               and named in words rather than by an icon alone, and offered only
               where the host takes images at all — an Editor tab on a project file
               has none to remove (EDT-FR-86). */}
-          {find.form === null && imageHost && selectedImage && (
+          {find.form === null && imageHost?.accept && selectedImage && (
             <button
               type="button"
               className="editor__image-remove"

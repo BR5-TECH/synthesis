@@ -300,7 +300,7 @@ pub(super) fn reply_from_openrouter(
 /// is exactly the bug this module would otherwise hide.
 pub(super) mod openrouter_bridge {
     use super::live_part::{split_at_cuts, CacheMarks, Cut};
-    use openrouter_rs::api::chat::Message as OrMessage;
+    use openrouter_rs::api::chat::{Content, ContentPart, Message as OrMessage};
     use openrouter_rs::types::Role;
     use rig::completion::message::{
         AssistantContent, ToolCall, ToolFunction, ToolName, UserContent,
@@ -347,23 +347,48 @@ pub(super) mod openrouter_bridge {
     /// parts together are the text that arrived. `false` where the message does not
     /// open with the longest cut, so it is not the message that they are for.
     fn mark_at_cuts(message: &mut OrMessage, cuts: &[Cut]) -> bool {
-        use openrouter_rs::api::chat::{Content, ContentPart};
-        let Content::Text(text) = &message.content else { return false };
+        let parts = match &message.content {
+            Content::Text(text) => vec![ContentPart::text(text.clone())],
+            Content::Parts(parts) => parts.clone(),
+            _ => return false,
+        };
+        // A cut is a place in the text parts with a line break between them
+        // (`BlockText::Joined`), and a picture between two of them has no text.
+        let texts = parts.iter().filter_map(|part| match part {
+            ContentPart::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        let joined = texts.collect::<Vec<_>>().join("\n");
         let longest = cuts.iter().max_by_key(|cut| cut.at.len());
-        if !longest.is_some_and(|cut| text.starts_with(&cut.at)) {
+        if !longest.is_some_and(|cut| joined.starts_with(&cut.at)) {
             return false;
         }
-        let parts = split_at_cuts(text, &mut cuts.to_vec());
-        let part = |(text, marked): (String, bool)| match marked {
-            true => ContentPart::text_with_cache_control(text, super::cache_mark()),
-            false => ContentPart::text(text),
-        };
-        message.content = Content::Parts(parts.into_iter().map(part).collect());
+        let mut out = Vec::with_capacity(parts.len() + cuts.len());
+        let mut start = 0;
+        for part in parts {
+            let ContentPart::Text { text, .. } = &part else {
+                out.push(part);
+                continue;
+            };
+            let inside = |cut: &&Cut| (start + 1..=start + text.len()).contains(&cut.at.len());
+            let mut here: Vec<Cut> = cuts
+                .iter()
+                .filter(inside)
+                .map(|cut| Cut { at: cut.at[start..].to_string(), marked: cut.marked })
+                .collect();
+            out.extend(split_at_cuts(text, &mut here).into_iter().map(
+                |(text, marked)| match marked {
+                    true => ContentPart::text_with_cache_control(text, super::cache_mark()),
+                    false => ContentPart::text(text),
+                },
+            ));
+            start += text.len() + 1;
+        }
+        message.content = Content::Parts(out);
         true
     }
 
     fn mark_for_caching(message: &mut OrMessage) {
-        use openrouter_rs::api::chat::{Content, ContentPart};
         match &mut message.content {
             Content::Text(text) => {
                 message.content = Content::Parts(vec![ContentPart::text_with_cache_control(
@@ -448,18 +473,31 @@ pub(super) mod openrouter_bridge {
                     // order it holds them. Nothing builds such a message today,
                     // and a reordering that only appears once something does is
                     // the kind that is found in production rather than here.
-                    let mut text: Vec<String> = Vec::new();
-                    let flush = |text: &mut Vec<String>, out: &mut Vec<OrMessage>| {
-                        if !text.is_empty() {
-                            out.push(OrMessage::new(Role::User, text.join("\n").as_str()));
-                            text.clear();
+                    //
+                    // CVL-FR-37: a picture stays between the texts around it.
+                    let mut parts: Vec<ContentPart> = Vec::new();
+                    let flush = |parts: &mut Vec<ContentPart>, out: &mut Vec<OrMessage>| {
+                        match parts.as_slice() {
+                            [] => return,
+                            [ContentPart::Text { text, .. }] => {
+                                out.push(OrMessage::new(Role::User, text.as_str()))
+                            }
+                            _ => out.push(OrMessage::with_parts(Role::User, parts.clone())),
                         }
+                        parts.clear();
                     };
                     for part in content.iter() {
                         match part {
-                            UserContent::Text(t) => text.push(t.text.clone()),
+                            UserContent::Text(t) => match parts.last_mut() {
+                                Some(ContentPart::Text { text, .. }) => {
+                                    text.push('\n');
+                                    text.push_str(&t.text);
+                                }
+                                _ => parts.push(ContentPart::text(t.text.clone())),
+                            },
+                            UserContent::Image(image) => parts.extend(image_out(image)),
                             UserContent::ToolResult(result) => {
-                                flush(&mut text, &mut out);
+                                flush(&mut parts, &mut out);
                                 out.push(OrMessage::tool_response(
                                     &result.call.to_string(),
                                     render_tool_result(result),
@@ -468,7 +506,7 @@ pub(super) mod openrouter_bridge {
                             _ => {}
                         }
                     }
-                    flush(&mut text, &mut out);
+                    flush(&mut parts, &mut out);
                 }
                 Message::Assistant(turn) => {
                     let mut text = String::new();
@@ -494,6 +532,21 @@ pub(super) mod openrouter_bridge {
             }
         }
         out
+    }
+
+    /// CVL-FR-37: a picture of the input as the image content of the SDK.
+    fn image_out(image: &rig::completion::message::Image) -> Option<ContentPart> {
+        use rig::completion::message::{DocumentSourceKind, MimeType};
+        let url = match &image.data {
+            DocumentSourceKind::Base64(data) => {
+                let media_type =
+                    image.media_type.as_ref().map_or("image/png", |m| m.to_mime_type());
+                format!("data:{media_type};base64,{data}")
+            }
+            DocumentSourceKind::Url(url) => url.clone(),
+            _ => return None,
+        };
+        Some(ContentPart::image_url(url))
     }
 
     /// A tool result's text. Every tool in this group returns text (TLC-FR-08),

@@ -219,7 +219,23 @@ pub(super) fn material_of(
             let mut attributes = vec![("path".to_string(), artifact_id.to_string())];
             // AGC-FR-07: the type the Library shows for this same path.
             attributes.extend(type_attribute(crate::artifacts::resolved_type(root, artifact_id)));
-            fitted(&text, span, budget, attributes, &text_parts, ("", ""))
+            // AGC-FR-FYVS: the text with no bytes of an embedded image.
+            let reduced = crate::document_images::reduce(&text);
+            let span = span.map(|(from, to)| (reduced.offset_of(from), reduced.offset_of(to)));
+            // AGC-FR-MOQP: the images of a Markdown file go with it.
+            let place = crate::document_images::Place::of(
+                root.access(),
+                root.path(),
+                Some(artifact_id.as_str()),
+            );
+            let with_images = |text: &str, prefix: &str, suffix: &str| {
+                document_material_images::image_parts(text, prefix, suffix, &reduced, Some(&place))
+            };
+            let parts: PartsOf<'_> = match crate::document_images::is_markdown(artifact_id) {
+                true => &with_images,
+                false => &text_parts,
+            };
+            fitted(&reduced.text, span, budget, attributes, parts, ("", ""))
         }
         DiscussionTarget::Task { task_id } => match fragment {
             Some(fragment) => task_fragment_material(roots, task_id, &fragment.path, span, budget),
@@ -235,7 +251,9 @@ pub(super) fn material_of(
             change_material(stream_id, change, budget).unwrap_or_default()
         }
         // AGC-FR-PEXY: the text of a document of the collection.
-        DiscussionTarget::Document { document_id } => document_material(document_id, span, budget),
+        DiscussionTarget::Document { document_id } => {
+            document_material(roots.worktree, document_id, span, budget)
+        }
     }
 }
 
@@ -263,7 +281,10 @@ fn task_fragment_material(
     let parts = |text: &str, prefix: &str, suffix: &str| {
         prompt_parts(roots.synthesis, task_id, text, prefix, suffix)
     };
-    fitted(&contents.body, span, budget, attributes, &parts, ("", ""))
+    // AGC-FR-FYVS.
+    let reduced = crate::document_images::reduce(&contents.body);
+    let span = span.map(|(from, to)| (reduced.offset_of(from), reduced.offset_of(to)));
+    fitted(&reduced.text, span, budget, attributes, &parts, ("", ""))
 }
 
 /// AGC-FR-07: the task's one prompt, for a discussion of the whole task.
@@ -287,7 +308,9 @@ fn task_material(roots: Roots<'_>, task_id: &str, budget: &DocumentBudget) -> Ma
     let Ok(contents) = crate::tasks::load_task_file_impl(roots.synthesis, task_id, &path) else {
         return Material::default();
     };
-    let fits = fit(&contents.body, None, budget.bound_chars()) == Fit::Whole;
+    // AGC-FR-FYVS.
+    let body = crate::document_images::reduce(&contents.body).text;
+    let fits = fit(&body, None, budget.bound_chars()) == Fit::Whole;
     if !fits {
         // AGC-FR-VAIY: a metadata-only section names its path.
         attributes.push(("path".to_string(), path.clone()));
@@ -298,7 +321,7 @@ fn task_material(roots: Roots<'_>, task_id: &str, budget: &DocumentBudget) -> Ma
     // Named by its own task-relative path, so an agent asked to change it can
     // say which file it means in a `propose_task_changes` call.
     let prefix = format!("--- {path} ---\n");
-    fitted(&contents.body, None, budget, attributes, &parts, (&prefix, "\n\n"))
+    fitted(&body, None, budget, attributes, &parts, (&prefix, "\n\n"))
 }
 
 /// The text that a turn about `target` gets, for the test of the root it comes from.

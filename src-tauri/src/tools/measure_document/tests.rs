@@ -145,6 +145,13 @@ fn a_file_is_measured_in_lines_characters_and_estimated_tokens() {
     fixture.file("empty.md", b"");
     let empty = fixture.call(None, serde_json::json!({ "path": "empty.md" })).expect("ok");
     assert_eq!((empty.lines, empty.characters, empty.estimated_tokens), (0, 0, 0));
+
+    // MDT-FR-YSUB: the bytes of an embedded image do not count.
+    let text = format!("![a]({})\n", crate::document_images::tests::data_uri("a").0);
+    fixture.file("picture.md", text.as_bytes());
+    let picture = fixture.call(None, serde_json::json!({ "path": "picture.md" })).expect("ok");
+    let reduced = crate::document_images::reduce(&text).text.chars().count();
+    assert_eq!(picture.characters, reduced as u64);
 }
 
 // MDT-FR-CTKN, MDT-FR-FHWP: the limit is the window times the percent, rounded

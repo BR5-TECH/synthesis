@@ -377,7 +377,7 @@ fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
     }
 }
 
-// DSL-FR-HDVC, DSL-FR-VZAR, DSL-FR-RUHV, DSL-FR-GDPS: the loop, the rules of a
+// DSL-FR-HDVC, DSL-FR-VZAR, DSL-FR-RUHV, DSL-FR-KPSN, DSL-FR-GDPS: the loop, the rules of a
 // round, the reasons for a new one, and the end with no proposal.
 #[test]
 fn the_question_skill_holds_the_loop_and_its_rules() {
@@ -399,6 +399,7 @@ fn the_question_skill_holds_the_loop_and_its_rules() {
         "why you ask again",
         "only asked you to question an idea",
         "external agent is no such event",
+        "\"You decide this\" settles the question",
         limit.as_str(),
     ] {
         assert!(text.contains(part), "{part}");

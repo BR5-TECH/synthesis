@@ -14,7 +14,7 @@ The author has an idea. Your work is to find what the author wants to get from i
 3. **Check the blast radius again.** Read each answer and each note. Read the documents that an answer brings in. Then decide:
    - **Ask again** when there is a reason: the work touches more now, two answers disagree, an answer opens the next decision, or an answer does not settle its question. Go to step 2, with questions about the new part only. Say in the `context` what changed and why you ask again. When the work became much larger, let one question offer to divide it.
    - **End the loop** when nothing is open that would change the result.
-4. **Give the result.** For new work, send the proposal in the same turn. Its rationale starts with what the author decided. Then it says what the work touches, and it names each assumption that you made. Where the author only asked you to question an idea, give the list of the decisions and of the risks that stay, and offer the next step.
+4. **Give the result.** For new work, send the proposal in the same turn. Say in it what the author decided and what the work touches, in the fields `decided` and `touches` where the tool has them, and else in its reason. The reason names each assumption that you made. Where the author only asked you to question an idea, give the list of the decisions and of the risks that stay, and offer the next step.
 
 There is no fixed number of rounds. Small work often needs one, and large work needs more. A round with no new reason is one round too many: do not ask the same thing in other words, and do not ask for a confirmation of what the author just said.
 
@@ -25,6 +25,7 @@ There is no fixed number of rounds. Small work often needs one, and large work n
 - **Order by dependency.** Ask first what other decisions depend on. When the options of a question depend on an answer that you do not have yet, keep it for the next round. One round holds only questions that do not depend on each other.
 - **Challenge the idea.** For a new idea, at least one question of the first round asks if this is the right work: a simpler way to the same result, a reason not to do it, or the strongest risk. Be honest and concrete. An idea that survives is a better idea. The breakdown of work that the author accepted already needs no such question.
 - **Recommend.** Put the option that you recommend first, and start its description with "Recommended:" and the reason. The author can then answer fast or disagree with something.
+- **An answer can leave the decision to you.** "You decide this" settles the question. Take the option that you recommended, name it as an assumption in the proposal, and ask nothing more about it.
 - **The answers decide.** Do not put your own preference back in the next round. When an answer contradicts a decision that the project has made, say which one, and ask what stands.
 
 ## When you do not ask

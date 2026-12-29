@@ -27,7 +27,8 @@ use crate::delivery::github::plan_reads::{self, PlanFactsQuery};
 use crate::delivery::DeliveryError;
 use crate::logging::{LogBuffer, LogSink, BUFFER};
 use crate::map_plan::{
-    self, ItemArg, MapPlanError, MapPlanProposal, PlanSource, ProposalComment, RowFields,
+    self, ItemArg, MapPlanError, MapPlanProposal, PlanSource, ProposalComment, ProposalNotes,
+    RowFields,
 };
 use crate::project_scope::context::JoinLogged;
 use updates::PlanUpdateArg;
@@ -49,10 +50,15 @@ pub const NAME: &str = "propose_plan_changes";
 /// PPT-FR-PMQL: the most rows of one call.
 pub const MAX_ROWS: usize = 20;
 
+/// PPT-FR-QHVE: the most characters of `decided` and of `touches`.
+pub const NOTE_CHAR_LIMIT: usize = 300;
+
 /// PPT-FR-FFML: the fixed description of the contract surface.
 pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new tasks. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, `new_task`, `modify_task`, or `drop_task`. Plan the tasks of a feature as `new_task` rows, usually one or two and seldom more than three, and never as `create_issue` rows: the author adds the tasks to the plan later. Rework the tasks of a feature that are not in the plan yet with `modify_task` and `drop_task`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no task is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. An edit of an issue can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for an edit of one. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_task` that finishes it, in place of an issue. Name in its `parent_issue` the feature that the task belongs to, or the task issue or the defect that has no text yet: on the accept, the new task becomes the text of that item. New work starts with questions to the author, and not with a proposal, unless the author tells you to propose at once or the discussion settled each point already. To plan new work, send one package in one call: a `create_issue` row for the feature, and each of its tasks as a `new_task` row that names it in `parent_row`, with the order in `after`. A fix that belongs to no feature is a package too: a `create_issue` row of a defect Type, and its one task, which names it in `parent_row` and has no `after`. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
 
 const RATIONALE_DESCRIPTION: &str = "What you propose and why, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud. Required on the first successful call of a turn; a later call of the turn does not post it.";
+const DECIDED_DESCRIPTION: &str = "What the author decided in this conversation before the proposal, in one line of plain text of at most 300 characters, for example `Refresh at application start. Keep the old list when it fails.` The author sees it on the card. Leave it out when the author decided nothing yet. With `updates`, it replaces the line of the card.";
+const TOUCHES_DESCRIPTION: &str = "What the work touches, in one line of plain text of at most 300 characters: the specifications, the plan items, the tasks, and the runs, by name or in counts. The author sees it on the card. With `updates`, it replaces the line of the card.";
 const ROWS_DESCRIPTION: &str = "The rows of a new proposal, 1 to 20. The author decides each row on its own. Leave it out when you pass `updates`.";
 const UPDATES_DESCRIPTION: &str = "Changes to your proposal that still has a waiting row, in place of `rows`, in the order they apply. A `change` gives the `key` of a row and the full new `row`, with the same `op`; the author decides it again. An `add` gives a new `key` and its `row`. A `withdraw` gives the `key` of a row you no longer offer, and no `row`. An accepted or failed row can not be updated.";
 const ACTION_DESCRIPTION: &str =
@@ -103,6 +109,10 @@ pub const CARD_OPEN: &str = "A proposal of yours still waits for the decisions o
 pub const ONE_CARD_A_TURN: &str = "This turn already posted a plan proposal. Change it with `updates`, or end your turn with a short reply. Nothing was proposed.";
 pub const BLANK_RATIONALE: &str =
     "Say what you propose and why. The author reads this beside the card.";
+pub const DECIDED_TOO_LONG: &str =
+    "`decided` is longer than 300 characters. Give one short line. Nothing was proposed.";
+pub const TOUCHES_TOO_LONG: &str =
+    "`touches` is longer than 300 characters. Give one short line. Nothing was proposed.";
 pub const NOT_RECORDED: &str = "The proposal could not be recorded.";
 
 const WORDS: GateWords = GateWords { plan_unavailable: PLAN_UNAVAILABLE };
@@ -216,6 +226,12 @@ pub struct ProposePlanChangesArgs {
     /// PPT-FR-NXPZ: required before the turn has a card.
     #[serde(default)]
     pub rationale: String,
+    /// PPT-FR-QHVE.
+    #[serde(default)]
+    pub decided: Option<String>,
+    /// PPT-FR-QHVE.
+    #[serde(default)]
+    pub touches: Option<String>,
     #[serde(default)]
     pub rows: Option<Vec<PlanRowArg>>,
     /// PPT-FR-STLY: the updates of the open proposal, in place of `rows`.
@@ -238,6 +254,8 @@ pub fn parameters() -> serde_json::Value {
         "type": "object",
         "properties": {
             "rationale": { "type": "string", "description": RATIONALE_DESCRIPTION },
+            "decided": { "type": "string", "description": DECIDED_DESCRIPTION },
+            "touches": { "type": "string", "description": TOUCHES_DESCRIPTION },
             "rows": {
                 "type": "array",
                 "description": ROWS_DESCRIPTION,
@@ -366,6 +384,21 @@ fn record_refusal(error: &MapPlanError) -> PlanRefusal {
         comments::ERR_DISCUSSION_RESOLVED => resolved(),
         _ => not_recorded(),
     }
+}
+
+/// PPT-FR-QHVE: one text of the card on one line, less its citation markers. A
+/// blank one is none.
+fn note(
+    text: Option<&str>,
+    code: &'static str,
+    too_long: &'static str,
+) -> Result<Option<String>, PlanRefusal> {
+    let text = crate::agent_conversations::strip_citation_markers(text.unwrap_or_default());
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() > NOTE_CHAR_LIMIT {
+        return Err(PlanRefusal::invalid(code, too_long));
+    }
+    Ok(Some(line).filter(|line| !line.is_empty()))
 }
 
 /// PPT-FR-STDD: `propose_plan_changes` as a `rig` portable tool. `card` is the
@@ -579,6 +612,10 @@ where
         args: ProposePlanChangesArgs,
     ) -> Result<(ProposePlanChangesOutput, BTreeMap<&'static str, usize>), PlanRefusal> {
         gate(&self.app, &WORDS)?;
+        let notes = ProposalNotes {
+            decided: note(args.decided.as_deref(), "decided_too_long", DECIDED_TOO_LONG)?,
+            touches: note(args.touches.as_deref(), "touches_too_long", TOUCHES_TOO_LONG)?,
+        };
         // PPT-FR-MYQS.
         let form = match (args.rows, args.updates) {
             (Some(rows), None) => Ok(rows),
@@ -609,7 +646,7 @@ where
                 if open.is_some() {
                     return Err(card_open());
                 }
-                self.record(&args.rationale, &rows, &source).await
+                self.record(&args.rationale, &rows, notes, &source).await
             }
             // PPT-FR-STLY, PPT-FR-ZMBA: a later call changes the card of the
             // turn only.
@@ -623,7 +660,7 @@ where
                     return Err(source_changed());
                 }
                 let comment = card.proposal_id.is_none().then(|| self.comment_of(&args.rationale));
-                self.update(comment, &updates, &open, &source).await
+                self.update(comment, &updates, notes, &open, &source).await
             }
         }
     }
@@ -633,6 +670,7 @@ where
         &self,
         rationale: &str,
         rows: &[PlanRowArg],
+        notes: ProposalNotes,
         source: &basis::SourceAt,
     ) -> Result<(ProposePlanChangesOutput, BTreeMap<&'static str, usize>), PlanRefusal> {
         let flow = source.kind() == PlanSource::File;
@@ -652,7 +690,7 @@ where
         let kind = source.kind();
         let (app, origin) = (self.app.clone(), self.origin.clone());
         let proposal = crate::project_scope::context::spawn_blocking(move || {
-            map_plan::record_map_plan_proposal_from(&app, &origin, kind, built, comment)
+            map_plan::record_map_plan_proposal_from(&app, &origin, kind, built, notes, comment)
         })
         .await
         .join_logged(&crate::logging::Unpublished, "propose_plan_changes::record")
@@ -670,13 +708,15 @@ where
         &self,
         comment: Option<ProposalComment>,
         updates: &[PlanUpdateArg],
+        notes: ProposalNotes,
         open: &MapPlanProposal,
         source: &basis::SourceAt,
     ) -> Result<(ProposePlanChangesOutput, BTreeMap<&'static str, usize>), PlanRefusal> {
         let (checked, needs, mut refused) = updates::check_updates(updates, open)?;
         let basis = self.basis(source, needs).await?;
         let closing = updates::closing_after(&checked, open);
-        let built = updates::build_updates(&checked, updates.len(), &basis, &closing, &mut refused);
+        let mut built =
+            updates::build_updates(&checked, updates.len(), &basis, &closing, &mut refused);
         rows::refusal_of(refused, updates::update_line)?;
         let new_rows: Vec<map_plan::MapPlanRow> = built
             .iter()
@@ -684,10 +724,11 @@ where
                 map_plan::MapPlanUpdate::Change(row) | map_plan::MapPlanUpdate::Add(row) => {
                     Some(row.clone())
                 }
-                map_plan::MapPlanUpdate::Withdraw(_) => None,
+                map_plan::MapPlanUpdate::Withdraw(_) | map_plan::MapPlanUpdate::Notes(_) => None,
             })
             .collect();
         let mut counts = Self::kinds(&new_rows);
+        built.push(map_plan::MapPlanUpdate::Notes(notes));
         let (changed, added, withdrawn) = updates::counts(&checked);
         counts.insert("changeUpdates", changed);
         counts.insert("addUpdates", added);

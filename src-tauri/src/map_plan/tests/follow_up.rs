@@ -98,6 +98,7 @@ fn the_body_names_urls_and_error_codes() {
         created_at: AT.into(),
         reprepare_requested_at: None,
         follow_up_requested_at: None,
+        notes: Default::default(),
         rows: vec![create_row("a", new_issue("Epic")), modify_row("m", 7, Vec::new())],
     };
     proposal.rows[0].state = RowState::Accepted;
@@ -206,6 +207,7 @@ fn a_follow_up_wants_a_decided_proposal_with_an_accepted_row() {
         created_at: AT.into(),
         reprepare_requested_at: None,
         follow_up_requested_at: None,
+        notes: Default::default(),
         rows: vec![task_row("a", "A", "x")],
     };
     assert!(!wants_follow_up(&proposal), "a row waits");

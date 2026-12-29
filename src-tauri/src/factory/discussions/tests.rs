@@ -378,7 +378,7 @@ fn each_slot_prompt_states_the_limits() {
         for needle in [
             "loop of the built-in skill `grill-me`",
             "answer with one **package**",
-            "Start the rationale with what the author decided",
+            "each in one short line: the card shows them",
             "names the feature in `parent_row`",
             "an HTML comment that holds `id: `",
         ] {

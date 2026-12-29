@@ -363,6 +363,19 @@ pub struct MapPlanRow {
     pub progress: Option<RowProgress>,
 }
 
+/// MPR-FR-XWDC: what the author reads on the card of a proposal beside its rows.
+/// A proposal that an older build recorded has neither text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalNotes {
+    /// What the author decided before the proposal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided: Option<String>,
+    /// What the work touches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touches: Option<String>,
+}
+
 /// MPR-FR-TQVZ: one batch of rows that belongs to one comment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -385,6 +398,8 @@ pub struct MapPlanProposal {
     /// (RFC 3339). `None` where it did not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_up_requested_at: Option<String>,
+    #[serde(flatten)]
+    pub notes: ProposalNotes,
     pub rows: Vec<MapPlanRow>,
 }
 

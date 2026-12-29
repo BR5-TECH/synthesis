@@ -23,7 +23,7 @@ A new feature, a new task, a new defect, and a new OpenSpec change start with qu
 2. Ask with one call of `ask_discussion_questions`, and say in `context` what the request touches.
 3. After the answers, check again what the work touches. When it touches more, or when a point is open, ask about the new part. When nothing is open, propose in the same turn.
 
-The rationale of the proposal starts with what the author decided. Then it says what the work touches and names each assumption.
+`propose_plan_changes` takes what the author decided in `decided` and what the work touches in `touches`, each in one short line. The card shows both, so do not repeat them in the rationale. The rationale says what you propose, and names each assumption.
 
 Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, or when an event of the Factory started the turn. An edit of an item that exists needs a question only where something is unclear.
 

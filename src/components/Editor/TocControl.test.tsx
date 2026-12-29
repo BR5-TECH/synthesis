@@ -83,6 +83,20 @@ describe("TocControl", () => {
     expect(outline.reveal).toHaveBeenCalledWith(after);
   });
 
+  it("EDT-FR-HKMJ, AII-FR-SSVL: a heading added above the highlighted entry leaves the highlight on its heading", () => {
+    const one = entry(2, "Notes", 0);
+    const two = entry(2, "Notes", 10);
+    const { outline, set } = fakeOutline([one, two]);
+    render(<TocControl outline={outline} />);
+    fireEvent.click(trigger());
+    fireEvent.keyDown(filter(), { key: "ArrowDown" });
+
+    const moved = entry(2, "Notes", 20);
+    set([entry(1, "New", 0), entry(2, "Notes", 10), moved]);
+    fireEvent.keyDown(filter(), { key: "Enter" });
+    expect(outline.reveal).toHaveBeenCalledExactlyOnceWith(moved);
+  });
+
   it("EDT-FR-QWZN, EDT-FR-KJLQ, EDT-FR-EBNU: the open list follows a heading that gains or loses its text", () => {
     const { outline, set } = fakeOutline([entry(2, "", 0), entry(2, " ", 4)]);
     render(<TocControl outline={outline} />);

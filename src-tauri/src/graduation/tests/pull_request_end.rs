@@ -344,3 +344,29 @@ fn runs_of_other_kinds_have_no_end() {
     assert_eq!(create_again(&fx, &ghost).unwrap_err(), "unknown_run");
     assert!(remote.calls().is_empty(), "no run of those kinds reached GitHub");
 }
+
+// RPR-FR-WPXG, RPR-FR-DFKO, RPR-FR-RGHX, GRD-FR-JGEC: the pull request of a run names the
+// ticket that the task of the run delivers, and a run with no ticket names none. A
+// failure of it changes nothing of the run.
+#[test]
+fn the_pull_request_names_the_ticket_of_the_run() {
+    for (what, claimed, error) in
+        [("no ticket", false, None), ("named", true, None), ("not named", true, Some("no_token"))]
+    {
+        let fx = Fixture::new();
+        let remote = bind(&fx);
+        *remote.link_error.lock().unwrap() = error.map(str::to_string);
+        let stream = fx.stream("editor");
+        let mut run = ready_run(&fx, &stream);
+        if claimed {
+            run.input.task_id = fx.shadow_task("Fix the login page", "Make it load.\n");
+            crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+        }
+        let done = complete(&fx, &run);
+        let number = done.pull_request.as_ref().expect("a pull request").number;
+        let expected: Vec<(u64, String)> =
+            claimed.then(|| (number, "acme/widgets#4".to_string())).into_iter().collect();
+        assert_eq!(*remote.linked.lock().unwrap(), expected, "{what}");
+        assert_eq!((done.state, done.pr_note), (GraduationRunState::Waiting, None), "{what}");
+    }
+}

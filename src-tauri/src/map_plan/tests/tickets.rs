@@ -101,7 +101,8 @@ fn an_edit_can_keep_the_ticket_as_it_is() {
         ..RowEdits::default()
     };
     let done =
-        accept_row_with_edits(&plan.app(), &plan.discussion, &proposal.id, "t", Some(&edits)).unwrap();
+        accept_row_with_edits(&plan.app(), &plan.discussion, &proposal.id, "t", Some(&edits))
+            .unwrap();
     assert_eq!(state_of(&done, "t"), RowState::Accepted);
     let fake = plan.h.fake.lock();
     let now = fake.issues.iter().find(|i| i.number == 50).unwrap();

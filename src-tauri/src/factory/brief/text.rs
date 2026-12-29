@@ -143,6 +143,12 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
                 e.until.as_deref().unwrap_or("now")
             )
         }));
+        // FBR-FR-MWKJ.
+        rows.extend(
+            r.features_to_close.iter().map(|id| {
+                format!("{}: each task is merged, and its ticket is still open", named(id))
+            }),
+        );
         part("Reminders:".into(), rows);
     } else {
         part("Reminders:".into(), vec![UNREAD.into()]);

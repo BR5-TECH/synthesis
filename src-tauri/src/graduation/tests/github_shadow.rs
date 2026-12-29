@@ -5,7 +5,7 @@ use super::*;
 
 impl Fixture {
     /// A GitHub-shadow task in the project, as a claim creates it.
-    fn shadow_task(&self, title: &str, body: &str) -> String {
+    pub(super) fn shadow_task(&self, title: &str, body: &str) -> String {
         let access = self.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
         let root = crate::fs::RootFs::new(self.root(), access);
         let link = crate::tasks::GithubIssueLink {

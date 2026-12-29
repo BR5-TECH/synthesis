@@ -14,6 +14,7 @@ use tauri::Manager;
 
 use crate::git::pull_requests::client::HttpGithubPullRequests;
 use crate::git::pull_requests::create::NewPullRequest;
+use crate::git::pull_requests::link::{link_pull_request_issues_reported, PullRequestIssueRef};
 use crate::git::pull_requests::{
     get_pull_request_detail_reported, list_pull_requests_reported, PullRequestAccess,
 };
@@ -127,6 +128,18 @@ pub(crate) trait PullRequestGateway<R: tauri::Runtime>: Send + Sync {
         _number: u64,
         _head: &str,
     ) -> Result<(), String> {
+        Err(ERR_UNSUPPORTED.to_string())
+    }
+
+    /// GTC-FR-ZHVO: name `issues` in the description of one pull request with a
+    /// closing keyword. Answers how many were not named.
+    fn link_issues(
+        &self,
+        _app: &tauri::AppHandle<R>,
+        _site: &Site,
+        _number: u64,
+        _issues: &[PullRequestIssueRef],
+    ) -> Result<usize, String> {
         Err(ERR_UNSUPPORTED.to_string())
     }
 
@@ -272,6 +285,19 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
                 app, &BUFFER, access, number, head,
             )
         })?
+    }
+
+    fn link_issues(
+        &self,
+        app: &tauri::AppHandle<R>,
+        site: &Site,
+        number: u64,
+        issues: &[PullRequestIssueRef],
+    ) -> Result<usize, String> {
+        with_access(app, site, |access| {
+            link_pull_request_issues_reported(app, &BUFFER, access, number, issues)
+        })?
+        .map(|outcome| outcome.failed.len())
     }
 
     fn create(

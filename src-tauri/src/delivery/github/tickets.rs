@@ -9,14 +9,14 @@ use tauri::{AppHandle, Runtime};
 
 use super::adapter::{IssueAddress, TicketDetail, TicketRead};
 use super::edits::external::issue_address;
-use super::plan::issue_id;
+use super::plan::{issue_id, parse_item_id, PlanRef};
 use super::plan_fields::ticket_url;
 use crate::delivery::DeliveryError;
 use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::plan::PlanSource;
 use crate::factory::orchestrator::snapshot::Snapshot;
-use crate::flow_validation::model::Hierarchy;
+use crate::flow_validation::model::{Hierarchy, Kind};
 
 /// RTK-FR-EDKU: what a person can write for a ticket.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,9 +165,87 @@ pub(crate) fn place_of<R: Runtime>(app: &AppHandle<R>, number: u64, url: &str) -
     place
 }
 
+/// RPR-FR-DFKO: the ticket that the task `task_id` delivers: the issue of a claimed
+/// task, or the one of the plan task or the plan defect that the task is the text of.
+/// A feature is delivered by several tasks, so it is never one.
+pub(crate) fn ticket_of_task<R: Runtime>(
+    app: &AppHandle<R>,
+    task_id: &str,
+) -> Option<IssueAddress> {
+    let root = crate::delivery::source::project_root(app).ok()?;
+    if let Some(link) = crate::tasks::github_issue_link(&root, task_id) {
+        return Some(IssueAddress {
+            owner: link.repository_owner,
+            repo: link.repository_name,
+            number: link.issue_number,
+        });
+    }
+    let snapshot = Snapshot::take(app, &LiveEffects).ok()?;
+    let id = snapshot.plan_item_of(task_id)?;
+    let item = snapshot.plan.item(&id).filter(|i| matches!(i.kind, Kind::Task | Kind::Defect))?;
+    match &snapshot.plan.source {
+        PlanSource::Github => {
+            let Some(PlanRef::Issue(number)) = parse_item_id(&id) else { return None };
+            let adapter = super::connect(app).ok()?;
+            let of = adapter.repository();
+            Some(IssueAddress { owner: of.owner.clone(), repo: of.name.clone(), number })
+        }
+        PlanSource::File { .. } => {
+            let url = item.description.as_deref().and_then(ticket_url)?;
+            match TicketReference::parse(url)? {
+                TicketReference::Page { address, .. } => Some(address),
+                TicketReference::Number(_) => None,
+            }
+        }
+        PlanSource::None => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::delivery::github::tests::fake::Harness;
+    use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
+    use crate::factory::orchestrator::ops_publish::attach_task;
+
+    // RPR-FR-DFKO: a task that is the text of a plan task delivers its ticket, on GitHub
+    // and through the ticket line of a Flow item. A task of a feature that is not in the
+    // plan, and a task of nothing, deliver none.
+    #[test]
+    fn a_task_delivers_the_ticket_that_it_is_the_text_of() {
+        let h = Harness::github_plan();
+        let app = h.handle();
+        crate::delivery::github::load_plan_impl(&app, true).unwrap();
+        let task = |name: &str| {
+            crate::tasks::create_task_impl(&h.root(), Some(name), None).unwrap().task.id
+        };
+        let attach = |item: &str, task: &str| {
+            attach_task(&app, &crate::logging::BUFFER, &LiveEffects, item, task).unwrap();
+        };
+        let (text, open, alone) = (task("Text"), task("Open"), task("Alone"));
+        attach("issue-3", &text);
+        attach("issue-2", &open);
+        let widgets =
+            |number| Some(IssueAddress { owner: "acme".into(), repo: "widgets".into(), number });
+        assert_eq!(ticket_of_task(&app, &text), widgets(3));
+        assert_eq!(ticket_of_task(&app, &open), None, "a feature is no ticket of a task");
+        assert_eq!(ticket_of_task(&app, &alone), None);
+
+        let flow = |description: &str| {
+            let text = format!(
+                r#"{{ "version": 3, "items": [{{ "id": "d1", "kind": "defect", "name": "X", "draftId": "{alone}", "description": "{description}" }}], "edges": [] }}"#
+            );
+            h.write(".synthesis/plan.flow", &text);
+        };
+        h.save_delivery_settings(&DeliverySettings {
+            source: DeliverySourceChoice::plan(),
+            ..DeliverySettings::default()
+        });
+        flow("No ticket.");
+        assert_eq!(ticket_of_task(&app, &alone), None);
+        flow("Text.\\n\\nTicket: https://github.com/acme/widgets/issues/290");
+        assert_eq!(ticket_of_task(&app, &alone), widgets(290));
+    }
 
     // RTK-FR-EDKU: the forms of a ticket that a person writes.
     #[test]

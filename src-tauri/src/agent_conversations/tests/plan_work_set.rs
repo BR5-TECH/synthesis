@@ -234,3 +234,36 @@ fn a_turn_on_every_target_with_a_plan_is_offered_the_plan_tools_and_the_plan_wor
         assert_plan_work_set(&target, &names, true);
     }
 }
+
+// CVL-FR-JQUM, RTK-FR-ZHGS: each turn has `read_ticket`, and it answers only where a
+// comment of a person started the turn. A comment of the application, as an event or a
+// follow-up appends it, opens no ticket.
+#[test]
+fn only_a_person_lets_a_turn_read_a_ticket() {
+    use crate::tools::read_ticket::{NAME, NOT_AN_ADDRESS, NO_PERSON};
+    for (author, answer) in [(human("ada"), NOT_AN_ADDRESS), (Participant::synthesis(), NO_PERSON)]
+    {
+        let h = Harness::scripted(vec![
+            Ok(ScriptedReply::calls(NAME, serde_json::json!({ "ticket": "that ticket" }))),
+            Ok(ScriptedReply::answer(said("ok"))),
+        ]);
+        h.mount();
+        h.create_agent("arch", "");
+        let thread = crate::comments::open_discussion_unchecked(
+            &h.root(),
+            &DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None },
+            None,
+            "@arch look at #290".into(),
+            Vec::new(),
+            &author,
+            "2026-03-01T10:00:00Z",
+        )
+        .expect("a discussion");
+        let turn = h
+            .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
+            .expect("dispatch");
+        wait_for_terminal(&h, &turn.id);
+        let results = tool_results(&h.seam.exchanges()[1]);
+        assert!(results.iter().any(|r| r.contains(answer)), "{author:?}: {results:?}");
+    }
+}

@@ -25,6 +25,7 @@ The backend of the brief: the answer to the question "where are we?" for one pro
 15. **FBR-FR-GZBG** Each entry of `outside` holds the short commit id, the title, the instant, the pull request number where the title ends with one, and the HLD features that the HLD lines of its changed specifications name (per `HLI-hld-index.md` HLI-FR-WWII).
     - *Why:* the author also works outside the Factory, and a plan that does not see that work states a wrong state of the project.
 16. **FBR-FR-HWAJ** `reminders` holds the counts of the HLD gap analysis (per `HLI-hld-index.md`), each feature with an unpublished task (per `FOR-factory-orchestrator.md`), each unread warning of a run agent (per `RNF-run-notes-and-follow-ups.md`), and each shelf entry whose date is today or earlier.
+16. **FBR-FR-MWKJ** `reminders` also holds each feature of a GitHub plan whose status is `merged` and whose issue is open, as `features_to_close`. A feature that is delivered outside the Factory is not in it. The planning and the floor agent offer a row that closes it (per `FDS-factory-discussions.md`).
 17. **FBR-FR-KWYU** `setup` names each role slot that is unset, with the agent that answers it now (per `FDS-factory-discussions.md` FDS-FR-DIKX).
 18. **FBR-FR-BJEJ** The **focus** is one text of at most 500 characters and at most 10 plan item ids. The Factory settings store it (per `PSS-project-settings-storage.md`). `set_factory_focus(focus)` replaces it, and `null` removes it. It refuses a longer value with `focus_too_long`.
 19. **FBR-FR-PBDD** The brief leaves out a focus item that the plan does not hold, and marks one that is `merged` or `dropped` as finished. The focus changes no order, no status, and no approval.
@@ -63,7 +64,8 @@ FactoryBrief {
   maintainer,            // MaintainerAction[] (MNT-maintainer.md)
   reminders,             // { unplanned, changed_since_planned, off_hld_specifications,
                          //   change_sets: { item_id, count }[], notes: { run_id, note_id, item_id }[],
-                         //   shelf_due: ShelfEntry[] }
+                         //   shelf_due: ShelfEntry[],
+                         //   features_to_close: item_id[] }
   setup                  // { slot, agent_id }[]; agent_id: the agent that answers now, or null
 }
 ```

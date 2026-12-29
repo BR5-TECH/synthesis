@@ -526,9 +526,10 @@ fn approved_in(state: &FactoryState) -> HashSet<String> {
     approved.map(|i| i.item_id.clone()).collect()
 }
 
-/// The items with a run, and the ones whose start waits for a slot.
+/// The items with a run that counts, and the ones whose start waits for a slot. A
+/// `discarded` run does not count, so a Go that starts its item again is a start.
 fn started_in(state: &FactoryState) -> HashSet<String> {
-    let started = state.items.iter().filter(|i| i.start_accepted || !i.runs.is_empty());
+    let started = state.items.iter().filter(|i| i.start_accepted || i.latest_run.is_some());
     started.map(|i| i.item_id.clone()).collect()
 }
 

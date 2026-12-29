@@ -49,7 +49,7 @@ import { RunRegion } from "../../GraduationRuns/region";
 import { refusalWords } from "./btdModel";
 import { CostGate } from "./CostGate";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
-import { budgetSpent, failureHeadline, railRows, showsFailure, tabLabel, waitersOf, waitingRows } from "./frtModel";
+import { afterDiscard, budgetSpent, failureHeadline, railRows, showsFailure, tabLabel, waitersOf, waitingRows } from "./frtModel";
 import { namedOptions, newestAgentMessage, openQuestion, putOption } from "./optionTransfer";
 import { RunRail } from "./RunRail";
 import { MaintainerActions } from "./MaintainerActions";
@@ -359,7 +359,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   <p className="graduation-restart__ask">
                     {confirming === "restart"
                       ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the text of the task stays the same.${replaces ? " The current run is discarded." : ""}`
-                      : `Discard this run? ${discardStatement(run)}${removed.length > 0 ? ` ${removalStatement(removed)}` : ""}`}
+                      : `Discard this run? ${discardStatement(run)} ${afterDiscard(run)}${removed.length > 0 ? ` ${removalStatement(removed)}` : ""}`}
                   </p>
                   <div className="graduation-restart__actions">
                     <button type="button" className="btn btn--sm btn--ghost" onClick={() => setConfirming(null)}>

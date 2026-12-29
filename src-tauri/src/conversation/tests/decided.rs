@@ -10,6 +10,7 @@ use crate::factory::orchestrator::go::preview::preview_impl;
 use crate::factory::orchestrator::model::{PauseReason, ProposalDecision, QueueStep};
 use crate::factory::orchestrator::ops_control::{get_state_impl, record_queue_proposal, set_pause};
 use crate::factory::orchestrator::ops_items::link_task_text_impl;
+use crate::factory::orchestrator::start::start_due;
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
 use crate::factory::spend::model::{SpendLimit, SpendScope};
 use crate::flow_validation::model::Priority;
@@ -135,6 +136,12 @@ fn a_go_writes_one_entry_with_what_it_did() {
     let words = "You gave the go for Secret feature: 3 items approved";
     assert_eq!(entries[0].words, words);
     assert_eq!(entries[0].subject.kind, SubjectKind::Item);
+    // FOR-FR-RQEB: a Go that only starts a discarded item again is an act too.
+    start_due(&app, &BUFFER, &fx).unwrap();
+    fx.set_run("run-1", crate::graduation::GraduationRunState::Discarded);
+    assert!(author.go(go(&shown.plan_revision)).unwrap().complete);
+    let last = read(&w.store()).pop().unwrap();
+    assert_eq!(last.words, "You gave the go for Secret feature: 1 started");
 }
 
 // CTL-FR-AXKT, PCP-FR-NTEQ: edits that the author took back name the decision that

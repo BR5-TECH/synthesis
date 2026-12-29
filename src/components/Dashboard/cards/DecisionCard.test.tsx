@@ -259,6 +259,7 @@ describe("the card of a run", () => {
     await press("More for Decline text");
     await userEvent.click(screen.getByRole("menuitem", { name: "Discard…" }));
     expect(backend.calls("discard_graduation_run")).toEqual([]);
+    expect(screen.getByTestId("card-failed")).toHaveTextContent("Its commits stay on the task branch. The task then waits until you start it again.");
     await press("Discard");
     expect(backend.calls("discard_graduation_run")).toEqual([{ runId: "r4", ...at("i3") }]);
   });

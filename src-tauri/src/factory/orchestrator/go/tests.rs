@@ -8,7 +8,7 @@ use super::super::ops_control::{get_state_impl, pause_impl};
 use super::super::ops_items::{approve_impl, link_task_text_impl};
 use super::super::ops_publish::set_task_order;
 use super::super::ops_shelf::{set_shelf_impl, ShelfNote};
-use super::super::start::start_due;
+use super::super::start::{start_due, start_factory_runs_impl};
 use super::super::store::{home, load};
 use super::super::tests_create_tasks::{blockers, change, github, two_features, waits};
 use super::super::tests_fake::{flow_harness, FakeEffects};
@@ -19,6 +19,7 @@ use crate::delivery::github::tests::fake::Harness;
 use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::model::PauseReason;
 use crate::factory::FactoryError;
+use crate::graduation::GraduationRunState;
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule, ShelfTarget};
 
@@ -100,6 +101,34 @@ fn a_go_on_a_feature_lets_it_run() {
     assert_eq!(answer.state.merge_rule.features[0].rule, MergeRule::WhenGreen);
     assert!(answer.state.gos.is_empty());
     assert_eq!(start_due(&h.handle(), &BUFFER, &fx).unwrap(), ["t1"]);
+}
+
+// FOR-FR-RQEB, FOR-FR-GCCA: a Go on a feature starts its item again after a
+// discard, also where no slot was free at first. An approval alone
+// does not.
+#[test]
+fn a_go_starts_a_discarded_item_again() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    link(&h, &fx, &["t1", "t2"]);
+    let scope = feature("f1");
+    let start = || start_due(&h.handle(), &BUFFER, &fx).unwrap();
+    assert!(go(&h, &fx, go_of(&scope, &seen_now(&h, &fx, &scope))).unwrap().complete);
+    assert_eq!(start(), ["t1"]);
+    fx.set_run("run-1", GraduationRunState::Discarded);
+    h.write("openspec/changes/c-t1/proposal.md", "Another text.\n");
+    let changed = state(&h, &fx);
+    assert_eq!(statuses(&changed, &["t1"]), [ItemStatus::NotApproved]);
+    approve_impl(&h.handle(), &BUFFER, &fx, "t1", &changed.plan_revision).unwrap();
+    assert!(start().is_empty(), "an approval starts nothing after a discard");
+
+    let shown = seen_now(&h, &fx, &scope);
+    assert_eq!(shown.starts_now, ["t1"]);
+    *fx.slots.lock().unwrap() = Some(0);
+    assert!(go(&h, &fx, go_of(&scope, &shown)).unwrap().complete);
+    assert!(start().is_empty());
+    *fx.slots.lock().unwrap() = None;
+    assert_eq!(start(), ["t1"]);
 }
 
 // FOR-FR-URID, FOR-FR-RUMU, FMR-FR-FJRP: what a Go leaves out, with the reason,
@@ -461,6 +490,11 @@ fn a_nearer_level_is_not_said_to_start() {
     assert_eq!(waits(1), ("t2", vec![WaitKind::Item, WaitKind::Author]));
     assert_eq!(seen_now(&h, &fx, &feature("f1")).starts_now, ["t1"]);
     assert!(go(&h, &fx, go_of(&milestone, &shown)).unwrap().complete);
+    assert!(start_due(&h.handle(), &BUFFER, &fx).unwrap().is_empty());
+    // FOR-FR-RQEB: nor after a discard.
+    start_factory_runs_impl(&h.handle(), &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    fx.set_run("run-1", GraduationRunState::Discarded);
+    assert!(go(&h, &fx, go_of(&milestone, &seen_now(&h, &fx, &milestone))).unwrap().complete);
     assert!(start_due(&h.handle(), &BUFFER, &fx).unwrap().is_empty());
 }
 

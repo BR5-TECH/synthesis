@@ -14,7 +14,7 @@ The large, read-only view of a report that an agent showed in a conversation. An
 5. **SDV-FR-JRPK** In the rich view, a `mermaid` fence and a `calm` fence show their diagram, inert, as in a Document tab (per `DTV-document-text-viewer.md` DTV-FR-RYHA).
 6. **SDV-FR-CWGF** Find works in the view on the terms of `EFR-editor-find-replace.md` EFR-FR-VSHV. While the view is open, the menu items Find and Zoom act on the view, also over a tab that has none of them, and Find & Replace is disabled. Escape closes an open Find panel first, and then the view.
 7. **SDV-FR-SCQM** A web link and a mail link open as EDT-FR-UXYY states, and a fragment scrolls to its heading (EDT-FR-HMJI). A path of a file resolves against the root of the project (EDT-FR-RFCU, EDT-FR-AWFH). Such a link closes the view and opens the file as a click in the Project panel opens it (EDT-FR-GEHE). A link to a file that does not exist leaves the view open (EDT-FR-HYVP).
-8. **SDV-FR-JNYV** The view draws an image only from a `data:` URI of a raster image type. Each other image shows as the labelled placeholder of `EDT-editor.md` EDT-FR-85, and the view makes no request for it.
+8. **SDV-FR-JNYV** The view draws an image from a `data:` URI of a raster image type, and an image file of the project through `"read document image (document, destination)"` with no document, so its path is relative to the project root. Each other image shows as the labelled placeholder of `EDT-editor.md` EDT-FR-85, and the view makes no request for it.
 9. **SDV-FR-OYRC** The Close control and Escape close the view. Focus then returns to the View button of the card.
 10. **SDV-FR-OTNY** Where a host that is a floating overlay itself opened the view, a close of the view by the author opens that host again (per `GPR-gerald-presence.md` GPR-FR-ILUL). A close by another overlay, or by a link of the view, does not.
 11. **SDV-FR-MFPS** The title bar has the buttons **Save to project** and **Export…** before the Close control. Both work also when the panel is submitted and when the conversation is resolved.
@@ -63,6 +63,7 @@ The large, read-only view of a report that an agent showed in a conversation. An
   - `"search project paths (text, kind, limit)"` — owned by `../core/ASC-artifact-scanning.md` — lists the folders of the **Location** choice.
   - `"get branch write guard (branch, refresh)"` — owned by `../core/GTC-git.md` — decides on the main branch confirmation.
   - `"open artifact by id"` — owned by `../core/PST-project-storage.md` — opens the new file.
+  - `"read document image (document, destination)"` — owned by `../core/DIM-document-images.md` — reads an image file that the report names (SDV-FR-JNYV).
 
 ## Non-functional requirements
 - The view stays usable at the minimum window size the shell supports (≥1280×800).

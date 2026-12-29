@@ -54,7 +54,7 @@ directory, and a Git command in a container could therefore never read the
 repository it appears to stand in. Every Git operation belonging to a run is the
 application's, performed on the host where the whole repository is reachable.
 
-- **Base image** — `node:22-trixie-slim`, pinned by digest rather than by tag
+- **Base image** — `node:26-trixie-slim`, pinned by digest rather than by tag
   (AVI-FR-05), so a rebuild reproduces the same foundation — including the
   Python it carries.
   It is Debian 13 (trixie), with glibc 2.38 or later (AVI-FR-DHCF), because the
@@ -353,7 +353,7 @@ That last sentence holds only once a digest has been recorded. While an entry
 in `manifest.toml` carries the all-zero sentinel, there is no digest to pin to,
 so the executor addresses that image by its `image_ref` — repository **and
 tag** — and the tag it names is the CLI version with a build revision after it
-(`2.1.325-3`), not the version `task docker` resolves. The two are different tags, and `task docker` does not build the one
+(`2.1.358-1`), not the version `task docker` resolves. The two are different tags, and `task docker` does not build the one
 the application launches.
 
 So on a machine running an unpublished image, the tag the executor asks for is

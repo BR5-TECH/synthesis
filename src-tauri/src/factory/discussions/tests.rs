@@ -40,7 +40,7 @@ fn kinds(
 }
 
 fn human() -> Participant {
-    Participant::Human { login: "author".into(), display_name: None, email: None }
+    Participant::Human { login: "author".into(), display_name: None, email: None, account_id: None }
 }
 
 // FDS-FR-CNWP, CMS-FR-14: the open opens one discussion with no fragment and

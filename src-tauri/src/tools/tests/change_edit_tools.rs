@@ -34,7 +34,12 @@ pub(super) const RATIONALE: &str = "Add logout. <spoken>Add logout.</spoken>";
 pub(super) static QUIET: LogBuffer = LogBuffer::new();
 
 pub(super) fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 pub(super) fn agent() -> Participant {

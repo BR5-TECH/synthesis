@@ -17,6 +17,7 @@ fn the_record_wire_shape_is_camel_case_and_carries_no_secret_field() {
         account_login: Some("raver119".into()),
         account_display_name: Some("Demo Author".into()),
         account_email: Some("author@example.com".into()),
+        account_number: Some(7),
         scopes: vec!["repo".into()],
         masked_hint: "a3f9".into(),
         added_at: "2026-07-29T00:00:00Z".into(),
@@ -31,6 +32,7 @@ fn the_record_wire_shape_is_camel_case_and_carries_no_secret_field() {
         "accountLogin",
         "accountDisplayName",
         "accountEmail",
+        "accountNumber",
         "scopes",
         "maskedHint",
         "addedAt",
@@ -49,7 +51,7 @@ fn the_record_wire_shape_is_camel_case_and_carries_no_secret_field() {
     assert!(json.get("token").is_none());
     assert_eq!(
         json.as_object().unwrap().len(),
-        11,
+        12,
         "an added field must be a deliberate contract change: {json}"
     );
 }

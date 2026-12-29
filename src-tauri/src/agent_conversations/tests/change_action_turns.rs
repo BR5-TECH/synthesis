@@ -39,7 +39,12 @@ fn change_turn(
         None,
         "@arch is it ready to build?".into(),
         Vec::new(),
-        &Participant::Human { login: "raver119".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "raver119".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2026-01-01T00:00:00Z",
     )
     .expect("discussion");
@@ -196,7 +201,12 @@ fn an_advisor_that_calls_the_request_tool_gets_the_unknown_tool_refusal() {
         None,
         "@arch is it ready to build?".into(),
         Vec::new(),
-        &Participant::Human { login: "raver119".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "raver119".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2026-01-01T00:00:00Z",
     )
     .expect("discussion");

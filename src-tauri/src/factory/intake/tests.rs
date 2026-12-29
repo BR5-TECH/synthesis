@@ -275,7 +275,7 @@ fn gerald() -> Participant {
 }
 
 fn octo() -> Participant {
-    Participant::Human { login: "octo".into(), display_name: None, email: None }
+    Participant::Human { login: "octo".into(), display_name: None, email: None, account_id: None }
 }
 
 fn choose(question: usize, option: usize) -> Answer {

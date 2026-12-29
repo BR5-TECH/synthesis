@@ -270,6 +270,7 @@ fn the_turn_after_a_submission_reads_labels_and_no_description() {
         login: "raver119".into(),
         display_name: None,
         email: None,
+        account_id: None,
     };
     let outcome = crate::comments::commit_question_answers(
         &h.root(),

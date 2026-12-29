@@ -172,7 +172,12 @@ fn propose_rows(h: &Harness, rows: Vec<MapPlanRow>) -> GoScope {
         None,
         "Plan this.".into(),
         Vec::new(),
-        &Participant::Human { login: "octo".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "octo".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2026-01-01T00:00:00Z",
     )
     .unwrap();

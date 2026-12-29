@@ -10,6 +10,7 @@
 #[cfg(feature = "desktop")]
 use tauri::Manager;
 
+pub mod actors;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;

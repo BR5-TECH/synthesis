@@ -21,6 +21,7 @@ fn the_wire_shape_is_the_one_the_contract_surface_declares() {
                 login: "raver119".into(),
                 display_name: Some("Demo Author".into()),
                 email: None,
+                account_id: None,
             },
             body: "hi".into(),
             quotes: vec![CommentQuote { comment_id: "c0".into(), excerpt: "e".into() }],

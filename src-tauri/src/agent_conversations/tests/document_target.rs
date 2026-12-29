@@ -41,7 +41,12 @@ fn open(h: &Harness, id: &str, fragment: Option<FragmentTarget>) -> Discussion {
         fragment,
         "@arch what does this mean?".into(),
         Vec::new(),
-        &Participant::Human { login: "raver119".into(), display_name: None, email: None },
+        &Participant::Human {
+            login: "raver119".into(),
+            display_name: None,
+            email: None,
+            account_id: None,
+        },
         "2026-01-01T00:00:00Z",
     )
     .expect("discussion")

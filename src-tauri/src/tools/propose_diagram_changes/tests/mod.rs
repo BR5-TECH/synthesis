@@ -70,7 +70,12 @@ pub(super) const UPDATE_RATIONALE: &str =
     "The discussion asked for this. <spoken>I changed it.</spoken>";
 
 pub(super) fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 pub(super) fn agent() -> Participant {

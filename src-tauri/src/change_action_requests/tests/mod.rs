@@ -25,7 +25,12 @@ pub(super) const RATIONALE: &str = "The tasks are ready. <spoken>Shall I build i
 pub(super) const INSTRUCTION: &str = "Split task 2 into two tasks.";
 
 pub(super) fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 pub(super) fn agent() -> Participant {

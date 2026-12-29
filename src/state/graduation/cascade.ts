@@ -27,13 +27,13 @@ export function holdsItsQueue(run: GraduationRun): boolean {
 /**
  * GRD-FR-QCZF: the runs queued behind this run in its own queue, in the
  * project's run order. A run that does not hold its queue takes none with it, and
- * a run ahead of it stays.
+ * a run ahead of it stays. A drift run takes no other check with it.
  */
 export function runsRemovedByDiscard(
   queue: GraduationQueue | null | undefined,
   run: GraduationRun,
 ): GraduationRun[] {
-  if (!queue || !holdsItsQueue(run)) return [];
+  if (!queue || isDriftRun(run) || !holdsItsQueue(run)) return [];
   const position = queue.runs.findIndex((entry) => entry.id === run.id);
   if (position === -1) return [];
   const key = runQueueKey(run);

@@ -42,14 +42,13 @@ const decided = (id: string) => differenceOf(id, "old_text", { state: "decided",
 describe("while the check runs", () => {
   it("DCC-FR-LSPZ: it shows the request, the part, and the agent, and Stop ends the run", async () => {
     const run = makeDriftRun("run-1", "working", { liveTurn: { turnKind: "drift_check", backend: { kind: "cli", vendor: "codex" }, steerable: false } });
-    backend.answers.list_graduation_queue = makeQueue([run, makeDriftRun("run-2", "queued")]);
+    backend.answers.list_graduation_queue = makeQueue([run]);
     backend.answers.discard_graduation_run = run;
     show(checkOf([], { state: "running" }, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
     const card = await screen.findByTestId("card-drift");
     expect(card).toHaveTextContent("Is the HLD still true about merges?");
     expect(card).toHaveTextContent("Comparing Trust now, part 2 of 2");
     await waitFor(() => expect(card).toHaveTextContent("AgentCodex"));
-    expect(card).toHaveTextContent("This also stops 1 check that waits behind it.");
     await press("Stop");
     expect(backend.calls("discard_graduation_run")).toEqual([{ runId: "run-1" }]);
   });

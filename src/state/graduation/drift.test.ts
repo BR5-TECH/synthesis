@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { makeDriftRun, makeRun } from "../../test/graduationFixtures";
+import { makeDriftRun, makeQueue, makeRun } from "../../test/graduationFixtures";
 import { raiseStatement } from "./escalations";
 import {
   actionsFor,
@@ -21,6 +21,7 @@ import {
   outcomeStatement,
   provenanceLine,
   runQueueKey,
+  runsRemovedByDiscard,
   runTitle,
   stageDescriptorsFor,
 } from ".";
@@ -59,6 +60,11 @@ describe("a drift run", () => {
     expect(offered("completed")).toEqual([]);
     expect(canRestart(makeDriftRun("d1", "discarded"))).toBe(false);
     expect(holdsItsQueue(makeDriftRun("d1", "failed", { dispatched: true }))).toBe(false);
+  });
+
+  it("GRU-FR-NHQE, DCC-FR-LSPZ: a discard removes no other check of the queue", () => {
+    const works = makeDriftRun("d1", "working");
+    expect(runsRemovedByDiscard(makeQueue([works, makeDriftRun("d2", "queued")]), works)).toEqual([]);
   });
 
   it("GRU-FR-YREV: no state says that the run made a commit", () => {

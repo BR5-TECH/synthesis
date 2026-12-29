@@ -90,6 +90,10 @@ export function positionOf(check: DriftCheck, id: string, later: ReadonlySet<str
 export const editsOf = (d: DriftDifference, answer: DriftDecision | null): HldEdit[] =>
   answer === "design" || answer === "built" ? d.answers[answer].edits : [];
 
+/** How many places of the HLD the answers of a check updated. A kept difference changes none. */
+export const placesOf = (check: DriftCheck): number =>
+  check.differences.filter((d) => d.state !== "open").reduce((n, d) => n + editsOf(d, d.answer).length, 0);
+
 /** DRV-FR-GNRR: the choice of a row before the author changes it. */
 export function firstChoice(d: DriftDifference): DriftAnswerKey | "later" {
   return d.recommended?.answer ?? "later";

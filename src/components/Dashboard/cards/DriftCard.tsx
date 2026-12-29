@@ -8,8 +8,7 @@ import { useRef } from "react";
 import * as api from "../../../api";
 import { cliVendorName } from "../../../cliVendors";
 import { askDriftFocus, checkNextPart, stopDrift, undoDifferences, useDrift } from "../../../state/driftChecks";
-import { editsOf, openTotal, undoable } from "../../../state/driftRules";
-import { runsRemovedByDiscard } from "../../../state/graduation";
+import { openTotal, placesOf, undoable } from "../../../state/driftRules";
 import type { DriftCheck, GraduationQueue } from "../../../types";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { count, partsWords, runningWords } from "../../Drift/words";
@@ -32,7 +31,6 @@ function RunningCard({ check, request, onClose }: { check: DriftCheck; request: 
   // Between two turns no agent works, and the name stays.
   const agent = useRef<string | null>(null);
   if (backend) agent.current = backend.kind === "cli" ? cliVendorName(backend.vendor) : backend.name;
-  const behind = run ? runsRemovedByDiscard(queue, run).length : 0;
   return (
     <OpenCard
       title={request}
@@ -48,7 +46,6 @@ function RunningCard({ check, request, onClose }: { check: DriftCheck; request: 
           Stop
         </button>
       }
-      note={behind > 0 ? `This also stops ${count(behind, "check")} that ${behind === 1 ? "waits" : "wait"} behind it.` : undefined}
     />
   );
 }
@@ -58,7 +55,7 @@ function DecidedLine({ check, host }: { check: DriftCheck; host: CardHost }) {
   const { id, parts } = check.summary;
   const view = useDrift(id);
   const { differences } = check;
-  const places = differences.filter((d) => d.state !== "kept").reduce((n, d) => n + editsOf(d, d.answer).length, 0);
+  const places = placesOf(check);
   const ids = undoable(check);
   const at = differences.flatMap((d) => d.decidedAt ?? []).sort().pop();
   const show = (checkId: string) => {

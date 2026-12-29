@@ -95,6 +95,7 @@ describe("the page with nothing to ask", () => {
   it.each<[string, Parameters<typeof endOf>[0], Partial<Parameters<typeof endOf>[1]>, string]>([
     ["DRV-FR-ZFRP: each difference is decided", checkOf([done]), {}, "The HLD is true again for what was checked"],
     ["DRV-FR-ZFRP: nothing was found", checkOf([]), {}, "The HLD is true for what was checked"],
+    ["DRV-FR-ZFRP: work is to plan", checkOf([old("a", { state: "to_plan" })]), {}, "Everything is decided"],
     ["DRV-FR-ZFRP: the proposal is there", checkOf([old("a", { state: "planned" })]), { planning: "proposed" }, "The HLD is true again for what was checked"],
     ["DRV-FR-ZFRP: the agent plans", checkOf([old("a", { state: "planned" })]), { planning: "asked" }, "Gerald plans the work"],
     ["DRF-FR-CWCD: the turn made no proposal", checkOf([old("a", { state: "to_plan" })]), { planning: "failed" }, "The work has no plan yet"],

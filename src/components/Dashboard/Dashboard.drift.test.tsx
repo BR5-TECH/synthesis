@@ -67,6 +67,7 @@ it("CMS-FR-DRQX, DRV-FR-EFCV, DRV-FR-ZFRP: the card of the message opens the pag
   expect(screen.getByPlaceholderText("Ask, or say what you want instead")).toBeInTheDocument();
 
   await userEvent.click(within(page).getByRole("button", { name: /^Build it/ }));
+  await userEvent.click(await within(page).findByRole("button", { name: "Plan the work" }));
   await within(page).findByRole("heading", { name: "Gerald plans the work" });
   backend.comments = [...backend.comments, said("gerald", "The plan is ready.", 1, { attachments: [{ kind: "mapPlanProposal", proposalId: "pp-1" }] } as never)];
   backend.emit("discussion-changed", backend.thread());

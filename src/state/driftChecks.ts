@@ -338,7 +338,10 @@ export function undoDifferences(id: string, { ids, later }: Pick<DriftAct, "ids"
   });
 }
 
-/** DRV-FR-ZFRP, DRV-FR-VPAJ: the agent plans the work, in the Dashboard conversation. */
+/**
+ * DRV-FR-ZFRP, DRV-FR-VPAJ: the agent plans the work, in the Dashboard conversation.
+ * Planned work cannot be taken back, so the last act has no Undo after it.
+ */
 export async function planDrift(id: string): Promise<void> {
   const { planning } = readDrift(id);
   if (planning === "sending" || planning === "asked") return;
@@ -349,6 +352,7 @@ export async function planDrift(id: string): Promise<void> {
     const { planned } = await planDriftWork(id);
     if (of !== project) return;
     logInfo(["frontend"], "drift work given to the agent", { planned });
+    set(id, { last: null });
     await refresh(id);
     if ((readDrift(id).check?.summary.toPlan ?? 0) > 0) set(id, { planning: "failed" });
     else if (readDrift(id).planning === "sending") set(id, { planning: "asked" });

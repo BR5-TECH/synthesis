@@ -17,7 +17,7 @@ import {
   useDrift,
   type DriftView,
 } from "../../state/driftChecks";
-import { openIn, openTotal, positionOf, stepsOf } from "../../state/driftRules";
+import { openIn, positionOf, stepsOf } from "../../state/driftRules";
 import type { DriftCheck, DriftDifference } from "../../types";
 import { Icon } from "../icons";
 import { endOf } from "./end";
@@ -65,11 +65,6 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
 
   const isRunning = check !== null && goesOn(check);
   const toPlan = check?.summary.toPlan ?? 0;
-  // DRV-FR-ZFRP: the end of a check that has work to plan.
-  const plansNow = check !== null && !isRunning && openTotal(check) === 0 && toPlan > 0 && view.planning === "idle" && !view.isBusy;
-  useEffect(() => {
-    if (plansNow) void planDrift(checkId);
-  }, [plansNow, checkId]);
   const hasNext = check !== null && !isRunning && check.summary.parts.left > 0;
 
   if (!check) {
@@ -179,7 +174,7 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
             {view.failed}
           </p>
         )}
-        {view.last && (
+        {view.last && view.planning !== "sending" && (
           <p className="drift__done" role="status">
             {view.last.words}{" "}
             <Link disabled={view.isBusy} onClick={() => void undoDifferences(checkId, view.last!)}>

@@ -253,11 +253,23 @@ describe("Your call", () => {
 });
 
 describe("the end", () => {
-  it("DRV-FR-ZFRP: the page plans the work on its own one time, and offers it again where no proposal came", async () => {
-    await show(checkOf([call("a")]));
+  it("DRV-FR-ZFRP, DRV-FR-APTU: only the author starts the plan, so the last answer can be taken back until then", async () => {
+    await show(checkOf([old("o"), call("a")]));
     core.becomes = { a: "to_plan" };
+    await press("Update the HLD in 1 place");
+    await title("Question a?");
     await press(/^Build it/);
+    const end = await title("Everything is decided");
+    await waitFor(() => expect(end).toHaveFocus());
+    expect(screen.getByText("The HLD is updated in 1 place, and 1 thing is left to build.")).toBeInTheDocument();
+    await press("Undo");
+    await title("Question a?");
+    await press(/^Build it/);
+    await title("Everything is decided");
+    expect(calls("plan_drift_work")).toEqual([]);
+    await press("Plan the work");
     expect(await title("Gerald plans the work")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     expect(calls("plan_drift_work")).toEqual([{ checkId: "dc1" }]);
     // DRF-FR-CWCD: the turn ended with no proposal.
     core.change("a", { state: "to_plan" });
@@ -295,18 +307,21 @@ describe("the end", () => {
     await waitFor(() => expect(calls("plan_drift_work")).toHaveLength(1));
   });
 
-  it("DRV-FR-CFBP, DRV-FR-ZFRP: while the check works, the page shows what is found, and it plans the work at the end", async () => {
+  it("DRV-FR-CFBP, DRV-FR-ZFRP: while the check works, the page shows what is found, and it offers the plan at the end", async () => {
     await show(checkOf([call("a")], { state: "running" }, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
     expect(screen.getByText("Comparing Trust now, part 2 of 2")).toBeInTheDocument();
     core.becomes = { a: "to_plan" };
     await press(/^Build it/);
     expect(await title("Nothing waits for you now")).toBeInTheDocument();
-    expect(calls("plan_drift_work")).toEqual([]);
-    expect(screen.queryByRole("button", { name: "Check the next part" })).toBeNull();
-    core.check = checkOf(core.check.differences);
+    for (const name of ["Plan the work", "Check the next part"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    core.check = checkOf(core.check.differences, {}, core.check.parts);
     changed();
-    await title("Gerald plans the work");
-    expect(calls("plan_drift_work")).toHaveLength(1);
+    await title("Everything is decided");
+    // DRV-FR-TJEM: the plan is the primary act, and the next part stands after it.
+    const acts = within(screen.getByRole("contentinfo")).getAllByRole("button").map((b) => b.textContent);
+    expect(acts).toEqual(["Undo", "Plan the work", "Check the next part"]);
+    expect(button("Plan the work")).toHaveClass("btn--primary");
+    expect(button("Check the next part")).not.toHaveClass("btn--primary");
   });
 
   it("DRV-FR-TJEM: Check the next part continues this check and opens the new one, also where one was started before", async () => {
@@ -396,6 +411,7 @@ describe("the other states", () => {
     // No composer stands beside it.
     expect(readMessageSubject()).toBeNull();
     await press(/^Build it/);
+    await userEvent.click(await screen.findByRole("button", { name: "Plan the work" }));
     expect(await screen.findByText(/The proposal comes in the conversation of the Dashboard\./)).toBeInTheDocument();
     await press("Check the next part");
     await waitFor(() => expect(openTab).toHaveBeenCalledWith({ kind: "drift", checkId: "dc2" }, "Drift"));

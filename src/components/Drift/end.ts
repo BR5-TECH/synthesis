@@ -1,6 +1,6 @@
 /** What the page says where it asks nothing (`DRV-drift-review.md` DRV-FR-ZFRP to DRV-FR-TJEM). Pure. */
 import type { DriftView } from "../../state/driftChecks";
-import { openIn, openTotal } from "../../state/driftRules";
+import { openIn, openTotal, placesOf } from "../../state/driftRules";
 import type { DriftCheck } from "../../types";
 import { count, partsWords, STEP_NAMES } from "./words";
 
@@ -32,6 +32,12 @@ export function endOf(check: DriftCheck, view: Pick<DriftView, "step" | "isChose
   }
   if (planning === "failed") {
     return { title: "The work has no plan yet", lead: `${agent} made no proposal from it. Try again, or say in the conversation what you want.`, plans: true };
+  }
+  // Only the author starts the plan, so that the last answer can still be taken back.
+  if (summary.toPlan > 0) {
+    const places = placesOf(check);
+    const left = `${count(summary.toPlan, "thing")} ${summary.toPlan === 1 ? "is" : "are"} left to build.`;
+    return { title: "Everything is decided", lead: places > 0 ? `The HLD is updated in ${count(places, "place")}, and ${left}` : left, plans: true };
   }
   if (summary.parts.total > 0 && check.parts.every((part) => part.state === "waiting" || part.state === "not_checked")) {
     return { title: "The check compared nothing", lead: "" };

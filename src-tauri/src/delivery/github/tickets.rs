@@ -112,9 +112,7 @@ pub struct TicketPlace {
 /// line names it (MPR-FR-VIAQ).
 fn item_of(snapshot: &Snapshot, number: u64, url: &str) -> Option<String> {
     match &snapshot.plan.source {
-        PlanSource::Github => {
-            Some(issue_id(number)).filter(|id| snapshot.plan.item(id).is_some())
-        }
+        PlanSource::Github => Some(issue_id(number)).filter(|id| snapshot.plan.item(id).is_some()),
         PlanSource::File { .. } => {
             let named = |d: &str| ticket_url(d).is_some_and(|u| u.eq_ignore_ascii_case(url));
             let items = &snapshot.plan.document.items;

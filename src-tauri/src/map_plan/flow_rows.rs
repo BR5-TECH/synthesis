@@ -15,6 +15,7 @@ use super::model::{
     CreateIssueFields, CreateMilestoneFields, MapPlanProposal, ModifyIssueFields,
     ModifyMilestoneFields, ParentRef, PlanNumber, RowChange, RowError, RowFields, RowResult,
 };
+use crate::delivery::github::plan_fields::{ticket_url, with_ticket};
 use crate::delivery::settings::{DeliverySettings, IssueKind, TypeMapping};
 use crate::flow_validation::model::{FlowDocument, Hierarchy, Item, Kind, Priority};
 
@@ -223,12 +224,29 @@ fn create_issue(
             (None, None) => None,
         },
     };
+    let mut description = fields.body.clone().filter(|b| !b.trim().is_empty());
+    let mut issue_url = None;
+    if let Some(ticket) = &fields.ticket {
+        // MPR-FR-VIAQ: one item for one ticket.
+        let same = |i: &Item| {
+            let named = i.description.as_deref().and_then(ticket_url);
+            named.is_some_and(|url| url.eq_ignore_ascii_case(&ticket.url))
+        };
+        if doc.items.iter().any(same) {
+            return Err(row_error(
+                crate::delivery::github::ERR_ALREADY_IN_PLAN,
+                "The ticket is part of the plan already.",
+            ));
+        }
+        description = Some(with_ticket(description.as_deref().unwrap_or_default(), &ticket.url));
+        issue_url = Some(ticket.url.clone());
+    }
     let id = new_item_id(doc, kind);
     doc.items.push(Item {
         id: id.clone(),
         kind,
         name: fields.title.clone(),
-        description: fields.body.clone().filter(|b| !b.trim().is_empty()),
+        description,
         artifact_ids: None,
         parent_id: parent,
         task_id: None,
@@ -238,7 +256,7 @@ fn create_issue(
         priority: fields.priority,
         hld: fields.hld.clone().filter(|h| !h.is_empty()),
     });
-    Ok(RowResult { issue_number: Some(id.into()), ..RowResult::default() })
+    Ok(RowResult { issue_number: Some(id.into()), issue_url, ..RowResult::default() })
 }
 
 /// MPR-FR-SNSC: the new milestone item of a `create_milestone` row.
@@ -294,7 +312,15 @@ fn modify(
         let after = &change.after;
         match change.field.as_str() {
             "title" => next.name = text(after)?.ok_or_else(invalid)?,
-            "body" | "description" => next.description = text(after)?,
+            "body" | "description" => {
+                // MPR-FR-VIAQ: the item stays the plan item of its ticket.
+                let url = next.description.as_deref().and_then(ticket_url).map(str::to_string);
+                next.description = text(after)?;
+                let new = next.description.as_deref().unwrap_or_default();
+                if let Some(url) = url.filter(|_| ticket_url(new).is_none()) {
+                    next.description = Some(with_ticket(new, &url));
+                }
+            }
             "type" => {
                 let name = text(after)?.ok_or_else(invalid)?;
                 next.kind = kind_of_type(settings, &name).ok_or_else(invalid)?;

@@ -203,6 +203,7 @@ fn rows() -> Vec<MapPlanRow> {
             release: None,
             priority: None,
             hld: None,
+            ticket: None,
         })
     };
     vec![
@@ -362,6 +363,7 @@ fn an_accepted_issue_row_names_its_number() {
             release: None,
             priority: None,
             hld: None,
+            ticket: None,
         }),
         state: RowState::Waiting,
         blocked_by: None,

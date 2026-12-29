@@ -14,7 +14,7 @@ use rig::tool::ToolErrorKind;
 use serde_json::{json, Value};
 
 use super::basis::{Basis, Plan};
-use super::{changes, milestones, plan_fields};
+use super::{changes, milestones, plan_fields, tickets};
 use super::{PlanRowArg, MAX_ROWS};
 use crate::delivery::github::plan_fields::{issue_priority, label_release, split_hld};
 use crate::delivery::github::plan_reads::{PlanFacts, PlanIssueDetail};
@@ -178,6 +178,10 @@ pub struct Needs {
     pub create_types: HashMap<String, Option<String>>,
     /// PPT-FR-XVUJ: the key of the first new task of each parent row.
     pub first_tasks: HashMap<String, String>,
+    /// PPT-FR-OIMA: the ticket of each row that takes one, by the key of the row.
+    pub ticket_rows: HashMap<String, u64>,
+    /// PPT-FR-OIMA: the tickets that the call reads from GitHub.
+    pub tickets: Vec<u64>,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -204,7 +208,9 @@ pub(super) fn given(text: &Option<String>) -> Option<&str> {
 /// A field that only another kind of row has.
 fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
     let task_only = row.task.is_some() || row.after.is_some();
-    if (task_only && !changes::is_task_op(op)) || (row.ticket_only.is_some() && op != OP_CREATE) {
+    if (task_only && !changes::is_task_op(op))
+        || ((row.ticket_only.is_some() || row.from_ticket.is_some()) && op != OP_CREATE)
+    {
         return true;
     }
     if op == OP_TASK && row.task.is_some() {
@@ -282,6 +288,9 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
     for row in rows {
         changes::note_row(&row.facts(), &mut needs);
     }
+    if tickets::takes_one_twice(&needs) {
+        return Err(bad_rows());
+    }
     for (index, row) in rows.iter().enumerate() {
         let at = index + 1;
         if let Err(refusal) = check_row(row, at, &mut earlier, &mut needs) {
@@ -352,7 +361,7 @@ fn check_issue_row(
     if row.title.is_some() && given(&row.title).is_none() {
         return Err(invalid("blank_title", BLANK_TITLE));
     }
-    if op == OP_CREATE && given(&row.title).is_none() {
+    if op == OP_CREATE && row.from_ticket.is_none() && given(&row.title).is_none() {
         return Err(invalid("blank_title", BLANK_TITLE));
     }
     // PPT-FR-DPQP: a row gives `parent_issue` or `parent_row`, never both.
@@ -383,6 +392,11 @@ fn check_issue_row(
     }
     if !names(&row.labels).is_empty() {
         needs.labels = true;
+    }
+    // PPT-FR-GOCD: the milestone and the parent of a ticket are looked up in the plan.
+    if let Some(number) = row.from_ticket {
+        needs.plan = true;
+        needs.tickets.push(number);
     }
     if op == OP_CREATE {
         // PPT-FR-IOEE: whether the parent is a feature.
@@ -567,7 +581,13 @@ fn create_fields(
     basis: &Basis,
     facts: &PlanFacts,
 ) -> Result<CreateIssueFields, PlanRefusal> {
-    let issue_type = given(&row.type_name).map(|t| type_of(facts, t)).transpose()?;
+    let named_type = given(&row.type_name).map(|t| type_of(facts, t)).transpose()?;
+    // PPT-FR-OIMA, PPT-FR-MADM.
+    let ticket = tickets::facts_of(row, at, basis)?;
+    let issue_type = match ticket {
+        Some(ticket) => tickets::type_of(row, at, basis, ticket, named_type)?,
+        None => named_type,
+    };
     // PPT-FR-CKTB: only a defect takes a release.
     let defect = is_defect(basis, issue_type.as_deref());
     let release = plan_fields::release_of(row, at, defect)?.flatten();
@@ -582,8 +602,10 @@ fn create_fields(
         (_, Some(key)) => Some(ParentRef::Row(key.trim().to_string())),
         _ => None,
     };
-    changes::check_ticket(row, at, basis, issue_type.as_deref(), parent.as_ref())?;
-    Ok(CreateIssueFields {
+    if ticket.is_none() {
+        changes::check_ticket(row, at, basis, issue_type.as_deref(), parent.as_ref())?;
+    }
+    let fields = CreateIssueFields {
         release,
         priority,
         hld,
@@ -594,6 +616,11 @@ fn create_fields(
         milestone_row: row.milestone_row.as_ref().map(|k| k.trim().to_string()),
         parent,
         labels: labels_of(facts, names(&row.labels))?,
+        ticket: None,
+    };
+    Ok(match ticket {
+        Some(ticket) => tickets::over_ticket(row, basis, ticket, fields),
+        None => fields,
     })
 }
 

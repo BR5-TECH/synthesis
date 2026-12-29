@@ -25,6 +25,7 @@ mod reprepare;
 mod rules;
 mod store;
 mod task_rows;
+mod ticket;
 mod updating;
 
 #[cfg(test)]

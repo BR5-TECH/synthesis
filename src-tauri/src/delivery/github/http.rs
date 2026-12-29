@@ -42,8 +42,8 @@ use detail::{PLAN_LABELS, PRIORITY_FIELD, PRIORITY_VALUE};
 mod detail;
 mod external;
 mod found;
-mod ticket;
 pub mod retry;
+mod ticket;
 
 use retry::{Answer, Fault, Resend};
 

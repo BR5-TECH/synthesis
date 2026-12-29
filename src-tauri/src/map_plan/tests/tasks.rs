@@ -185,6 +185,7 @@ fn the_changes_of_a_package_belong_to_the_new_feature() {
             release: None,
             priority: None,
             hld: None,
+            ticket: None,
         },
     );
     let rows = vec![feature, change("a", &[]), change("b", &["a"])];

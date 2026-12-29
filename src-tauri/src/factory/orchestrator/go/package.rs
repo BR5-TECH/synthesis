@@ -42,7 +42,7 @@ impl Package {
     pub fn head_fingerprint(&self) -> String {
         let of_head = |r: &&MapPlanRow| match r.fields {
             RowFields::CreateMilestone(_) => true,
-            RowFields::NewTask(_) => self.makes == PackageKind::Defect,
+            RowFields::NewTask(_) => self.makes.is_single(),
             _ => false,
         };
         let own = row_fingerprint(self.head());
@@ -50,6 +50,14 @@ impl Package {
         rows.filter(of_head).fold(own, |all, row| {
             crate::fs::sha256_bytes(format!("{all}:{}", row_fingerprint(row)).as_bytes())
         })
+    }
+
+    /// FOR-FR-FQXE: the plan item of the ticket that the package takes, where the
+    /// ticket was in the plan at the proposal.
+    pub fn ticket_item(&self) -> Option<String> {
+        let RowFields::CreateIssue(fields) = &self.head().fields else { return None };
+        let ticket = fields.ticket.as_ref().filter(|t| t.in_plan)?;
+        Some(crate::map_plan::PlanNumber::from(ticket.number).item_id())
     }
 
     /// The task rows of the package, in proposal order.
@@ -112,7 +120,7 @@ pub fn package_of(
         .collect();
     let package = Package { rows, head_row: row_key.to_string(), makes, proposal };
     // A defect with no task has nothing to start.
-    if makes == PackageKind::Defect && package.changes().next().is_none() {
+    if makes.is_single() && package.changes().next().is_none() {
         return Err(FactoryError::new(ERR_UNKNOWN_ITEM, "The proposal holds no such work."));
     }
     Ok(package)
@@ -122,10 +130,18 @@ pub fn package_of(
 /// the row starts no package.
 pub fn kind_of_row(row: &MapPlanRow, settings: &DeliverySettings) -> Option<PackageKind> {
     let RowFields::CreateIssue(fields) = &row.fields else { return None };
-    let kind = fields.issue_type.as_deref();
-    match kind.and_then(|name| crate::map_plan::kind_of_type(settings, name))? {
+    let named = fields.issue_type.as_deref();
+    let kind = match named {
+        Some(name) => crate::map_plan::kind_of_type(settings, name),
+        // PPT-FR-MADM: a ticket with no Type has the untyped choice as its kind.
+        None => {
+            fields.ticket.as_ref().and_then(|_| crate::tools::read_ticket::kind_of(settings, None))
+        }
+    };
+    match kind? {
         Kind::Feature => Some(PackageKind::Feature),
         Kind::Defect => Some(PackageKind::Defect),
+        Kind::Task if fields.ticket.is_some() => Some(PackageKind::Task),
         _ => None,
     }
 }

@@ -281,7 +281,8 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     skills: &crate::skills::SkillFilter,
 ) -> Vec<rig::tool::DynamicTool> {
     use crate::tools::factory_tools as ftl;
-    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause, images, by_person } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause, images, by_person } =
+        flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(crate::tools::task_search::TaskSearchTool::new(app.clone(), session)),

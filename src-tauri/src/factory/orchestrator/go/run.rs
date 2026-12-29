@@ -111,7 +111,7 @@ impl<R: Runtime> Action<'_, R> {
                 package.row(&key).cloned().ok_or_else(|| plain(FactoryError::unknown_item()))?;
             let milestone = matches!(row.fields, RowFields::CreateMilestone(_));
             // FOR-FR-DITV: the task of a defect has no line of its own.
-            let of_defect = package.makes == PackageKind::Defect;
+            let of_defect = package.makes.is_single();
             if !milestone && !of_defect && self.saw(&key).is_none() {
                 continue;
             }

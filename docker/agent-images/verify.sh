@@ -103,9 +103,11 @@ for vendor in claude_code codex mistral_vibe; do
     # requiring the flag — or started requiring another — would take the whole
     # run out before it began, with an exit status and nothing else to read.
     # Verified here rather than in the suite, because it needs the image.
+    # The probe gives a prompt, because the CLI asks for a missing prompt before
+    # it checks the flags. It refuses the flags before it reaches the network.
     if [[ "$vendor" == "claude_code" ]]; then
         refusal="$(docker run --rm --entrypoint claude "$pinned" \
-            -p --output-format stream-json 2>&1 </dev/null || true)"
+            -p verify --output-format stream-json 2>&1 </dev/null || true)"
         if [[ "$refusal" != *"--verbose"* ]]; then
             echo "FAIL $vendor: the CLI no longer names --verbose when refusing stream-json under --print; CCP-FR-26 describes a requirement this image does not have" >&2
             status=1

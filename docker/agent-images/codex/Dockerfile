@@ -237,7 +237,7 @@ RUN npm install --global --no-fund --no-audit \
 ENV OPENSPEC_TELEMETRY=0
 
 # AVI-FR-06: an exact version, never a floating tag.
-ARG CODEX_VERSION=0.172.0
+ARG CODEX_VERSION=0.180.0
 RUN npm install --global --no-fund --no-audit \
         "@openai/codex@${CODEX_VERSION}" \
     && npm cache clean --force

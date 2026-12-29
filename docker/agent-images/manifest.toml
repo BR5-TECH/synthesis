@@ -34,16 +34,16 @@
 # Dockerfile, and record the digest the push reported beside it.
 
 [claude_code]
-image_ref = "ghcr.io/br5-tech/synthesis-agent-claude-code:2.1.325-4"
+image_ref = "ghcr.io/br5-tech/synthesis-agent-claude-code:2.1.358-1"
 image_digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-cli_version = "2.1.325"
+cli_version = "2.1.358"
 uid = 10001
 gid = 10001
 
 [codex]
-image_ref = "ghcr.io/br5-tech/synthesis-agent-codex:0.172.0-4"
+image_ref = "ghcr.io/br5-tech/synthesis-agent-codex:0.180.0-1"
 image_digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-cli_version = "0.172.0"
+cli_version = "0.180.0"
 uid = 10001
 gid = 10001
 

@@ -300,13 +300,10 @@ export const acceptAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, 
 /** The items that an **Accept and approve** which stopped still has to approve. */
 export const stillToApprove = (proposalId: string): readonly string[] => toApprove.get(proposalId) ?? [];
 
-/** DPR-FR-RVEH: reject each row that waits, and then say why. */
-export const rejectAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, say: () => void): Promise<boolean> =>
+/** DPR-FR-RVEH: reject each row that waits, with the reason in `at`, and then say why. */
+export const rejectAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, at: DecisionContext | undefined, say: () => void): Promise<boolean> =>
   runAct(proposal.id, "reject", { rows: proposal.rows.length }, async () => {
-    await store.decideAll(proposal.discussionId, proposal.id, "reject", true);
-    if (store.proposalOf(proposal.discussionId, proposal.id)?.rows.some((r) => r.state === "waiting")) {
-      throw { message: "One part could not be rejected. The others are rejected." };
-    }
+    await store.rejectWaiting(proposal.discussionId, proposal.id, at);
     say();
   });
 

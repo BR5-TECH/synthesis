@@ -2,8 +2,11 @@
  * The acts on a follow-up (`DPR-dashboard-proposal-review.md` DPR-FR-LKQE), for
  * its card and its page.
  */
+import { useState } from "react";
+
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryState } from "../../../types";
+import { RejectReason } from "../../RejectReason";
 import { itemName } from "../../Factory/tabs/tabModel";
 import type { FollowUpReview } from "./useFollowUp";
 
@@ -25,10 +28,24 @@ export function FollowUpSentence({ review, factory, plan }: { review: FollowUpRe
 }
 
 export function FollowUpActs({ review }: { review: FollowUpReview }) {
+  const [dismissing, setDismissing] = useState(false);
   const { state, entry } = review;
   if (!entry || (entry.state !== "proposed" && !review.unfinished)) return null;
   const busy = state.busy !== null;
   const inFeature = review.origin !== null;
+  // DCC-FR-FMRI.
+  if (dismissing && entry.state === "proposed") {
+    return (
+      <RejectReason
+        effect="This dismisses the follow-up. No task is made."
+        act="Dismiss"
+        working="Dismissing…"
+        busy={busy}
+        onReject={(reason) => review.decide("dismiss", reason)}
+        onCancel={() => setDismissing(false)}
+      />
+    );
+  }
   return (
     <>
       <button type="button" className="btn btn--primary btn--sm" disabled={busy || !review.known} onClick={() => review.decide(inFeature ? "go" : "accept")} data-testid="follow-up-primary">
@@ -40,8 +57,8 @@ export function FollowUpActs({ review }: { review: FollowUpReview }) {
         </button>
       )}
       {entry.state === "proposed" && (
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => review.decide("dismiss")}>
-          Dismiss
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setDismissing(true)}>
+          Dismiss…
         </button>
       )}
     </>

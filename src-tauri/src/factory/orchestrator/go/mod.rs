@@ -12,4 +12,4 @@ pub mod run;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_package;
+pub(crate) mod tests_package;

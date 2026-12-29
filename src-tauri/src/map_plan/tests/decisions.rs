@@ -26,6 +26,29 @@ fn rejecting_a_row_touches_nothing_else() {
     assert!(tasks.map(|d| d.is_empty()).unwrap_or(true), "a reject creates no task");
 }
 
+/// MPR-FR-TZNY: several rows are rejected as one act. A decided row stays, and an act
+/// that names an unknown row, or no row that waits, changes nothing.
+#[test]
+fn several_rows_are_rejected_as_one_act() {
+    let plan = setup();
+    let rows = ["a", "b", "c", "d"].map(|key| task_row(key, key, "x"));
+    let proposal = record(&plan, rows.to_vec());
+    accept(&plan, &proposal, "a").unwrap();
+    let reject_all = |keys: &[&str]| {
+        let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
+        let of = (proposal.discussion_id.as_str(), proposal.id.as_str());
+        crate::map_plan::reject_rows(&plan.app(), of.0, of.1, &keys)
+    };
+    assert_eq!(reject_all(&["b", "z"]).unwrap_err().code, "row_not_found");
+    assert_eq!(state_of(&listed(&plan)[0], "b"), RowState::Waiting);
+    let (decided, rejected) = reject_all(&["a", "b", "c"]).unwrap();
+    assert_eq!(rejected, ["b", "c"]);
+    let states = ["a", "b", "c", "d"].map(|key| state_of(&decided, key));
+    use RowState::{Accepted, Rejected, Waiting};
+    assert_eq!(states, [Accepted, Rejected, Rejected, Waiting]);
+    assert_eq!(reject_all(&["a", "b"]).unwrap_err().code, "row_decided");
+}
+
 /// MPR-FR-SKLA: a reject needs no GitHub source and no configuration.
 #[test]
 fn a_reject_needs_no_github_source() {

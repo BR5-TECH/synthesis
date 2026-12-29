@@ -10,7 +10,7 @@ import { orderedTaskRows, openPackageGo, packageScope } from "../../../state/map
 import * as acts from "../../../state/mapPlan/proposalActs";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryState, GoPreview, MapPlanProposal } from "../../../types";
-import type { DecisionContext } from "../../../types/conversation";
+import { withReason, type DecisionContext } from "../../../types/conversation";
 import { goFeatures, goRows, seenOf } from "../../Factory/tabs/goModel";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { useMapPlan } from "../../MapPlanProposal";
@@ -37,6 +37,8 @@ export interface ProposalReview {
   /** Undefined until the first read, and null where the discussion does not hold it. */
   proposal: MapPlanProposal | null | undefined;
   unavailable: boolean;
+  /** DCC-FR-KEUL: read the proposals of the discussion again. */
+  readAgain: () => void;
   /** The proposal as the agent sent it. */
   held: MapPlanProposal | null;
   kindOf: KindOfType;
@@ -133,6 +135,7 @@ export function useProposalReview({
   return {
     proposal: list === null || list === undefined ? undefined : proposal,
     unavailable: snap.unavailable.has(discussionId),
+    readAgain: () => void store.read(discussionId),
     held,
     kindOf: host?.kindOfType ?? noKind,
     act,
@@ -146,7 +149,7 @@ export function useProposalReview({
     accept,
     reject: (reason) => {
       const text = reason.trim();
-      return held ? after(acts.rejectAll(store, held, () => text !== "" && onSay(text))) : Promise.resolve(false);
+      return held ? after(acts.rejectAll(store, held, withReason(at, text), () => text !== "" && onSay(text))) : Promise.resolve(false);
     },
     leaveOut: (rowKey) => held && void acts.decideRows(store, held, leaveOutKeys(held, rowKey), "reject"),
     takeBack: (rowKey) => held && void acts.decideRows(store, held, takeBackKeys(held, rowKey), "reopen"),

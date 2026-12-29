@@ -89,7 +89,7 @@ export function DreamRow({ dream, agent, onUndone }: { dream: AgentDream; agent:
   };
   return (
     <div className="dash-dream" data-testid="dream">
-      <button type="button" className="dash-dream__line" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
+      <button type="button" className="dash-fold" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
         <Icon.Caret size={12} aria-hidden="true" />
         <span>
           {agent} went over the memory: {dreamWords(dream)}

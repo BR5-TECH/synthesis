@@ -99,6 +99,39 @@ export function ToolDisclosure({ label, calls, className, testId }: ToolDisclosu
   );
 }
 
+/**
+ * CTA-FR-PLDV: the saved tool calls of the comments under one author line. The
+ * control reads the count, and the list opens where the caller puts the panel.
+ */
+export function useToolCount(
+  comments: readonly Comment[],
+  targetKind?: DiscussionTarget["kind"],
+): { control: ReactNode; panel: ReactNode } {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const calls = comments.flatMap((c) => savedActivityRowOf(c, targetKind)?.calls ?? []);
+  if (calls.length === 0) return { control: null, panel: null };
+  return {
+    control: (
+      <button
+        type="button"
+        className="tool-count"
+        data-testid="tool-count"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded((open) => !open)}
+      >
+        {calls.length} {calls.length === 1 ? "tool" : "tools"}
+      </button>
+    ),
+    panel: expanded && (
+      <div id={listId} className="tool-count__list">
+        <ToolCallList calls={calls} />
+      </div>
+    ),
+  };
+}
+
 export interface ActivityRowsProps {
   rows: readonly ActivityRow[];
   /** `stream` for the task discussion column, which draws its own rows. */

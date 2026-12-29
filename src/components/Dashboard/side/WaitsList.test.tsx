@@ -22,11 +22,14 @@ function renderList(
   extra: { component?: string; keep?: (i: InboxItem) => boolean; error?: string } = {},
 ) {
   const onOpen = vi.fn();
+  const onChanged = vi.fn();
   const props = {
     plan: plan(),
     component: extra.component ?? null,
     keep: extra.keep ?? (() => true),
     onOpen,
+    onChanged,
+    at: { discussionId: "talk" },
     now,
   };
   const state = (data: InboxItem[] | null) => ({
@@ -37,7 +40,7 @@ function renderList(
   });
   const view = render(<WaitsList inbox={state(items)} {...props} />);
   const rerender = (next: InboxItem[]) => view.rerender(<WaitsList inbox={state(next)} {...props} />);
-  return { onOpen, rerender };
+  return { onOpen, onChanged, rerender };
 }
 
 /** The ids of the items that the list opened, in order. */
@@ -82,7 +85,7 @@ describe("the list of what waits", () => {
       "Merges",
     ]);
     expect(box()).toHaveAccessibleName("Waits for you");
-    expect(box().querySelector(".fac-keys")).toHaveTextContent("JK move · A open");
+    expect(box().querySelector(".fac-keys")).toHaveTextContent("JK move · A open · R reject");
   });
 
   it("INB-FR-SIYJ, INB-FR-LRMQ, INB-FR-AFJU: a row shows badge, title, muted line, and its action", () => {
@@ -406,5 +409,68 @@ describe("the list of what waits: recommendations", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(accepted()).toEqual([]);
+  });
+});
+
+describe("a rejection in the list", () => {
+  const row = (basis: string) =>
+    inboxItem("n", "go", { title: "Node 26", itemId: "f1", reject: { archives: 1, shelves: 0, basis } });
+  const rejected = () => invokeMock.mock.calls.filter((c) => c[0] === "reject_inbox_item").map((c) => c[1]);
+  const answer = (refusal: { code: string; message: string } | null) =>
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "append_log_records") return Promise.resolve();
+      if (cmd !== "reject_inbox_item") return Promise.reject(new Error(`unexpected command ${cmd}`));
+      return refusal ? Promise.reject(refusal) : Promise.resolve(null);
+    });
+
+  it("INB-FR-QAGA, INB-FR-REOX: Reject opens the form under its row, and one call sends the reason", async () => {
+    answer(null);
+    const { onOpen, onChanged } = renderList([...ROWS, row("b1")]);
+    // A run question has no rejection.
+    expect(screen.getAllByRole("button", { name: "Reject…" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Reject…" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByTestId("inbox-row-n").nextElementSibling).toBe(screen.getByTestId("reject-form"));
+    // A letter in the field is no key of the list.
+    await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "jar");
+    expect(selected()).toBe("inbox-row-n");
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(screen.queryByTestId("reject-form")).toBeNull());
+    expect(rejected()).toEqual([{ id: "n", basis: "b1", decidedAt: { discussionId: "talk", inboxId: "n", reason: "jar" } }]);
+    expect(onChanged).toHaveBeenCalled();
+    expect(screen.getByRole("listbox")).toHaveFocus();
+  });
+
+  it("INB-FR-QAGA, INB-FR-CEUV: R opens the form of a row that has one, and an empty reason is not sent", async () => {
+    answer(null);
+    renderList([ROWS[0], row("b1")]);
+    box().focus();
+    fireEvent.keyDown(box(), { key: "j" });
+    fireEvent.keyDown(box(), { key: "r" });
+    expect(screen.queryByTestId("reject-form")).toBeNull();
+    fireEvent.keyDown(box(), { key: "j" });
+    fireEvent.keyDown(box(), { key: "r" });
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(rejected()).toEqual([{ id: "n", basis: "b1", decidedAt: { discussionId: "talk", inboxId: "n" } }]));
+  });
+
+  it.each([
+    ["before", true],
+    ["after", false],
+  ])("INB-FR-REOX: a refusal keeps the form with its text, and a changed item that the list reads %s it is decided as it is now", async (_, before) => {
+    answer({ code: "item_changed", message: "This item changed after you read it. Look at it again." });
+    const { onChanged, rerender } = renderList([row("b1")]);
+    await userEvent.click(screen.getByRole("button", { name: "Reject…" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "Done.");
+    // The list reads again on its own, and the author did not read that yet.
+    if (before) rerender([row("b2")]);
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This item changed after you read it.");
+    expect(onChanged).toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Why?" })).toHaveValue("Done.");
+    if (!before) rerender([row("b2")]);
+    answer(null);
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(rejected().map((c) => c.basis)).toEqual(["b1", "b2"]));
   });
 });

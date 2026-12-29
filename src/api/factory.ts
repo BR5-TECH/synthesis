@@ -192,6 +192,10 @@ export const listFactoryInbox = () => invoke<InboxItem[]>("list_factory_inbox");
 export const acceptInboxRecommendations = (items: ({ id: string } & Pick<InboxRecommendation, "answer" | "basis">)[]) =>
   invoke<AcceptedRecommendation[]>("accept_inbox_recommendations", { items });
 
+/** DIB-FR-YYFM: `"reject inbox item (id, basis)"`, with the reason in `at`. */
+export const rejectInboxItem = (id: string, basis: string, at?: DecisionContext) =>
+  invoke<void>("reject_inbox_item", { id, basis, ...decidedOn(at) });
+
 /** SPL-FR-TNGS: `"load factory spend (scope)"`. */
 export const loadFactorySpend = (scope: SpendScope) =>
   invoke<Spend>("load_factory_spend", { scope });

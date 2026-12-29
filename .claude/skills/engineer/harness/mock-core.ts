@@ -9429,6 +9429,7 @@ const DECISIONS: Record<string, [kind: string, words: string]> = {
   decide_queue_proposal: ["queue", "You decided the order of"],
   accept_prompt_change_hunks: ["edits", "You accepted edits of"],
   decline_prompt_change_proposal: ["edits", "You rejected edits of"],
+  reject_inbox_item: ["go", "You rejected work of"],
 };
 
 /** CTL-FR-FCTC: a decision that names its card is recorded, and its item leaves the inbox. */

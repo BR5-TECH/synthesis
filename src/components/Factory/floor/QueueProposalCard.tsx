@@ -3,8 +3,8 @@
  * (`FFL-factory-floor.md` FFL-FR-KHTZ, FFL-FR-AQVJ, FFL-FR-ZZHR, FFL-FR-NPYF).
  *
  * **Accept** previews the change first and shows its effect on the order and
- * the new overlaps; **Confirm** then accepts the whole proposal. **Reject**
- * writes nothing to the plan. **Discuss** puts a quote of the title in the
+ * the new overlaps; **Confirm** then accepts the whole proposal. **Reject…**
+ * asks why (DCC-FR-FMRI) and writes nothing to the plan. **Discuss** puts a quote of the title in the
  * reply composer. The card is the card of the discussion column
  * (DDS-FR-BRHN) with the three-letter chip of DDS-FR-MCUP.
  */
@@ -16,8 +16,9 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactorySurface, QueuePreview, QueueProposal } from "../../../types";
+import { RejectReason } from "../../RejectReason";
 import { TypeChip } from "../../TaskDiscussion/stream/TypeChip";
-import type { DecisionContext } from "../../../types/conversation";
+import { withReason, type DecisionContext } from "../../../types/conversation";
 import { changeFacts, changeTitle, previewLines, STALE_CARD } from "./floorModel";
 
 export interface QueueProposalCardProps {
@@ -40,6 +41,7 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
   const [preview, setPreview] = useState<{ answer: QueuePreview; revision: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
   const title = changeTitle(proposal.change, label);
 
   // FFL-FR-ZZHR: a preview of an older plan is stale, so it goes and the card says so.
@@ -68,13 +70,13 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
   };
 
   // FFL-FR-AQVJ / FFL-FR-ZZHR / FFL-FR-NPYF.
-  const decide = async (decision: "accept" | "reject") => {
+  const decide = async (decision: "accept" | "reject", reason = "") => {
     // FOR-FR-UTFO: Confirm sends the revision of the preview; Reject sends the revision of now.
     const revision = decision === "accept" && preview ? preview.revision : planRevision;
     setBusy(true);
     setNotice(null);
     try {
-      await api.decideQueueProposal(proposal.id, decision, revision, decidedAt);
+      await api.decideQueueProposal(proposal.id, decision, revision, withReason(decidedAt, reason));
       logInfo(["frontend"], "queue proposal decided", { surface, decision, outcome: "decided" });
       showFactoryDone(decision === "accept" ? "Proposal accepted" : "Proposal rejected");
       setPreview(null);
@@ -116,30 +118,39 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
           {notice}
         </p>
       )}
-      <div className="fac-qp__actions">
-        {preview ? (
-          <>
-            <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("accept")}>
-              Confirm
-            </button>
-            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setPreview(null)}>
-              Cancel
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void accept()}>
-              Accept
-            </button>
-            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void decide("reject")}>
-              Reject
-            </button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => onDiscuss(`> ${title}\n\n`)}>
-              Discuss
-            </button>
-          </>
-        )}
-      </div>
+      {rejecting ? (
+        <RejectReason
+          effect="The order of the work stays as it is."
+          busy={busy}
+          onReject={(reason) => void decide("reject", reason)}
+          onCancel={() => setRejecting(false)}
+        />
+      ) : (
+        <div className="fac-qp__actions">
+          {preview ? (
+            <>
+              <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("accept")}>
+                Confirm
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setPreview(null)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void accept()}>
+                Accept
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setRejecting(true)}>
+                Reject…
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => onDiscuss(`> ${title}\n\n`)}>
+                Discuss
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

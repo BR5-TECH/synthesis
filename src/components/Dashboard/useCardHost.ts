@@ -38,7 +38,7 @@ export function useCardHost({
   onShow: (thing: SideThing) => void;
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
-  onSay: (text: string) => void;
+  onSay: (text: string, discussionId: string) => unknown;
   /** Called after the core took a decision of a card. */
   onDecided?: () => void;
 }): CardHost {

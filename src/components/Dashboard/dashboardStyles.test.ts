@@ -24,6 +24,16 @@ describe("the layout of the Dashboard", () => {
     for (const part of [".fac-tasks__list", ".fac-run__rail", ".page-ruler"]) expect(value(`.dash-side ${part}`, "display"), part).toBe("none");
   });
 
+  it("DSH-FR-YDRX: a quiet row is grey, with no border and no ground, and two of them stand close", () => {
+    for (const row of [".dash-quiet", ".dash-decisions", ".dash-dream", ".dash-event"]) {
+      expect(value(row, "color"), row).toBe("var(--fg-3)");
+      for (const prop of ["background", "border"]) expect(value(row, prop), row).toBeNull();
+    }
+    expect(value(".dash-quiets", "gap")).toBe("var(--sp-1)");
+    // The token has 4.15:1 on the canvas of the dark theme.
+    expect(css).toMatch(/\[data-theme="dark"\] :is\(\.dash-page, \.dash-talk\) \{ --fg-3: /);
+  });
+
   it("DSH-FR-HRTU: nothing in the page makes the tab around it scroll", () => {
     expect(value(".dash-page", "overflow")).toBe("clip");
     expect(value(".dash-talk .comment-card__messages", "position")).toBe("relative");

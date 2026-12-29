@@ -37,6 +37,7 @@ const KNOWN = new Set([
   "set_factory_settings",
   "list_factory_inbox",
   "accept_inbox_recommendations",
+  "reject_inbox_item",
   "load_factory_spend",
   "set_factory_limit",
   "load_hld_index",
@@ -122,6 +123,11 @@ describe("Factory command wrappers", () => {
       "accept_inbox_recommendations",
       () => factory.acceptInboxRecommendations([{ id: "hld_hunk:p1", answer: "accept", basis: "b" }]),
       { items: [{ id: "hld_hunk:p1", answer: "accept", basis: "b" }] },
+    ],
+    [
+      "reject_inbox_item",
+      () => factory.rejectInboxItem("go:f1", "b", { inboxId: "go:f1", reason: "Done." }),
+      { id: "go:f1", basis: "b", decidedAt: { inboxId: "go:f1", reason: "Done." } },
     ],
     [
       "load_factory_spend",

@@ -138,6 +138,22 @@ fn entries_are_cut_listed_between_two_instants_and_never_fail_a_decision() {
     ] {
         assert_eq!(between(all.clone(), from, to).len(), count, "{name}");
     }
+    // CTL-FR-GRPW: the surface gets each entry with its group beside its own fields.
+    let listed = list_decisions_impl(&w.h.handle(), "2026", None).unwrap();
+    let wire = serde_json::to_value(&listed[0]).unwrap();
+    assert_eq!(
+        (&wire["words"], &wire["group"]["title"]),
+        (&entry.words.clone().into(), &entry.subject.name.clone().into())
+    );
+
+    // CTL-FR-IXTQ: a mark gives its decisions to the surface.
+    let days = serde_json::to_value(load_timeline_impl(&w.h.handle()).unwrap()).unwrap();
+    let marks = days.as_array().unwrap().iter().flat_map(|d| d["marks"].as_array().unwrap());
+    let made = marks.map(|m| &m["decisions"]).find(|d| !d.as_array().unwrap().is_empty()).unwrap();
+    let (id, words) = (&entry.id, &entry.words);
+    let expected =
+        serde_json::json!([{ "entryId": id, "at": entry.at, "words": words, "commentId": null }]);
+    assert_eq!(*made, expected);
 
     let app = w.h.handle();
     w.h.close();
@@ -178,4 +194,55 @@ fn a_decision_names_the_person_who_made_it() {
     let logs = crate::logging::BUFFER.query(&Default::default(), None, 5_000).unwrap().records;
     assert!(logs.iter().any(|record| record.message == "decision of the author recorded"));
     assert!(!serde_json::to_string(&logs).unwrap().contains("github.com/7"));
+}
+
+// CTL-FR-YLZL, DCC-FR-BFIX: a refusal keeps the reason of the author, and the agent of the
+// card reads it on one line. With no reason, neither of them has one.
+#[test]
+fn a_refusal_keeps_the_reason_of_the_author() {
+    let lead = crate::conversation::answering::DECIDED_LEAD;
+    for (given, told) in [
+        (
+            Some("Done\nalready."),
+            "- The author dismissed the follow-up Cache. The reason of the author: \"Done already.\"",
+        ),
+        (None, "- The author dismissed the follow-up Cache"),
+    ] {
+        let w = world();
+        w.say("card", &gerald(), "2026-01-01T09:01:00Z", "This follow-up.");
+        let place = Place {
+            inbox_id: Some("follow_up:r1:f1".into()),
+            reason: given.map(str::to_string),
+            ..Place::comment(&w.id, "card")
+        };
+        let words = "You dismissed the follow-up Cache";
+        let decided =
+            Decided::new(DecisionKind::FollowUp, DecisionSubject::project(), words, place);
+        let entry = record_author_decision(&w.h.handle(), decided.refused_if(true)).unwrap();
+        assert_eq!(entry.reason.as_deref(), given);
+        assert_eq!(read(&w.store()), [entry]);
+        let thread = w.conversation();
+        let line = &thread.comments.iter().find(|c| c.body.starts_with(lead)).unwrap().body;
+        assert_eq!(*line, format!("{lead}\n\n{told}"));
+    }
+}
+
+// CTL-FR-FCTC, CTL-FR-YLZL: the argument `decidedAt`, as each surface sends it.
+#[test]
+fn a_place_reads_each_part_that_a_surface_names() {
+    let some = |text: &str| Some(text.to_string());
+    for (sent, place) in [
+        (
+            serde_json::json!({ "reason": "Done." }),
+            Place { reason: some("Done."), ..Place::default() },
+        ),
+        (
+            serde_json::json!({ "inboxId": "i", "reason": "Done." }),
+            Place { inbox_id: some("i"), reason: some("Done."), ..Place::default() },
+        ),
+        (serde_json::json!({ "discussionId": "d", "commentId": "c" }), Place::comment("d", "c")),
+    ] {
+        let context: crate::conversation::DecisionContext = serde_json::from_value(sent).unwrap();
+        assert_eq!(Place::from(Some(context)), place);
+    }
 }

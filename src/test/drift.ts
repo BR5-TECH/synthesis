@@ -68,18 +68,18 @@ export function checkOf(differences: DriftDifference[], over: Partial<DriftCheck
 }
 
 /**
- * The commands of the core. An answer moves a difference to the state that the
- * test gives in `becomes`, so no rule of the core is copied here.
+ * The commands of the core. An answered difference is `decided`, or it is in the
+ * state that the test gives in `becomes`, so no rule of the core is copied here.
  */
 export function driftCore(first: DriftCheck) {
   const core = {
     check: first,
-    /** What an answered difference becomes. */
-    becomes: { design: "to_plan", built: "decided", keep: "kept" } as Partial<Record<string, DriftDifference["state"]>>,
+    /** What an answered difference becomes, by its id. */
+    becomes: {} as Record<string, DriftDifference["state"]>,
     /** The refusals of the next call, by difference. */
     refuse: {} as Record<string, { code: string; message: string }>,
-    /** The state of the planned work after `plan_drift_work`. */
-    planned: "planned" as DriftDifference["state"],
+    /** The list of `list_drift_checks`, beside this check. */
+    others: [] as DriftCheck["summary"][],
     change(id: string, over: Partial<DriftDifference>) {
       const { summary, parts, differences } = core.check;
       const { open: _open, toPlan: _toPlan, parts: _parts, ...rest } = summary;
@@ -94,8 +94,7 @@ export function driftCore(first: DriftCheck) {
           const answers = args.answers as DriftAnswerInput[];
           const out = answers.map(({ id }) => outcome(id));
           for (const { id, answer } of answers) {
-            const state = core.becomes[answer];
-            if (!core.refuse[id] && state) core.change(id, { state, answer, decidedAt: "2026-12-28T11:00:00Z" });
+            if (!core.refuse[id] && answer !== "later") core.change(id, { state: core.becomes[id] ?? "decided", answer, decidedAt: "2026-12-28T11:00:00Z" });
           }
           core.refuse = {};
           return out;
@@ -110,11 +109,11 @@ export function driftCore(first: DriftCheck) {
           return core.check;
         case "plan_drift_work": {
           const work = core.check.differences.filter((d) => d.state === "to_plan");
-          for (const { id } of work) core.change(id, { state: core.planned });
+          for (const { id } of work) core.change(id, { state: "planned" });
           return { planned: work.length };
         }
         case "list_drift_checks":
-          return { checks: [core.check.summary], specifications: [] };
+          return { checks: [...core.others, core.check.summary], specifications: [] };
         case "start_drift_check":
           return { ...core.check.summary, id: "dc2", continues: args.continues, state: "waiting" };
         default:

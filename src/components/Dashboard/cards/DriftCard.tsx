@@ -7,7 +7,7 @@ import { useRef } from "react";
 
 import * as api from "../../../api";
 import { cliVendorName } from "../../../cliVendors";
-import { askDriftFocus, checkNextPart, stopDrift, undoDifferences, useDrift, useNextCheck } from "../../../state/driftChecks";
+import { askDriftFocus, checkNextPart, stopDrift, undoDifferences, useDrift } from "../../../state/driftChecks";
 import { editsOf, openTotal, undoable } from "../../../state/driftRules";
 import { runsRemovedByDiscard } from "../../../state/graduation";
 import type { DriftCheck, GraduationQueue } from "../../../types";
@@ -65,7 +65,6 @@ function DecidedLine({ check, host }: { check: DriftCheck; host: CardHost }) {
     askDriftFocus(checkId);
     host.onShow({ kind: "drift", checkId });
   };
-  useNextCheck(id, parts.left > 0);
   return (
     <>
       <QuietLine

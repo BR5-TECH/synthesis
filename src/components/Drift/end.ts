@@ -34,12 +34,12 @@ export function endOf(check: DriftCheck, view: Pick<DriftView, "step" | "isChose
     return { title: "The work has no plan yet", lead: `${agent} made no proposal from it. Try again, or say in the conversation what you want.`, plans: true };
   }
   if (summary.parts.total > 0 && check.parts.every((part) => part.state === "waiting" || part.state === "not_checked")) {
-    return { title: "The check compared nothing", lead: partsWords(summary) };
+    return { title: "The check compared nothing", lead: "" };
   }
   if (summary.parts.total === 0) return { title: "The check compared nothing", lead: "It ended before the agent divided the work into parts." };
   const planned = differences.filter((d) => d.state === "planned").length;
   return {
     title: `The HLD is true ${differences.length > 0 ? "again " : ""}for what was checked`,
-    lead: `${planned > 0 ? `${count(planned, "thing")} to build ${planned === 1 ? "is" : "are"} in the proposal of ${agent}. ` : ""}${partsWords(summary)}`,
+    lead: `${planned > 0 ? `${count(planned, "thing")} to build ${planned === 1 ? "is" : "are"} in the proposal of ${agent}. ` : ""}${summary.parts.left > 0 ? "" : partsWords(summary)}`,
   };
 }

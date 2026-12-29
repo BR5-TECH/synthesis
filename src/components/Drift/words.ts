@@ -27,7 +27,7 @@ export const LEADS: Readonly<Record<"old_text" | "missing_work", string>> = {
   missing_work: "I set what I would do, and why. Change what you see differently.",
 };
 
-/** DRV-FR-ACW: the decision, and how much text it changes. */
+/** DRV-FR-ZACW: the decision, and how much text it changes. */
 export function decisionWords({ decision, answers }: DriftDifference): string {
   const edits = answers.built.edits.length;
   return [decision ? `You decided this in ${decision.name}.` : null, edits > 1 ? `Changes ${edits} sentences.` : null].filter(Boolean).join(" ");

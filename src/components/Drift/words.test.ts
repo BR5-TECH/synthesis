@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkOf, differenceOf, partOf } from "../../test/drift";
 import type { DriftDecision, DriftDifference, DriftKind } from "../../types";
 import { endOf } from "./end";
-import { doneWords, notCheckedWords, partsWords, refusalWords, runningWords, titleOf, updateWords, workWords } from "./words";
+import { decisionWords, doneWords, notCheckedWords, partsWords, refusalWords, runningWords, titleOf, updateWords, workWords } from "./words";
 
 const old = (id: string, over: Partial<DriftDifference> = {}) => differenceOf(id, "old_text", over);
 const built = (over: Partial<DriftDifference["answers"]["built"]>) => {
@@ -20,6 +20,14 @@ describe("the words of the steps", () => {
     ["missing_work", 1, "The HLD promises 1 thing that is not built"],
   ])("DRV-FR-SHCD: %s with %i open", (step, open, words) => {
     expect(titleOf(step, open)).toBe(words);
+  });
+
+  it.each<[string, Partial<DriftDifference>, string]>([
+    ["one edit is not counted", {}, "You decided this in Pull requests."],
+    ["several edits are", built({ edits: [...edits, ...edits] }), "You decided this in Pull requests. Changes 2 sentences."],
+    ["a commit with no name", { decision: null }, ""],
+  ])("DRV-FR-ZACW: %s", (_name, over, words) => {
+    expect(decisionWords(old("a", over))).toBe(words);
   });
 
   it.each<[string, DriftDifference[], string, string]>([
@@ -87,6 +95,7 @@ describe("the page with nothing to ask", () => {
   it.each<[string, Parameters<typeof endOf>[0], Partial<Parameters<typeof endOf>[1]>, string]>([
     ["DRV-FR-ZFRP: each difference is decided", checkOf([done]), {}, "The HLD is true again for what was checked"],
     ["DRV-FR-ZFRP: nothing was found", checkOf([]), {}, "The HLD is true for what was checked"],
+    ["DRV-FR-ZFRP: the proposal is there", checkOf([old("a", { state: "planned" })]), { planning: "proposed" }, "The HLD is true again for what was checked"],
     ["DRV-FR-ZFRP: the agent plans", checkOf([old("a", { state: "planned" })]), { planning: "asked" }, "Gerald plans the work"],
     ["DRF-FR-CWCD: the turn made no proposal", checkOf([old("a", { state: "to_plan" })]), { planning: "failed" }, "The work has no plan yet"],
     ["DRV-FR-VPAJ: something waits for later", checkOf([old("a"), old("b")]), { later: new Set(["a", "b"]) }, "You left 2 for later"],

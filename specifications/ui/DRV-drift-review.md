@@ -25,7 +25,7 @@ Where the author decides about the differences of a drift check (per `../core/DR
 ### Your call
 10. **DRV-FR-JBEV** This step shows one difference at a time: its position, its question as the title, its statement, and its two answers, each one with its label and what follows from it. Activating an answer decides the difference and shows the next one.
 11. **DRV-FR-ZRJK** A recommendation stands under the answers as one sentence of the agent with its reason. No answer is selected at first.
-12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the specification, and the code, each one with a link that opens its place. It is closed at first. An open row of `Old text` has the same link. In `Missing work`, activating the statement of a row opens its quotes.
+12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the specification, and the code, each one with a link that names its file and its line and opens the file, and an HLD file at its feature. It is closed at first. An open row of `Old text` has the same link. In `Missing work`, activating the statement of a row opens its quotes.
 13. **DRV-FR-BCEY** The foot holds **Decide later** and **Both can stay…**, which asks for a reason that can stay empty and answers `keep`.
 
 ### The end

@@ -15,7 +15,6 @@ import {
   refreshDrift,
   undoDifferences,
   useDrift,
-  useNextCheck,
   type DriftView,
 } from "../../state/driftChecks";
 import { openIn, openTotal, positionOf, stepsOf } from "../../state/driftRules";
@@ -26,7 +25,7 @@ import { MissingWorkActs, MissingWorkRows } from "./MissingWork";
 import { OldTextActs, OldTextRows } from "./OldText";
 import { Link } from "./parts";
 import { useDriftSubject } from "./useDriftSubject";
-import { LEADS, notCheckedWords, runningWords, STEP_NAMES, titleOf } from "./words";
+import { LEADS, notCheckedWords, partsWords, runningWords, STEP_NAMES, titleOf } from "./words";
 import { Question, QuestionActs } from "./YourCall";
 
 export interface DriftPageProps {
@@ -72,7 +71,6 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
     if (plansNow) void planDrift(checkId);
   }, [plansNow, checkId]);
   const hasNext = check !== null && !isRunning && check.summary.parts.left > 0;
-  useNextCheck(checkId, hasNext && !isAsking);
 
   if (!check) {
     return (
@@ -103,6 +101,8 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
     onShowCheck(id);
   };
   const lines = notCheckedWords(check.parts);
+  /** The rows of the step, without the ones that moved to Your call. */
+  const own = rows.filter((d) => d.kind === step).length;
   const plan = (kind: "primary" | "ghost") => (
     <button type="button" className={`btn btn--${kind}`} disabled={view.isBusy || view.planning === "sending"} onClick={() => void planDrift(checkId)}>
       Plan the work
@@ -154,7 +154,7 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
               <p className="drift__lead">
                 {openIn(check, step).length > 0 && LEADS[step]}
                 {/* DRV-FR-SHCD. */}
-                {openIn(check, step).length > rows.length && ` The first ${rows.length} show here.`}
+                {openIn(check, step).length > own && ` The first ${own} show here.`}
               </p>
               {step === "old_text" ? (
                 <OldTextRows id={checkId} view={view} rows={rows} onShowFile={onShowFile} />
@@ -193,9 +193,12 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
           {isAsking && step === "your_call" && <QuestionActs key={rows[0].id} id={checkId} view={view} difference={rows[0]} />}
           {(offersPlan || end?.plans) && plan(isAsking ? "ghost" : "primary")}
           {end && hasNext && (
-            <button type="button" className={`btn btn--${offersPlan || end.plans ? "default" : "primary"}`} disabled={view.isBusy} onClick={() => void next()}>
-              Check the next part
-            </button>
+            <>
+              <button type="button" className={`btn btn--${offersPlan || end.plans ? "default" : "primary"}`} disabled={view.isBusy} onClick={() => void next()}>
+                Check the next part
+              </button>
+              <span className="drift__note">{partsWords(check.summary)}</span>
+            </>
           )}
         </div>
       </footer>

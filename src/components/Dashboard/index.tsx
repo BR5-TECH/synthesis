@@ -39,7 +39,7 @@ import { headOf } from "../Conflicts/model";
 import { useConflictAgent } from "../Conflicts/useConflictAgent";
 import { conflictOpener, showConflicts } from "../../state/conflictRoutes";
 import { useConflicts } from "../../state/conflicts";
-import { askDriftFocus, endDriftPlan, readDrift, useDriftGone } from "../../state/driftChecks";
+import { askDriftFocus, endDriftPlan, useDriftGone, waitsForPlan } from "../../state/driftChecks";
 import { DriftPage } from "../Drift/DriftPage";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
@@ -425,9 +425,11 @@ export function Dashboard({
     const path = edits?.kind === "promptProposal" ? edits.path : createdDocuments(last)[0];
     const plan = last.attachments.find((a) => a.kind === "mapPlanProposal" && !a.update);
     // DRV-FR-ZFRP: the plan of the work of a drift check opens in the place of its page.
-    if (plan?.kind === "mapPlanProposal" && threadId && side?.kind === "drift" && ["sending", "asked"].includes(readDrift(side.checkId).planning)) {
+    // The agent can also put the work into a proposal that is there already.
+    const work = last.attachments.find((a) => a.kind === "mapPlanProposal");
+    if (work?.kind === "mapPlanProposal" && threadId && side?.kind === "drift" && waitsForPlan(side.checkId)) {
       endDriftPlan(side.checkId);
-      openSide({ kind: "proposal", discussionId: threadId, proposalId: plan.proposalId });
+      openSide({ kind: "proposal", discussionId: threadId, proposalId: work.proposalId });
       return;
     }
     const asked = comments[comments.length - 2];

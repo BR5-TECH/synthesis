@@ -17,6 +17,9 @@ import { flushLogs, resetLogBufferForTest } from "../../logging";
 import { resetDriftChecksForTest } from "../../state/driftChecks";
 import { currentMainBranchWrite, resetMainBranchWriteForTest, settleMainBranchWrite } from "../../state/mainBranchWrite";
 import { readMessageSubject, setMessageSubject } from "../../state/messageSubject";
+import { configureDriftShell } from "../../state/driftFiles";
+import { configureFactoryShell, type FactoryShellRoutes } from "../../state/factoryTabs";
+import { FactoryTabSurface } from "../Factory/tabs/FactoryTabView";
 import { checkOf, differenceOf, driftCore, partOf } from "../../test/drift";
 import { mainGuard, scriptedReads } from "../../test/mainBranchWriteFixtures";
 import type { DriftCheck, DriftDifference } from "../../types";
@@ -49,7 +52,12 @@ beforeEach(() => {
     return answer === undefined ? Promise.reject(new Error(`unexpected ${cmd}`)) : Promise.resolve(answer);
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  configureDriftShell(null);
+  configureFactoryShell(null);
+});
+const changed = () => handlers.get("drift-changed")?.({ payload: { checkId: "dc1", running: false, open: 0 } });
 
 async function show(check: DriftCheck, sent?: number) {
   core = driftCore(check);
@@ -93,6 +101,47 @@ describe("Old text", () => {
     await press("Update the HLD in 1 place");
     expect(answers()).toEqual([[{ id: "b", answer: "built", basis: "basis b" }]]);
     expect(await title("Question a?")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-ZACW: four edits show two at first, and an added text names its heading", async () => {
+    const { answers: both } = old("a");
+    const edits = ["One.", "Two.", "Three.", "Four."].map((next, i) => ({ path: "docs/HLD.md", heading: i === 0 ? "Refunds" : null, old: i === 0 ? "" : "Old.", new: next }));
+    await show(checkOf([old("a", { answers: { ...both, built: { ...both.built, edits } } })]));
+    expect(screen.getByText("New under Refunds")).toBeInTheDocument();
+    expect(screen.getByTestId("drift-row")).not.toHaveTextContent("Three");
+    await press("Show the other 2");
+    expect(screen.getByTestId("drift-row")).toHaveTextContent("Three");
+  });
+
+  it("PCR-FR-14: a text that is not saved reaches the disk before the edits, and without that nothing is sent", async () => {
+    const saveFile = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    configureDriftShell({ saveFile });
+    await show(checkOf([old("a")]));
+    await press("Update the HLD in 1 place");
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be saved");
+    expect(answers()).toEqual([]);
+    await press("Update the HLD in 1 place");
+    await waitFor(() => expect(answers()).toHaveLength(1));
+    expect(saveFile).toHaveBeenLastCalledWith("docs/HLD.md");
+  });
+
+  it("DRV-FR-SHCD, DRF-FR-VBVF: a read that is older than the act brings no answered row back", async () => {
+    await show(checkOf([...Array.from({ length: 10 }, (_, i) => old(`o${i + 1}`)), old("next")]));
+    const before = core.check;
+    let late: (check: DriftCheck) => void = () => {};
+    const usual = invokeMock.getMockImplementation()!;
+    let isHeld = true;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown>) => {
+      if (cmd !== "read_drift_check" || !isHeld) return usual(cmd, args);
+      isHeld = false;
+      return new Promise((resolve) => (late = resolve));
+    });
+    changed();
+    await press("Update the HLD in 10 places");
+    await waitFor(() => expect(screen.getAllByTestId("drift-row")).toHaveLength(1));
+    late(before);
+    await waitFor(() => expect(button("Update the HLD in 1 place")).toBeEnabled());
+    expect(screen.getByTestId("drift-row")).toHaveTextContent("Statement next.");
   });
 
   it("DRV-FR-QITE: where each row moved, Continue goes on and answers nothing", async () => {
@@ -141,14 +190,23 @@ describe("Missing work", () => {
     // DRV-FR-PFOO: the author opens the step again.
     await press(/Missing work/);
     expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+    // DRV-FR-APTU: the core gets the decided ones alone, and each row is back.
+    await press("Undo");
+    expect(calls("undo_drift")).toEqual([{ checkId: "dc1", ids: ["m", "n"] }]);
+    expect(await title("The HLD promises 3 things that are not built")).toBeInTheDocument();
   });
 
   it("DRV-FR-ZLVO: the statement opens what each level says, with a link for each place", async () => {
+    const openFile = vi.fn();
+    configureFactoryShell({ openFile } as unknown as FactoryShellRoutes);
     await show(checkOf([miss("m")]));
     expect(screen.queryByTestId("drift-says")).toBeNull();
     await press("Statement m.");
     const says = screen.getByTestId("drift-says");
     expect(says).toHaveTextContent("HLDThe author merges by hand.FA-1 in HLD.md, line 12SpecificationSays nothing about it.Codeopen_pull_request();finish.rs, line 8");
+    await press("FA-1 in HLD.md, line 12");
+    await press("finish.rs, line 8");
+    expect(openFile.mock.calls).toEqual([["docs/HLD.md"], ["src/finish.rs"]]);
   });
 });
 
@@ -197,21 +255,39 @@ describe("Your call", () => {
 describe("the end", () => {
   it("DRV-FR-ZFRP: the page plans the work on its own one time, and offers it again where no proposal came", async () => {
     await show(checkOf([call("a")]));
+    core.becomes = { a: "to_plan" };
     await press(/^Build it/);
     expect(await title("Gerald plans the work")).toBeInTheDocument();
     expect(calls("plan_drift_work")).toEqual([{ checkId: "dc1" }]);
     // DRF-FR-CWCD: the turn ended with no proposal.
     core.change("a", { state: "to_plan" });
-    handlers.get("drift-changed")?.({ payload: { checkId: "dc1", running: false, open: 0 } });
+    changed();
     expect(await title("The work has no plan yet")).toBeInTheDocument();
     expect(calls("plan_drift_work")).toHaveLength(1);
     await press("Plan the work");
     await title("Gerald plans the work");
     expect(calls("plan_drift_work")).toHaveLength(2);
+    // The proposal is there, so the page waits for nothing, wherever the author reads it.
+    handlers.get("map-plan-proposals-changed")?.({ payload: { discussionId: "floor" } });
+    expect(await title("The HLD is true again for what was checked")).toBeInTheDocument();
+    expect(screen.getByText(/1 thing to build is in the proposal of Gerald\./)).toBeInTheDocument();
+  });
+
+  it("DRV-FR-VPAJ: the last step offers the plan also while it asks, and only where something waits in another step", async () => {
+    await show(checkOf([miss("m", { recommended: null }), miss("n", { state: "to_plan" }), call("c"), call("d")]));
+    await press("Continue");
+    await title("Question c?");
+    await press("Plan the work");
+    expect(calls("plan_drift_work")).toHaveLength(1);
+    cleanup();
+    resetDriftChecksForTest();
+    await show(checkOf([miss("n", { state: "to_plan" }), call("c"), call("d")]));
+    expect(screen.queryByRole("button", { name: "Plan the work" })).toBeNull();
   });
 
   it("DRV-FR-VPAJ: with a difference for later, the last step offers the plan and starts none", async () => {
     await show(checkOf([miss("m"), miss("n", { recommended: null })]));
+    core.becomes = { m: "to_plan" };
     await press("Continue");
     expect(await title("You left 1 for later")).toBeInTheDocument();
     expect(calls("plan_drift_work")).toEqual([]);
@@ -219,24 +295,31 @@ describe("the end", () => {
     await waitFor(() => expect(calls("plan_drift_work")).toHaveLength(1));
   });
 
-  it("DRV-FR-CFBP, DRV-FR-ZFRP: while the check works, the page shows what is found and plans nothing", async () => {
+  it("DRV-FR-CFBP, DRV-FR-ZFRP: while the check works, the page shows what is found, and it plans the work at the end", async () => {
     await show(checkOf([call("a")], { state: "running" }, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
     expect(screen.getByText("Comparing Trust now, part 2 of 2")).toBeInTheDocument();
+    core.becomes = { a: "to_plan" };
     await press(/^Build it/);
     expect(await title("Nothing waits for you now")).toBeInTheDocument();
     expect(calls("plan_drift_work")).toEqual([]);
     expect(screen.queryByRole("button", { name: "Check the next part" })).toBeNull();
+    core.check = checkOf(core.check.differences);
+    changed();
+    await title("Gerald plans the work");
+    expect(calls("plan_drift_work")).toHaveLength(1);
   });
 
-  it("DRV-FR-TJEM: Check the next part continues this check and opens the new one, and a second click starts no other", async () => {
+  it("DRV-FR-TJEM: Check the next part continues this check and opens the new one, also where one was started before", async () => {
     await show(checkOf([old("a", { state: "decided" })], {}, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
     expect(await title("The HLD is true again for what was checked")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 parts is checked, and 1 is left.")).toBeInTheDocument();
     await press("Check the next part");
     await waitFor(() => expect(onShowCheck).toHaveBeenCalledWith("dc2"));
     expect(calls("start_drift_check")).toEqual([{ request: null, continues: "dc1" }]);
+    // The agent can start it too, and no event tells this page.
+    core.others = [{ ...core.check.summary, id: "dc7", continues: "dc1" }];
     await press("Check the next part");
-    await waitFor(() => expect(onShowCheck).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onShowCheck).toHaveBeenLastCalledWith("dc7"));
     expect(calls("start_drift_check")).toHaveLength(1);
   });
 });
@@ -269,10 +352,11 @@ describe("the other states", () => {
 
   it("DRV-FR-KMMA: an act that fails as a whole keeps the question and says why", async () => {
     await show(checkOf([call("a")]));
-    invokeMock.mockImplementationOnce(() => Promise.reject({ code: "io", message: "The disk is full." }));
+    const usual = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown>) => (cmd === "decide_drift" ? Promise.reject({ code: "io", message: "The disk is full." }) : usual(cmd, args)));
     await press("Decide later");
     expect(await screen.findByRole("alert")).toHaveTextContent("The disk is full.");
-    expect(await title("Question a?")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Question a?" })).toHaveFocus());
   });
 
   it("DRV-FR-ZKWM: the open difference is the subject beside the composer, also after a message, and never over a choice of the author", async () => {
@@ -292,9 +376,30 @@ describe("the other states", () => {
     expect(readMessageSubject()).toBe(own);
   });
 
-  it("DRV-FR-ZKWM: in its tab, the page sets no subject", async () => {
-    await show(checkOf([old("a")]));
+  it("DRV-FR-KMMA, DRV-FR-APTU: a refused Undo says why, and the answer stands", async () => {
+    await show(checkOf([call("a"), call("b")]));
+    await press(/^Drop it/);
+    await title("Question b?");
+    core.refuse = { a: { code: "text_changed", message: "The HLD text changed." } };
+    await press("Undo");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The HLD text changed.");
+    expect(await title("Question b?")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-EFCV, DRV-FR-ZFRP, DRV-FR-ZKWM, DRV-FR-TJEM: the tab shows the same page, names where the proposal comes, and goes on in the tab of the next check", async () => {
+    const [openTab, close] = [vi.fn(), vi.fn()];
+    configureFactoryShell({ openTab, close } as unknown as FactoryShellRoutes);
+    core = driftCore(checkOf([call("a")], {}, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
+    core.becomes = { a: "to_plan" };
+    render(<FactoryTabSurface target={{ kind: "drift", checkId: "dc1" }} />);
+    await title("Question a?");
+    // No composer stands beside it.
     expect(readMessageSubject()).toBeNull();
+    await press(/^Build it/);
+    expect(await screen.findByText(/The proposal comes in the conversation of the Dashboard\./)).toBeInTheDocument();
+    await press("Check the next part");
+    await waitFor(() => expect(openTab).toHaveBeenCalledWith({ kind: "drift", checkId: "dc2" }, "Drift"));
+    expect(close).toHaveBeenCalledWith({ kind: "drift", checkId: "dc1" });
   });
 
   it("DRV-FR-NKHV: an act logs its counts and its outcome, with no text", async () => {

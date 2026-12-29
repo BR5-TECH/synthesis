@@ -33,6 +33,7 @@ afterEach(cleanup);
 function hold(...differences: DriftDifference[]) {
   const core = driftCore(checkOf(differences));
   for (const cmd of ["read_drift_check", "decide_drift", "plan_drift_work", "list_drift_checks"]) backend.answers[cmd] = (args: Record<string, unknown>) => core.answer(cmd, args);
+  core.becomes = { a: "to_plan" };
   backend.comments = [said("me", "Is it still true?", 9), said("gerald", "I compare it.", 8, { attachments: [{ kind: "driftCheck", checkId: "dc1", request: "Is it still true?" }] } as never)];
 }
 const show = () =>
@@ -58,6 +59,8 @@ it("CMS-FR-DRQX, DRV-FR-EFCV, DRV-FR-ZFRP: the card of the message opens the pag
   await userEvent.click(await screen.findByRole("button", { name: "Start" }));
   const page = await side();
   expect(page).toHaveAttribute("data-kind", "drift");
+  // DCC-FR-VZRU.
+  expect(await screen.findByTestId("drift-shown")).toHaveTextContent("1 difference open at the right");
   const question = await within(page).findByRole("heading", { name: "Question a?" });
   await waitFor(() => expect(question).toHaveFocus());
   expect(within(page).getByRole("button", { name: "Open in a tab" })).toBeInTheDocument();
@@ -80,7 +83,7 @@ it("INB-FR-VRUM: the row in what waits opens the page, and a check that is gone 
   const row = await screen.findByTestId("inbox-row-drift:dc1");
   expect(row).toHaveTextContent("1 old text");
   await userEvent.click(row);
-  await waitFor(async () => expect(await side()).toHaveAttribute("data-kind", "drift"));
+  await waitFor(() => expect(screen.getByTestId("dashboard-side")).toHaveAttribute("data-kind", "drift"));
   // DSD-FR-BRPV.
   backend.answers.read_drift_check = refuse("unknown_check");
   backend.emit("drift-changed", { checkId: "dc1", running: false, open: 0 });

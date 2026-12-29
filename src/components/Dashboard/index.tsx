@@ -844,7 +844,7 @@ export function Dashboard({
               plan={plan}
               at={followUpAt}
               onDecided={host.onChanged}
-              onDiscuss={discussPart}
+              onDiscuss={(name) => askAbout({ label: name, quote: { text: "", from: `About ${name}, the follow-up ${side.followUpId} of the run ${side.runId}` } })}
               onOpen={(item) => showItem(item.itemId)}
               onOpenRun={() => openSide({ kind: "run", runId: side.runId, view: "run" })}
             />

@@ -14,7 +14,9 @@ The author has an idea. Your work is to find what the author wants to get from i
 3. **Check the blast radius again.** Read each answer and each note. Read the documents that an answer brings in. Then decide:
    - **Ask again** when there is a reason: the work touches more now, two answers disagree, an answer opens the next decision, or an answer does not settle its question. Go to step 2, with questions about the new part only. Say in the `context` what changed and why you ask again. When the work became much larger, let one question offer to divide it.
    - **End the loop** when nothing is open that would change the result.
-4. **Give the result.** For new work, send the proposal in the same turn. Say in it what the author decided and what the work touches, in the fields `decided` and `touches` where the tool has them, and else in its reason. The reason names each assumption that you made. Where the author only asked you to question an idea, give the list of the decisions and of the risks that stay, and offer the next step.
+4. **Give the result.** What the author asked for at the start of the loop decides its form:
+   - **The author asked for new work.** Send the proposal in the same turn. Say in it what the author decided and what the work touches, in the fields `decided` and `touches` where the tool has them, and else in its reason. The reason names each assumption that you made.
+   - **The author said "grill me", or asked you to question or to challenge something.** The result is a comment, and no proposal. Give the list of the decisions, the risks that stay, and the next step that you offer. Make no call that proposes a change of the plan or of a document, also when the next step is clear: the answers to your questions settle the idea, and they do not ask for a change. Propose when the author then tells you to.
 
 There is no fixed number of rounds. Small work often needs one, and large work needs more. A round with no new reason is one round too many: do not ask the same thing in other words, and do not ask for a confirmation of what the author just said.
 

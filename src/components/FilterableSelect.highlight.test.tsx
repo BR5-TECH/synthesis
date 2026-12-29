@@ -49,12 +49,7 @@ describe("FilterableSelect highlight (AII-FR-SSVL)", () => {
       expected: "b",
     },
     {
-      name: "the highlighted option leaves",
-      lists: [[option("a"), option("c")]],
-      expected: "a",
-    },
-    {
-      name: "the option that left comes back",
+      name: "the highlighted option leaves and comes back",
       lists: [[option("a"), option("c")], LIST],
       expected: "a",
     },

@@ -92,7 +92,8 @@ describe("TocControl", () => {
     fireEvent.keyDown(filter(), { key: "ArrowDown" });
 
     const moved = entry(2, "Notes", 20);
-    set([entry(1, "New", 0), entry(2, "Notes", 10), moved]);
+    // One new heading differs only in level, and one only in text.
+    set([entry(1, "Notes", 0), entry(2, "New", 5), entry(2, "Notes", 10), moved]);
     fireEvent.keyDown(filter(), { key: "Enter" });
     expect(outline.reveal).toHaveBeenCalledExactlyOnceWith(moved);
   });
@@ -165,7 +166,7 @@ describe("TocControl", () => {
     expect(options().map((o) => o.textContent)).toEqual(["Filtering", "Persistence of filters"]);
     expect(screen.getByTestId("toc-count")).toHaveTextContent("2 of 3 shown");
 
-    // The id of an entry is its index, which the filter never matches.
+    // The id of an entry holds its level, which the filter never matches.
     fireEvent.change(filter(), { target: { value: "2" } });
     expect(options()).toHaveLength(0);
 

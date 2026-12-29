@@ -56,7 +56,8 @@ export function ProposalCard({
 }: {
   proposal: MapPlanProposal;
   proposer: string | undefined;
-  item: OpenItem;
+  /** The open item, or null on a surface with no review (MPV-FR-DXRP). */
+  item: OpenItem | null;
 }) {
   const { store, host } = useMapPlan();
   const snap = store.snapshot();
@@ -71,10 +72,11 @@ export function ProposalCard({
   const read = plan?.readReadyEffect;
   const sets = statusOf(view);
   const waits = status === "pending";
+  const itemId = item?.itemId ?? null;
   useEffect(() => {
-    if (waits && sets !== null) read?.(item.itemId);
-  }, [waits, sets, read, item.itemId]);
-  const effect = plan?.readyEffect(item.itemId);
+    if (waits && sets !== null && itemId !== null) read?.(itemId);
+  }, [waits, sets, read, itemId]);
+  const effect = itemId === null ? undefined : plan?.readyEffect(itemId);
   const note = effect?.status === sets ? readyNote(effect) : undefined;
 
   const run = async (work: () => Promise<unknown>) => {
@@ -162,7 +164,7 @@ export function ProposalCard({
             type="button"
             className="btn btn--ghost btn--sm pp-card__review"
             onClick={() => {
-              item.beforeReview();
+              item?.beforeReview();
               host.showDelivery();
               store.openReview(proposal.discussionId, proposal.id);
             }}

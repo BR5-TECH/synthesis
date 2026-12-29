@@ -565,11 +565,29 @@ describe("the side", () => {
     expect(within(screen.getByTestId("proposal-card")).queryByRole("button", { name: "Go" })).toBeNull();
     await userEvent.click(screen.getByTestId("side-close"));
     expect(await within(screen.getByTestId("proposal-card")).findByRole("button", { name: "Go" })).toBeEnabled();
+    // A later comment of the same proposal takes the card, so there is one Go.
+    const changed = [{ kind: "mapPlanProposal", proposalId: "pp-1", update: { changed: 1, added: 0, withdrawn: 0 } }] as never;
+    backend.comments = [...backend.comments, said("gerald", "Changed.", -1, { attachments: changed })];
+    backend.emit("discussion-changed", backend.thread());
+    expect(await screen.findByTestId("proposal-card-earlier")).toHaveTextContent("Model lists");
+    expect(screen.getAllByTestId("proposal-card")).toHaveLength(1);
     backend.inbox = [inboxItem("i1", "go", { title: "Model lists", go: { scope: { kind: "package", discussionId: THREAD_ID, proposalId: "pp-1", rowKey: "f" }, approves: [], starts: [], withoutTask: 1 } as never })];
     backend.emit("factory-inbox-changed");
     act(() => requestDashboardAttention(true));
     await userEvent.click(await within(await screen.findByRole("complementary", { name: "Waits for you" })).findByRole("button", { name: "Review and go" }));
     expect(await screen.findByTestId("proposal-page")).toBeInTheDocument();
+  });
+
+  it("INB-FR-LFYP, DPR-FR-WVMJ: a proposal that another discussion holds opens its page, and no roadmap", async () => {
+    const row = { ...taskRow("t", "Node version", "Use one Node version."), fields: { name: "Node version", body: "Use one Node version.", item: { id: "f1", name: "Docs", kind: "feature" } } } as never;
+    backend.answers.list_map_plan_proposals = [proposal([row], { id: "pp-2", discussionId: "other" })];
+    backend.inbox = [inboxItem("i1", "go", { title: "Node version", proposalRef: { kind: "plan", id: "pp-2", discussionId: "other" } })];
+    renderPage();
+    act(() => requestDashboardAttention(true));
+    await userEvent.click(await within(await screen.findByRole("complementary", { name: "Waits for you" })).findByRole("button", { name: "Review" }));
+    expect(await screen.findByTestId("proposal-page")).toHaveTextContent("Use one Node version.");
+    expect(backend.calls("list_map_plan_proposals")).toContainEqual({ discussionId: "other" });
+    expect(backend.calls("open_factory_discussion").filter((c) => (c.target as { surface: string }).surface === "roadmap")).toEqual([]);
   });
 
   it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {

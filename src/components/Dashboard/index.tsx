@@ -20,6 +20,7 @@ import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocu
 import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
+import { showFactoryRefusal } from "../../state/factoryToasts";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
 import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
@@ -276,6 +277,20 @@ export function Dashboard({
     },
     [threadId, discussions],
   );
+  /** DPR-FR-WVMJ: a message to the agent in the discussion that holds the shown proposal. */
+  const sayIn = useCallback(
+    async (discussionId: string, text: string): Promise<boolean> => {
+      try {
+        await api.addComment({ discussionId, body: `@${agent} ${text}`, quotes: [], attachments: [] });
+        return true;
+      } catch (e) {
+        logWarn(["frontend"], "a message about a proposal was not sent", { code: factoryErrorCode(e) });
+        showFactoryRefusal("Message not sent", e);
+        return false;
+      }
+    },
+    [agent],
+  );
   const shownSide = view.side;
   const host = useCardHost({
     conversation,
@@ -429,26 +444,18 @@ export function Dashboard({
     (item: InboxItem) => {
       // INB-FR-HOTX: the panel is the place of the decision, and not a card.
       if (item.kind === "conflict") return showConflicts();
-      // INB-FR-LFYP: a proposal of this conversation has its page.
+      // INB-FR-LFYP: a proposal has its page, whatever discussion holds it.
       const scope = item.go?.scope;
-      const proposed =
-        scope?.kind === "package"
-          ? scope.discussionId === threadId && scope.proposalId
-          : hasNoCard(item) &&
-            comments.some((c) => c.attachments.some((a) => a.kind === "mapPlanProposal" && a.proposalId === item.proposalRef?.id)) &&
-            item.proposalRef?.id;
-      if (proposed && threadId) return openSide({ kind: "proposal", discussionId: threadId, proposalId: proposed });
-      if (hasNoCard(item)) {
-        routeFactory({ kind: "roadmap_proposal", itemId: null }, targets);
-        return;
-      }
+      if (scope?.kind === "package") return openSide({ kind: "proposal", discussionId: scope.discussionId, proposalId: scope.proposalId, rowKey: scope.rowKey });
+      const ref = item.proposalRef;
+      if (hasNoCard(item) && ref?.discussionId) return openSide({ kind: "proposal", discussionId: ref.discussionId, proposalId: ref.id });
       setCurrent({ inboxId: item.id, title: item.title, at: clock().getTime() });
       if (item.kind === "hld_hunk") openSide({ kind: "document", path: item.title });
       // DPR-FR-SVAH.
       if (item.kind === "follow_up" && item.runId && item.proposalRef) openSide({ kind: "follow_up", runId: item.runId, followUpId: item.proposalRef.id });
       requestAnimationFrame(() => page.current?.querySelector("[data-testid=current-card]")?.scrollIntoView?.({ block: "nearest" }));
     },
-    [targets, openSide, clock, comments, threadId],
+    [openSide, clock],
   );
   const waitingFor = useCallback(
     (itemId: string) =>
@@ -821,8 +828,8 @@ export function Dashboard({
               plan={plan}
               agent={agent}
               onDecided={host.onChanged}
-              onSay={ask}
-              onDiscuss={discussPart}
+              onSay={(text) => (side.discussionId === threadId ? (ask(text), Promise.resolve(true)) : sayIn(side.discussionId, text))}
+              onDiscuss={side.discussionId === threadId ? discussPart : null}
               onOpen={(item) => showItem(item.itemId)}
             />
           )}

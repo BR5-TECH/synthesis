@@ -9,8 +9,8 @@ import { rowTitle } from "../../../state/mapPlan/derive";
 import { changedRows, noteRead, useReadTexts } from "../../../state/mapPlan/readTexts";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryItem, FactoryState } from "../../../types";
-import { ActButtons, ActSentence, RejectForm } from "./Foot";
-import { count, partsOf, textOf, whenOf, type Part } from "./proposalModel";
+import { ActButtons, ActSentence, DiscussForm, RejectForm } from "./Foot";
+import { canLeaveOut, count, partsOf, textOf, whenOf, type Part } from "./proposalModel";
 import { ProposalPart } from "./ProposalPart";
 import { useProposalReview } from "./useProposalReview";
 
@@ -34,13 +34,16 @@ export function ProposalPage({
   plan: FactoryPlan | null;
   agent: string;
   onDecided: () => void;
-  onSay: (text: string) => void;
-  /** DPR-FR-KDNW: a part is the subject of the next message. */
-  onDiscuss: (name: string) => void;
+  /** Post a message of the author where the agent proposed this. It answers whether the message went. */
+  onSay: (text: string) => Promise<boolean>;
+  /** DPR-FR-KDNW: a part is the subject of the next message. Null for a proposal of another discussion (DPR-FR-WVMJ). */
+  onDiscuss: ((name: string) => void) | null;
   onOpen: (item: FactoryItem) => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
-  const review = useProposalReview({ discussionId, proposalId, factory, plan, onDecided, onSay });
+  const [about, setAbout] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const review = useProposalReview({ discussionId, proposalId, factory, plan, onDecided, onSay: (text) => void onSay(text) });
   const { proposal, held } = review;
   const body = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
@@ -64,7 +67,6 @@ export function ProposalPage({
     if (held && read === null) noteRead(held, textOf);
   }, [held, read]);
   const changedBefore = held ? changedRows(held, read, textOf) : new Map<string, string>();
-  const waiting = parts.filter((p) => p.row.state === "waiting");
   const changed = parts.filter((p) => changedBefore.has(p.key));
 
   if (!proposal || !held) {
@@ -95,6 +97,11 @@ export function ProposalPage({
       {review.state.error && (
         <p className="dash-proposal__line" data-tone="bad" role="alert">
           {review.state.error}
+        </p>
+      )}
+      {onDiscuss === null && (
+        <p className="dash-proposal__line" role="note">
+          {agent} proposed this in another discussion. Your messages here go to that discussion.
         </p>
       )}
       {changed.length > 0 && (
@@ -140,10 +147,10 @@ export function ProposalPage({
             factory={factory}
             kindOf={review.kindOf}
             busy={busy}
-            canLeaveOut={waiting.length > 1 && (part.level === "task" || parts.filter((p) => p.level === part.level && p.row.state === "waiting").length > 1)}
+            canLeaveOut={canLeaveOut(proposal, part)}
             onLeaveOut={() => review.leaveOut(part.key)}
             onTakeBack={() => review.takeBack(part.key)}
-            onDiscuss={() => onDiscuss(rowTitle(part.row))}
+            onDiscuss={() => (onDiscuss ?? setAbout)(rowTitle(part.row))}
             onOpen={onOpen}
           >
             {lists(part) && (
@@ -165,13 +172,26 @@ export function ProposalPage({
       </div>
       {(review.act !== "none" || review.state.stopped) && (
         <footer className="dash-proposal__foot">
-          {rejecting ? (
+          {about !== null ? (
+            <DiscussForm
+              key={about}
+              name={about}
+              busy={sending}
+              onCancel={() => setAbout(null)}
+              onSend={(text) => {
+                setSending(true);
+                void onSay(`About "${about}": ${text.trim()}`).then((ok) => {
+                  setSending(false);
+                  if (ok) setAbout(null);
+                });
+              }}
+            />
+          ) : rejecting ? (
             <RejectForm
               busy={busy}
               onCancel={() => setRejecting(false)}
               onReject={(reason) => {
-                review.reject(reason);
-                setRejecting(false);
+                void review.reject(reason).then((ok) => ok && setRejecting(false));
               }}
             />
           ) : (

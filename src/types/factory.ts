@@ -366,7 +366,7 @@ export interface InboxItem {
   featureIds: string[];
   runId: string | null;
   /** DIB-FR-PGHP: a follow-up names its id here. */
-  proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up"; id: string } | null;
+  proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up"; id: string; /** For a plan proposal alone. */ discussionId?: string | null } | null;
   /** DIB-FR-HYGC, DIB-FR-LREH: the name of the source of a request from outside. */
   from?: string | null;
   /** DIB-FR-HYGC: on a request question alone. */

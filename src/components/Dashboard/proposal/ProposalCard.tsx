@@ -12,7 +12,7 @@ import type { ProposalUpdateCounts } from "../../../types";
 import type { CardHost } from "../cards/DecisionCard";
 import { FoldedCard, OpenCard } from "../cards/CardParts";
 import { ActButtons, ActSentence, RejectForm } from "./Foot";
-import { count, headOf, partsOf, partState, resultOf, textOf, whenOf, type Part } from "./proposalModel";
+import { count, headOf, isDecided, partsOf, partState, resultOf, textOf, whenOf, type Part } from "./proposalModel";
 import { useProposalReview } from "./useProposalReview";
 
 export function PlanProposalCard({
@@ -66,7 +66,7 @@ export function PlanProposalCard({
     );
   }
   const shown = host.shownProposal === proposalId;
-  if (review.act === "none" && !review.state.stopped) {
+  if (isDecided(proposal, review.act) && !review.state.stopped) {
     const result = resultOf(proposal, host.state);
     return (
       <div className="dash-done" data-current={shown || undefined} data-testid="proposal-card-decided">
@@ -122,8 +122,7 @@ export function PlanProposalCard({
             busy={review.state.busy !== null}
             onCancel={() => setRejecting(false)}
             onReject={(reason) => {
-              review.reject(reason);
-              setRejecting(false);
+              void review.reject(reason).then((ok) => ok && setRejecting(false));
             }}
           />
         ) : (

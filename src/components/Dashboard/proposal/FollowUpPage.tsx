@@ -3,10 +3,13 @@
  * (`DPR-dashboard-proposal-review.md` DPR-FR-OZTN, DPR-FR-LKQE): its full text,
  * where it comes from, when it starts, and one decision.
  */
+import { useState } from "react";
+
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryItem, FactoryState } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
 import { itemName } from "../../Factory/tabs/tabModel";
+import { TextDiff } from "../../MapPlanProposal/BodyDiff";
 import { FollowUpActs, FollowUpSentence, startWords } from "./FollowUpActs";
 import { PartText } from "./PartText";
 import { STATUS_WORDS } from "./proposalModel";
@@ -35,6 +38,9 @@ export function FollowUpPage({
 }) {
   const review = useFollowUp({ runId, followUpId, factory, plan, at, onDecided });
   const { entry } = review;
+  // DPR-FR-OZTN: the first text that shows is the one that a change of the agent is compared with.
+  const [read, setRead] = useState<string | null>(null);
+  if (entry && read === null) setRead(entry.description);
   if (!entry) {
     return (
       <p className="dash-side__note" role="status">
@@ -85,7 +91,19 @@ export function FollowUpPage({
               <dd>{entry.reason}</dd>
             </div>
           </dl>
-          <PartText text={entry.description} />
+          {read !== null && read !== entry.description ? (
+            <>
+              <p className="dash-part__note" role="status">
+                The agent changed the text.{" "}
+                <button type="button" className="dash-link" onClick={() => setRead(entry.description)}>
+                  Show the text without marks
+                </button>
+              </p>
+              <TextDiff before={read} after={entry.description} />
+            </>
+          ) : (
+            <PartText text={entry.description} />
+          )}
         </section>
       </div>
       {open && (

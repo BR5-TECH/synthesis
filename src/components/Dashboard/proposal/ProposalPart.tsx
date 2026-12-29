@@ -175,7 +175,7 @@ export function ProposalPart({
         >
           <HeadingEdit row={row} />
           {row.kind !== "new_draft" && <EditableFields row={row} />}
-          {changes || row.kind === "create_milestone" ? <BodyDiffView row={row} /> : <TextEditor row={row} text={text} label={rowTitle(row)} />}
+          {changes || row.kind === "create_milestone" ? <BodyDiffView row={row} /> : <TextEditor key={textOf(agentRow)} row={row} text={text} label={rowTitle(row)} />}
         </EditContext.Provider>
       ) : (
         <>

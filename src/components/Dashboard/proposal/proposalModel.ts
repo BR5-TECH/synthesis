@@ -26,6 +26,23 @@ export interface Part {
   head: string | null;
 }
 
+/** DPR-FR-SEAJ: the new features and defects, each one after the ones that its tasks wait for. */
+function orderedItems(proposal: MapPlanProposal): MapPlanRow[] {
+  const left = proposal.rows.filter((row) => row.kind === "create_issue");
+  const featureOf = (key: string) => {
+    const row = proposal.rows.find((r) => r.key === key);
+    return row?.kind === "new_draft" ? row.fields.parentRow : undefined;
+  };
+  const before = new Map(left.map((item) => [item.key, new Set(orderedTaskRows(proposal, item.key).flatMap(rowsBefore).map(featureOf))]));
+  const ordered: MapPlanRow[] = [];
+  while (left.length > 0) {
+    // A loop of the order has no first item, so its items keep the proposal order.
+    const at = left.findIndex((item) => !left.some((other) => other !== item && before.get(item.key)?.has(other.key)));
+    ordered.push(...left.splice(Math.max(at, 0), 1));
+  }
+  return ordered;
+}
+
 /** DPR-FR-SEAJ: a milestone, then each feature with its tasks after it, then each other row. */
 export function partsOf(proposal: MapPlanProposal): Part[] {
   const parts: Part[] = [];
@@ -36,7 +53,7 @@ export function partsOf(proposal: MapPlanProposal): Part[] {
     parts.push(part);
   };
   const isMilestone = (row: MapPlanRow) => row.kind === "create_milestone" || row.kind === "modify_milestone";
-  const items = proposal.rows.filter((row) => row.kind === "create_issue");
+  const items = orderedItems(proposal);
   const numbered = items.length > 1;
   let at = 0;
   const putItem = (row: MapPlanRow) => {
@@ -167,6 +184,13 @@ export function leaveOutKeys(proposal: MapPlanProposal, key: string): string[] {
   return proposal.rows.map((r) => r.key).filter((k) => out.has(k));
 }
 
+/** DPR-FR-XRAV: whether something still waits after **Leave out**. A milestone holds its features, so it stays. */
+export const canLeaveOut = (proposal: MapPlanProposal, { key, level }: Part): boolean => {
+  if (level === "milestone") return false;
+  const out = leaveOutKeys(proposal, key);
+  return proposal.rows.some((r) => r.state === "waiting" && !out.includes(r.key) && r.kind !== "create_milestone");
+};
+
 /** DPR-FR-XRAV: the rows that come back with `key`: its feature, and what it waits for. */
 export function takeBackKeys(proposal: MapPlanProposal, key: string): string[] {
   const back = new Set<string>();
@@ -183,9 +207,7 @@ export function takeBackKeys(proposal: MapPlanProposal, key: string): string[] {
 
 /** The packages that a Go still has to do, in the order of the work. */
 export const openPackages = (proposal: MapPlanProposal): MapPlanRow[] =>
-  partsOf(proposal)
-    .filter((p) => p.level === "item" && packageOfRow(proposal, p.key) !== null && packageIsOpen(proposal, p.row))
-    .map((p) => p.row);
+  orderedItems(proposal).filter((row) => packageOfRow(proposal, row.key) !== null && packageIsOpen(proposal, row));
 
 /** DPR-FR-YBQI: the new tasks of a feature that the plan has, which wait or were just made. */
 export const looseTasks = (proposal: MapPlanProposal) =>
@@ -227,6 +249,9 @@ export function actOf(proposal: MapPlanProposal, state: FactoryState | null): Ac
   if (proposal.rows.some(isRetryable)) return "retry";
   return notInPlan(proposal, state).size > 0 ? "unpublished" : "none";
 }
+
+/** DPR-FR-OTYM: nothing is left to say or to do, so the card folds. A row that failed keeps it open. */
+export const isDecided = (proposal: MapPlanProposal, act: ActKind): boolean => act === "none" && !proposal.rows.some((r) => r.state === "failed");
 
 /** DPR-FR-ESGD: what the primary act does, after its bold name. */
 export function actSentence(

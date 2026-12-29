@@ -21,7 +21,7 @@ import { logInfo, logWarn } from "../../logging";
 import { openTaskTab } from "../../state/decompositionRoutes";
 import { graduationErrorMessage, splitTyped } from "../../state/graduation/messages";
 import { loadFactoryPlan } from "../../state/factoryPlan";
-import { originOf, waitsForOrigin } from "../../state/graduation/followUpOrigin";
+import { originIsKnown, originOf, waitsForOrigin } from "../../state/graduation/followUpOrigin";
 import { itemName } from "../Factory/tabs/tabModel";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { followUpEntryId, noteEntryId } from "../../state/graduation/runEntries";
@@ -201,7 +201,7 @@ export function RunNotes({ run, onChanged, onOpenTask, nowMs = Date.now() }: Run
     logInfo(["frontend"], "follow-up decision asked", { runId: run.id, followUpId: followUp.id, decision });
     perform(
       key,
-      () => api.decideFollowUp(run.id, followUp.id, decision),
+      () => api.decideFollowUp(run.id, followUp.id, decision, undefined, followUp.revision ?? 0),
       (answered) => {
         const held = answered.followUps?.find((f) => f.id === followUp.id);
         if (held) setFollowUpAnswers((all) => ({ ...all, [followUp.id]: held }));
@@ -311,6 +311,7 @@ function FollowUpsList({
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled, events: ["factory"] });
   const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled, events: ["factory"] });
   const origin = originOf(runId, state.data, plan.data);
+  const known = originIsKnown(runId, state.data, plan.data);
   const waits = waitsForOrigin(origin);
   const starts = origin === null ? null : waits ? `Starts after ${itemName(plan.data, state.data, waits.itemId)} merges.` : "Starts at once.";
   return (
@@ -331,6 +332,7 @@ function FollowUpsList({
             nowMs={nowMs}
             busy={pending.has(followUpEntryId(followUp.id))}
             refusal={refusals[followUpEntryId(followUp.id)]}
+            known={known}
             starts={starts}
             onDecide={onDecide}
             onOpenTask={onOpenTask}
@@ -347,6 +349,7 @@ function FollowUpRow({
   nowMs,
   busy,
   refusal,
+  known,
   starts,
   onDecide,
   onOpenTask,
@@ -356,6 +359,8 @@ function FollowUpRow({
   nowMs: number;
   busy: boolean;
   refusal: string | undefined;
+  /** The feature of the run is read, so the acts are certain. */
+  known: boolean;
   /** When its run starts, or null where the run belongs to no feature. */
   starts: string | null;
   onDecide: (followUp: FollowUp, decision: FollowUpDecision) => void;
@@ -405,7 +410,7 @@ function FollowUpRow({
       <div className="run-entry__actions">
         {followUp.state === "proposed" && (
           <>
-            {starts === null ? (
+            {!known ? null : starts === null ? (
               <button type="button" className="btn btn--sm btn--ghost" aria-disabled={busy || undefined} onClick={() => onDecide(followUp, "accept")}>
                 Create task
               </button>

@@ -38,7 +38,10 @@ export function MapPlanEntry(props: PlanEntryProps) {
   return card ? card(props) : <EntryRow {...props} />;
 }
 
-function EntryRow({
+/** The newest update of each proposal in the shown discussion, by proposal (MPV-FR-DXRP). */
+export const NewestProposalContext = createContext<ReadonlyMap<string, ProposalUpdateCounts | undefined> | null>(null);
+
+export function EntryRow({
   discussionId,
   proposalId,
   proposer,
@@ -48,6 +51,7 @@ function EntryRow({
   useSyncExternalStore(store.subscribe, store.getVersion);
   const snap = store.snapshot();
   const openItem = useContext(OpenItemContext);
+  const newest = useContext(NewestProposalContext);
 
   useEffect(() => store.want(discussionId), [store, discussionId]);
   useEffect(() => {
@@ -71,6 +75,11 @@ function EntryRow({
   // MPV-FR-KHDK: the newest comment that carries the proposal shows the card.
   if (openItem && openItem.newest.get(proposalId) === update && changesOnlyItem(proposal, openItem.itemId)) {
     return <ProposalCard proposal={proposal} proposer={proposer ?? snap.proposers.get(proposalId)} item={openItem} />;
+  }
+
+  // MPV-FR-DXRP: with no review on the surface, the card is the way to read and decide.
+  if (!host && newest?.has(proposalId) && newest.get(proposalId) === update) {
+    return <ProposalCard proposal={proposal} proposer={proposer ?? snap.proposers.get(proposalId)} item={null} />;
   }
 
   const status = proposalStatus(rowStatuses(proposal, snap.busy));

@@ -21,6 +21,8 @@ import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../.
 import { factoryState, item, plan } from "../../../test/factoryFixtures";
 import { createRow, modifyRow, proposal, taskRow, withRow } from "../../../test/mapPlanFixtures";
 import type { FactoryState, MapPlanProposal, MapPlanRow, NewTaskFields } from "../../../types";
+import { resetProposalActsForTest } from "../../../state/mapPlan/proposalActs";
+import { resetReadTextsForTest } from "../../../state/mapPlan/readTexts";
 import { ProposalPage } from "./ProposalPage";
 
 let backend: DashboardBackend;
@@ -41,11 +43,13 @@ const PACKAGE = [
   task("t2", "Voice providers", "Read each voice.", { parentRow: "f", after: [{ row: "t1" }] }),
 ];
 
-/** The preview that the core would give for a package, less what the author left out. */
+/** The count of the Go calls, so that a preview after one has another plan revision. */
+let given = 0;
+/** The answers of the core for the two packages of these tests, less what the author left out. */
 const previewOf = ({ scope }: { scope: { rowKey: string } }) => {
   const own = held.rows.filter((r) => r.state === "waiting" && (r.key === scope.rowKey || (r.kind === "new_draft" && r.fields.parentRow === scope.rowKey)));
   return {
-    planRevision: "rev-1",
+    planRevision: `rev-${given + 1}`,
     seen: own.map((r) => ({ id: r.key, fingerprint: r.key })),
     approves: own.map((r) => r.key),
     creates: own.filter((r) => r.kind === "new_draft").map((r) => ({ id: r.key, taskId: null, name: r.key, featureId: scope.rowKey, after: [] })),
@@ -63,7 +67,7 @@ const decide = (state: MapPlanRow["state"]) => (args: { rowKey: string }) => {
 };
 const accept = (args: { rowKey: string }) => decide("accepted")(args);
 
-function show(rows: MapPlanRow[], state: FactoryState = factoryState({ items: [] })) {
+function show(rows: MapPlanRow[], state: FactoryState = factoryState({ items: [] }), here = true) {
   held = proposal(rows, { id: "pp-1", discussionId: THREAD_ID });
   backend.state = state;
   Object.assign(backend.answers, {
@@ -73,6 +77,7 @@ function show(rows: MapPlanRow[], state: FactoryState = factoryState({ items: []
     reject_map_plan_row: decide("rejected"),
     reopen_map_plan_row: decide("waiting"),
     go_factory: ({ seen }: { seen: { id: string }[] }) => {
+      given += 1;
       seen.forEach(({ id }) => accept({ rowKey: id }));
       return { complete: true, error: null, step: null, statusError: null };
     },
@@ -88,12 +93,16 @@ function show(rows: MapPlanRow[], state: FactoryState = factoryState({ items: []
       agent="Gerald"
       onDecided={vi.fn()}
       onSay={onSay}
-      onDiscuss={onDiscuss}
+      onDiscuss={here ? onDiscuss : null}
       onOpen={onOpen}
     />,
   );
 }
-const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const press = async (name: string | RegExp) => {
+  const button = await screen.findByRole("button", { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+};
 const part = (key: string) => screen.getByTestId(`proposal-part-${key}`);
 const update = (rows: MapPlanRow[]) => {
   held = { ...held, rows };
@@ -102,7 +111,11 @@ const update = (rows: MapPlanRow[]) => {
 
 beforeEach(() => {
   backend = dashboardBackend(invokeMock, listeners);
+  given = 0;
+  resetProposalActsForTest();
+  resetReadTextsForTest();
   [onSay, onDiscuss, onOpen].forEach((f) => f.mockReset());
+  onSay.mockResolvedValue(true);
 });
 afterEach(cleanup);
 
@@ -136,7 +149,6 @@ describe("the parts", () => {
     await press("Close the edit of AI providers");
     expect(part("t1")).toHaveTextContent("My text.");
     expect(screen.queryByText(/Gerald changed/)).toBeNull();
-    await waitFor(() => expect(screen.getByTestId("proposal-primary")).toBeEnabled());
     await press("Go");
     await waitFor(() => expect(backend.calls("go_factory")).toHaveLength(1));
     expect(backend.calls("go_factory")[0].scope).toMatchObject({ rowKey: "f", edits: [{ rowKey: "t1", edits: { prompt: "My text." } }] });
@@ -163,6 +175,7 @@ describe("the decision", () => {
     await waitFor(() => expect(backend.calls("accept_map_plan_row").map((c) => c.rowKey)).toEqual(["c"]));
     expect(backend.calls("go_factory").map((c) => (c.seen as { id: string }[]).map((s) => s.id))).toEqual([["f", "t1", "t2"], ["g", "u1"]]);
     expect(backend.calls("go_factory")[0]).toMatchObject({ planRevision: "rev-1", order: [], hold: [], mergeRule: null, ...AT });
+    expect(backend.calls("go_factory")[1].planRevision).toBe("rev-2");
   });
 
   it("DPR-FR-TLXD: a later package whose text changed while the Go ran stops it", async () => {
@@ -176,6 +189,49 @@ describe("the decision", () => {
     await press("Go");
     expect(await screen.findByRole("alert")).toHaveTextContent("The work changed while you read it. Look at it again. What is done stays done.");
     expect(backend.calls("go_factory")).toHaveLength(1);
+    // The author reads it again, so the act is a new Go.
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("DPR-FR-TLXD: a part that the agent adds while the Go runs is not accepted", async () => {
+    show(PACKAGE);
+    const give = backend.answers.go_factory as (a: { seen: { id: string }[] }) => unknown;
+    backend.answers.go_factory = (args: { seen: { id: string }[] }) => {
+      const answer = give(args);
+      held = { ...held, rows: [...held.rows, task("late", "Not read", "New text.", { item: { id: "f1", name: "Card capture", kind: "feature" } })] };
+      return answer;
+    };
+    await press("Go");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The work changed while you read it.");
+    expect(backend.calls("accept_map_plan_row")).toEqual([]);
+    expect(backend.calls("go_feature_tasks")).toEqual([]);
+  });
+
+  it("DPR-FR-TLXD, DPR-FR-DQSY: after a stop, a Go with an effect that nobody read is not possible", async () => {
+    show([...PACKAGE, ...second]);
+    const give = backend.answers.go_factory as (a: { seen: { id: string }[] }) => unknown;
+    backend.answers.go_factory = (args: { seen: { id: string }[] }) => {
+      const answer = give(args);
+      backend.answers.preview_factory_go = refuse("io", "GitHub did not answer.");
+      return answer;
+    };
+    await press("Go");
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub did not answer. What is done stays done.");
+    await waitFor(() => expect(screen.getByTestId("proposal-primary")).toBeDisabled());
+    expect(backend.calls("accept_map_plan_row")).toEqual([]);
+  });
+
+  it.each([
+    ["Reject", "reject_map_plan_row", async () => { await press("Reject…"); await press("Reject"); }],
+    ["Leave out", "reject_map_plan_row", () => press("Leave out Voice providers")],
+  ])("DPR-FR-DQSY: a %s that stops offers no Go in its place", async (_, command, act) => {
+    show(PACKAGE);
+    backend.answers[command] = refuse("io", "The file is busy.");
+    await act();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(backend.calls("go_factory")).toEqual([]);
+    expect(onSay).not.toHaveBeenCalled();
   });
 
   it("DPR-FR-DQSY: a Go that stops says why, and Try again makes the same call", async () => {
@@ -189,6 +245,23 @@ describe("the decision", () => {
     await waitFor(() => expect(backend.calls("go_factory")).toHaveLength(2));
     const [first, again] = backend.calls("go_factory");
     expect(again).toEqual(first);
+  });
+
+  it("DPR-FR-TLXD: an edit after a Go that stopped goes with a new Go, and not with the old call", async () => {
+    show(PACKAGE);
+    const give = backend.answers.go_factory;
+    backend.answers.go_factory = { complete: false, step: "tasks", error: { code: "io", message: "GitHub did not answer.", id: "t2" } };
+    await press("Go");
+    await screen.findByRole("alert");
+    backend.answers.go_factory = give;
+    await press("Edit Voice providers");
+    const field = screen.getByRole("textbox", { name: "Text of Voice providers" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Each voice.");
+    await press("Close the edit of Voice providers");
+    await press("Try again");
+    await waitFor(() => expect(backend.calls("go_factory")).toHaveLength(2));
+    expect(backend.calls("go_factory")[1].scope).toMatchObject({ edits: [{ rowKey: "t2", edits: { prompt: "Each voice." } }] });
   });
 
   it("DPR-FR-MCWG: Add to the plan only adds the tasks with no approval, and gives no Go", async () => {
@@ -209,11 +282,17 @@ describe("the decision", () => {
   it("DPR-FR-AZKO: a change of an approved item is accepted and approved again in one act", async () => {
     const state = factoryState({ items: [item("issue-7", "task")] });
     show([modifyRow("c", 7, "Other", [{ field: "body", before: "Old text", after: "New text" }])], state);
-    backend.answers.approve_factory_item = {};
+    backend.answers.approve_factory_item = refuse("io", "GitHub did not answer.");
     expect(await screen.findByRole("button", { name: "Accept only" })).toBeInTheDocument();
     await press("Accept and approve");
-    await waitFor(() => expect(backend.calls("approve_factory_item")).toEqual([{ itemId: "issue-7", planRevision: "rev-1" }]));
-    expect(backend.calls("accept_map_plan_row")).toHaveLength(1);
+    // The approval that failed is not lost.
+    expect(await screen.findByRole("alert")).toHaveTextContent("What is done stays done.");
+    backend.answers.approve_factory_item = {};
+    await press("Try again");
+    const approval = { itemId: "issue-7", planRevision: "rev-1" };
+    await waitFor(() => expect(backend.calls("approve_factory_item")).toEqual([approval, approval]));
+    const order = invokeMock.mock.calls.map((c) => c[0]).filter((c) => c === "accept_map_plan_row" || c === "approve_factory_item");
+    expect(order).toEqual(["accept_map_plan_row", "approve_factory_item", "approve_factory_item"]);
   });
 
   it("DPR-FR-PNJU: tasks that change the same files open the window for the choice", async () => {
@@ -231,6 +310,16 @@ describe("the decision", () => {
     await press("Reject");
     await waitFor(() => expect(onSay).toHaveBeenCalledWith("Too much."));
     expect(held.rows.every((r) => r.state === "rejected")).toBe(true);
+  });
+
+  it("DPR-FR-WVMJ: a message about a part of a proposal of another discussion goes there from the page", async () => {
+    show(PACKAGE, undefined, false);
+    expect(await screen.findByRole("note")).toHaveTextContent("Gerald proposed this in another discussion.");
+    await press("Discuss AI providers");
+    await userEvent.type(screen.getByRole("textbox", { name: "Message about AI providers" }), "Name the file.");
+    await press("Send");
+    expect(onSay).toHaveBeenCalledWith('About "AI providers": Name the file.');
+    expect(await screen.findByRole("button", { name: "Go" })).toBeInTheDocument();
   });
 
   it("DPR-FR-DQSY: a preview that the core refuses gives no Go, and says why", async () => {

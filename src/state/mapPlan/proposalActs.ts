@@ -11,7 +11,7 @@ import { logInfo, logWarn } from "../../logging";
 import type { GoPreview, GoSeen, MapPlanProposal, MapPlanRow } from "../../types";
 import type { DecisionContext } from "../../types/conversation";
 import { factoryErrorCode, factoryErrorMessage } from "../factoryErrors";
-import { rowId } from "./derive";
+import { isRetryable, rowId } from "./derive";
 import { packageScope } from "./packages";
 import type { MapPlanReviewStore } from "./reviewStore";
 
@@ -48,10 +48,17 @@ export function useActState(id: string): ActState {
 export function resetProposalActsForTest(): void {
   states.clear();
   goOn.clear();
+  toApprove.clear();
 }
 
-/** The call of a Go that stopped, by proposal and package. The same call continues it. */
-const goOn = new Map<string, Parameters<typeof api.goFactory>[0]>();
+/**
+ * The call of a Go that stopped, by proposal and package, with the rows that the
+ * author read for it. The same call continues it while those rows are the same.
+ */
+const goOn = new Map<string, { args: Parameters<typeof api.goFactory>[0]; rows: ReadonlyMap<string, string> }>();
+
+/** DPR-FR-AZKO: the items that an act which stopped still has to approve, by proposal. */
+const toApprove = new Map<string, readonly string[]>();
 
 /** The codes after which the same call cannot continue, because the author has to look again. */
 const LOOK_AGAIN = new Set(["scope_changed", "stale_plan"]);
@@ -81,23 +88,58 @@ export async function runAct(id: string, act: ProposalAct, counts: Record<string
     set(id, {
       busy: null,
       error: e instanceof Stopped ? `${words} What is done stays done.` : words,
-      stopped: e instanceof Stopped ? act : null,
+      // DPR-FR-TLXD: after a change the author reads again and gives a new act.
+      stopped: e instanceof Stopped && !LOOK_AGAIN.has(code) ? act : null,
     });
     return false;
   }
 }
 
-/** The parts of a row that the author read. */
-const readOf = (rows: readonly MapPlanRow[], key: string): string => JSON.stringify(rows.find((r) => r.key === key)?.fields ?? null);
+/** The rows of a package that wait, each with the text and the edits that a Go names. */
+function rowsOf(scope: ReturnType<typeof packageScope>, proposal: MapPlanProposal): Map<string, string> {
+  const own = proposal.rows.filter((r) => r.key === scope.rowKey || (r.kind === "new_draft" && r.fields.parentRow === scope.rowKey));
+  return new Map(own.filter((r) => r.state === "waiting").map((r) => [r.key, JSON.stringify([r.fields, scope.edits?.find((e) => e.rowKey === r.key)?.edits ?? null])]));
+}
 
-/** Accept each row that waits. A row that failed stops the act. */
-async function acceptRest(store: MapPlanReviewStore, { discussionId, id }: MapPlanProposal): Promise<void> {
-  const sent = await store.decideAll(discussionId, id, "accept", true);
+/** The call that continues the Go of a package, or null where there is none or its rows changed. */
+function continuing(store: MapPlanReviewStore, proposal: MapPlanProposal, key: string) {
+  const kept = goOn.get(rowId(proposal.id, key));
+  if (!kept) return null;
+  const now = rowsOf(packageScope(store, proposal, key), proposal);
+  return [...now].every(([row, text]) => kept.rows.get(row) === text) ? kept : null;
+}
+
+/** DPR-FR-DQSY: whether the Go of a package goes on with the call that stopped, so it needs no preview. */
+export const goContinues = (store: MapPlanReviewStore, proposal: MapPlanProposal, key: string): boolean => continuing(store, proposal, key) !== null;
+
+const wasRead = (row: MapPlanRow, read: readonly MapPlanRow[]): boolean => {
+  const seen = read.find((r) => r.key === row.key);
+  return seen !== undefined && JSON.stringify(seen.fields) === JSON.stringify(row.fields);
+};
+
+/** DPR-FR-TLXD: refuse where a row waits that the author did not read as it is now. */
+function checkRead(now: MapPlanProposal | null, read: readonly MapPlanRow[]): void {
+  if (!now || now.rows.some((r) => r.state === "waiting" && !wasRead(r, read))) throw { code: "scope_changed" };
+}
+
+/** Accept each row that waits, and the ones that failed for a cause that can pass. `read` is what the author read. */
+async function acceptRest(store: MapPlanReviewStore, proposal: MapPlanProposal): Promise<void> {
+  const { discussionId, id, rows: read } = proposal;
+  const before = store.proposalOf(discussionId, id);
+  checkRead(before, read);
+  const again = before?.rows.filter(isRetryable).map((r) => r.key) ?? [];
+  for (const key of again) await store.decide(discussionId, id, key, "retry", true);
+  const sent = [...again, ...(await store.decideAll(discussionId, id, "accept", true, (row) => wasRead(row, read)))];
   const now = store.proposalOf(discussionId, id);
   const failed = now?.rows.find((r) => sent.includes(r.key) && r.state !== "accepted");
   if (failed) {
     const refusal = store.snapshot().refusals.get(rowId(id, failed.key));
     throw new Stopped(failed.error ?? (refusal ? { message: refusal } : { message: "One part could not be accepted." }));
+  }
+  try {
+    checkRead(now, read);
+  } catch (e) {
+    throw new Stopped(e);
   }
 }
 
@@ -116,9 +158,10 @@ async function addTasks(tasks: Map<string, string[]>, approve: boolean): Promise
 
 export interface GoPlan {
   store: MapPlanReviewStore;
+  /** The proposal as the author read it. */
   proposal: MapPlanProposal;
-  /** Each open package with the preview that the author read, in the order of the work. */
-  packages: { key: string; preview: GoPreview; seen: GoSeen[] }[];
+  /** Each open package in the order of the work, with the preview that the author read, or null where its Go goes on. */
+  packages: { key: string; preview: GoPreview | null }[];
   /** The part of a preview that a Go names as seen. */
   seenOf: (preview: GoPreview) => GoSeen[];
   tasksOf: TasksOf;
@@ -128,40 +171,50 @@ export interface GoPlan {
 /** DPR-FR-YBQI, DPR-FR-TLXD: each package, then each other row with its tasks. */
 export const giveGo = ({ store, proposal, packages, seenOf, tasksOf, at }: GoPlan): Promise<boolean> =>
   runAct(proposal.id, "go", { packages: packages.length, rows: proposal.rows.length }, async () => {
-    const read = proposal.rows;
+    const { discussionId, rows: read } = proposal;
+    const held = () => store.proposalOf(discussionId, proposal.id);
     let did = false;
-    for (const { key, preview, seen } of packages) {
-      const id = rowId(proposal.id, key);
-      let args = goOn.get(id);
-      if (!args) {
-        const scope = packageScope(store, store.proposalOf(proposal.discussionId, proposal.id) ?? proposal, key);
-        let now = preview;
-        if (did) {
-          // The plan moved with the package before, and the text must be the one that the author read.
-          await store.read(proposal.discussionId);
-          const held = store.proposalOf(proposal.discussionId, proposal.id);
-          if (!held || seen.some((s) => readOf(held.rows, s.id) !== readOf(read, s.id))) throw new Stopped({ code: "scope_changed" });
-          now = await api.previewFactoryGo(scope, []).catch((e: unknown) => {
-            throw new Stopped(e);
-          });
-        }
-        args = { scope, planRevision: now.planRevision, seen: did ? seenOf(now) : seen, order: [], hold: [], mergeRule: null };
+    /** After the first package something is done, so a refusal stops the act. */
+    const step = async <T>(work: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await work();
+      } catch (e) {
+        throw did && !(e instanceof Stopped) ? new Stopped(e) : e;
       }
-      const answer = await api.goFactory(args, at).catch((e: unknown) => {
-        if (did || goOn.has(id)) throw new Stopped(e);
-        throw e;
-      });
+    };
+    for (const { key, preview } of packages) {
+      const id = rowId(proposal.id, key);
+      if (did) {
+        // The plan moved with the package before, and the text must be the one that the author read.
+        await store.read(discussionId);
+        await step(() => checkRead(held(), read));
+      }
+      const now = held() ?? proposal;
+      const kept = continuing(store, now, key);
+      let call = kept;
+      if (!call) {
+        goOn.delete(id);
+        const scope = packageScope(store, now, key);
+        const shown = did || !preview ? await step(() => api.previewFactoryGo(scope, [])) : preview;
+        call = {
+          args: { scope, planRevision: shown.planRevision, seen: seenOf(shown), order: [], hold: [], mergeRule: null },
+          rows: rowsOf(scope, now),
+        };
+      }
+      did ||= kept !== null;
+      const { args } = call;
+      const answer = await step(() => api.goFactory(args, at));
       did = true;
       if (!answer.complete) {
         if (LOOK_AGAIN.has(answer.error?.code ?? "")) goOn.delete(id);
-        else goOn.set(id, args);
+        else goOn.set(id, call);
         throw new Stopped(answer.error);
       }
       goOn.delete(id);
     }
-    await store.read(proposal.discussionId);
-    await acceptRest(store, proposal);
-    await addTasks(await tasksOf(store.proposalOf(proposal.discussionId, proposal.id) ?? proposal), true);
+    if (did) await store.read(discussionId);
+    await step(() => acceptRest(store, proposal));
+    await addTasks(await tasksOf(held() ?? proposal), true);
   });
 
 /** DPR-FR-MCWG: everything in the plan, and nothing approved. */
@@ -179,20 +232,28 @@ export const addDecidedTasks = (proposal: MapPlanProposal, tasksOf: TasksOf, app
 export const acceptAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, approve: readonly string[]): Promise<boolean> =>
   runAct(proposal.id, approve.length > 0 ? "approve" : "accept", { rows: proposal.rows.length }, async () => {
     await acceptRest(store, proposal);
-    for (const itemId of approve) {
-      const state = await api.getFactoryState();
-      await api.approveFactoryItem(itemId, state.planRevision).catch((e: unknown) => {
+    // After the accept the rows do not say any more which items need the approval, so the act remembers them.
+    for (let left = approve; left.length > 0; left = left.slice(1)) {
+      toApprove.set(proposal.id, left);
+      const state = await api.getFactoryState().catch((e: unknown) => {
+        throw new Stopped(e);
+      });
+      await api.approveFactoryItem(left[0], state.planRevision).catch((e: unknown) => {
         throw new Stopped(e);
       });
     }
+    toApprove.delete(proposal.id);
   });
+
+/** The items that an **Accept and approve** which stopped still has to approve. */
+export const stillToApprove = (proposalId: string): readonly string[] => toApprove.get(proposalId) ?? [];
 
 /** DPR-FR-RVEH: reject each row that waits, and then say why. */
 export const rejectAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, say: () => void): Promise<boolean> =>
   runAct(proposal.id, "reject", { rows: proposal.rows.length }, async () => {
     await store.decideAll(proposal.discussionId, proposal.id, "reject", true);
     if (store.proposalOf(proposal.discussionId, proposal.id)?.rows.some((r) => r.state === "waiting")) {
-      throw new Stopped({ message: "One part could not be rejected." });
+      throw { message: "One part could not be rejected. The others are rejected." };
     }
     say();
   });
@@ -203,7 +264,7 @@ export const decideRows = (store: MapPlanReviewStore, proposal: MapPlanProposal,
     // A task goes before its feature, and comes back after it.
     for (const key of action === "reject" ? [...keys].reverse() : keys) {
       if (!(await store.decide(proposal.discussionId, proposal.id, key, action, true))) {
-        throw new Stopped({ message: store.snapshot().refusals.get(rowId(proposal.id, key)) ?? "This part could not be changed." });
+        throw { message: store.snapshot().refusals.get(rowId(proposal.id, key)) ?? "This part could not be changed." };
       }
     }
   });
@@ -214,6 +275,6 @@ export const retryRows = (store: MapPlanReviewStore, proposal: MapPlanProposal, 
     for (const key of keys) {
       await store.decide(proposal.discussionId, proposal.id, key, "retry", true);
       const row = store.proposalOf(proposal.discussionId, proposal.id)?.rows.find((r) => r.key === key);
-      if (row?.state !== "accepted") throw new Stopped(row?.error ?? { message: "This part is not done yet." });
+      if (row?.state !== "accepted") throw row?.error ?? { message: "This part is not done yet." };
     }
   });

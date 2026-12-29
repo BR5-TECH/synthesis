@@ -18,6 +18,9 @@ import { Modal } from "../TasksPanelParts";
 import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
 import { newWorkWords } from "../Dashboard/side/waitsModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
+import { useDefaultAgentName } from "../../state/defaultAgentName";
+import { EntryRow, PlanCardContext, type PlanEntryProps } from "../MapPlanProposal/Entry";
+import { ChangedText, ChangeLine, newNameOf, useGoChanges, type GoChange } from "./goChanges";
 import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
 import { freeSlots, holdList, limitLine, pausedLine, refusalWords, startedWords, type HoldChoice } from "./tabs/btdModel";
@@ -56,10 +59,13 @@ function RowText({ taskText }: { taskText: TaskText }) {
 }
 
 /** BTD-FR-KNVT: a text that is read when the author opens it, and not before. */
-function Opens({ summary, children }: { summary: ReactNode; children: () => ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Opens({ summary, shown = false, children }: { summary: ReactNode; /** Open at first, and again when it turns true. */ shown?: boolean; children: () => ReactNode }) {
+  const [open, setOpen] = useState(shown);
+  useEffect(() => {
+    if (shown) setOpen(true);
+  }, [shown]);
   return (
-    <details className="fac-go__text" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="fac-go__text" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{summary}</summary>
       {open && <div className="fac-go__open doc">{children()}</div>}
     </details>
@@ -100,6 +106,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [discussion, setDiscussion] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
   /** BTD-FR-LIFP: the Go that did not end. **Continue** makes the same call. */
   const [pending, setPending] = useState<{ args: Parameters<typeof api.goFactory>[0]; answer: GoAnswer } | null>(null);
 
@@ -152,7 +159,16 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const rows = useMemo(() => (now ? goRows(now, plan.data, features) : []), [now, plan.data, features]);
   const nameOf = (id: string) =>
     texts?.get(id)?.name ?? now?.creates.find((c) => c.id === id)?.name ?? itemName(plan.data, state.data, id);
+  // BTD-FR-LZQE: a change of an agent to a task of the window shows in its row.
+  const taskIdOf = (row: GoRow): string | undefined => {
+    const text = state.data?.items.find((i) => i.itemId === row.id)?.taskText;
+    return row.creates?.taskId ?? (text?.kind === "task" ? text.taskId : undefined);
+  };
+  const offered = useGoChanges((taskId) => rows.find((r) => taskIdOf(r) === taskId)?.id);
+  const author = useDefaultAgentName();
+  const changeOf = (id: string) => offered.changes.find((c) => c.id === id) ?? null;
   const kept = rows.filter((r) => !cleared.has(r.id));
+  const taken = pending ? [] : offered.changes.filter((c) => !cleared.has(c.id));
   const ids = kept.map((r) => r.id);
   const overlaps = overlapsAmong(now?.overlaps ?? [], ids, [], ids);
   const hold: FactoryHold[] = holdList(overlaps, choices);
@@ -184,10 +200,15 @@ export function GoWindow({ go }: { go: GoRequest }) {
     if (busy || !now) return;
     setBusy(true);
     setRefusal(null);
+    let read = { planRevision: now.planRevision, seen };
+    if (taken.length > 0) {
+      const next = await takeChanges(now);
+      if (!next) return setBusy(false);
+      read = next;
+    }
     const args = pending?.args ?? {
       scope,
-      planRevision: now.planRevision,
-      seen,
+      ...read,
       order,
       hold,
       mergeRule: ruleChoice === "project" ? null : ruleChoice,
@@ -227,6 +248,48 @@ export function GoWindow({ go }: { go: GoRequest }) {
       setBusy(false);
     }
   };
+
+  /** BTD-FR-SHWK: accept the changes that show, and read what the Go then approves. Null where there is no Go. */
+  const takeChanges = async (before: GoPreview): Promise<Pick<GoPreview, "planRevision" | "seen"> | null> => {
+    const why = await offered.take(taken);
+    if (why) {
+      setRefusal(`${why} No Go was given.`);
+      return null;
+    }
+    try {
+      const next = await api.previewFactoryGo(scope, order);
+      const mine = new Set(taken.map((c) => c.id));
+      const other = [...changedIds(before.seen, next.seen)].some((id) => !mine.has(id)) || before.seen.some((s) => !next.seen.some((n) => n.id === s.id));
+      if (other) {
+        await readAgain(seen);
+        return null;
+      }
+      const shownRows = goRows(next, plan.data, features);
+      return { planRevision: next.planRevision, seen: seenOf(next, shownRows, cleared, features) };
+    } catch (e) {
+      setRefusal(`The changes are accepted, and no Go was given. ${factoryErrorMessage(e)}`);
+      return null;
+    }
+  };
+  const undo = async (change: GoChange) => {
+    setBusy(true);
+    setRefusal(await offered.undo(change));
+    setBusy(false);
+  };
+  /** BTD-FR-CJYU. */
+  const showRow = (id: string) => {
+    const row = frame.current?.querySelector<HTMLElement>(`[data-go-row="${CSS.escape(id)}"]`);
+    row?.scrollIntoView?.({ block: "nearest" });
+    row?.querySelector("summary")?.focus();
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const planCard = useCallback(
+    (entry: PlanEntryProps) => {
+      const own = offered.shown.get(entry.proposalId);
+      return own ? <ChangeLine changes={own} onShow={showRow} /> : <EntryRow {...entry} />;
+    },
+    [offered],
+  );
 
   /** BTD-FR-FWGD: show what is there now, with a mark on what changed. */
   const readAgain = async (
@@ -293,9 +356,10 @@ export function GoWindow({ go }: { go: GoRequest }) {
       item?.taskText ?? (row.creates?.taskId ? { kind: "task", taskId: row.creates.taskId } : null);
     const others = (now?.creates ?? []).filter((c) => c.featureId === row.featureId && c.id !== row.id);
     const areas = plan.data?.byId.get(row.id)?.footprint ?? [];
+    const change = changeOf(row.id);
     const when = off ? "not in this Go" : starts.get(row.id) ?? "";
     return (
-      <li key={row.id} className="fac-go__row" data-off={off ? "true" : undefined} data-testid={`go-row-${row.id}`}>
+      <li key={row.id} className="fac-go__row" data-off={off ? "true" : undefined} data-go-row={row.id} data-testid={`go-row-${row.id}`}>
         {/* BTD-FR-SKQS: approved work starts with the scope, so there is nothing to clear. */}
         {now?.approves.includes(row.id) ? (
           <input
@@ -311,15 +375,26 @@ export function GoWindow({ go }: { go: GoRequest }) {
           </span>
         )}
         <Opens
+          shown={change !== null}
           summary={
             <>
-              <span className="fac-go__name">{nameOf(row.id)}</span>
+              <span className="fac-go__name">{(change && newNameOf(change)) ?? nameOf(row.id)}</span>
+              {change && <span className="badge badge--warn">changed by {author}</span>}
               {changed.has(row.id) && <span className="badge badge--warn">changed</span>}
               {approvedNow(row.id) && <span className="badge badge--ok">done</span>}
             </>
           }
         >
-          {() => (own ? <DocumentMarkdown text={own.text} /> : taskText && <RowText key={fingerprintOf(row.id)} taskText={taskText} />)}
+          {() => {
+            const text = own ? <DocumentMarkdown text={own.text} /> : taskText && <RowText key={fingerprintOf(row.id)} taskText={taskText} />;
+            return change ? (
+              <ChangedText change={change} busy={busy} onUndo={() => void undo(change)}>
+                {text}
+              </ChangedText>
+            ) : (
+              text
+            );
+          }}
         </Opens>
         <span className={when === "now" ? "fac-go__when fac-go__when--now" : "fac-go__when"}>{when}</span>
         <span className="fac-go__facts">
@@ -364,7 +439,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const blocked = busy || reading || !now || (!pending && seen.length === 0);
   return (
     <Modal label={title} onClose={closeBatchDecision} className={`modal--wide fac-btd${discussion ? " fac-btd--discussion" : ""}`}>
-      <div className="fac-btd__frame" data-testid="go-window">
+      <div className="fac-btd__frame" data-testid="go-window" ref={frame}>
         <div className="fac-btd__main">
           <div className="modal__head">
             <h2 className="modal__title">
@@ -390,6 +465,11 @@ export function GoWindow({ go }: { go: GoRequest }) {
                   <p className="fac-go__summary" data-testid="go-summary">
                     {rows.length === 0 ? "This Go covers no work yet." : summaryLine(now, seen, features, starts)}
                   </p>
+                  {taken.length > 0 && (
+                    <p className="fac-go__note" data-testid="go-takes">
+                      Takes {taken.length} {taken.length === 1 ? "change" : "changes"} of {author}.
+                    </p>
+                  )}
                   {rows.length > 0 && (
                     <p className="fac-go__note">Work that is ready later in this scope starts on its own. New items still need your approval.</p>
                   )}
@@ -482,6 +562,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
           </div>
         </div>
         {discussion && (
+          <PlanCardContext.Provider value={planCard}>
           <FactoryFloorColumn
             target={{ kind: "factory", surface: "batch", subject: milestone }}
             column={factoryColumn(`batch:${milestone ?? "project"}`)}
@@ -494,6 +575,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
             subject="this Go"
             testId="btd-discussion"
           />
+          </PlanCardContext.Provider>
         )}
       </div>
     </Modal>

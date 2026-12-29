@@ -60,7 +60,7 @@ export function ActButtons({ review, onReject, children }: { review: ProposalRev
       <button
         type="button"
         className="btn btn--primary btn--sm"
-        disabled={busy || (act === "go" && !review.ready && !state.stopped)}
+        disabled={busy || (act === "go" && !review.ready)}
         onClick={primary}
         data-testid="proposal-primary"
       >
@@ -86,9 +86,30 @@ export function ActButtons({ review, onReject, children }: { review: ProposalRev
   );
 }
 
-/** DPR-FR-RVEH: what is wrong, in one field that can stay empty. */
-export function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReject: (reason: string) => void; onCancel: () => void }) {
-  const [reason, setReason] = useState("");
+/** A text of the author to the agent, in place of the acts. */
+function TextForm({
+  label,
+  placeholder,
+  note,
+  send,
+  sending,
+  empty = true,
+  busy,
+  onSend,
+  onCancel,
+}: {
+  label: string;
+  placeholder: string;
+  note: string;
+  send: string;
+  sending: string;
+  /** The text can stay empty. */
+  empty?: boolean;
+  busy: boolean;
+  onSend: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
   return (
@@ -101,24 +122,49 @@ export function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReje
         onCancel();
       }}
     >
-      <textarea
-        ref={field}
-        className="input"
-        rows={2}
-        aria-label="What is wrong"
-        placeholder="What is wrong? You can leave this empty."
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      />
-      <p>The agent reads this, and can send a new proposal.</p>
+      <textarea ref={field} className="input" rows={2} aria-label={label} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
+      <p>{note}</p>
       <div className="dash-proposal__acts">
-        <button type="button" className="btn btn--default btn--sm" disabled={busy} onClick={() => onReject(reason)}>
-          {busy ? "Rejecting…" : "Reject"}
+        <button type="button" className="btn btn--default btn--sm" disabled={busy || (!empty && text.trim() === "")} onClick={() => onSend(text)}>
+          {busy ? sending : send}
         </button>
         <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>
     </div>
+  );
+}
+
+/** DPR-FR-RVEH: what is wrong, in one field that can stay empty. */
+export function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReject: (reason: string) => void; onCancel: () => void }) {
+  return (
+    <TextForm
+      label="What is wrong"
+      placeholder="What is wrong? You can leave this empty."
+      note="The agent reads this, and can send a new proposal."
+      send="Reject"
+      sending="Rejecting…"
+      busy={busy}
+      onSend={onReject}
+      onCancel={onCancel}
+    />
+  );
+}
+
+/** DPR-FR-WVMJ: a message about one part, for a proposal of another discussion. */
+export function DiscussForm({ name, busy, onSend, onCancel }: { name: string; busy: boolean; onSend: (text: string) => void; onCancel: () => void }) {
+  return (
+    <TextForm
+      label={`Message about ${name}`}
+      placeholder={`What must change in ${name}?`}
+      note="The agent changes the proposal, and this page shows the new text."
+      send="Send"
+      sending="Sending…"
+      empty={false}
+      busy={busy}
+      onSend={onSend}
+      onCancel={onCancel}
+    />
   );
 }

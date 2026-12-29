@@ -43,7 +43,10 @@ export interface FollowUp {
   id: string;
   kind: FollowUpKind;
   title: string;
+  /** PFU-FR-TZKA: the task text, as Markdown. */
   description: string;
+  /** RNF-FR-KEUO: how many times an agent changed the text. */
+  revision?: number;
   reason: string;
   turnKind: string;
   pass: number;

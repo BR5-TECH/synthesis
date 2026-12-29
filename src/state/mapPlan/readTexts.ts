@@ -31,8 +31,8 @@ export function useReadTexts(proposalId: string): ReadonlyMap<string, string> | 
 export function changedRows(held: MapPlanProposal, read: ReadonlyMap<string, string> | null, textOf: (row: MapPlanProposal["rows"][number]) => string): Map<string, string> {
   const out = new Map<string, string>();
   for (const row of read ? held.rows : []) {
-    const before = read?.get(row.key) ?? "";
-    if (row.state === "waiting" && before !== textOf(row)) out.set(row.key, before);
+    const before = read?.get(row.key);
+    if (row.state === "waiting" && before !== undefined && before !== textOf(row)) out.set(row.key, before);
   }
   return out;
 }

@@ -275,7 +275,7 @@ describe("the card of a run", () => {
     expect(host.onShow).toHaveBeenCalledWith({ kind: "run", runId: "r4", view: "run" });
     expect(screen.getByTestId("card-follow-up")).toHaveTextContent("Startsafter Payout schedule merges");
     await press("Go");
-    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "go", ...at("i4") }]);
+    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "go", revision: 0, ...at("i4") }]);
   });
 });
 

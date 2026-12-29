@@ -7,7 +7,7 @@ import { useCallback } from "react";
 import * as api from "../../../api";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import { factoryErrorMessage } from "../../../state/factoryErrors";
-import { originOf, waitsForOrigin } from "../../../state/graduation/followUpOrigin";
+import { originIsKnown, originOf, waitsForOrigin } from "../../../state/graduation/followUpOrigin";
 import { splitTyped } from "../../../state/graduation/messages";
 import { useActState, runAct, type ActState } from "../../../state/mapPlan/proposalActs";
 import type { FactoryItem, FactoryState, FollowUp, FollowUpDecision, GraduationRun } from "../../../types";
@@ -20,6 +20,7 @@ export function followUpRefusal(reason: unknown): string {
   if (typeof reason === "string") {
     const [code, message] = splitTyped(reason);
     if (code === "no_feature") return "This run belongs to no feature, so its follow-up has no place in the plan.";
+    if (code === "follow_up_changed") return "The text of the follow-up changed while you read it. Read it again.";
     if (["unknown_follow_up", "follow_up_decided", "run_not_found"].includes(code)) return notesRefusal(reason);
     return message || factoryErrorMessage(reason);
   }
@@ -33,9 +34,11 @@ export interface FollowUpReview {
   refresh: () => void;
   /** The item that proposed it, where it has a place under a feature. */
   origin: FactoryItem | null;
+  /** The origin is read. Before that, no act shows. */
+  known: boolean;
   /** What it waits for. */
   after: FactoryItem | null;
-  /** RNF-FR-CZLT: it is accepted, and its task is not in the plan. */
+  /** RNF-FR-CZLT: it is accepted, and its task is not in the plan, or not approved. */
   unfinished: boolean;
   /** The plan item of its task, once it exists. */
   item: FactoryItem | null;
@@ -72,22 +75,24 @@ export function useFollowUp({
     error: read.error,
     refresh: read.refresh,
     origin,
+    known: originIsKnown(runId, factory, plan),
     after: waitsForOrigin(origin),
-    unfinished: entry?.state === "accepted" && item === null && (factory?.unpublished.some((u) => u.taskId === taskId) ?? false),
+    unfinished: entry?.state === "accepted" && (item ? item.status === "not_approved" : (factory?.unpublished.some((u) => u.taskId === taskId) ?? false)),
     item,
     state,
     decide: (decision) =>
       void runAct(id, decision === "dismiss" ? "reject" : decision === "plan" ? "plan" : "go", {}, () =>
-        api.decideFollowUp(runId, followUpId, decision, at).then(
+        api.decideFollowUp(runId, followUpId, decision, at, entry?.revision ?? 0).then(
           () => undefined,
           (e: unknown) => {
             // The words are ready, so the shared state shows them as they are.
             throw { code: typeof e === "string" ? splitTyped(e)[0] : (e as { code?: string })?.code, message: followUpRefusal(e) };
           },
         ),
-      ).then(() => {
+      ).then((ok) => {
+        // A refusal can say that the follow-up is not the one that shows.
         read.refresh();
-        onDecided();
+        if (ok) onDecided();
       }),
   };
 }

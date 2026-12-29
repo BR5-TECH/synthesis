@@ -25,7 +25,7 @@ import { configureDecompositionRoutes, type DecompositionRoutes } from "../../st
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { factoryState, item, PLAN_DOC } from "../../test/factoryFixtures";
 import { makeRun } from "../../test/graduationFixtures";
-import type { AgentNote, FollowUp, GraduationRun } from "../../types";
+import type { FactoryState, AgentNote, FollowUp, GraduationRun } from "../../types";
 import { notesRefusal, RunNotes } from "./runNotes";
 
 const invoked = vi.mocked(invoke);
@@ -358,6 +358,21 @@ describe("Copy note", () => {
 });
 
 describe("Follow-ups", () => {
+  beforeEach(() => {
+    // The run belongs to no Factory item.
+    answers.get_factory_state = () => Promise.resolve(factoryState({ items: [] }));
+  });
+
+  it("GRU-FR-JVPU: before the plan is read, no act shows that can put the work in the wrong place", async () => {
+    const state = held<FactoryState>();
+    answers.get_factory_state = () => state.promise;
+    show(runWith(undefined, [followUp()]));
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create task" })).toBeNull();
+    state.release(factoryState({ items: [] }));
+    expect(await screen.findByRole("button", { name: "Create task" })).toBeInTheDocument();
+  });
+
   it("GRU-FR-HFOJ: the Follow-ups list stands below the Agent notes", () => {
     show(runWith([note()], [followUp()]));
     const notes = screen.getByTestId("graduation-agent-notes");
@@ -403,9 +418,9 @@ describe("Follow-ups", () => {
     answers.decide_follow_up = () => Promise.resolve(runWith(undefined, [followUp({ state: "dismissed" })]));
     const { onChanged } = show(runWith(undefined, [followUp()]));
     const row = screen.getByTestId("graduation-follow-up-f1");
-    expect(within(row).getByRole("button", { name: "Create task" })).toBeInTheDocument();
+    expect(await within(row).findByRole("button", { name: "Create task" })).toBeInTheDocument();
     await userEvent.click(within(row).getByRole("button", { name: "Dismiss" }));
-    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "dismiss" }]);
+    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "dismiss", revision: 0 }]);
     expect(await within(row).findByText("dismissed")).toHaveClass("t-meta");
     expect(within(row).queryByRole("button", { name: "Create task" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Dismiss" })).toBeNull();
@@ -426,7 +441,7 @@ describe("Follow-ups", () => {
     expect(await within(row).findByText(words)).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Add to the plan only" })).toBeInTheDocument();
     await userEvent.click(within(row).getByRole("button", { name: "Go" }));
-    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "go" }]);
+    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "go", revision: 0 }]);
   });
 
   it("GRU-FR-JVPU: the buttons of a row are disabled while its decision is in flight, and another row stays enabled", async () => {
@@ -434,7 +449,7 @@ describe("Follow-ups", () => {
     answers.decide_follow_up = () => call.promise;
     show(runWith(undefined, [followUp(), followUp({ id: "f2" })]));
     const row = screen.getByTestId("graduation-follow-up-f1");
-    await userEvent.click(within(row).getByRole("button", { name: "Create task" }));
+    await userEvent.click(await within(row).findByRole("button", { name: "Create task" }));
     expect(within(row).getByRole("button", { name: "Create task" })).toHaveAttribute("aria-disabled", "true");
     expect(within(row).getByRole("button", { name: "Dismiss" })).toHaveAttribute("aria-disabled", "true");
     expect(within(screen.getByTestId("graduation-follow-up-f2")).getByRole("button", { name: "Create task" })).not.toHaveAttribute("aria-disabled");
@@ -448,8 +463,8 @@ describe("Follow-ups", () => {
     const onOpenTask = vi.fn();
     show(runWith(undefined, [followUp()]), { onOpenTask });
     const row = screen.getByTestId("graduation-follow-up-f1");
-    await userEvent.click(within(row).getByRole("button", { name: "Create task" }));
-    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "accept" }]);
+    await userEvent.click(await within(row).findByRole("button", { name: "Create task" }));
+    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "accept", revision: 0 }]);
     expect(await within(row).findByText("task created")).toBeInTheDocument();
     const toasts = visibleToasts();
     expect(toasts).toHaveLength(1);
@@ -469,7 +484,7 @@ describe("Follow-ups", () => {
         runWith(undefined, [followUp({ state: "accepted", draftId: "d-9", changeRequestFeatureId: "f3" })]),
       );
     show(runWith(undefined, [followUp()]));
-    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create task" }));
     await screen.findByText("task created");
     expect(visibleToasts()[0]).toMatchObject({
       level: "Info",
@@ -481,7 +496,7 @@ describe("Follow-ups", () => {
     answers.decide_follow_up = () =>
       Promise.resolve(runWith(undefined, [followUp({ state: "accepted", draftId: "d-9" })]));
     const { rerender } = show(runWith(undefined, [followUp()]));
-    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create task" }));
     await screen.findByText("task created");
     rerender(<RunNotes run={runWith(undefined, [followUp()])} onChanged={() => {}} nowMs={NOW} />);
     expect(screen.getByText("task created")).toBeInTheDocument();
@@ -514,7 +529,7 @@ describe("Follow-ups", () => {
     answers.decide_follow_up = () => Promise.reject(new Error("follow_up_decided"));
     const { onChanged } = show(runWith(undefined, [followUp(), followUp({ id: "f2" })]));
     const row = screen.getByTestId("graduation-follow-up-f1");
-    await userEvent.click(within(row).getByRole("button", { name: "Create task" }));
+    await userEvent.click(await within(row).findByRole("button", { name: "Create task" }));
     expect(await within(row).findByRole("alert")).toHaveTextContent("This follow-up has a decision already.");
     expect(within(row).getByRole("button", { name: "Create task" })).not.toHaveAttribute("aria-disabled");
     expect(within(row).getByRole("button", { name: "Dismiss" })).not.toHaveAttribute("aria-disabled");

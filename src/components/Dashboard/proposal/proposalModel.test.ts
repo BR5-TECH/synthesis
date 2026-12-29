@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { factoryState, item } from "../../../test/factoryFixtures";
 import { createMilestoneRow, createRow, modifyRow, proposal, taskRow } from "../../../test/mapPlanFixtures";
 import type { FactoryState, GoPreview, MapPlanRow, NewTaskFields, OrderRef } from "../../../types";
-import { actOf, actSentence, countsOf, headOf, leaveOutKeys, partsOf, partState, resultOf, takeBackKeys, whenOf } from "./proposalModel";
+import { actOf, actSentence, canLeaveOut, countsOf, headOf, isDecided, leaveOutKeys, partsOf, partState, resultOf, takeBackKeys, whenOf } from "./proposalModel";
 
 const kindOf = () => "feature" as const;
 const task = (key: string, parentRow: string | null, after: OrderRef[] = [], over: Partial<MapPlanRow> = {}): MapPlanRow => {
@@ -25,8 +25,8 @@ const ONE = [createRow("f", "Model lists", {}, { body: "Lists.\n\nValue: new mod
 const preview = (startsNow: string[]): GoPreview => ({ startsNow, overlaps: [] }) as unknown as GoPreview;
 
 describe("the parts", () => {
-  it("DPR-FR-SEAJ: a milestone comes first, and each feature has its tasks after it in the order of the work", () => {
-    expect(partsOf(LARGE).map((p) => p.key)).toEqual(["m", "b", "b1", "a", "a1", "a2"]);
+  it("DPR-FR-SEAJ: a milestone comes first, then each feature after the ones that it waits for, with its tasks in the order of the work", () => {
+    expect(partsOf(LARGE).map((p) => p.key)).toEqual(["m", "a", "a1", "a2", "b", "b1"]);
   });
 
   it("DPR-FR-HWSE: one thing gives its name to the work, and several things do not", () => {
@@ -53,6 +53,16 @@ describe("Leave out", () => {
     expect(leaveOutKeys(proposal(ONE), key)).toEqual(keys);
   });
 
+  it.each([
+    ["a task that others wait for, in a feature", ONE, "t1", true],
+    ["the feature of the only package", ONE, "f", false],
+    ["a loose task that takes the only other one with it", [task("x", null), task("y", null, [{ row: "x" }])], "x", false],
+    ["a milestone", LARGE.rows, "m", false],
+  ])("DPR-FR-XRAV: %s", (_, rows, key, allowed) => {
+    const p = proposal(rows);
+    expect(canLeaveOut(p, partsOf(p).find((part) => part.key === key)!)).toBe(allowed);
+  });
+
   it("DPR-FR-XRAV: a part comes back with what it waits for", () => {
     const out = proposal(ONE.map((r) => ({ ...r, ...rejected }) as MapPlanRow));
     expect(takeBackKeys(out, "t2")).toEqual(["f", "t1", "t2"]);
@@ -67,17 +77,19 @@ describe("the primary act", () => {
   const first = " adds the feature and 2 tasks to the plan, approves them, and starts task 1.";
   it.each([
     ["a package", ONE, null, "go", first],
+    ["a milestone with two features", LARGE.rows, null, "go", " adds 1 milestone, 2 features and 3 tasks to the plan, approves them, and starts 1 task.", ["a1"]],
     ["a package with a part left out", [ONE[0], ONE[1], { ...ONE[2], ...rejected } as MapPlanRow], null, "go", " adds the feature and 1 task to the plan, approves them, and starts task 1. You left out task 2."],
     ["a package while runs are paused", ONE, paused, "go", " adds the feature and 2 tasks to the plan and approves them. New runs are paused, so nothing starts until you resume."],
     ["a package with another change", [...ONE, change], null, "go", `${first} It also applies 1 other change.`],
-    ["a new task of a feature of the plan", [task("t1", null)], null, "go", " adds 1 task to the plan, approves it, and starts 1 task."],
+    ["a new task of a feature of the plan", [task("t1", null)], null, "go", " adds 1 task to the plan, approves it, and starts 1 task.", []],
+    ["a new task that waits for another one", [task("n", null, [{ id: "t9", name: "Other" } as never])], null, "go", " adds 1 task to the plan and approves it.", []],
     ["a feature with no task", [createRow("f", "F")], null, "accept", " adds 1 item to the plan. Nothing starts before you approve it."],
     ["a change of an item that is not approved", [change], null, "accept", " applies 1 change to the plan."],
     ["a change of an approved item", [change], approved, "accept_and_approve", " changes 1 thing of the plan. The approval of 1 item ends with it, so you approve again."],
-  ])("DPR-FR-YBQI, DPR-FR-AZKO, DPR-FR-ESGD: %s", (_, rows, state, act, words) => {
+  ])("DPR-FR-YBQI, DPR-FR-AZKO, DPR-FR-ESGD: %s", (_, rows, state, act, words, starts: string[] = ["t1"]) => {
     const p = proposal(rows as MapPlanRow[]);
     expect(actOf(p, state as FactoryState | null)).toBe(act);
-    expect(actSentence(act as never, p, act === "go" && rows !== undefined ? [preview(["t1"])] : [], state as FactoryState | null, kindOf)).toBe(words);
+    expect(actSentence(act as never, p, act === "go" ? [preview(starts)] : [], state as FactoryState | null, kindOf)).toBe(words);
   });
 
   it("DPR-FR-LWFN: a decided proposal whose task is not in the plan still has an act, and one that is done has none", () => {
@@ -99,6 +111,12 @@ describe("the line of a decided proposal", () => {
     ["finished work", items({ approval: "approved", status: "merged" }, { approval: "approved", status: "ready" }), { word: "Go", text: "1 of 2 tasks merged" }],
   ])("DPR-FR-OTYM: %s", (_, state, line) => {
     expect(resultOf(proposal([done("a", "d-1"), done("b", "d-2")]), state)).toMatchObject(line);
+  });
+
+  it("DPR-FR-OTYM: a part that failed for good keeps the card open", () => {
+    const failed = proposal([{ ...ONE[0], state: "failed", error: { code: "gone", message: "It is gone.", retryable: false } } as MapPlanRow]);
+    expect(actOf(failed, null)).toBe("none");
+    expect(isDecided(failed, "none")).toBe(false);
   });
 
   it("DPR-FR-OTYM: a proposal with nothing accepted is rejected", () => {

@@ -527,6 +527,8 @@ export class MapPlanReviewStore {
     proposalId: string,
     action: "accept" | "reject",
     quiet = false,
+    /** DPR-FR-TLXD: the rows that the decision covers, as each one is now. */
+    covers: (row: MapPlanRow) => boolean = () => true,
   ): Promise<string[]> => {
     const sent = new Set<string>();
     for (let progress = true; progress; ) {
@@ -534,7 +536,7 @@ export class MapPlanReviewStore {
       const keys = this.proposalOf(discussionId, proposalId)?.rows.map((r) => r.key) ?? [];
       for (const key of keys) {
         const row = this.proposalOf(discussionId, proposalId)?.rows.find((r) => r.key === key);
-        if (!row || row.state !== "waiting" || sent.has(key)) continue;
+        if (!row || row.state !== "waiting" || sent.has(key) || !covers(row)) continue;
         // MPV-FR-EDDV: the block that the edited parent or milestone gives decides.
         const held = this.proposalOf(discussionId, proposalId);
         const view = held ? this.viewOf(held).rows.find((r) => r.key === key) : undefined;

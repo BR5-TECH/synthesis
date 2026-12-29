@@ -14,10 +14,11 @@ export function startWords(review: FollowUpReview, factory: FactoryState | null,
 
 /** DPR-FR-LKQE: what **Go** does. */
 export function FollowUpSentence({ review, factory, plan }: { review: FollowUpReview; factory: FactoryState | null; plan: FactoryPlan | null }) {
+  if (!review.known) return <p>Reading where the task goes…</p>;
   if (review.origin === null) return <p>This run belongs to no feature, so the follow-up becomes a task outside the plan.</p>;
   return (
     <p>
-      <b>Go</b> adds the task to the plan, approves it, and starts it {startWords(review, factory, plan)}.
+      <b>Go</b> {review.item ? "approves the task" : "adds the task to the plan, approves it,"} and starts it {startWords(review, factory, plan)}.
       {factory?.paused ? " New runs are paused, so nothing starts until you resume." : ""}
     </p>
   );
@@ -30,10 +31,10 @@ export function FollowUpActs({ review }: { review: FollowUpReview }) {
   const inFeature = review.origin !== null;
   return (
     <>
-      <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => review.decide(inFeature ? "go" : "accept")} data-testid="follow-up-primary">
-        {busy ? "Working…" : inFeature ? "Go" : "Create task"}
+      <button type="button" className="btn btn--primary btn--sm" disabled={busy || !review.known} onClick={() => review.decide(inFeature ? "go" : "accept")} data-testid="follow-up-primary">
+        {busy ? "Working…" : inFeature || !review.known ? "Go" : "Create task"}
       </button>
-      {inFeature && (
+      {inFeature && !review.item && (
         <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => review.decide("plan")}>
           Add to the plan only
         </button>

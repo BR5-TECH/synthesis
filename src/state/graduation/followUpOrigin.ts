@@ -8,6 +8,10 @@ import { featureOf, type FactoryPlan } from "../factoryPlan";
 /** The statuses after which nothing waits for an item. */
 const ENDED: ReadonlySet<FactoryItem["status"]> = new Set(["merged", "dropped"]);
 
+/** Whether the state and the plan are read, so that a missing origin says that the run has no feature. */
+export const originIsKnown = (runId: string, state: FactoryState | null, plan: FactoryPlan | null): boolean =>
+  state !== null && (plan !== null || !state.items.some((i) => i.runs.includes(runId)));
+
 /** The Factory item of a run whose plan item stands under a feature, or null. */
 export function originOf(runId: string, state: FactoryState | null, plan: FactoryPlan | null): FactoryItem | null {
   const item = state?.items.find((i) => i.runs.includes(runId)) ?? null;

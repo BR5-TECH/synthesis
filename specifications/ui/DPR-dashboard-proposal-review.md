@@ -19,14 +19,14 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 
 ### The page
 8. **DPR-FR-VDGK** The page is the kind **proposal** of the side (per `DSD-dashboard-side.md` DSD-FR-CBFB). Its header shows the name of the work and its counts. It has no tab.
-9. **DPR-FR-SEAJ** The page shows each part in full, in the order of the work: a milestone, then each feature with its tasks after it, then each other row. No text is folded, and one scroll shows all of it.
+9. **DPR-FR-SEAJ** The page shows each part in full, in the order of the work: a milestone, then each feature with its tasks after it, then each other row. A feature stands after the features that its tasks wait for. No text is folded, and one scroll shows all of it.
 10. **DPR-FR-NFQX** A part shows what it is, when it starts or what it waits for, its name, its fields, and its text as rich text. A Gherkin scenario shows as a card with its name and its steps.
 11. **DPR-FR-WLRU** Where the proposal has more than one part, a row of buttons under the header goes to each part, and marks the one in view. A milestone lists its features before their text.
 12. **DPR-FR-IYHP** A part that changes a thing of the plan shows the old and the new value of each field, and marks the added and the removed words in its text.
 13. **DPR-FR-CMZE** When the agent changes the proposal, the page shows the new text in place with marks against the text that the author saw before. One line says how many parts changed, and offers the text without marks.
 14. **DPR-FR-GOTB** **Edit** on a part opens its name, its fields, and its text for editing in place, on the terms of `MPV-map-proposal-review.md` MPV-FR-FLED and MPV-FR-LCDR. The edit goes with the decision.
 15. **DPR-FR-KDNW** **Discuss** on a part makes it the subject of the next message, and moves the focus to the composer.
-16. **DPR-FR-XRAV** **Leave out** on a feature or a task rejects its row, and the row of each task that waits for it or belongs to it. **Take it back** opens them again, with what they wait for. The last part that waits has no **Leave out**.
+16. **DPR-FR-XRAV** **Leave out** on a part other than a milestone rejects its row, and the row of each task that waits for it or belongs to it. **Take it back** opens them again, with what they wait for. A part has no **Leave out** where nothing else would wait after it.
 17. **DPR-FR-FHLS** `Escape` closes the page. The focus goes to the first part when a row of the card opened it, and stays where it was when the page opened on its own.
 
 17. **DPR-FR-WVMJ** The page opens for a proposal of each discussion of the project. For one that is not of the Dashboard conversation, a line says where the agent proposed it. **Discuss** then opens a field on the page, and its text and the reason of **Reject** go to the discussion of the proposal, so that the agent that proposed it answers with a changed proposal.

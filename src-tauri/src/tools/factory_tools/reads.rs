@@ -11,6 +11,7 @@ use tauri::{AppHandle, Runtime};
 use super::refusal::FactoryToolRefusal;
 use super::*;
 use crate::factory::hld::analysis::{FeatureItems, HldGaps, HldTrace};
+use crate::factory::hld::specs::SpecLink;
 use crate::factory::inbox::model::InboxItem;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
@@ -18,8 +19,9 @@ use crate::factory::orchestrator::model::{FactoryItemKind, FactoryState};
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::run_facts::RunFacts;
 use crate::factory::spend::model::{scopes_of, Spend, SpendScope};
+use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
-use crate::logging::{LogBuffer, LogSink, BUFFER};
+use crate::logging::{log_warn, Domain, LogBuffer, LogSink, BUFFER};
 
 /// FTL-FR-CWOF: the open project, or the shared refusal.
 fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Result<Snapshot, FactoryToolRefusal> {
@@ -198,31 +200,67 @@ pub struct HldFeatureOutput {
     pub capability: Option<String>,
     pub path: String,
     pub text: String,
-    pub trace: HldTrace,
+    pub trace: Option<HldTrace>,
     pub specifications: Vec<String>,
-    pub unplanned: bool,
-    pub specified: bool,
-    pub changed_since_planned: bool,
+    pub unplanned: Option<bool>,
+    pub specified: Option<bool>,
+    pub changed_since_planned: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_note: Option<&'static str>,
+}
+
+/// FTL-FR-WZKD: what an answer with no plan tells the model.
+pub const NO_PLAN_NOTE: &str = "The delivery plan or the state of the Factory can not be read now, so this answer says nothing about the plan. The HLD and the specifications in it are complete.";
+
+/// The facts of the plan and the gaps of the HLD, or `None` where the plan or
+/// the Factory state can not be read (FTL-FR-WZKD). The HLD is a file, so its tools answer without it.
+fn plan_side<R: Runtime, T>(
+    app: &AppHandle<R>,
+    tool: &'static str,
+    read: impl FnOnce(&OrchestratorFacts, HldGaps) -> Result<T, FactoryError>,
+) -> Option<T> {
+    let found = Snapshot::take(app, &LiveEffects).and_then(|snapshot| {
+        let facts = OrchestratorFacts::of(&snapshot);
+        let gaps = crate::factory::hld::ops::load_gaps_impl(app, &BUFFER, &facts)?;
+        read(&facts, gaps)
+    });
+    found
+        .inspect_err(|e| {
+            log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "hld tool answers without the plan",
+                crate::log_fields! { "tool" => tool, "code" => &e.code },
+            );
+        })
+        .ok()
 }
 
 fn read_feature<R: Runtime>(
     app: &AppHandle<R>,
     args: ReadHldFeatureArgs,
 ) -> Result<HldFeatureOutput, FactoryToolRefusal> {
-    let snapshot = snapshot(app)?;
+    let root = crate::factory::settings::project_root(app)
+        .map_err(|_| FactoryToolRefusal::no_project())?;
+    let settings =
+        crate::factory::settings::read_record(&root).map_err(|e| FactoryToolRefusal::failed(&e))?;
     let id = args.feature_id.trim();
-    let feature = crate::factory::hld_text::feature_of(&snapshot.root, &snapshot.settings, id)
+    let feature = crate::factory::hld_text::feature_of(&root, &settings, id)
         .ok_or_else(FactoryToolRefusal::unknown_feature)?;
-    let facts = OrchestratorFacts::of(&snapshot);
-    let trace = crate::factory::hld::ops::load_trace_impl(app, &BUFFER, &facts, id)
-        .map_err(|_| FactoryToolRefusal::unknown_feature())?;
-    let gaps = crate::factory::hld::ops::load_gaps_impl(app, &BUFFER, &facts)
-        .map_err(|e| FactoryToolRefusal::failed(&e))?;
+    let (trace, gaps) = plan_side(app, READ_HLD_FEATURE, |facts, gaps| {
+        let trace = crate::factory::hld::ops::load_trace_impl(app, &BUFFER, facts, id)?;
+        Ok((trace, gaps))
+    })
+    .unzip();
+    let gaps = gaps.as_ref();
+    let links = crate::factory::hld::specs::list_specification_links(app, &root);
     Ok(HldFeatureOutput {
-        specifications: cited_by(&gaps, id),
-        unplanned: gaps.unplanned.iter().any(|f| f == id),
-        specified: gaps.specified.iter().any(|f| f == id),
-        changed_since_planned: gaps.changed_since_planned.iter().any(|g| g.feature_id == id),
+        specifications: cited_by(&links, id),
+        unplanned: gaps.map(|g| g.unplanned.iter().any(|f| f == id)),
+        specified: gaps.map(|g| g.specified.iter().any(|f| f == id)),
+        changed_since_planned: gaps.map(|g| is_changed(g, id)),
+        plan_note: gaps.is_none().then_some(NO_PLAN_NOTE),
         id: feature.id,
         title: feature.title,
         capability: feature.capability,
@@ -248,10 +286,14 @@ read_tool!(
     read_feature
 );
 
-/// The specifications that cite the feature `id`.
-fn cited_by(gaps: &HldGaps, id: &str) -> Vec<String> {
-    let found = gaps.specifications.iter().find(|s| s.feature_id == id);
-    found.map(|s| s.paths.clone()).unwrap_or_default()
+/// The specifications that cite the feature `id`, in path order.
+fn cited_by(links: &[SpecLink], id: &str) -> Vec<String> {
+    let cites = |l: &&SpecLink| l.hld.iter().flatten().any(|cited| cited == id);
+    links.iter().filter(cites).map(|l| l.path.clone()).collect()
+}
+
+fn is_changed(gaps: &HldGaps, id: &str) -> bool {
+    gaps.changed_since_planned.iter().any(|g| g.feature_id == id)
 }
 
 /// FTL contract surface: `list_hld_features` takes no argument.
@@ -268,9 +310,9 @@ pub struct HldFeatureRow {
     pub path: String,
     pub line: usize,
     pub specifications: Vec<String>,
-    pub unplanned: bool,
-    pub specified: bool,
-    pub changed_since_planned: bool,
+    pub unplanned: Option<bool>,
+    pub specified: Option<bool>,
+    pub changed_since_planned: Option<bool>,
 }
 
 /// FTL-FR-CKYE: every feature of the HLD files, the plan items that cite no
@@ -281,43 +323,44 @@ pub struct HldFeatureList {
     pub features: Vec<HldFeatureRow>,
     pub off_hld: Vec<String>,
     pub unknown_citations: Vec<FeatureItems>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_note: Option<&'static str>,
 }
 
 fn list_features<R: Runtime>(
     app: &AppHandle<R>,
     _args: ListHldFeaturesArgs,
 ) -> Result<HldFeatureList, FactoryToolRefusal> {
-    let snapshot = snapshot(app)?;
-    let facts = OrchestratorFacts::of(&snapshot);
+    let root = crate::factory::settings::project_root(app)
+        .map_err(|_| FactoryToolRefusal::no_project())?;
     let index = crate::factory::hld::ops::load_index_impl(app, &BUFFER)
         .map_err(|e| FactoryToolRefusal::failed(&e))?;
-    let gaps = crate::factory::hld::ops::load_gaps_impl(app, &BUFFER, &facts)
-        .map_err(|e| FactoryToolRefusal::failed(&e))?;
+    let gaps = plan_side(app, LIST_HLD_FEATURES, |_, gaps| Ok(gaps));
+    let gaps = gaps.as_ref();
+    let links = crate::factory::hld::specs::list_specification_links(app, &root);
+    let links = &links;
     let features = index
         .files
         .iter()
         .flat_map(|file| {
-            let gaps = &gaps;
             file.features.iter().map(move |f| HldFeatureRow {
                 id: f.id.clone(),
                 title: f.title.clone(),
                 capability: f.capability.clone(),
                 path: file.path.clone(),
                 line: f.line,
-                specifications: cited_by(gaps, &f.id),
-                unplanned: gaps.unplanned.contains(&f.id),
-                specified: gaps.specified.contains(&f.id),
-                changed_since_planned: gaps
-                    .changed_since_planned
-                    .iter()
-                    .any(|g| g.feature_id == f.id),
+                specifications: cited_by(links, &f.id),
+                unplanned: gaps.map(|g| g.unplanned.contains(&f.id)),
+                specified: gaps.map(|g| g.specified.contains(&f.id)),
+                changed_since_planned: gaps.map(|g| is_changed(g, &f.id)),
             })
         })
         .collect();
     Ok(HldFeatureList {
         features,
-        off_hld: gaps.off_hld,
-        unknown_citations: gaps.unknown_citations,
+        off_hld: gaps.map(|g| g.off_hld.clone()).unwrap_or_default(),
+        unknown_citations: gaps.map(|g| g.unknown_citations.clone()).unwrap_or_default(),
+        plan_note: gaps.is_none().then_some(NO_PLAN_NOTE),
     })
 }
 

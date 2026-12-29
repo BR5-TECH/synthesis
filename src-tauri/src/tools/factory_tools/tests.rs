@@ -9,7 +9,7 @@ use rig::tool::PortableTool;
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
     ListHldFeaturesArgs, ListSpecificationsArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs,
-    ReadFactoryStateArgs, ReadHldFeatureArgs, ReadRunFactsArgs, SpendScopeArg,
+    ReadFactoryStateArgs, ReadHldFeatureArgs, ReadRunFactsArgs, SpendScopeArg, NO_PLAN_NOTE,
 };
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
@@ -139,8 +139,8 @@ fn read_hld_feature_returns_text_and_trace() {
     assert_eq!(out.title, "Login");
     assert_eq!(out.path, "docs/HLD.md");
     assert!(out.text.contains("signs in with a token"));
-    assert!(out.trace.items.iter().any(|i| i.item_id == "f1"));
-    assert!(!out.unplanned);
+    assert!(out.trace.unwrap().items.iter().any(|i| i.item_id == "f1"));
+    assert_eq!((out.unplanned, out.plan_note), (Some(false), None));
     assert_eq!(
         tool.run(ReadHldFeatureArgs { feature_id: "Z-9".into() }).unwrap_err().code,
         "unknown_feature"
@@ -159,12 +159,13 @@ fn list_hld_features_returns_each_feature_with_its_gap_state() {
     assert_eq!(feature.id, "A-1");
     assert_eq!(feature.title, "Login");
     assert_eq!(feature.path, "docs/HLD.md");
-    assert!(!feature.unplanned, "the plan cites it");
-    assert!(!feature.changed_since_planned);
+    assert_eq!(feature.unplanned, Some(false), "the plan cites it");
+    assert_eq!(feature.changed_since_planned, Some(false));
     let wire = serde_json::to_value(&out).unwrap();
     assert!(wire["features"][0]["changedSincePlanned"].is_boolean());
     assert!(wire["offHld"].is_array());
     assert!(wire["unknownCitations"].is_array());
+    assert!(wire.get("planNote").is_none(), "the plan was read");
 }
 
 // FTL-FR-CKYE: a project with an HLD no plan item cites reports each of its
@@ -179,7 +180,7 @@ fn list_hld_features_reports_a_feature_with_no_plan_item() {
     let out = ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap();
     assert_eq!(out.features.len(), 2);
     let unplanned: Vec<&str> =
-        out.features.iter().filter(|f| f.unplanned).map(|f| f.id.as_str()).collect();
+        out.features.iter().filter(|f| f.unplanned == Some(true)).map(|f| f.id.as_str()).collect();
     assert!(unplanned.contains(&"A-2"), "{unplanned:?}");
 }
 
@@ -205,12 +206,40 @@ fn the_hld_tools_name_the_specifications_of_a_feature() {
         ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap().features;
     let row = features.iter().find(|f| f.id == "A-2").unwrap();
     assert_eq!(row.specifications, ["specifications/a.md"]);
-    assert!(row.specified && !row.unplanned);
+    assert_eq!((row.specified, row.unplanned), (Some(true), Some(false)));
     let one = ReadHldFeatureTool::new(h.handle())
         .run(ReadHldFeatureArgs { feature_id: "A-2".into() })
         .unwrap();
     assert_eq!(one.specifications, ["specifications/a.md"]);
-    assert!(one.specified && !one.unplanned);
+    assert_eq!((one.specified, one.unplanned), (Some(true), Some(false)));
+}
+
+// FTL-FR-WZKD: a plan that can not be read hides no HLD text and no
+// specification, and the answer does not claim a state of the plan.
+#[test]
+fn the_hld_tools_answer_without_a_plan_that_can_not_be_read() {
+    let h = harness();
+    h.write("specifications/a.md", "# Alpha\n**HLD:** A-1\n");
+    h.write(FLOW, "{ this is no plan");
+    let out = ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap();
+    let wire = serde_json::to_value(&out).unwrap();
+    assert_eq!(wire["planNote"], NO_PLAN_NOTE);
+    let row = &wire["features"][0];
+    assert_eq!((&row["id"], &row["title"]), (&"A-1".into(), &"Login".into()));
+    assert_eq!(row["specifications"], serde_json::json!(["specifications/a.md"]));
+    for state in ["unplanned", "specified", "changedSincePlanned"] {
+        assert!(row[state].is_null(), "{state}: {row}");
+    }
+
+    let read = |id: &str| {
+        ReadHldFeatureTool::new(h.handle()).run(ReadHldFeatureArgs { feature_id: id.into() })
+    };
+    let one = read("A-1").unwrap();
+    assert!(one.text.contains("signs in with a token"));
+    assert_eq!(one.specifications, ["specifications/a.md"]);
+    assert_eq!(one.plan_note, Some(NO_PLAN_NOTE));
+    assert!(one.trace.is_none() && one.unplanned.is_none());
+    assert_eq!(read("Z-9").unwrap_err().code, "unknown_feature");
 }
 
 // FTL-FR-NGMM: the spend of a scope; an id that is not a milestone is

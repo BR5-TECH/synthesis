@@ -1,7 +1,7 @@
 # Decision cards
 
 **Spec code:** `DCC`
-**HLD:** FA-5, FA-7, FA-14
+**HLD:** FA-5, FA-7, FA-14, FA-22
 
 ## Intent
 A decision in the Dashboard conversation is a card: the question, the facts that the decision needs, and the click of the author. The author decides where the talk is, and does not leave it for another tab. The agent can bring a card and explain it, but it never decides: each button of a card is an act of the author, and it calls the same operation as the tab of that work. After the decision the card folds to one line, so the conversation reads as a record of what was decided. A card never hides a fact that would stop the author. Where the facts do not fit on it, it opens the full surface. Out of scope: the rules of each decision, which their modules own.
@@ -44,6 +44,9 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 27. **DCC-FR-WDHZ** The card of a request question whose set does not wait any more folds to `Closed` with `The questions are answered or closed.` The thread of the request says who answered.
 27. **DCC-FR-OGOR** The card of a go shows the fact **From** where its item has `from`.
 27. **DCC-FR-NLUZ** The card of a **conflict** has the title `N conflicts with <name>` and one row for each conflict with its question and the answer of the agent. Its actions are **Use the N answers** (per `CFP-conflict-panel.md` CFP-FR-PUSD) and **Open the conflicts**, which is the primary one where no answer exists. A row opens the panel at its conflict.
+27. **DCC-FR-LSPZ** The card of a **drift check** shows, while the check runs, its title, its part, its agent, and **Stop**. After the end it shows one row for each kind that has a difference: the count, `The HLD is behind`, `Work is missing`, or `Only you can say`, and one sentence that says what the author does.
+27. **DCC-FR-VZRU** Its primary action is **Start**, which opens the page of `DRV-drift-review.md`. While the page shows, the card is one line. A decided check folds to the count of its differences and of the changed places of the HLD, with **Undo**, and with **Check the next part** where parts are left (per `DRV-drift-review.md` DRV-FR-TJEM).
+27. **DCC-FR-MGIY** A check with no difference has no card after its end. The answer of the agent says what was compared.
 28. **DCC-FR-PVGX** A question set of the agent (per `DQA-discussion-question-answering.md`) for a topic that was open before (per `../core/TPL-conversation-topics.md` TPL-FR-QHKG) adds the line `From` with the day of the topic, and the action **Not needed any more**, which invokes `"drop conversation topic (topic_id)"` and closes the set.
 29. **DCC-FR-DHZH** Each decision on a card logs its kind and its outcome through `LOG-logs.md`, with no name and no text.
 

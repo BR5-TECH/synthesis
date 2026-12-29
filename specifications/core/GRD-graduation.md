@@ -1,7 +1,7 @@
 # Graduation
 
 **Spec code:** `GRD`
-**HLD:** FA-6, GR-1, GR-2, GR-5
+**HLD:** FA-6, GR-1, GR-2, GR-5, FA-22
 
 ## Intent
 The backend module that turns a finished task prompt into committed work. A task is refined in conversation until its author judges the prompt ready (per `../ui/NAW-new-artifact.md`); **graduation** is what happens next. The prompt is captured as a snapshot, an execution agent is driven against a work stream's working copy until it reports the work finished, a fresh agent session reviews what it did, and the application commits the result onto the stream's branch. A run records the **target branch** it ends in: when a stream run completes, the application ends it in a pull request from the stream branch to that target (per `RPR-run-pull-request.md`). The same state machine also carries the **pull run**: when Git cannot settle the integration of a local branch with its upstream or with the default branch, a pull run drives an agent to resolve the conflicts, a fresh session reviews the result, and the application lands it on the local branch only after a `ready` review. The application enforces no shape on the work itself: what a change must contain is what the project's own instructions and skills say, read by the agent in the repository it stands in. The same machine also carries a **PR summary run**: one agent turn that reads the change of a head branch and returns a title and a description for its pull request, without a task, without a stream, and without changing a file. An **OpenSpec change run** (per `OCR-openspec-change-runs.md`) is a stream run with no task on an OpenSpec change that already stands on its stream: an apply run implements the tasks of the change and commits the work, and a rework run revises the change and gives the result to the author as a proposal. A task run that completes keeps the reviewer's **run summary** of its work, and a completed direct run keeps the **landing** of its work on its branch. A run works in one of three places: a work stream's working copy; for a **direct run**, the worktree that was active when the author confirmed, on the branch it held then; or, for a pull run and a rework run, an isolated worktree the run owns, so that no live branch and no live worktree is written before the author approves the result. This module owns the run's state machine, its durable checkpoint, the queues that decide which run writes a working copy and that stay held by a run that stopped before it completed, the durable history of every run the project has made, and the archive classification that history is filed under. Out of scope: the stream itself, and the Git integration that runs before any pull run exists and hands a conflict to one, which are `WKS-work-streams.md`'s and `GTC-git.md`'s; the pull request a stream run ends in, which is `RPR-run-pull-request.md`'s; the reconciliation of a stream update, which is `GRB-graduation-rebase.md`'s; and the loop that drives the agent turns, which is `../ai/GRL-graduation-loop.md`'s. "Graduation" is the internal name of an implementation (per `PVC-product-vocabulary.md` PVC-FR-HGTI).
@@ -158,6 +158,12 @@ The backend module that turns a finished task prompt into committed work. A task
 62. **GRD-FR-SWHW** A turn that returns a valid `PullRequestSummary` (per `../ai/GRL-graduation-loop.md` GRL-FR-UNKD) completes the run and records the answer in `pr_summary.result`. Every other end of the turn ends the run `failed` with its typed cause, and no result is recorded.
 63. **GRD-FR-CCHK** A `failed` PR summary run holds neither its queue nor a project slot, so a new one for the same head can start at once. A cancelled turn rests the run `interrupted`, and Continue dispatches the turn again from the start.
 64. **GRD-FR-CQGB** Pause, Continue, discard, auto-start, reorder, and archive apply to a PR summary run as to every run. `restart_graduation_run` against it is refused with `run_state_not_permitted`, and `revert_graduation_run` with `run_not_revertable`.
+64. **GRD-FR-VVZH** A run is a **drift run** when its record carries `drift` data. It belongs to one check of `DRF-drift-checks.md`. It has no task and no stream, on the terms of GRD-FR-KAKU, it makes no commit, and it works in the queue `drift`. So one drift run of the project works at a time.
+64. **GRD-FR-LFVP** A drift run starts only when no other queued run is eligible (GRD-FR-NYSH) and `slot_freed` starts no item of the Factory (GRD-FR-FSQF).
+64. **GRD-FR-GVUS** After each part, a drift run gives its project slot back while another eligible run or a ready item of the Factory waits for it. The run is then `queued`, keeps its place and its checkout, and goes on with its next part when a slot is free.
+   - *Why:* the default limit is one run, and a check of a large project can take hours.
+64. **GRD-FR-DWAQ** A `failed` drift run holds neither its queue nor a project slot. Pause, Continue, discard, auto-start, reorder, and archive apply to it. Continue goes on with the first part that is not finished. Restart and revert are refused as for a PR summary run (GRD-FR-CQGB).
+64. **GRD-FR-PFSB** The checkout of a drift run stands at `short_data_dir()/g/<run-id>/dr-<nonce>/` with the scratch branch `synthesis-work/drift/<run-id>`, on the terms of GRD-FR-XKGC. All turns of the run use it, one after the other. A run that continues in a new process makes a new one at the same commit.
 65. **GRD-FR-UUGP** A task run that is not a direct run, and an OpenSpec change run, records the **run summary** of its `ready` review in `run_summary` when it completes (per `../ai/GRL-graduation-loop.md` GRL-FR-FRNJ). A review with no valid summary leaves `run_summary` empty and changes nothing else. Pull, direct and PR summary runs record no run summary.
 65. **GRD-FR-NUSG** A run records in `behaviors` the latest list that a review of the run gave (per `../ai/GRL-graduation-loop.md` GRL-FR-BBYM). A review that gives no entry, or a list that cannot be read, leaves `behaviors` as it is and changes nothing else.
 66. **GRD-FR-PXQN** A **landing** records that the work of a completed run is on a branch: the branch, a commit, and the time. A direct run records one when it completes, on its pinned branch, with its last commit. A run that made no commit records none.
@@ -181,6 +187,7 @@ short_data_dir()/g/<run-id>/rv-<nonce>/    a review turn's throwaway checkout
 short_data_dir()/g/<run-id>/mw/            a pull run's merge worktree (GRD-FR-KZPT)
 short_data_dir()/g/<run-id>/cw/            a rework run's rework worktree (OCR-FR-QUSP)
 short_data_dir()/g/<run-id>/ps-<nonce>/    a PR summary turn's disposable checkout (GRD-FR-TYVT)
+short_data_dir()/g/<run-id>/dr-<nonce>/    the disposable checkout of a drift run (GRD-FR-PFSB)
 short_data_dir()/w/<stream-id>/            the stream's working copy (WKS)
 ```
 
@@ -347,6 +354,7 @@ GraduationRun {
   sent_back_from_run_id?,        // the completed run that a send-back run corrects (GRD-FR-VKEN)
   failure?,                      // { code, message, retryable }
   pr_summary?,                   // PrSummaryData; present on a PR summary run alone (GRD-FR-KAKU)
+  drift?,                        // { name, check_id, commit?, part }; present on a drift run alone (GRD-FR-VVZH)
   openspec?,                     // OpenSpecRunData of OCR: { phase: "propose" | "apply" | "rework", change,
                                  //   instruction?, thread_id?, requester?, proposal_id? }; a propose run
                                  //   (GRD-FR-LKGC) and an OpenSpec change run (GRD-FR-KZBS) alone
@@ -428,7 +436,8 @@ QueueIndexEntry {
   worktree_path,                 // GRD-FR-OYPY
   dispatched_direct,             // GRD-FR-OYPY
   merge,                         // true on a pull run (GRD-FR-OYPY)
-  pr_summary                     // true on a PR summary run (GRD-FR-KAKU)
+  pr_summary,                    // true on a PR summary run (GRD-FR-KAKU)
+  drift                          // true on a drift run (GRD-FR-VVZH)
 }
 
 GraduationQueue {

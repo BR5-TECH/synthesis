@@ -1,0 +1,91 @@
+# Drift review
+
+**Spec code:** `DRV`
+**HLD:** FA-22
+
+## Intent
+Where the author decides about the differences of a drift check (per `../core/DRF-drift-checks.md`). The page sorts them by what they need from the author, and not by where they are. Each of its three steps asks one kind of question and has one primary act: confirm the old text, choose what to build, and answer what only the author can say. The author sees a statement in plain words and what follows from an answer. The texts of the HLD, the specification, and the code stand behind one click. The page is short, and the conversation beside it takes each question and each wish that the page has no button for.
+
+## Functional requirements
+### Where it is
+1. **DRV-FR-EFCV** The review is a thing of the Dashboard side (per `DSD-dashboard-side.md` DSD-FR-CBFB) and also has a tab of its own. Both show one state. It opens from the card of a check (per `DCC-decision-cards.md` DCC-FR-LSPZ), and from its entry in what waits (per `INB-decision-inbox.md` INB-FR-VRUM). It never opens by itself.
+2. **DRV-FR-DZUI** **Check for drift** in the menu of the project line (per `PRL-project-line.md` PRL-FR-OGVE) puts the text `Check for drift: ` into the composer of the Dashboard conversation and moves the focus there. It starts nothing.
+3. **DRV-FR-PFOO** The header shows the three steps `Old text`, `Missing work`, and `Your call`, with a mark on each one that has no open difference. A step with no difference in this check is not shown. The page opens at the first step with an open difference, and the author can open each step at any time.
+4. **DRV-FR-SHCD** A step shows at most 10 differences at a time, in the order of the backend. After an act on them it shows the next ones. The title counts all the open differences of the step, and one line says how many of them show.
+
+### Old text
+5. **DRV-FR-ZACW** Each difference is one row with its statement, the name of the decision that explains it, and the count of the sentences that change where there is more than one. Activating the row opens the edits in place, with the removed and the added words marked. The first row is open at first.
+6. **DRV-FR-ZDSK** The primary act names the count of the edits that show, for example `Update the HLD in 5 places`, and answers `built` for each row that shows. Where an answer also makes work, one line says so.
+7. **DRV-FR-QITE** **This is not right** in an open row invokes `"question drift (check_id, id)"`. The row then says `Moved to Your call` and leaves the act of the step.
+
+### Missing work
+8. **DRV-FR-GNRR** Each difference is one row with its statement, the reason of the recommendation, and the choices **Build**, **Drop**, and **Later**. The recommended one is selected at first. `Build` is the answer `design`, and `Drop` is `built`.
+9. **DRV-FR-UKJH** The primary act **Continue** sends the choices of the rows that show. One line beside it counts what is built, dropped, and left for later.
+
+### Your call
+10. **DRV-FR-JBEV** This step shows one difference at a time: its position, its question as the title, its statement, and its two answers, each one with its label and what follows from it. Activating an answer decides the difference and shows the next one.
+11. **DRV-FR-ZRJK** A recommendation stands under the answers as one sentence of the agent with its reason. No answer is selected at first.
+12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the specification, and the code, each one with a link that opens its place. It is closed at first. An open row of the other steps has the same link.
+13. **DRV-FR-BCEY** The foot holds **Decide later** and **Both can stay…**, which asks for a reason that can stay empty and answers `keep`.
+
+### The end
+14. **DRV-FR-ZFRP** When no difference of the check is open, and work is to plan, the page invokes `"plan drift work (check_id)"` on its own. The proposal of the agent then opens in its place (per `DPR-dashboard-proposal-review.md`). With no work to plan, the page says that the HLD is true again for what was checked.
+15. **DRV-FR-VPAJ** Where differences are left for later and work is to plan, the foot of the last step offers **Plan the work**.
+16. **DRV-FR-TJEM** Where parts are left, the end of the page and the folded card offer **Check the next part**, which invokes `"start drift check (request, continues)"` with this check. One line says how many parts are checked and how many are left.
+17. **DRV-FR-APTU** After each act, one line says what was done and holds **Undo**, which invokes `"undo drift (check_id, ids)"` for that act.
+
+### Other states
+18. **DRV-FR-CFBP** While the check runs, the page shows the differences that are found already, and one line with the part that the agent compares now. The act of a step waits for no other part.
+19. **DRV-FR-WSFY** Where a part was not checked, one line names it with its cause. It is never left out.
+20. **DRV-FR-KMMA** A refused answer keeps its row or its question open and shows the reason in words, with the action that helps, such as **Open the edits** for `proposal_pending`. A `difference_changed` refusal shows the new text.
+21. **DRV-FR-ZKWM** The difference that is open or asked is the subject of the composer beside the page, as DSD-FR-OWCO does for an edit. The page has no button for a discussion.
+22. **DRV-FR-VWEJ** The page is operable by keyboard alone. After an act the focus goes to the title of what shows next. The count of a step and its mark are not colour alone.
+23. **DRV-FR-NKHV** Each act logs its kind, its counts, and its outcome through `LOG-logs.md`, with no text.
+
+## User stories
+- As an author, I want the easy differences in one act, so that I keep my attention for the real decisions.
+- As an author, I want to read what follows from an answer, so that I choose well with no search in the code.
+- As an author of a large project, I want one set of differences at a time, so that I can stop and go on another day.
+
+## Wireframes
+```
+│ Drift                                                    ↗  ✕ │
+│ Old text ────────── Missing work ───────── Your call ──────── │
+│                                                               │
+│ You decided 5 things later than the HLD                       │
+│ The specifications and the code follow your newer decision.   │
+│ ───────────────────────────────────────────────────────────── │
+│ Work reaches the target branch by pull request.             ⌃ │
+│ You decided this in <task>                                    │
+│   After a ready review, [-the author selects …-] [+the pull   │
+│   request of the stream takes the work …+].                   │
+│   This is not right    Show what each one says                │
+│ ───────────────────────────────────────────────────────────── │
+│ A stream is removed after its pull request merges.          ⌄ │
+│                                                               │
+│ [Update the HLD in 5 places]  You can undo it.                │
+```
+```
+│ ✓ Old text ──────── ✓ Missing work ─────── Your call ──────── │
+│ Question 1 of 2                                               │
+│ May Synthesis start a repair run without you?                 │
+│ The HLD says that only you start runs. …                      │
+│ ┌ Yes, for a repair ───────────────────────────────────────┐  │
+│ │ A failed archive repairs itself while you are away. …    │  │
+│ └──────────────────────────────────────────────────────────┘  │
+│ ┌ No, only I start runs ───────────────────────────────────┐  │
+│ │ A failed archive waits until you see it. …               │  │
+│ └──────────────────────────────────────────────────────────┘  │
+│ ◆ I lean to yes. The run changes only its own stream.         │
+│ Show what each one says                                       │
+│ Decide later   Both can stay…                                 │
+```
+- Layout notes: the title of a step uses 20px, a statement 14px, and the muted line 12px. The page has no filled ground, no badge, and no colour for a level. The accent marks the primary act, the steps that are done, and the step that shows.
+
+## UI contract boundary
+- **Owned by the UI**: the step that shows, the sets of 10, the open row, the choices that are not sent, the words of each act, and focus.
+- **Delegated to backend (abstract)**:
+  - `"start drift check (request, continues)"`, `"list drift checks"`, `"read drift check (check_id)"`, `"decide drift (check_id, answers)"`, `"question drift (check_id, id)"`, `"undo drift (check_id, ids)"`, `"plan drift work (check_id)"`, and the event `"drift changed"` — owned by `../core/DRF-drift-checks.md`.
+
+## Non-functional requirements
+- A check with 100 differences opens without a noticeable delay, because a step renders one set of 10.

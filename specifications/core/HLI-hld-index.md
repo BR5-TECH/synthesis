@@ -35,6 +35,7 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 11. **HLI-FR-OQWN** Where no specification of the project cites an HLD feature, `off_hld_specifications` is empty.
     - *Why:* The HLD line is optional, and a project that does not use it has no gap in each of its specifications.
 11. **HLI-FR-RAUK** A requirement of a specification states what is built, unless its own text says that it is a stub or a demo. A citation is weaker: a specification that cites a feature can state a part of it. The gap analysis of an agent reads the requirements to decide which parts are built (per `DSL-dynamic-skills-loading.md` DSL-FR-ZVAS).
+11. **HLI-FR-YEYY** An open difference of a drift check (per `DRF-drift-checks.md`) is the exception of HLI-FR-RAUK that an agent can read: for its subject, the requirement is not a proof that the behavior is built.
 11. **HLI-FR-WOLK** `list_specification_links(root)`, in-process, returns each specification in path order with its path, its title, the IDs of its HLD line, and whether it has one. Called by `../tools/FTL-factory-tools.md`.
 12. **HLI-FR-XBRW** The gap analysis also returns `off_hld`, the features, tasks, and defects that cite no feature, and `unknown_citations`, each cited ID that is in no HLD file with the items that cite it.
 13. **HLI-FR-VICT** A gap changes nothing in the plan and in the Factory state. It stops no run, resets no approval, and changes no status of `FOR-factory-orchestrator.md`.

@@ -514,7 +514,7 @@ fn a_drift_run_yields_its_slot_between_two_parts() {
         ids
     };
     assert!(pass(&fx).is_empty(), "the pass of the other runs starts no drift run");
-    assert_eq!(started(), [run.id.clone()], "nothing else waits");
+    assert_eq!(started(), [run.id.as_str()], "nothing else waits");
 
     // Another run comes while the first part is compared.
     let stream = fx.stream("work");
@@ -546,7 +546,7 @@ fn a_drift_run_yields_its_slot_between_two_parts() {
     assert_eq!(pass(&fx), [other.lock().unwrap().clone().unwrap()]);
     assert!(started().is_empty(), "no slot is free");
     super::scheduler::finish(&fx, &stored);
-    assert_eq!(started(), [run.id.clone()]);
+    assert_eq!(started(), [run.id.as_str()]);
 
     let (done, second) = fx.drive_drift(&id, vec![clean()]);
     assert_eq!(done.state, GraduationRunState::Completed);

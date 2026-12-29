@@ -1,0 +1,76 @@
+# Dashboard proposal review
+
+**Spec code:** `DPR`
+**HLD:** FA-2, FA-4, FA-14
+
+## Intent
+Where the author reads and decides the work that the agent proposes in the Dashboard conversation. A proposal is a card in the conversation and one page in the side: the feature with its stories, and each task with its full text, with nothing folded and no list to click through. One act decides all of it. The author reads the page while the talk stays in view, so a doubt becomes a message and not a second visit. After the decision the same page stays one click away, read-only. Out of scope: the review sheet of the other tabs, which is `MPV-map-proposal-review.md`'s, the Go window with its choices for each row, which is `BTD-batch-decision.md`'s, and the rules of a decision, which their modules own.
+
+## Functional requirements
+### The card
+1. **DPR-FR-QMTA** A comment that carries a plan proposal renders one card below its body in the Dashboard conversation. The newest comment of a proposal holds the card. An earlier comment of the same proposal shows one line that opens the page.
+2. **DPR-FR-HWSE** The title names the work: `New feature: <name>`, `New defect: <name>`, `New milestone: <name>`, `New task: <name>`, or `Change of <what>: <name>` where the proposal is about one thing, else `Plan proposal`. Under it stands the value line of the feature, or the first paragraph of its text.
+3. **DPR-FR-ZKRB** The card shows the facts **You decided** and **Touches** where the proposal carries them (per `../core/MPR-map-plan-proposals.md` MPR-FR-XWDC).
+4. **DPR-FR-UVNO** The card lists the parts of the proposal in the order of the work: the tasks of one feature, or the features of a milestone with the count of their tasks. Each row states what it waits for, and `left out`, `changed`, or its result.
+5. **DPR-FR-JXFI** Activating the title or a row opens the page in the side at that part. The complete card is no button.
+6. **DPR-FR-BPCL** While the page of the proposal does not show, the card holds **Read it all** and the acts of the page (DPR-FR-ESGD). While the page shows, one line in their place says that the author decides at the right.
+   - *Why:* the same primary action two times on one screen makes the author ask if they differ.
+7. **DPR-FR-OTYM** A card with no row that waits folds to one line: the result in one word, the name, what was approved, added, and started in words, and the time. Activating it opens the page. A proposal with a failed row, or with a task that is not in the plan, keeps its card open and says so.
+
+### The page
+8. **DPR-FR-VDGK** The page is the kind **proposal** of the side (per `DSD-dashboard-side.md` DSD-FR-CBFB). Its header shows the name of the work and its counts. It has no tab.
+9. **DPR-FR-SEAJ** The page shows each part in full, in the order of the work: a milestone, then each feature with its tasks after it, then each other row. No text is folded, and one scroll shows all of it.
+10. **DPR-FR-NFQX** A part shows what it is, when it starts or what it waits for, its name, its fields, and its text as rich text. A Gherkin scenario shows as a card with its name and its steps.
+11. **DPR-FR-WLRU** Where the proposal has more than one part, a row of buttons under the header goes to each part, and marks the one in view. A milestone lists its features before their text.
+12. **DPR-FR-IYHP** A part that changes a thing of the plan shows the old and the new value of each field, and marks the added and the removed words in its text.
+13. **DPR-FR-CMZE** When the agent changes the proposal, the page shows the new text in place with marks against the text that the author saw before. One line says how many parts changed, and offers the text without marks.
+14. **DPR-FR-GOTB** **Edit** on a part opens its name, its fields, and its text for editing in place, on the terms of `MPV-map-proposal-review.md` MPV-FR-FLED and MPV-FR-LCDR. The edit goes with the decision.
+15. **DPR-FR-KDNW** **Discuss** on a part makes it the subject of the next message, and moves the focus to the composer.
+16. **DPR-FR-XRAV** **Leave out** on a feature or a task rejects its row, and the row of each task that waits for it or belongs to it. **Take it back** opens them again, with what they wait for. The last part that waits has no **Leave out**.
+17. **DPR-FR-FHLS** `Escape` closes the page. The focus goes to the first part when a row of the card opened it, and stays where it was when the page opened on its own.
+
+### The decision
+18. **DPR-FR-ESGD** The foot of the page stays in view. It holds one sentence that says what the primary act does, in counts of what it adds, approves, and starts, and the acts: the primary one, **Add to the plan only** where the proposal holds a package, and **Reject…**.
+19. **DPR-FR-YBQI** For a proposal with a package, the primary act is **Go**. For each package in the order of the work it invokes `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` with what `"preview factory go (scope, order)"` answered, and then accepts each other row that waits.
+20. **DPR-FR-PNJU** Where a preview names an overlap, the primary act is **Go…**, which opens the window of `BTD-batch-decision.md`.
+21. **DPR-FR-TLXD** Before each later package, the act reads the preview again, and stops where a part that the author saw is different now.
+22. **DPR-FR-MCWG** **Add to the plan only** accepts each row that waits, and then adds the tasks of each new feature with `"create feature tasks (feature_id, plan_revision, order, approve)"` and no approval. Nothing starts.
+23. **DPR-FR-AZKO** For a proposal with no package, the primary act is **Accept**, which accepts each row that waits. Where a row changes an approved item, it is **Accept and approve**, which approves the item again, and **Accept only** stands beside it.
+24. **DPR-FR-RVEH** **Reject…** asks what is wrong, in one field that can stay empty. **Reject** rejects each row that waits. A text goes into the conversation as a message of the author, so the agent answers it.
+25. **DPR-FR-DQSY** An act is single-flight on the card and the page together. A refusal, and an act that stops, keeps the page open, says what is done and what is not, and offers **Try again**, which continues.
+26. **DPR-FR-LWFN** A decided page is read-only. Each part shows its state now, such as `in the plan`, `an agent works on it`, or `merged`, with the way to it. A task that is not in the plan has **Add to the plan** and **Go…** in the foot.
+27. **DPR-FR-HGPC** Each act logs its kind, its counts, and its outcome through `LOG-logs.md`, with no name and no text.
+
+## User stories
+- As an author, I want to read the whole plan of a feature on one page, so that I decide with no hunt for the texts.
+- As an author, I want to ask about a task while I read it.
+- As an author, I want one act that adds, approves, and starts the work, and another one that only keeps it in the plan.
+- As an author, I want to open a decided proposal again, so that I see what I approved.
+
+## Wireframes
+```
+┌ New feature: Model lists stay current ────────┐│ Model lists stay current  new feature, 2 tasks ↗ ✕│
+│ You see a new model without Verify.           ││ [Feature]  1 AI providers   2 Voice providers     │
+│ You decided  Refresh at application start.    ││ New feature  in M0                  Edit  Discuss │
+│ Touches      4 specifications.                ││ Model lists stay current                          │
+│ 1  Refresh the lists of AI providers   at once││ The application reads the model lists …           │
+│ 2  Refresh the voices               after 1   ││ ┌ A new model shows after a start ──────────────┐ │
+├───────────────────────────────────────────────┤│ │ Given  Anthropic released a model              │ │
+│ Read it and decide at the right.              ││ Task 1  starts at once   Edit  Discuss  Leave out │
+└───────────────────────────────────────────────┘│ …                                                 │
+┌───────────────────────────────────────────────┐│ Go adds the feature and 2 tasks, approves them,   │
+│ Go  Model lists stay current  2 tasks    16:12││ and starts task 1.                                │
+└───────────────────────────────────────────────┘│ [Go]  Add to the plan only  Reject…               │
+```
+- Layout notes: the card and its line use the forms of `DCC-decision-cards.md`. The page uses the header of `DSD-dashboard-side.md`, and its foot has the ground `--bg-panel`. A part that is left out has the ground `--bg-panel`, and its name is struck through.
+
+## UI contract boundary
+- **Owned by the UI**: the card and its line, the order of the parts, the marks against the text that the author saw, the edits that are not sent, the words of the acts and of each state, and focus.
+- **Delegated to backend (abstract)**:
+  - `"list map plan proposals (discussion id)"`, the decisions on one row, and the event `"map plan proposals changed"` — owned by `../core/MPR-map-plan-proposals.md`.
+  - `"preview factory go (scope, order)"`, `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"create feature tasks (feature_id, plan_revision, order, approve)"`, `"approve factory item (item_id, plan_revision)"`, `"get factory state"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+
+## Non-functional requirements
+- The page reads its text from the proposal alone, so it shows when GitHub does not answer.
+- The page adds no rule to a decision. The core refuses here what it refuses in the Go window and in the review sheet.
+- From the arrival of a proposal, one click gives the Go. From **Waits for you**, two clicks do.

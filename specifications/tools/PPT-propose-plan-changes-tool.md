@@ -39,6 +39,7 @@ The tool an agent in a discussion uses to propose work on the delivery plan, a M
 19. **PPT-FR-KOCG** A call with `updates` is all or nothing, and it checks every update before it refuses. A refusal about one update names its place in the list, for example *Update 2 of 4*. Several refused updates make one **rows refused** refusal that lists each message. Nothing is written. A refusal about the whole call names no place.
 20. **PPT-FR-ISZR** The first successful call of a turn, when it carries `updates`, appends one comment, as PPT-FR-CXFG states. Its `map_plan_proposal` attachment names the open proposal and carries `update`: the number of rows that the call changed, added, and withdrew (per `../core/CMS-comments-storage.md` CMS-FR-BSQB).
 21. **PPT-FR-NXPZ** Before the turn has a card (PPT-FR-ZMBA), a `rationale` that is absent or blank once trimmed is the **blank rationale** refusal, and a `rationale` with no spoken part (per `../ai/CVL-conversation-loop.md` CVL-FR-AGNN) is the **no spoken part** refusal. After the turn has a card, the tool does not check `rationale`.
+21. **PPT-FR-QHVE** `decided` and `touches` are optional texts of the whole proposal, for the card of `../ui/DPR-dashboard-proposal-review.md`: what the author decided in the conversation, and what the work touches. Each one is one line of plain text of at most 300 characters, trimmed. A longer one is the **too long** refusal, and a blank one is none. An update that gives one replaces it.
 21. **PPT-FR-ZMBA** The first successful call of a turn makes its proposal the **card of the turn**. A later call with `rows` in the same turn is the **one card a turn** refusal: `InvalidArgs`, retryable. A later call with `updates` changes the card of the turn. Where no row of that card is `waiting`, it is the **no open proposal** refusal.
 21. **PPT-FR-IRFE** A later successful call of a turn appends no comment and posts no `rationale`. It changes the card of the turn and adds its counts of changed, added, and withdrawn rows to the counts of the turn. The turn reads these counts when it ends (per `../ai/CVL-conversation-loop.md` CVL-FR-KYBE).
 22. **PPT-FR-BSSO** A conversation whose folded state is resolved (per `../core/CMS-comments-storage.md` CMS-FR-17) is the **conversation resolved** refusal: `PermissionDenied`, not retryable.
@@ -79,6 +80,8 @@ The fixed text the model reads (per TLC-FR-05):
 ```
 ProposePlanChangesArgs {
   rationale?: string,               // required before the turn has a card (PPT-FR-NXPZ)
+  decided?: string,                 // what the author decided, at most 300 characters (PPT-FR-QHVE)
+  touches?: string,                 // what the work touches, at most 300 characters (PPT-FR-QHVE)
   rows?: PlanRowArg[],              // a new proposal, 1 to 20; exactly one of rows, updates
   updates?: PlanUpdateArg[]         // the updates of the open proposal, 1 to 20, in the order they apply
 }

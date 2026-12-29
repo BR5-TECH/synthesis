@@ -298,6 +298,9 @@ fn the_documents_index_holds_document_text_under_document_ids() {
         assert_eq!(hits[0].path, id_of(name), "no filesystem path in the index");
         assert!(!hits[0].text.contains(&*t.root.to_string_lossy()));
     }
+    // BMI-FR-CZMJ
+    assert!(t.hits("platypus")[0].text.starts_with("notes.txt\n\n# not a heading"));
+    assert!(t.hits("narwhal")[0].text.starts_with("paper.pdf › page 1\n\nnarwhal"));
     // A Markdown document is cut at its headings; a text document is not.
     assert_eq!(snapshot.chunk_count(IndexId::Documents), 2 + 1 + 1);
 }

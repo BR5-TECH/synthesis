@@ -44,7 +44,9 @@ pub type Extractor = fn(&[u8]) -> Result<String, String>;
 pub type Persist<'a> = dyn Fn(&str, &[StoredSource]) -> Result<(), String> + 'a;
 
 fn default_extractor(bytes: &[u8]) -> Result<String, String> {
-    pdf_extract::extract_text_from_mem(bytes).map_err(|e| e.to_string())
+    // DCL-FR-GLUS: a form feed stands between two pages.
+    let pages = pdf_extract::extract_text_from_mem_by_pages(bytes).map_err(|e| e.to_string())?;
+    Ok(pages.join("\u{c}"))
 }
 
 /// DCL-FR-RXMB: the most bytes read from one document.

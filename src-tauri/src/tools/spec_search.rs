@@ -29,8 +29,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
-    EMPTY_SPEC_QUERY,
+    bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project,
+    wait_for_index, ToolRefusal, EMPTY_SPEC_QUERY,
 };
 use crate::bm25_index::{self, Bm25Indexer, IndexId};
 use crate::log_fields;
@@ -282,8 +282,12 @@ impl<R: tauri::Runtime> SpecSearchTool<R> {
     }
 
     /// The whole call, with its logging (TLC-FR-14, SPS-FR-19).
-    fn run(&self, args: SpecificationSearchArgs) -> Result<SpecificationSearchOutput, ToolRefusal> {
-        let outcome = require_open_project(&self.app).and_then(|indexer| {
+    fn run(
+        &self,
+        ready: Result<(), ToolRefusal>,
+        args: SpecificationSearchArgs,
+    ) -> Result<SpecificationSearchOutput, ToolRefusal> {
+        let outcome = ready.and_then(|()| require_open_project(&self.app)).and_then(|indexer| {
             let service = self.app.try_project_store::<crate::embeddings::EmbeddingsService>();
             let ranker = crate::embeddings::ranker(&self.app, service.as_deref());
             search_ranked(
@@ -339,12 +343,10 @@ impl<R: tauri::Runtime> rig::tool::PortableTool for SpecSearchTool<R> {
         error.to_execution_error()
     }
 
-    fn call(
-        &self,
-        arguments: Self::Args,
-    ) -> impl std::future::Future<Output = Result<Self::Output, Self::Error>> + Send {
-        // SPS-FR-16: an in-memory lookup against the published snapshot, so it
-        // resolves before the future is polled and waits on no index pass.
-        std::future::ready(self.run(arguments))
+    async fn call(&self, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+        // SPS-FR-16, TLC-FR-VAZY: after the first build this is a lookup in memory, and it
+        // resolves on the first poll.
+        let ready = wait_for_index(&self.app, crate::bm25_index::IndexId::Spec).await;
+        self.run(ready, arguments)
     }
 }

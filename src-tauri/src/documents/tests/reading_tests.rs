@@ -258,17 +258,22 @@ fn reads_stay_inside_the_selected_paths() {
 }
 
 /// A small, valid, single-page PDF whose page shows `text` in Helvetica.
-fn minimal_pdf(text: &str) -> Vec<u8> {
-    let stream = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
-    let objects = [
+fn minimal_pdf(pages: &[&str]) -> Vec<u8> {
+    let kids: String = (0..pages.len()).map(|n| format!("{} 0 R ", 4 + 2 * n)).collect();
+    let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
-         /Resources << /Font << /F1 5 0 R >> >> >>"
-            .to_string(),
-        format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+        format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", pages.len()),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
     ];
+    for (n, text) in pages.iter().enumerate() {
+        let stream = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R \
+             /Resources << /Font << /F1 3 0 R >> >> >>",
+            5 + 2 * n
+        ));
+        objects.push(format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()));
+    }
     let mut out = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
     for (index, body) in objects.iter().enumerate() {
@@ -298,7 +303,8 @@ fn the_real_extractor_reads_embedded_pdf_text() {
     let docs = Docs::new();
     let collection = crate::documents::DocumentsCollection::default();
     collection.open("project-key", Ok(Vec::new()));
-    std::fs::write(docs.root.join("real.pdf"), minimal_pdf("Hello Documents")).unwrap();
+    std::fs::write(docs.root.join("real.pdf"), minimal_pdf(&["Hello Documents", "Second page"]))
+        .unwrap();
     std::fs::write(docs.root.join("fake.pdf"), b"this is not a pdf at all").unwrap();
     for name in ["real.pdf", "fake.pdf"] {
         collection
@@ -310,7 +316,8 @@ fn the_real_extractor_reads_embedded_pdf_text() {
     }
     collection.refresh(&docs.fs, &docs.log, &|_| {});
     let text = collection.document_text(&docs.fs, &docs.log, &docs.id_of("real.pdf")).unwrap();
-    assert!(text.contains("Hello Documents"), "{text:?}");
+    let pages: Vec<&str> = text.split('\u{c}').map(str::trim).collect();
+    assert_eq!(pages, ["Hello Documents", "Second page"], "a form feed between two pages");
     let err = collection.document_text(&docs.fs, &docs.log, &docs.id_of("fake.pdf")).unwrap_err();
     assert_eq!(err.code(), "no_text");
     assert_eq!(docs.log.count(LogLevel::Warn), 1, "one WARN, for the file that is not a PDF");

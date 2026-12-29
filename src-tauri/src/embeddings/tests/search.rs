@@ -15,7 +15,7 @@ fn a_ready_index_fuses_bm25_and_vector_ranks() {
     let plain = crate::bm25_index::search(&indexer, &[IndexId::Spec], "worktree", 3);
     assert_ne!(fused, plain);
     assert_eq!(fused.len(), 3, "the vector list adds chunks BM25 did not find");
-    let best = 1.0 / 61.0 + 1.0 / 61.0;
+    let best = 1.25 / 61.0;
     assert!((fused[0].score as f64 - best).abs() < 1e-4, "{}", fused[0].score);
     assert_eq!(fused[0].path, "specifications/a.md");
     assert!(fused.iter().all(|hit| hit.node_id.as_deref() == Some(hit.path.as_str())));

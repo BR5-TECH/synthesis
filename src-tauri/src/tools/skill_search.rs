@@ -27,7 +27,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    log_tool_refusal, log_tool_success, normalize_skill_name, require_open_project, ToolRefusal,
+    log_tool_refusal, log_tool_success, normalize_skill_name, require_open_project,
+    wait_for_skills, ToolRefusal,
 };
 use crate::bm25_index::Bm25Indexer;
 use crate::log_fields;
@@ -234,8 +235,13 @@ impl<R: tauri::Runtime> SkillSearchTool<R> {
 
     /// The whole call, with its logging (TLC-FR-14). Split out so the
     /// `PortableTool` impl below is the trait plumbing and nothing else.
-    fn run(&self, args: SkillSearchArgs) -> Result<SkillSearchOutput, ToolRefusal> {
-        let outcome = require_open_project(&self.app)
+    fn run(
+        &self,
+        ready: Result<(), ToolRefusal>,
+        args: SkillSearchArgs,
+    ) -> Result<SkillSearchOutput, ToolRefusal> {
+        let outcome = ready
+            .and_then(|()| require_open_project(&self.app))
             .and_then(|indexer| search(&indexer, &args, &self.filter));
         match &outcome {
             Ok(output) => log_tool_success(
@@ -269,13 +275,10 @@ impl<R: tauri::Runtime> rig::tool::PortableTool for SkillSearchTool<R> {
         error.to_execution_error()
     }
 
-    fn call(
-        &self,
-        arguments: Self::Args,
-    ) -> impl std::future::Future<Output = Result<Self::Output, Self::Error>> + Send {
-        // TLC-FR-16: the whole call is an in-memory lookup against the
-        // published snapshot, so it resolves before the future is ever polled
-        // and blocks on no background work.
-        std::future::ready(self.run(arguments))
+    async fn call(&self, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+        // SST-FR-14, TLC-FR-VAZY: after the first build this is a lookup in memory, and it
+        // resolves on the first poll.
+        let ready = wait_for_skills(&self.app).await;
+        self.run(ready, arguments)
     }
 }

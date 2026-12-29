@@ -156,7 +156,7 @@ MapPlanRow {
 
 // For a `file` source, each `number` below is a Flow item id (string), and labels, status, and close are absent (MPR-FR-MNTY).
 CreateIssueFields { title, body?, type?, milestone?: { number, title }, milestoneRow?: key, parent?: { issue: number } | { row: key }, labels: string[], release?, priority?, hld?: string[], ticket?: TicketRef }
-TicketRef { number, url, title, body, type: string | null, labels: string[], updatedAt, inPlan: boolean }   // the issue as it was at the proposal
+TicketRef { number, url, title, body, type: string | null, labels: string[], milestone: { number, title } | null, parent: number | null, hld: string[], updatedAt, inPlan: boolean }   // the issue as it was at the proposal; a milestone or a parent outside the plan is null
 ModifyIssueFields { number, title, baseUpdatedAt, changes: RowChange[] }
 RowChange { field: "title" | "body" | "type" | "milestone" | "parent" | "labels" | "close" | "status" | "description" | "due" | "state" | "release" | "priority" | "hld", before, after, added?, removed?, reason? }
 // A milestone change of a modify_issue row names a row of the proposal as `after: { row: key }`.

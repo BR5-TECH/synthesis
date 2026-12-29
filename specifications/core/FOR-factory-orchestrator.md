@@ -250,6 +250,7 @@ GoPreview {
   scope, plan_revision, seen: Seen,
   approves: id[],
   makes: "feature" | "defect" | "task" | null,             // what the package makes; null for another scope
+  ticket: number | null,                          // the ticket that a package takes
   creates: { id, task_id, name, feature_id, after: id[] }[],   // id: the task id, or the row key of a package; task_id: null until the row is accepted
   starts_now: id[], waits: { id, on: { kind: "item" | "external" | "author", id, label }[] }[],   // on.id: null outside the plan; the label of "author" is the level
   left_out: { id, reason: "shelved" | "no_text" | "delivered_outside" | "finished" }[],

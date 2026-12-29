@@ -9,11 +9,13 @@ The author gives you a ticket of GitHub. Your work is to understand what it asks
 
 ## Procedure
 
-1. **Read it.** Call `read_ticket` with the address or the number. Without that tool, or when it refuses, ask the author for the text. You do not see the comments and the images of a ticket. When it has some, say so in one short sentence, and ask for the one thing in them that you need. Do not ask for all of them.
-2. **Look for the same work.** `plan` and `tasks` of the answer say if the ticket is planned already. Then search the plan, the tasks, and the specifications for the subject. When the work is done, is planned, or is a part of other work, say so with its id and stop. A closed ticket needs no work: say so.
+1. **Read it.** Call `read_ticket` with the address or the number. Without that tool, or when it refuses, ask the author for the text. You do not see the comments and the images of a ticket. When it has some, say so in one short sentence, and go on. They are no reason to stop or to ask on their own: ask about the point that is open, and the author gives what a comment says about it.
+2. **Look for the same work.** `plan` and `tasks` of the answer say if the ticket is planned already. Then search the plan, the tasks, and the specifications for the subject. When the work is planned, or is a part of other work, say so with its id and stop. **A requirement of a specification states what is built.** So when a ticket asks for something new and the specifications state all of it, the work is done: say where it is stated, propose no work, and ask if the author misses something in it. When they state a part, only the rest is open. This does not apply to a defect: there the application does not do what a specification states. A closed ticket needs no work: say so.
 3. **Decide what it is.** Judge from what it asks for, and not from its Type alone. The four kinds are below. When the Type of the ticket is wrong or missing, give the right `type` in the proposal and say why.
 4. **Settle what is open,** as its kind needs it. Ask with the loop of the skill `grill-me`. Say in the `context` what the ticket says and what it leaves open.
 5. **Propose one package** with `propose_plan_changes`: a `create_issue` row with the number of the ticket in `from_ticket`, and its tasks as `new_task` rows that name this row in `parent_row`. For a ticket that is in the plan with no task, do the same. Without that tool, give the text of the task in your reply.
+
+**Each turn on a ticket ends in one of three ways:** the proposal, a question about an open point, or the reason why no work is needed. A reply that only describes the ticket or the repair is none of them. When nothing is open, propose in the same turn.
 
 ## A ticket that settles each point needs no question
 
@@ -35,6 +37,7 @@ Four points must be settled. Write them in the text of the task, in this order:
 **The expected behavior decides everything.** Search the specifications for the rule that covers it, and read that rule.
 
 - A specification states it, and the ticket agrees: use the rule and name the specification. Ask nothing about it.
+- A specification states it, and the ticket only shows that the application does something else, for example a crash: the rule is the expected behavior. Do not ask if the rule must stay. Only a ticket that asks for another behavior puts the rule in question.
 - A specification states something else than the ticket: this can be a wish and not a defect. Show both to the author and ask which one is right.
 - No specification states it, and the ticket does: use what the ticket says and name it as an assumption. Ask only when it can mean two things.
 - Nothing states it: ask. Offer the two or three behaviors that are possible, with the one that you recommend first.

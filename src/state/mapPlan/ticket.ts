@@ -39,8 +39,18 @@ export function ticketChanges(row: MapPlanRow): RowChange[] {
   ].filter((c): c is RowChange => c !== null);
 }
 
-/** What the ticket on GitHub gets, in the words of the line. */
-const WORDS: Partial<Record<RowChange["field"], string>> = { title: "the title", body: "the text", type: "the Type" };
+/** What changes in the ticket on GitHub, in the words of the line. The HLD features are a line of its text. */
+const WORDS: Partial<Record<RowChange["field"], string>> = {
+  title: "the title",
+  body: "the text",
+  type: "the Type",
+  milestone: "the milestone",
+  parent: "the parent",
+  labels: "the labels",
+  release: "the release",
+  priority: "the priority",
+  hld: "the HLD line",
+};
 
 export interface TicketLine {
   /** What changes on GitHub: `the title and the text`. Null where the author keeps it, or nothing changes. */
@@ -52,9 +62,8 @@ export interface TicketLine {
 /** DPR-FR-AWMC, DPR-FR-YFJU: the line about the ticket on GitHub, or null where the row changes none of it. A Flow plan changes no ticket. */
 export function ticketLine(proposal: MapPlanProposal, row: MapPlanRow, agentRow: MapPlanRow): TicketLine | null {
   if (proposal.source === "file" || !ticketOf(row)) return null;
-  const words = (of: MapPlanRow) => ticketChanges(of).flatMap((c) => WORDS[c.field] ?? []);
-  const now = words(row);
-  const canKeep = words(agentRow).some((w) => w !== WORDS.type);
+  const now = ticketChanges(row).flatMap((c) => WORDS[c.field] ?? []);
+  const canKeep = ticketChanges(agentRow).some((c) => c.field === "title" || c.field === "body");
   if (now.length === 0 && !canKeep) return null;
   const changes = now.length < 2 ? (now[0] ?? null) : `${now.slice(0, -1).join(", ")} and ${now[now.length - 1]}`;
   return { changes, canKeep };

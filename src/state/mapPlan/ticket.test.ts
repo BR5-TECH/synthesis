@@ -35,6 +35,7 @@ describe("a row that takes a ticket", () => {
     ["the title and the text", { title: "New", body: "New." }, null, "github", { changes: "the title and the text", canKeep: true }],
     ["the Type alone, which the plan needs", { type: "Task" }, null, "github", { changes: "the Type", canKeep: false }],
     ["the author keeps the ticket", {}, { title: "New" }, "github", { changes: null, canKeep: true }],
+    ["the author keeps the text, and the plan still writes its own", { hld: ["DC-2"] }, { title: "New", hld: ["DC-2"] }, "github", { changes: "the HLD line", canKeep: true }],
     ["a Flow plan changes no ticket", { title: "New" }, null, "file", null],
   ] as const)("DPR-FR-AWMC, DPR-FR-YFJU: %s", (_, shown, agent, source, line) => {
     expect(ticketLine(proposal([], { source }), row(shown), row(agent ?? shown))).toEqual(line);

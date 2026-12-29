@@ -246,6 +246,9 @@ fn an_event_is_found_by_its_entry_and_by_its_discussion(f: Fixture) {
         event("e1", ChangeKind::Added, &a, Some("d1")),
         event("e2", ChangeKind::Added, &b, Some("d2")),
         event("e3", ChangeKind::Retired, &a, None),
+        // MEM-FR-IQFF, DRM-FR-CCSJ.
+        Event { import_id: Some("i1".into()), ..event("e4", ChangeKind::Added, &b, None) },
+        Event { dream_id: Some("n1".into()), ..event("e5", ChangeKind::Added, &b, None) },
     ];
     f.store.apply(&me(), &Batch { writes: Vec::new(), events: events.clone() }).unwrap();
     let found = |of| {
@@ -254,6 +257,8 @@ fn an_event_is_found_by_its_entry_and_by_its_discussion(f: Fixture) {
     };
     assert_eq!(found(EventsOf::Entry("a")), ["e1", "e3"]);
     assert_eq!(found(EventsOf::Discussion("d2")), ["e2"]);
+    assert_eq!(found(EventsOf::Import("i1")), ["e4"]);
+    assert_eq!(found(EventsOf::Dream("n1")), ["e5"]);
     assert_eq!(f.store.event(&me(), "e3").unwrap(), Some(events[2].clone()));
     assert_eq!(f.store.event(&me(), "x").unwrap(), None);
 }

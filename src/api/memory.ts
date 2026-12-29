@@ -160,6 +160,7 @@ const REASONS: Record<string, string> = {
   memory_kept: "The author keeps this entry as it is.",
   memory_off: "The memory is off.",
   memory_unknown_owner: "This memory belongs to no agent of this computer.",
+  memory_unknown_person: "Select the GitHub token of this project first, so that the check has your name.",
   memory_unavailable: "The memory file can not be read. The Logs panel says why.",
   undo_not_possible: "This can not be undone any more, because the entry changed later.",
   no_project_open: "No project is open.",

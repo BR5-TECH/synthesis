@@ -15,7 +15,7 @@ type Any = Record<string, any>;
 export const MEMORY_OWNER = "6f0d4a52-8b1e-4c0e-9d5b-2f6f7f1c3a90";
 
 const GERALD = { kind: "agent", id: MEMORY_OWNER, name: "Gerald", model: "sonnet" };
-const person = (name: string, over: Any = {}) => ({ kind: "person", id: `github.com/${name}`, name, ...over });
+const person = (name: string, over: Any = {}) => ({ kind: "person", id: `@${name}`, name, ...over });
 const said = (name: string, at: string) => ({ actor: person(name), at: `${at}T09:00:00Z`, commentId: "c" });
 
 let settings = { enabled: true, review: true };

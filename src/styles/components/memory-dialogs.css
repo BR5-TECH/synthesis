@@ -12,9 +12,12 @@
 .modal.mem-dialog--wide { width: 680px; }
 .modal.mem-dialog > * { flex: none; }
 .modal.mem-dialog .modal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.mem-dialog p { margin: 0; font-size: var(--fs-ui-md); line-height: 1.5; color: var(--fg-2); }
-.mem-dialog p b { font-weight: var(--fw-medium); color: var(--fg-1); }
-.mem-dialog__head:focus { outline: none; }
+.mem-dialog p:not(.set-error) { margin: 0; font-size: var(--fs-ui-md); line-height: 1.5; color: var(--fg-2); }
+.mem-dialog p:not(.set-error) b { font-weight: var(--fw-medium); color: var(--fg-1); }
+/* A long preview scrolls under a line, not under the title. */
+.mem-dialog--wide .modal__head { padding-bottom: var(--sp-3); }
+.mem-dialog--wide .modal__body { border-top: 1px solid var(--border-1); }
+.mem-dialog__error { padding: 0 18px var(--sp-3); }
 
 .mem-check, .mem-item { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-ui-md); }
 .mem-check input, .mem-item input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
@@ -23,7 +26,7 @@
 .mem-field > span { font-size: var(--fs-ui-sm); color: var(--fg-2); }
 .mem-field__line { display: flex; align-items: center; gap: var(--sp-2); }
 .mem-field__path {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1; min-width: 0; overflow-wrap: anywhere;
   font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-1);
 }
 

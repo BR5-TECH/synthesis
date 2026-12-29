@@ -483,6 +483,50 @@ fn a_dream_that_is_stopped_between_two_changes_keeps_the_first() {
     assert!(w.look(), "its material is unread");
 }
 
+// DRM-FR-XQGS: a dream reads the entries of an import that are similar to others, one time.
+#[test]
+fn a_dream_reads_what_an_import_doubled_one_time() {
+    use crate::agent_memory::core::{Chosen, Incoming, Outcome, Writer};
+    use crate::agent_memory::model::{Draft, More, Written};
+    let w = world(vec![]);
+    let vault = Draft {
+        kind: Kind::Fact,
+        title: "Card vault".into(),
+        body: "It runs in Frankfurt.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
+    };
+    w.memory().remember(Scope::Project, vault, &[], &[], &Writer::author()).unwrap();
+    let twin = Incoming {
+        key: "a.md".into(),
+        id: None,
+        kind: Kind::Fact,
+        title: "Card vault".into(),
+        body: "It has one region.".into(),
+        sources: Vec::new(),
+        discussion_id: None,
+        expires_at: None,
+        pinned: false,
+        created_at: None,
+        written: Written { actor: None, at: "2026-01-01T00:00:00Z".into() },
+        more: More::default(),
+    };
+    let chosen = [Chosen { key: "a.md".into(), outcome: Outcome::Similar }];
+    assert_eq!(w.memory().import(Scope::Project, &[twin], &chosen, None).unwrap().added, 1);
+    w.h.seam.push(Ok(ScriptedReply::answer("Both are true.")));
+    assert!(w.look());
+    let given = render_sections(&w.h.seam.requests()[0].0.input);
+    for part in
+        ["Card vault: It has one region.", "similar: [", "Card vault: It runs in Frankfurt."]
+    {
+        assert!(given.contains(part), "{part}: {given}");
+    }
+    w.memory().end_dream(&ended(0), &[], &Default::default(), &Default::default()).unwrap();
+    assert!(!w.look(), "it was read");
+}
+
 // DRM-FR-HJKT: each change of the memory by the author stops the dream.
 #[test]
 fn a_change_of_the_memory_by_the_author_stops_a_dream() {

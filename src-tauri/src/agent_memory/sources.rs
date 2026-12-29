@@ -133,6 +133,8 @@ mod tests {
             assert_eq!(of(kind, "none"), Probe::Gone, "{kind:?}");
         }
         assert_eq!(of(SourceKind::Discussion, "none"), Probe::Gone);
+        // MEM-FR-ZHQI.
+        assert_eq!(of(SourceKind::Url, "https://example.com/a.md"), Probe::Unknown);
         assert_eq!(of(SourceKind::File, "../outside.md"), Probe::Gone);
         // A plan that can not be read says nothing about its items.
         h.write(FLOW, "{");

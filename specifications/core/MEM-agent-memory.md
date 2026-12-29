@@ -45,7 +45,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 13. **MEM-FR-NEAS** In a dream, the people are the ones of the basis. A merge keeps the people of each entry that it replaces, each one time.
 13. **MEM-FR-DIZR** The **writer** of an entry is the actor that gave it its present title, body, and kind, with the instant. A change of another part changes neither. For an agent, the actor holds the model that made the call.
 13. **MEM-FR-KEQC** A **check** is an actor and an instant: this actor compared the entry with what it rests on and found it true. An entry keeps the newest check of each actor. A new entry of an agent, of a dream, or of the application has none.
-13. **MEM-FR-UNID** An entry that a person writes or changes in the settings has that person as its writer and as a check. A person also adds a check with `confirm_agent_memory_entry`, and nowhere else.
+13. **MEM-FR-UNID** An entry that a person writes or changes in the settings has that person as its writer and as a check. A person also adds a check with `confirm_agent_memory_entry`, and nowhere else. Where `present_person()` gives nobody, that command is refused with `memory_unknown_person`.
 13. **MEM-FR-YEJF** A decision or a comment of a person adds no check.
     - *Why:* the person did not read the text that the agent wrote about it.
 13. **MEM-FR-LLOI** The **trust** of an entry is `person` where a person made a check, else `agent` where another actor made one, else `none`. Only a check at or after the instant of the writer counts. A check of a claimed actor (per ACI-FR-SYSQ) never counts.
@@ -109,7 +109,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 39. **MEM-FR-OLNR** An entry is `skipped` with its reason: a limit of MEM-FR-ONYW, a credential, an `observation` for the scope `author`, no place left in the scope, or an id whose entry here is not active. An import retires no entry to make place.
 39. **MEM-FR-RNVR** Each actor of an imported entry is claimed (per ACI-FR-SYSQ). The entry also keeps the person who imported it, the instant, and the id of the import.
 39. **MEM-FR-ZFNQ** An imported entry loses the id of a discussion that is not in this project, also as a source. An imported entry about the author keeps no source.
-39. **MEM-FR-IQFF** `undo_import(import_id)` reverses each change of one import that no later change touched, and answers with the count of the ones that stay. It keeps no entry as taken back.
+39. **MEM-FR-IQFF** `undo_import(import_id)` reverses each change of one import that no later change and no confirmation touched, and answers with the count of the ones that stay. It keeps no entry as taken back.
     - *Why:* one import can hold more entries than the list of MEM-FR-YAFS.
 
 ### Who can change memory
@@ -218,7 +218,7 @@ A command on the `project` scope refuses with `no_project_open` when no project 
 ### Events
 - `"agent memory changed"` — payload `{ owner, scope, discussion_id }`, where `discussion_id` is null for a change of the author in Settings.
 
-Errors are typed: `memory_invalid`, `memory_secret`, `memory_not_found`, `memory_full`, `memory_not_allowed`, `memory_no_evidence`, `memory_kept`, `memory_off`, `memory_unavailable`, `memory_unknown_owner`, `undo_not_possible`, and `no_project_open`.
+Errors are typed: `memory_invalid`, `memory_secret`, `memory_not_found`, `memory_full`, `memory_not_allowed`, `memory_no_evidence`, `memory_kept`, `memory_off`, `memory_unavailable`, `memory_unknown_owner`, `memory_unknown_person`, `undo_not_possible`, and `no_project_open`.
 
 ## Non-functional requirements
 - A recall for a turn takes no time that the author sees, and it uses no network.

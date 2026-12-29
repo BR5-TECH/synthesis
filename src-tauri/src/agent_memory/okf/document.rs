@@ -10,6 +10,8 @@ use crate::agent_memory::model::*;
 
 /// OKF-FR-RVTS: the address of a source that is no web page.
 pub(super) const OWN_ADDRESS: &str = "synthesis:";
+/// The `resource` of words with no comment and no decision.
+pub(super) const WORDS: &str = "words of a person in a discussion";
 /// The characters that stand as they are in the address of a source.
 const PATH: &AsciiSet =
     &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~').remove(b'/');
@@ -99,7 +101,7 @@ fn person_source(person: &Person) -> Value {
         (Some(id), _) => place("decision", id),
         (None, Some(id)) => place("comment", id),
         // A description of where it comes from, which nobody can follow.
-        (None, None) => "words of a person in a discussion".to_string(),
+        (None, None) => WORDS.to_string(),
     };
     let mut item = Mapping::new();
     item.insert("resource".into(), resource.into());

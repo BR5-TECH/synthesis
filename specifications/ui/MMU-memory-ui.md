@@ -37,10 +37,10 @@ Where the author sees and controls what the default agent remembers. A discussio
 
 ### Export and import
 13. **MMU-FR-MMEF** Each section has the action **Export**. It opens a dialog with the count of the entries, a checkbox **Include replaced and forgotten entries** that is off, a destination, and **Export**. It says that the file holds the text of the memory and the names and GitHub account numbers of people.
-14. **MMU-FR-BRWB** **Choose…** invokes `"browse for save path"`, and **Export** invokes `"export agent memory"`. A success closes the dialog, and the section names the file and the count. A failure shows its reason in the dialog, and the choices stay.
+14. **MMU-FR-BRWB** **Choose…** invokes `"browse for save path"`, and **Export** invokes `"export agent memory"`. A success closes the dialog, and the section names the file and the count. A failure shows its reason above the actions of the dialog, and the choices stay.
 15. **MMU-FR-KTYW** Each section has the action **Import**. It opens a dialog where the author selects a `.zip` file or a folder. The dialog then shows what `"preview agent memory import"` gives. Nothing changes before **Import**.
 16. **MMU-FR-CHET** The preview groups the entries: the new ones, the ones that update an entry, and the ones that are left out, each with its reason. An entry that is similar to one here says so. Each one shows its text. Each entry that can be imported has a checkbox that is on.
-17. **MMU-FR-OFTM** Preferences and practices stand in a group of their own, named `Rules for Gerald`, with each checkbox off. The group says that Gerald follows these entries as instructions, and names the people of the file.
+17. **MMU-FR-OFTM** Preferences and practices stand in a group of their own, named `Rules for Gerald`, with each checkbox off. The group says that Gerald follows these entries as instructions, and each entry names its people.
 18. **MMU-FR-YCIA** Where entries are left out because their text is too long, the preview says that a folder of longer documents belongs in **Documents**.
 19. **MMU-FR-BBCO** **Import** names the count of the selected entries and is disabled at zero. A success shows the counts with **Undo import**, which stays until the section closes. An undo that leaves entries says how many, and why.
 20. **MMU-FR-MHPD** Each dialog closes with Escape while nothing runs, and the focus goes back to the action that opened it.

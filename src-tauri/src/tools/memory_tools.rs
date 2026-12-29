@@ -98,6 +98,7 @@ impl From<MemoryError> for Refusal {
             MemoryError::Off
             | MemoryError::Unavailable(_)
             | MemoryError::UnknownOwner
+            | MemoryError::UnknownPerson
             | MemoryError::UndoNotPossible => (
                 ToolErrorKind::PermissionDenied,
                 "The memory is not available now. Continue without it, and do not try again in this turn.",

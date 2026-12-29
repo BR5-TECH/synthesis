@@ -5,7 +5,7 @@ use percent_encoding::percent_decode_str;
 use yaml_serde::{Mapping, Value};
 
 use super::actors::{self, own};
-use super::document::{kind_of, OWN_ADDRESS};
+use super::document::{kind_of, OWN_ADDRESS, WORDS};
 use super::OWN_KEYS;
 use crate::agent_memory::core::Incoming;
 use crate::agent_memory::model::*;
@@ -262,10 +262,19 @@ pub fn read(path: &str, file: &str, now: &str) -> File {
     }
     let (mut sources, mut others) = (Vec::new(), Vec::new());
     for item in list(&map, "sources").into_iter().chain(list(&map, "x-synthesis-other-sources")) {
-        let Some(of_item) = item.as_mapping() else { continue };
+        // An address with nothing beside it is a source too (OKF-FR-LMYH).
+        let bare =
+            item.as_str().map(|address| Mapping::from_iter([("resource".into(), address.into())]));
+        let Some(of_item) = bare.as_ref().or(item.as_mapping()) else {
+            others.push(item.clone());
+            continue;
+        };
         let person = person_of(of_item, now);
         let source = source_of(of_item).filter(|_| sources.len() < MAX_SOURCES);
-        if person.is_none() && source.is_none() {
+        // The address of a person's own words says nothing more.
+        let of_words = text(of_item, "resource")
+            .is_some_and(|resource| resource == WORDS || resource.starts_with(OWN_ADDRESS));
+        if source.is_none() && !(person.is_some() && of_words) {
             others.push(item.clone());
         }
         more.add_people(person);

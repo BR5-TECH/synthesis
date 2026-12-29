@@ -8,8 +8,9 @@ use std::sync::PoisonError;
 use tauri::Manager;
 
 use super::{
-    resolve_binding, resolve_github_identity, validate_token_impl, GithubIdentity, GithubTokens,
-    ERR_TOKEN_MISSING,
+    resolve_binding, resolve_github_identity, GithubIdentity, GithubTokens, VerifyError,
+    ERR_GITHUB_UNREACHABLE, ERR_IDENTITY_UNRESOLVED, ERR_INVALID_TOKEN, ERR_KEYCHAIN_UNAVAILABLE,
+    ERR_TOKEN_MISSING, ERR_UNKNOWN_TOKEN,
 };
 use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
@@ -57,6 +58,32 @@ pub(super) fn unnumbered(
     asked.insert(id.clone()).then_some(id)
 }
 
+/// GTS-FR-UDYC: write the account number of the token `id`, and nothing else. Whether the
+/// token is good is not the question here, so a refusal changes no record.
+pub(super) fn read_account_number(
+    store: &GlobalSettingsStore,
+    tokens: &GithubTokens,
+    id: &str,
+) -> Result<(), String> {
+    let _guard = tokens.write_lock.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut records = store.load_github_token_registry()?;
+    let record = records.iter_mut().find(|record| record.id == id).ok_or(ERR_UNKNOWN_TOKEN)?;
+    let secret = tokens.secrets.get(id).ok().flatten().ok_or(ERR_KEYCHAIN_UNAVAILABLE)?;
+    let identity =
+        tokens.verifier.verify(&record.effective_host(), &secret).map_err(|e| match e {
+            VerifyError::Rejected => ERR_INVALID_TOKEN.to_string(),
+            VerifyError::Unreachable(_) => ERR_GITHUB_UNREACHABLE.to_string(),
+            VerifyError::Limited(until) => crate::github_gate::limited_wire(until),
+            VerifyError::TlsUntrusted(failure) => failure.wire(),
+        })?;
+    // The number of another account must not come under this login.
+    if record.account_login.as_deref() != Some(identity.login.as_str()) {
+        return Err(ERR_IDENTITY_UNRESOLVED.to_string());
+    }
+    record.account_number = identity.account_number;
+    store.save_github_token_registry(records)
+}
+
 /// GTS-FR-UDYC: ask GitHub for the account number of a record of an earlier build, one
 /// time in a run. The caller does not wait.
 pub fn number_account_later<R: tauri::Runtime>(
@@ -71,8 +98,12 @@ pub fn number_account_later<R: tauri::Runtime>(
         let (store, tokens) = (app.state::<GlobalSettingsStore>(), app.state::<GithubTokens>());
         let domains = [Domain::Backend, Domain::Remote];
         let fields = log_fields! { "token_id" => &id };
-        match validate_token_impl(&store, &tokens, &id) {
-            Ok(_) => log_info(&app, &BUFFER, &domains, "github account number read", fields),
+        match read_account_number(&store, &tokens, &id) {
+            Ok(()) => {
+                log_info(&app, &BUFFER, &domains, "github account number read", fields);
+                // A surface that shows the person reads the identity again.
+                let _ = app.emit_project(GITHUB_TOKENS_CHANGED, ());
+            }
             Err(code) => log_warn(
                 &app,
                 &BUFFER,

@@ -222,7 +222,11 @@ pub fn confirm_agent_memory_entry<R: Runtime>(
 ) -> Result<MemoryEntry, String> {
     stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
-    let entry = done(&app, "confirm", Some(scope), memory.confirm(&id, None, &author(&app)))?;
+    let confirmed = match present_person(&app) {
+        Some(person) => memory.confirm(&id, None, &Writer::author().by(Some(person))),
+        None => Err(MemoryError::UnknownPerson),
+    };
+    let entry = done(&app, "confirm", Some(scope), confirmed)?;
     emit_changed(&app, memory.owner(), scope, None);
     Ok(entry)
 }

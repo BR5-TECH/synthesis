@@ -89,6 +89,26 @@ fn each_change_of_a_dream_needs_a_basis_that_holds() {
     assert_eq!(code(late), "memory_not_allowed");
 }
 
+// DRM-FR-EEUX, MEM-FR-ZHQI: a dream can name a web page as a source, and not as its evidence. A
+// confirmation keeps it, because nobody looked if it is still there.
+#[test]
+fn a_web_page_is_a_source_and_no_evidence() {
+    let w = dreaming();
+    let page = Source { kind: SourceKind::Url, reference: "https://a.example/x".into() };
+    w.sources.0.lock().unwrap().insert(page.reference.clone(), Probe::Unknown);
+    let of = || Draft { sources: vec![page.clone()], ..draft(Kind::Fact, "Limit", "It is 5.") };
+    let on = |kind, name: &str| dreams(basis(kind, name, ""));
+    let refused =
+        w.memory.remember(Scope::Project, of(), &[], &[], &on(BasisKind::Source, &page.reference));
+    assert_eq!(code(refused), "memory_no_evidence");
+    let saved =
+        w.memory.remember(Scope::Project, of(), &[], &[], &on(BasisKind::Decision, "c1")).unwrap();
+    let Remembered::Added(entry) = saved else { panic!("{saved:?}") };
+    let entry = w.memory.confirm(&entry.id, None, &agent()).unwrap();
+    assert_eq!(entry.sources[0].source, page);
+    assert!(w.memory.list(Scope::Project, None, None).unwrap()[0].needs_check.is_empty());
+}
+
 // DRM-FR-RNKW: a document can end and confirm what rests on it, and nothing else.
 #[test]
 fn a_document_ends_only_what_rests_on_it() {

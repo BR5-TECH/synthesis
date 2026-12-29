@@ -9,7 +9,7 @@ import { resolveCommentAuthorIdentity } from "../../api";
 import { onGithubTokensChanged } from "../../events";
 import { logDebug } from "../../logging";
 import { isLocalParticipant } from "../../types";
-import type { Present } from "./facts";
+import { LOCAL, type Present } from "./facts";
 
 export function usePresentPerson(): Present {
   const [present, setPresent] = useState<Present>(null);
@@ -19,7 +19,9 @@ export function usePresentPerson(): Present {
       resolveCommentAuthorIdentity().then(
         (identity) => {
           if (!live || identity.kind !== "human") return;
-          setPresent(isLocalParticipant(identity) ? "local" : { login: identity.login });
+          // ACI-FR-ICXK: an account whose number is not known yet has its login as the id.
+          const id = identity.accountId ?? `@${identity.login}`;
+          setPresent(isLocalParticipant(identity) ? LOCAL : id);
         },
         (error: unknown) => {
           if (live) setPresent(null);

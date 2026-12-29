@@ -18,6 +18,7 @@ import type {
   RecalledEntry,
 } from "../types";
 import { Icon } from "./icons";
+import { LOCAL } from "./memory/facts";
 import { MemoryExport } from "./memory/MemoryExport";
 import { MemoryImport } from "./memory/MemoryImport";
 import { Confirm, EntryForm, EntryRow, useReturnFocus } from "./memory/MemoryRow";
@@ -319,7 +320,7 @@ function MemoryList({
           }}
         />
       )}
-      {present === "local" && <ConnectGithub />}
+      {present === LOCAL && <ConnectGithub />}
       {exported && (
         <div className="mem-done" role="status">
           <span>

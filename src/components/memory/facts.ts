@@ -13,17 +13,21 @@ export type Piece = string | { name: string };
 
 const NOT_RECORDED = "not recorded";
 
-/** Who works here now: a GitHub login, or the local participant. */
-export type Present = { login: string } | "local" | null;
+/**
+ * The id of the person who works here now (ACI-FR-TMRM): a name is never compared. `local`
+ * with no GitHub token, and null while nobody can tell.
+ */
+export type Present = string | null;
+
+export const LOCAL = "local";
 
 export function isPresent(actor: Actor, present: Present): boolean {
-  if (actor.kind !== "person" || actor.claimed || present === null) return false;
-  return present === "local" ? actor.id === "local" : actor.name === present.login;
+  return actor.kind === "person" && !actor.claimed && actor.id === present;
 }
 
 /** MMU-FR-GFME. `Me` stays the name of the local participant. */
 function nameOf(actor: Actor, present: Present): string {
-  return isPresent(actor, present) && present !== "local" ? "you" : actor.name;
+  return isPresent(actor, present) && present !== LOCAL ? "you" : actor.name;
 }
 
 /** `ann`, `ann and ben`, `ann, ben, and eve`. */

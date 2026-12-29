@@ -385,6 +385,8 @@ pub enum MemoryError {
     /// The owner that a command names is no agent with a memory.
     UnknownOwner,
     UndoNotPossible,
+    /// MEM-FR-UNID: nobody can tell who confirms, and a check needs a name.
+    UnknownPerson,
 }
 
 impl MemoryError {
@@ -401,6 +403,7 @@ impl MemoryError {
             MemoryError::Unavailable(_) => "memory_unavailable",
             MemoryError::UnknownOwner => "memory_unknown_owner",
             MemoryError::UndoNotPossible => "undo_not_possible",
+            MemoryError::UnknownPerson => "memory_unknown_person",
         }
     }
 }

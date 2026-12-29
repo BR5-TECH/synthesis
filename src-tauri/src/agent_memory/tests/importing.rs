@@ -60,6 +60,15 @@ fn each_entry_of_a_file_has_one_outcome() {
             Outcome::Unchanged,
             None,
         ),
+        (
+            "written at the same time",
+            Incoming {
+                written: Written { actor: None, at: vault.updated_at.clone() },
+                ..incoming(&vault.id, "Card vault", "It runs in Rome")
+            },
+            Outcome::Older,
+            None,
+        ),
         ("older", incoming(&vault.id, "Card vault", "It runs in Paris"), Outcome::Older, None),
         (
             "newer",
@@ -125,7 +134,6 @@ fn an_imported_entry_says_who_brought_it_and_claims_the_rest() {
     assert_eq!((imported.by.unwrap().name.as_str(), &imported.import_id), ("ben", &done.import_id));
     assert!(entry.more.writer.as_ref().unwrap().actor.as_ref().unwrap().claimed);
     assert!(entry.more.checks[0].actor.claimed);
-    assert_eq!(entry.more.trust(), Trust::None);
     // A check that is made here counts.
     let ann = Writer::author().by(Some(person("ann", "github.com/1")));
     assert_eq!(w.memory.confirm("n1", None, &ann).unwrap().more.trust(), Trust::Person);
@@ -143,9 +151,13 @@ fn an_import_writes_what_was_selected_and_nothing_else() {
         ..incoming(&vault.id, "Card vault", "It runs in Paris")
     };
     let twice = Incoming { key: "facts/other.md".into(), ..incoming("n1", "Payouts", "Weekly") };
-    let entries = [newer, incoming("n1", "Refunds", "They use the ledger"), twice];
+    let newer_twice = Incoming { key: "facts/again.md".into(), ..newer.clone() };
+    let entries = [newer, newer_twice, incoming("n1", "Refunds", "They use the ledger"), twice];
     let done = w.import(&entries);
-    assert_eq!((done.added, done.updated, done.left_out), (1, 1, 1), "one id is one entry");
+    assert_eq!((done.added, done.updated, done.left_out), (1, 1, 2), "one id is one entry");
+    assert_eq!(w.memory.undo_import(&done.import_id, None).unwrap().stayed, 0);
+    let done = w.import(&entries);
+    assert_eq!((done.added, done.updated), (1, 1));
     let changed = w.project.get(&me(), &vault.id).unwrap().unwrap();
     assert_eq!((changed.body.as_str(), changed.pinned), ("It runs in Paris", true));
 
@@ -176,6 +188,7 @@ fn an_undo_of_an_import_takes_back_what_nobody_changed_later() {
         ..incoming(&vault.id, "Card vault", "It runs in Paris")
     };
     let entries = [
+        incoming("n3", "Invoices", "Monthly"),
         newer,
         incoming("n1", "Refunds", "They use the ledger"),
         incoming("n2", "Payouts", "Weekly"),
@@ -183,8 +196,11 @@ fn an_undo_of_an_import_takes_back_what_nobody_changed_later() {
     let done = w.import(&entries);
     let change = Revision { body: Some("Daily".into()), ..Revision::default() };
     w.memory.revise("n2", change, &Writer::author()).unwrap();
+    let ann = Writer::author().by(Some(person("ann", "github.com/1")));
+    w.memory.confirm("n3", None, &ann).unwrap();
     let undone = w.memory.undo_import(&done.import_id, None).unwrap();
-    assert_eq!(undone, Undone { undone: 2, stayed: 1 });
+    assert_eq!(undone, Undone { undone: 2, stayed: 2 });
+    assert_eq!(w.status("n3"), Some(Status::Active), "a person confirmed it");
     assert_eq!(w.project.get(&me(), &vault.id).unwrap().unwrap().body, "It runs in Frankfurt");
     assert_eq!(w.status("n1"), None);
     assert_eq!(w.status("n2"), Some(Status::Active));

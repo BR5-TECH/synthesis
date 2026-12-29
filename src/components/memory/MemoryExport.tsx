@@ -2,7 +2,7 @@
  * The export of the memory to one file (`MMU-memory-ui.md` MMU-FR-MMEF, MMU-FR-BRWB). The
  * file is made by the backend (`OKF-okf-exchange.md`).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { memoryErrorMessage } from "../../api/memory";
@@ -29,6 +29,11 @@ export function MemoryExport({
   const [destination, setDestination] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  // The button is disabled while it works, and so it loses the focus.
+  useEffect(() => {
+    if (error && !busy) action.current?.focus();
+  }, [error, busy]);
 
   useEffect(() => {
     let live = true;
@@ -134,6 +139,7 @@ export function MemoryExport({
           Cancel
         </button>
         <button
+          ref={action}
           type="button"
           className="btn btn--primary"
           disabled={destination === null || busy}

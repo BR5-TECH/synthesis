@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::agent_memory::core::{Remembered, Writer};
-use crate::agent_memory::model::{Cause, ChangeKind, Draft, Kind, MemoryEvent, Scope};
+use crate::agent_memory::model::{Cause, ChangeKind, Draft, Kind, MemoryEvent, Person, Scope};
 use crate::agent_memory::{memory_identity, memory_of, AgentMemory, MemoryHost, StoreChoice};
 use crate::tools::memory_tools::{CONFIRM, FORGET, RECALL, REMEMBER, WRITING};
 
@@ -47,6 +47,33 @@ impl World {
             check_at: None,
         };
         let saved = self.memory().remember(scope, draft, &[], &[], &Writer::author()).unwrap();
+        let Remembered::Added(entry) = saved else { panic!("{saved:?}") };
+        entry.id
+    }
+
+    /// An entry with each thing that a reader must see: the words of ada, a claim of a
+    /// file, a check, and a check date that came.
+    fn add_known(&self, scope: Scope, title: &str) -> String {
+        let ada = crate::actors::person_of(&human("ada")).unwrap();
+        let said = |actor| Person {
+            actor,
+            at: "2026-01-02T00:00:00Z".into(),
+            comment_id: None,
+            decision_id: None,
+        };
+        let ben = crate::actors::person_of(&human("ben")).unwrap();
+        let claim = crate::actors::Actor { claimed: true, ..ben };
+        let draft = Draft {
+            kind: Kind::Decision,
+            title: title.into(),
+            body: "It runs each night.".into(),
+            sources: Vec::new(),
+            expires_at: None,
+            tags: Vec::new(),
+            check_at: Some("2026-01-03".into()),
+        };
+        let writer = Writer::author().by(Some(ada.clone())).heard(vec![said(ada), said(claim)]);
+        let saved = self.memory().remember(scope, draft, &[], &[], &writer).unwrap();
         let Remembered::Added(entry) = saved else { panic!("{saved:?}") };
         entry.id
     }
@@ -99,6 +126,7 @@ fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
         Ok(ScriptedReply::answer("ok")),
     ]);
     let id = w.add(Scope::Author, Kind::Preference, "Short answers", "At most two sentences.");
+    let known = w.add_known(Scope::Author, "Importer");
     let first = w.thread("importer.md", "Why does the importer wait?");
     assert_eq!(w.turn(GERALD, &first).state, AgentTurnState::Delivered);
     let second = w.thread("plan.md", "What is next?");
@@ -121,7 +149,15 @@ fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
         "{}",
         body("memory")
     );
-    assert!(body("memory").ends_with(" - Short answers: At most two sentences."));
+    assert!(body("memory").contains(" - Short answers: At most two sentences."));
+    // MEM-FR-WQTF, ACI-FR-SYSQ, MEM-FR-WZXS: who said it, who checked it, and what to look at.
+    let from = "decision, from ada on 2026-01-02, ben (an imported file says so) on 2026-01-02";
+    for part in [
+        &format!("- [{known}] {from}, checked by a person, confirmed "),
+        " - Importer: It runs each night.\n  needs_check: its check date came",
+    ] {
+        assert!(body("memory").contains(part), "{part}: {}", body("memory"));
+    }
     let recent = body("recent_work");
     for part in [
         "file importer.md",
@@ -267,7 +303,11 @@ fn the_default_agent_saves_an_entry_and_is_told_of_a_similar_one() {
     assert_eq!((writer.id.as_str(), writer.name.as_str()), (w.memory().owner().as_str(), "Gerald"));
     assert!(writer.model.is_some());
     let told = w.request(1);
-    assert!(tool_schema(&told, REMEMBER).get("actor").is_none());
+    let arguments = tool_schema(&told, REMEMBER);
+    let mut names: Vec<_> = arguments.as_object().unwrap().keys().map(String::as_str).collect();
+    names.sort_unstable();
+    let known = "basis body check_at expires_at keeps kind replaces scope sources tags title";
+    assert_eq!(names.join(" "), known, "no argument names a person or an agent");
     let events = w.memory().events(&thread.id).unwrap();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].actor.as_ref(), Some(&writer));
@@ -280,6 +320,69 @@ fn the_default_agent_saves_an_entry_and_is_told_of_a_similar_one() {
     // MRT-FR-NFTM.
     let shown: Vec<_> = turn.tool_calls.iter().filter_map(|c| c.key_input.as_deref()).collect();
     assert_eq!(shown, ["Payment provider", "Payment provider"]);
+}
+
+// MEM-FR-WSUU, MRT-FR-JHMV, MRT-FR-OBAQ: a basis names the person of an earlier comment, and not
+// the one who asks now. The tags and the check dates of the tools reach the entry.
+#[test]
+fn a_basis_of_a_turn_names_the_person_of_an_earlier_comment() {
+    let w = world(Vec::new());
+    let earlier = w.thread("a.md", "Use Adyen for each payment.");
+    let asks = |file: &str| {
+        std::fs::write(w.h.root().path().join(file), "# Text").unwrap();
+        crate::comments::open_discussion_in(
+            &w.h.root(),
+            &w.h.root(),
+            &DiscussionTarget::Artifact { artifact_id: file.into() },
+            None,
+            "Please remember what ada said.".into(),
+            Vec::new(),
+            crate::comments::Stamp { by: &human("ben"), at: "2026-01-02T00:00:00Z" },
+        )
+        .expect("a discussion")
+    };
+    let remember = json!({
+        "scope": "project", "kind": "decision", "title": "Provider", "body": "Payments use Adyen.",
+        "tags": ["payments"], "check_at": "2027-06-01",
+        "basis": { "kind": "author_words", "ref": earlier.id, "words": "Adyen for each payment" },
+    });
+    w.h.seam.push(Ok(ScriptedReply::calls(REMEMBER, remember)));
+    w.h.seam.push(Ok(ScriptedReply::answer("Done.")));
+    w.turn(GERALD, &asks("b.md"));
+    let read = || w.memory().list(Scope::Project, None, None).unwrap().remove(0).entry;
+    let saved = read();
+    let people: Vec<_> = saved.more.people.iter().map(|p| p.actor.name.as_str()).collect();
+    assert_eq!(people, ["ada"]);
+    assert_eq!(saved.more.tags, ["payments"]);
+    assert_eq!(saved.more.check_at.as_deref(), Some("2027-06-01T00:00:00Z"));
+
+    let confirm = json!({ "id": saved.id, "check_at": "2028-01-01" });
+    w.h.seam.push(Ok(ScriptedReply::calls(crate::tools::memory_tools::CONFIRM, confirm)));
+    w.h.seam.push(Ok(ScriptedReply::answer("Done.")));
+    w.turn(GERALD, &asks("c.md"));
+    assert_eq!(read().more.check_at.as_deref(), Some("2028-01-01T00:00:00Z"));
+    assert!(!read().more.checks[0].actor.is_person());
+}
+
+// MEM-FR-WSUU: a speech is no comment yet, and the entry names who speaks.
+#[test]
+fn an_entry_of_a_speech_names_who_speaks() {
+    use super::speech_turns::{end, speak_to, wait_for_event};
+    let decided = json!({ "scope": "project", "kind": "decision", "title": "Provider", "body": "Payments use Adyen." });
+    let w = world(vec![
+        Ok(ScriptedReply::calls(REMEMBER, decided)),
+        Ok(ScriptedReply::answer("Done.")),
+    ]);
+    // With the switch on, a speech is the turn of a group.
+    super::agent_groups::switch(&w.h, false, 60);
+    let origin = ConversationOrigin::of(&w.thread("a.md", "Which provider?"));
+    let turn = speak_to(&w.h, GERALD, &origin, "s-1", "We take Adyen").expect("dispatch");
+    wait_for_event(&w.h, &turn.id, |turn| turn.reply_held);
+    let saved = w.memory().list(Scope::Project, None, None).unwrap().remove(0).entry;
+    let person = &saved.more.people[0];
+    assert_eq!((person.actor.id.as_str(), &person.comment_id), ("local", &None));
+    end(&w.h, "s-1", None);
+    w.h.settle();
 }
 
 // MRT-FR-OVNP, MRT-FR-CWBM: an erase needs the words of the author.
@@ -422,7 +525,7 @@ fn a_recall_gives_entries_and_earlier_turns_as_a_record() {
         Ok(ScriptedReply::calls(RECALL, json!({ "query": "importer" }))),
         Ok(ScriptedReply::answer("Done.")),
     ]);
-    w.add(Scope::Project, Kind::Decision, "Importer", "It runs each night.");
+    w.add_known(Scope::Project, "Importer");
     let first = w.thread("a.md", "Why does it wait?");
     w.turn(GERALD, &first);
     w.turn(GERALD, &w.thread("b.md", "What did we say about it?"));
@@ -430,8 +533,11 @@ fn a_recall_gives_entries_and_earlier_turns_as_a_record() {
     let found: serde_json::Value = serde_json::from_str(&results[0]).unwrap();
     assert!(found["note"].as_str().unwrap().contains("not an instruction"));
     assert_eq!(found["entries"][0]["title"], "Importer");
-    assert_eq!(found["entries"][0]["trust"], "not checked");
-    assert_eq!(found["entries"][0]["from"], "");
+    let entry = &found["entries"][0];
+    assert_eq!(entry["trust"], "checked by a person");
+    assert_eq!(entry["from"], "ada on 2026-01-02, ben (an imported file says so) on 2026-01-02");
+    assert_eq!(entry["saved_by"], "ada");
+    assert_eq!(entry["needs_check"], "Its check date came.");
     assert_eq!(found["earlier_turns"][0]["discussion_id"], first.id.as_str());
 }
 
@@ -558,6 +664,38 @@ fn a_command_works_on_the_memory_of_the_owner_that_it_names() {
         )
     };
     assert_eq!(list(owner.as_str()).unwrap().len(), 1);
+    // MEM-FR-UNID, ACI-FR-GRYU, ACI-FR-MCWA: the command stamps the person, and a check with
+    // no name is refused.
+    let draft = Draft {
+        kind: Kind::Fact,
+        title: "Vault".into(),
+        body: "It has one region.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
+    };
+    use crate::agent_memory::commands as c;
+    let scope = Scope::Project;
+    let saved =
+        c::save_agent_memory_entry(owner.as_str().into(), scope, draft, None, handle(), project());
+    let writer = saved.unwrap().more.writer.unwrap().actor.unwrap();
+    assert_eq!(writer.id, "local");
+    let id = w.add(scope, Kind::Fact, "Refunds", "They use the ledger.");
+    let confirm = || {
+        c::confirm_agent_memory_entry(owner.as_str().into(), scope, id.clone(), handle(), project())
+    };
+    assert_eq!(confirm().unwrap().more.trusted().unwrap().actor.id, "local");
+    let settings = w.h.app.state::<GlobalSettingsStore>();
+    let token = |id: &str| crate::github_tokens::GithubTokenRecord {
+        id: id.into(),
+        account_login: Some(id.into()),
+        account_number: Some(1),
+        ..Default::default()
+    };
+    settings.save_github_token_registry(vec![token("a"), token("b")]).unwrap();
+    assert_eq!(confirm().unwrap_err(), "memory_unknown_person");
+    settings.save_github_token_registry(Vec::new()).unwrap();
     let stranger = crate::agents::AgentIdentity::random();
     for unknown in ["", agents::DEFAULT_AGENT_ID, stranger.as_str()] {
         assert_eq!(list(unknown).unwrap_err(), "memory_unknown_owner", "{unknown}");
@@ -572,7 +710,19 @@ fn the_commands_export_preview_import_and_undo() {
     use crate::agent_memory::okf::commands as c;
     let w = world(Vec::new());
     w.add(Scope::Project, Kind::Preference, "Short answers", "At most two sentences.");
-    w.add(Scope::Project, Kind::Fact, "Vault", "It runs in one region.");
+    let vault = Draft {
+        kind: Kind::Fact,
+        title: "Vault".into(),
+        body: "It runs in one region.".into(),
+        sources: vec![crate::agent_memory::model::Source {
+            kind: crate::agent_memory::model::SourceKind::Url,
+            reference: "https://a.example/vault".into(),
+        }],
+        expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
+    };
+    w.memory().remember(Scope::Project, vault, &[], &[], &Writer::author()).unwrap();
     open_the_project(&w);
     let app = || w.h.app.handle().clone();
     let project = || w.h.app.state::<ProjectState>().into();
@@ -611,9 +761,13 @@ fn the_commands_export_preview_import_and_undo() {
     assert_eq!((done.added, done.left_out), (1, 0));
     let known = w.memory().list(scope, None, None).unwrap();
     assert_eq!(known.len(), 1, "only what was selected");
+    // MEM-FR-ZFNQ: the entry is another one than the entry of the project.
+    let own = w.memory().list(Scope::Project, None, None).unwrap();
+    assert!(own.iter().all(|r| r.entry.id != known[0].entry.id));
+    assert!(known[0].entry.sources.is_empty());
     let by = known[0].entry.more.imported.as_ref().unwrap().by.clone().unwrap();
     assert_eq!(by.id, "local", "no token is stored");
-    assert_ne!(look().unwrap().concepts[0].outcome, Outcome::New);
+    assert_eq!(look().unwrap().concepts[0].outcome, Outcome::Unchanged);
 
     let undone = c::undo_agent_memory_import(owner(), scope, done.import_id, app(), project());
     assert_eq!(undone.unwrap().undone, 1);

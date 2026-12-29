@@ -74,6 +74,12 @@ fn full(id: &str) -> MemoryEntry {
                     comment_id: None,
                     decision_id: None,
                 },
+                Person {
+                    actor: person("jo", "@jo"),
+                    at: at(2),
+                    comment_id: Some("c2".into()),
+                    decision_id: None,
+                },
             ],
             writer: Some(Written {
                 actor: Some(Actor::agent(&me(), "Gerald", Some("sonnet"))),
@@ -148,8 +154,9 @@ fn import_all(into: &AgentMemory, bundle: &Bundle) -> ImportPreview {
 // file holds the whole of an entry, and a second export of the same entries is equal.
 #[test]
 fn an_entry_goes_out_and_comes_back_with_everything() {
-    let gone = MemoryEntry { status: Status::Retired, ..full("old") };
+    let gone = MemoryEntry { status: Status::Retired, updated_at: NOW.into(), ..full("old") };
     let source = memory(vec![full("a1"), gone], None);
+    assert_eq!(exported(&source, Scope::Project, true).unwrap().len(), 2);
     let entries = exported(&source, Scope::Project, false).unwrap();
     assert_eq!(entries, [full("a1")], "a forgotten entry goes only where it is asked for");
     let bytes = write_bundle("Title", "About", &entries).unwrap();
@@ -179,6 +186,19 @@ fn an_entry_goes_out_and_comes_back_with_everything() {
     assert_eq!(same_apart_from_the_import, claimed(full("a1")));
     let again = write_bundle("Title", "About", &[back]).unwrap();
     assert_eq!(files_of(&again), files_of(&bytes));
+}
+
+// OKF-FR-QDZR, OKF-FR-FURE, OKF-FR-RISS: an end date is no check date after the way back, and two
+// entries that look the same have two files.
+#[test]
+fn an_end_date_stays_an_end_date_and_each_entry_has_its_file() {
+    let mut ends = full("same-00000001");
+    ends.more.check_at = None;
+    let twin = MemoryEntry { id: "other-00000001".into(), ..ends.clone() };
+    let bundle = read_bytes(&write_bundle("T", "A", &[ends.clone(), twin]).unwrap()).unwrap();
+    assert_eq!(bundle.concepts.len(), 2);
+    let back = &bundle.concepts[0].entry;
+    assert_eq!((&back.expires_at, &back.more.check_at), (&ends.expires_at, &None));
 }
 
 // OKF-FR-PFJW, OKF-FR-RISS, OKF-FR-BDEY, OKF-FR-IQCV, OKF-FR-QKUC, OKF-FR-RVTS, OKF-FR-QDZR,
@@ -260,6 +280,20 @@ fn a_concept_of_another_tool_becomes_a_fact() {
     let keys: Vec<_> = entry.more.foreign.keys.keys().map(String::as_str).collect();
     assert_eq!(keys, ["owner", "x-synthesis-other-sources"]);
     assert!(foreign.keys_left_out, "a key with a secret stays out");
+    // Each source is kept: as a source, or as a key that goes out again.
+    let pages: Vec<String> = (0..6).map(|i| format!("'https://a.example/{i}'")).collect();
+    let listed = concept(&format!(
+        "---\ntype: Fact\nsources: [{}, 'a wiki', 7]\n---\nText\n",
+        pages.join(", ")
+    ));
+    assert_eq!(listed.entry.sources.len(), 5);
+    let others = &listed.entry.more.foreign.keys["x-synthesis-other-sources"];
+    assert_eq!(others, &serde_json::json!(["https://a.example/5", "a wiki", 7]));
+    // The keys have a limit of their own, and a short one after a long one fits.
+    let long = "word ".repeat(900);
+    let limited = concept(&format!("---\ntype: decision\nlong: {long}\nshort: x\n---\nText\n"));
+    assert!(limited.keys_left_out && limited.entry.more.foreign.keys.len() == 1);
+    assert_eq!(limited.entry.kind, Kind::Decision, "in lower case too");
     // The type and the unknown keys go out again.
     let written = MemoryEntry {
         more: More { ..entry.more.clone() },
@@ -327,9 +361,10 @@ fn a_bundle_is_read_inside_its_limits() {
     let long_block = format!("---\ntype: Fact\nx: {}\n---\nText", "x".repeat(17 * 1024));
     let many: Vec<(String, &str)> = (0..1001).map(|i| (format!("a/{i}.md"), fact)).collect();
     let many: Vec<(&str, &str)> = many.iter().map(|(name, text)| (name.as_str(), *text)).collect();
-    let bomb = "x".repeat(1024 * 1024);
+    // The reader takes 256 KB of each file, so 130 of them are over 32 MB.
+    let bomb = "x".repeat(257 * 1024);
     let bomb: Vec<(String, &str)> =
-        (0..200).map(|i| (format!("b/{i}.md"), bomb.as_str())).collect();
+        (0..130).map(|i| (format!("b/{i}.md"), bomb.as_str())).collect();
     let bomb: Vec<(&str, &str)> = bomb.iter().map(|(name, text)| (name.as_str(), *text)).collect();
     type Row<'a> =
         (&'a str, Vec<(&'a str, &'a str)>, Result<Vec<(&'a str, Option<&'a str>)>, BundleError>);
@@ -398,6 +433,10 @@ fn a_folder_is_read_like_an_archive() {
     for (path, text) in files {
         std::fs::write(root.join(path), text).unwrap();
     }
+    // OKF-FR-JGGJ: the reader of a folder has the limit of a file too.
+    std::fs::write(root.join("large.md"), "x".repeat(300 * 1024)).unwrap();
+    assert_eq!(read_bundle(&root, NOW).unwrap().concepts[1].refused, Some("too_large"));
+    std::fs::remove_file(root.join("large.md")).unwrap();
     std::os::unix::fs::symlink(&outside, root.join("facts/link.md")).unwrap();
     std::os::unix::fs::symlink(dir.path(), root.join("up")).unwrap();
     let folder = read_bundle(&root, NOW).unwrap();
@@ -435,4 +474,51 @@ fn a_preview_gives_each_concept_with_its_outcome() {
         ]
     );
     assert_eq!(seen.concepts[0].similar_to, ["Card vault"]);
+}
+
+// OKF contract surface, MEM contract surface: the names that `src/types/memory.ts` reads, and the
+// selection that `src/api/memory.ts` sends.
+#[test]
+fn the_wire_shape_is_the_one_that_the_frontend_reads() {
+    let into = memory(vec![full("v1")], None);
+    let bundle = read_bytes(&zip_of(&[("a.md", "---\ntype: Fact\n---\nText\n")])).unwrap();
+    let has = |value: serde_json::Value, names: &[&str]| {
+        for name in names {
+            assert!(value.get(name).is_some(), "{name} is not in {value}");
+        }
+    };
+    let seen = serde_json::to_value(preview(&into, Scope::Project, &bundle).unwrap()).unwrap();
+    has(seen.clone(), &["title", "okfVersion", "digest", "concepts"]);
+    has(
+        seen["concepts"][0].clone(),
+        &[
+            "path",
+            "title",
+            "body",
+            "kind",
+            "type",
+            "outcome",
+            "reason",
+            "similarTo",
+            "rule",
+            "people",
+            "writer",
+            "keysLeftOut",
+        ],
+    );
+    let chosen: Vec<Chosen> =
+        serde_json::from_value(serde_json::json!([{ "path": "a.md", "outcome": "new" }])).unwrap();
+    let entries: Vec<_> = bundle.concepts.iter().map(|c| c.entry.clone()).collect();
+    let done = into.import(Scope::Project, &entries, &chosen, None).unwrap();
+    assert_eq!(done.added, 1);
+    has(serde_json::to_value(&done).unwrap(), &["importId", "added", "updated", "leftOut"]);
+    let undone = into.undo_import(&done.import_id, None).unwrap();
+    has(serde_json::to_value(undone).unwrap(), &["undone", "stayed"]);
+    let known = serde_json::to_value(into.list(Scope::Project, None, None).unwrap()).unwrap();
+    has(known[0].clone(), &["entry", "trust", "checked", "checkDue", "needsCheck"]);
+    has(
+        known[0]["entry"].clone(),
+        &["tags", "checkAt", "people", "writer", "checks", "imported", "expiresAt"],
+    );
+    has(known[0]["entry"]["people"][0].clone(), &["actor", "at", "commentId", "decisionId"]);
 }

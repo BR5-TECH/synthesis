@@ -50,8 +50,30 @@ fn a_record_with_no_account_number_is_asked_for_one_time() {
     store.save_github_token_registry(vec![old]).unwrap();
     assert_eq!(resolve_github_identity(&store, "/dev/acme").unwrap().account_id, None);
     assert_eq!((ask(), ask()), (Some(added.id.clone()), None));
-    let filled = validate_token_impl(&store, &tokens, &added.id).unwrap();
-    assert_eq!(filled.account_number, Some(7));
+    discussion_identity::read_account_number(&store, &tokens, &added.id).unwrap();
+    let kept = |store: &GlobalSettingsStore| store.load_github_token_registry().unwrap().remove(0);
+    assert_eq!(kept(&store), added, "the number, and nothing else");
+
+    // A failure changes nothing, not even the state of the token.
+    for (name, verifier, code) in [
+        ("refused", FakeVerifier::rejecting(), ERR_INVALID_TOKEN),
+        ("no answer", FakeVerifier::offline(), ERR_GITHUB_UNREACHABLE),
+        (
+            "another login",
+            FakeVerifier::accepting("ghp_secret_1234", "ben", &[]),
+            ERR_IDENTITY_UNRESOLVED,
+        ),
+    ] {
+        let Harness { store, tokens, secrets, .. } = harness(verifier);
+        let old = GithubTokenRecord { account_number: None, ..added.clone() };
+        store.save_github_token_registry(vec![old.clone()]).unwrap();
+        secrets.set(&added.id, "ghp_secret_1234").unwrap();
+        let read = || discussion_identity::read_account_number(&store, &tokens, &added.id);
+        assert_eq!(read().unwrap_err(), code, "{name}");
+        secrets.forget(&added.id);
+        assert_eq!(read().unwrap_err(), ERR_KEYCHAIN_UNAVAILABLE, "{name}");
+        assert_eq!(kept(&store), old, "{name}");
+    }
 }
 
 #[test]

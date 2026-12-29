@@ -1,7 +1,7 @@
 //! The entries of a file that the author imports (MEM-FR-ZVCV to MEM-FR-IQFF). This
 //! module knows no format: `crate::agent_memory::okf` reads the file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -200,12 +200,12 @@ impl AgentMemory {
         let imported = Imported { by: person, at: self.now(), import_id: import_id.clone() };
         let mut done = Imports { import_id, added: 0, updated: 0, left_out: 0 };
         let mut batch = Batch::default();
+        let mut ids = HashSet::new();
         for incoming in entries {
             let Some(seen) = wanted.get(incoming.key.as_str()) else { continue };
             let Judged { assessed, present } = self.judge(scope, incoming, &active, &mut places)?;
             // Two files with one id are two entries of which the first is written.
-            let known = |e: &MemoryEntry| Some(&e.id) == incoming.id.as_ref() && present.is_none();
-            let twice = active.iter().any(known);
+            let twice = incoming.id.as_ref().is_some_and(|id| !ids.insert(id.clone()));
             if assessed.outcome != *seen || !assessed.outcome.writes() || twice {
                 done.left_out += 1;
                 continue;
@@ -307,7 +307,11 @@ impl AgentMemory {
             let Ok(store) = self.store(scope) else { continue };
             let events = store.events(&self.owner, EventsOf::Import(import_id)).map_err(failed)?;
             for event in events.into_iter().filter(|event| event.undoes.is_none()) {
-                if !self.undoable(store, &event)? {
+                // A person who confirmed the entry later wants to keep it.
+                let of_entry =
+                    store.events(&self.owner, EventsOf::Entry(&event.entry_id)).map_err(failed)?;
+                let is_last = of_entry.last().is_some_and(|last| last.id == event.id);
+                if !is_last || !self.undoable(store, &event)? {
                     done.stayed += 1;
                     continue;
                 }

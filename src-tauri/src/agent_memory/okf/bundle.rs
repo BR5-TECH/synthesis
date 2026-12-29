@@ -197,6 +197,10 @@ fn digest_of(files: &Files) -> String {
 
 /// OKF-FR-DDDR to OKF-FR-JGGJ: the bundle at `path`. `now` is the present instant.
 pub fn read_bundle(path: &Path, now: &str) -> Result<Bundle, BundleError> {
+    // A dialog gives an absolute path, so another one did not come from the author.
+    if !path.is_absolute() {
+        return Err(BundleError::Unreadable);
+    }
     let is_folder = FsAccess::builder().read_only_folder(path).build().is_ok();
     let mut files = match is_folder {
         true => from_folder(path)?,
@@ -217,10 +221,15 @@ pub fn read_bundle(path: &Path, now: &str) -> Result<Bundle, BundleError> {
         }
     };
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    let files = at_root(files);
+    let mut files = at_root(files);
+    // An archive can hold one name two times. A path names one concept.
+    files.dedup_by(|later, first| later.0 == first.0);
     let digest = digest_of(&files);
     let mut bundle = Bundle { title: None, version: None, digest, concepts: Vec::new() };
     for (path, content) in files {
+        if bundle.concepts.len() > MAX_CONCEPTS {
+            return Err(BundleError::TooLarge);
+        }
         let name = path.rsplit('/').next().unwrap_or(&path);
         let text = match (name, content) {
             ("index.md", Content::Text(text)) if path == "index.md" => {
@@ -247,12 +256,10 @@ pub fn read_bundle(path: &Path, now: &str) -> Result<Bundle, BundleError> {
         } else if let File::Concept(concept) = reading::read(&path, &text, now) {
             bundle.concepts.push(*concept);
         }
-        if bundle.concepts.len() > MAX_CONCEPTS {
-            return Err(BundleError::TooLarge);
-        }
     }
-    match bundle.concepts.is_empty() {
-        true => Err(BundleError::Empty),
-        false => Ok(bundle),
+    match bundle.concepts.len() {
+        0 => Err(BundleError::Empty),
+        count if count > MAX_CONCEPTS => Err(BundleError::TooLarge),
+        _ => Ok(bundle),
     }
 }

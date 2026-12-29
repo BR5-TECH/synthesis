@@ -105,7 +105,10 @@ export function MemoryImport({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = useRef(true);
-  const head = useRef<HTMLParagraphElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  /** The button of the last step, which gets the focus back after a refusal. */
+  const asked = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -114,10 +117,17 @@ export function MemoryImport({
   }, []);
   // The buttons of the first step are gone, so the focus goes to what replaced them.
   useEffect(() => {
-    if (preview) head.current?.focus();
+    if (!preview) return;
+    const first = body.current?.querySelector<HTMLInputElement>("input:not(:disabled)");
+    (first ?? cancel.current)?.focus();
   }, [preview]);
+  // A button that is disabled while it works loses the focus.
+  useEffect(() => {
+    if (error && !busy) asked.current?.focus();
+  }, [error, busy]);
 
-  const look = async (what: "file" | "folder") => {
+  const look = async (what: "file" | "folder", by: HTMLButtonElement) => {
+    asked.current = by;
     setError(null);
     try {
       const picked = await (what === "file" ? api.browseForFile() : api.browseForFolder());
@@ -131,13 +141,14 @@ export function MemoryImport({
       const first = found.concepts.filter((c) => imports(c) && !c.rule);
       setSelected(new Set(first.map((c) => c.path)));
     } catch (e) {
-      logWarn(["frontend"], "a memory import could not be read", { error: String(e) });
+      logWarn(["frontend"], "a memory import could not be read", { failure: "not_read" });
       if (live.current) setError(memoryErrorMessage(e));
     } finally {
       if (live.current) setBusy(false);
     }
   };
-  const run = () => {
+  const run = (by: HTMLButtonElement) => {
+    asked.current = by;
     if (!preview || path === null || busy) return;
     setBusy(true);
     setError(null);
@@ -194,7 +205,7 @@ export function MemoryImport({
       <div className="modal__head">
         <span className="modal__title">{label}</span>
       </div>
-      <div className="modal__body" aria-busy={busy}>
+      <div ref={body} className="modal__body" aria-busy={busy}>
         {preview === null ? (
           <>
             <p>
@@ -206,7 +217,7 @@ export function MemoryImport({
                 type="button"
                 className="btn btn--default"
                 disabled={busy}
-                onClick={() => void look("file")}
+                onClick={(e) => void look("file", e.currentTarget)}
               >
                 Choose file…
               </button>
@@ -214,7 +225,7 @@ export function MemoryImport({
                 type="button"
                 className="btn btn--default"
                 disabled={busy}
-                onClick={() => void look("folder")}
+                onClick={(e) => void look("folder", e.currentTarget)}
               >
                 Choose folder…
               </button>
@@ -222,7 +233,7 @@ export function MemoryImport({
           </>
         ) : (
           <>
-            <p ref={head} tabIndex={-1} className="mem-dialog__head">
+            <p>
               <b>{path?.split(/[\\/]/).filter(Boolean).pop()}</b> holds {plural(concepts.length)}.
               The names in it are what the file says. Nobody checked them here.
             </p>
@@ -264,10 +275,21 @@ export function MemoryImport({
             )}
           </>
         )}
-        {error && <SettingsError>{error}</SettingsError>}
       </div>
+      {/* Outside the part that scrolls, so that a refusal is always in view. */}
+      {error && (
+        <div className="mem-dialog__error">
+          <SettingsError>{error}</SettingsError>
+        </div>
+      )}
       <div className="modal__actions">
-        <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>
+        <button
+          ref={cancel}
+          type="button"
+          className="btn btn--ghost"
+          disabled={busy}
+          onClick={onClose}
+        >
           Cancel
         </button>
         {preview !== null && (
@@ -275,7 +297,7 @@ export function MemoryImport({
             type="button"
             className="btn btn--primary"
             disabled={busy || selected.size === 0}
-            onClick={run}
+            onClick={(e) => run(e.currentTarget)}
           >
             Import {plural(selected.size)}
           </button>

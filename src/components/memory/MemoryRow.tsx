@@ -59,6 +59,7 @@ export function EntryForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = useRef<HTMLInputElement>(null);
+  const text = useRef<HTMLTextAreaElement>(null);
   useEffect(() => title.current?.focus(), []);
 
   const save = () => {
@@ -75,6 +76,8 @@ export function EntryForm({
       .catch((e) => {
         setError(memoryErrorMessage(e));
         setBusy(false);
+        // WebKit gives a clicked button no focus, and Escape must reach the form.
+        text.current?.focus();
       });
   };
 
@@ -120,6 +123,7 @@ export function EntryForm({
         />
       </div>
       <textarea
+        ref={text}
         className="textarea"
         aria-label="Text"
         aria-describedby={error ? `${id}-error` : undefined}
@@ -292,7 +296,7 @@ export function EntryRow({
       <div className="mem-row__text">
         <div className="mem-row__title">
           <span className="mem-row__kind">{MEMORY_KINDS[entry.kind]}</span>
-          {entry.title}
+          {entry.title}{" "}
           {entry.tags.length > 0 && (
             <span className="mem-tags">
               {entry.tags.map((tag) => (

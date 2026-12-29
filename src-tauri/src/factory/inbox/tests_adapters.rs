@@ -155,7 +155,8 @@ fn a_request_from_outside_asks_and_its_package_names_the_source() {
     let mut fx = Fx::new();
     let mut answer = super::tests::proposal("p9", &["Alerts"], None);
     answer.from = Some("claude".into());
-    answer.packages[0].makes = Some(PackageKind::Defect);
+    answer.packages[0].makes = Some(PackageKind::Task);
+    answer.packages[0].ticket = Some(290);
     fx.proposals = vec![answer];
     let inputs = fx.inputs();
     let waiting = [WaitingRequest {
@@ -188,8 +189,9 @@ fn a_request_from_outside_asks_and_its_package_names_the_source() {
     let first_go = items.iter().position(|i| i.kind == InboxKind::Go).unwrap();
     assert!(at < first_go);
     let go = serde_json::to_value(&items[package]).unwrap();
-    assert_eq!((&go["from"], &go["go"]["makes"]), (&"claude".into(), &"defect".into()));
-    assert_eq!(go["go"]["withoutTask"], 0, "the task of a defect gets no task");
+    assert_eq!((&go["from"], &go["go"]["makes"]), (&"claude".into(), &"task".into()));
+    assert_eq!(go["go"]["ticket"], 290);
+    assert_eq!(go["go"]["withoutTask"], 0, "the text of one task is no task of its own");
 }
 
 // DIB-FR-VUWC: an adapter whose source did not read contributes no item, and

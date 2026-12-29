@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRow, proposal, ticketRef } from "../../test/mapPlanFixtures";
 import type { CreateIssueFields, TicketRef } from "../../types";
 import { rowRef } from "./derive";
+import shared from "./ticket.cases.json";
 import { ticketChanges, ticketLine } from "./ticket";
 
 const row = (fields: Partial<CreateIssueFields> = {}, ticket: Partial<TicketRef> = {}) =>
@@ -11,9 +12,6 @@ const row = (fields: Partial<CreateIssueFields> = {}, ticket: Partial<TicketRef>
 describe("a row that takes a ticket", () => {
   it("MPV-FR-XUMS: it has the number of the ticket, and shows each field that it changes against the ticket", () => {
     expect(rowRef(row())).toBe("#290");
-    expect(ticketChanges(row())).toEqual([]);
-    // Line endings and the space at the end are no change.
-    expect(ticketChanges(row({ body: "It hangs.\n" }, { body: "It hangs.\r\n" }))).toEqual([]);
     const changed = row(
       { title: "The export must end", type: "Task", body: "It must end.", labels: ["docs", "BUG"], parent: { issue: 2 }, hld: ["FA-1"], milestone: { number: 4, title: "M" } },
       { labels: ["bug"], parent: 1 },
@@ -28,6 +26,13 @@ describe("a row that takes a ticket", () => {
       ["body", "It hangs.", "It must end."],
     ]);
     expect(ticketChanges(createRow("n", "New"))).toEqual([]);
+  });
+
+  // map_plan/ticket.rs reads the same cases, so the page shows what the accept writes.
+  it.each(shared.cases as { name: string; ticket?: object; row?: object; changed: string[] }[])("MPR-FR-XTPU: what changes: $name", (one) => {
+    const ticket = { ...shared.ticket, ...one.ticket } as TicketRef;
+    const fields = { ...shared.row, ...one.row, ticket } as unknown as CreateIssueFields;
+    expect(ticketChanges(createRow("t", fields.title, {}, fields)).map((c) => c.field)).toEqual(one.changed);
   });
 
   it.each([

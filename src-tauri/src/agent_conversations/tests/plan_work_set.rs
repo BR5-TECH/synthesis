@@ -241,8 +241,12 @@ fn a_turn_on_every_target_with_a_plan_is_offered_the_plan_tools_and_the_plan_wor
 #[test]
 fn only_a_person_lets_a_turn_read_a_ticket() {
     use crate::tools::read_ticket::{NAME, NOT_AN_ADDRESS, NO_PERSON};
-    for (author, answer) in [(human("ada"), NOT_AN_ADDRESS), (Participant::synthesis(), NO_PERSON)]
-    {
+    let floor = DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None };
+    for (target, author, answer) in [
+        (floor.clone(), human("ada"), NOT_AN_ADDRESS),
+        (floor, Participant::synthesis(), NO_PERSON),
+        (DiscussionTarget::Project, human("ada"), NOT_AN_ADDRESS),
+    ] {
         let h = Harness::scripted(vec![
             Ok(ScriptedReply::calls(NAME, serde_json::json!({ "ticket": "that ticket" }))),
             Ok(ScriptedReply::answer(said("ok"))),
@@ -251,7 +255,7 @@ fn only_a_person_lets_a_turn_read_a_ticket() {
         h.create_agent("arch", "");
         let thread = crate::comments::open_discussion_unchecked(
             &h.root(),
-            &DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None },
+            &target,
             None,
             "@arch look at #290".into(),
             Vec::new(),

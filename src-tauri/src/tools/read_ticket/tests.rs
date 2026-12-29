@@ -5,7 +5,7 @@ use rig::tool::PortableTool;
 use serde_json::{json, Value};
 
 use super::*;
-use crate::delivery::github::tests::fake::{issue, Mock, SECRET};
+use crate::delivery::github::tests::fake::{issue, link, Mock, SECRET};
 use crate::logging::{LogFilter, LogLevel};
 use crate::tasks::{create_github_shadow_task, GithubClaimState, GithubIssueLink};
 use crate::tools::tests::plan_fixture::PlanFixture;
@@ -47,6 +47,45 @@ fn a_ticket_outside_the_plan_is_read() {
     assert!(f.h.fake.writes().is_empty(), "{:?}", f.h.fake.writes());
 }
 
+// RTK-FR-TMLD, RTK-FR-AQKD: the answer has each fact of the ticket as GitHub holds it
+// now, and the record of the call has none of its words.
+#[test]
+fn an_answer_has_each_fact_and_a_record_none() {
+    let f = fixture();
+    {
+        let mut fake = f.h.fake.lock();
+        let ticket = fake.issues.iter_mut().find(|i| i.number == 290).unwrap();
+        ticket.body = "It hangs.".into();
+        ticket.parent = Some(link(2, "open"));
+        ticket.blocked_by = vec![link(3, "open")];
+        ticket.state = "closed".into();
+        fake.issue_labels.insert(290, vec!["export".into()]);
+    }
+    let buffer: &'static LogBuffer = Box::leak(Box::default());
+    let tool: ReadTicketTool<Mock> = ReadTicketTool::new(f.app(), true).with_buffer(buffer);
+    let args = serde_json::from_value(json!({ "ticket": 290 })).unwrap();
+    let read = tauri::async_runtime::block_on(tool.call(args)).unwrap();
+    let read = serde_json::to_value(read).unwrap();
+    for (key, value) in [
+        ("number", json!(290)),
+        ("description", json!("It hangs.")),
+        ("state", json!("closed")),
+        ("labels", json!(["export"])),
+        ("parent", json!(2)),
+        ("blockedBy", json!([3])),
+        ("writer", json!("mira")),
+    ] {
+        assert_eq!(read[key], value, "{key}");
+    }
+    let filter = LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() };
+    let records = buffer.query(&filter, None, 100).unwrap().records;
+    assert_eq!(records.len(), 1);
+    let records = format!("{records:?}");
+    for word in ["hangs", "mira", "issues/290", SECRET] {
+        assert!(!records.contains(word), "{word} is in {records}");
+    }
+}
+
 // RTK-FR-TMLD: a long description is cut and says so. RTK-FR-JSUK: a Type that maps
 // to nothing gives no kind.
 #[test]
@@ -80,6 +119,38 @@ fn the_place_of_a_ticket_is_named() {
     let made = create_github_shadow_task(&f.h.root(), "Export hangs", "Fix it", link).unwrap();
     let read = call(&f, true, json!(290)).unwrap();
     assert_eq!(read["tasks"], json!([{ "id": made.task.id, "name": "Export hangs" }]));
+
+    // The tasks under a feature deliver it.
+    let part = crate::tasks::create_task_impl(&f.h.root(), Some("Relay"), None).unwrap().task.id;
+    crate::factory::orchestrator::ops_publish::attach_task(
+        &f.app(),
+        &BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+        "issue-3",
+        &part,
+    )
+    .unwrap();
+    let read = call(&f, true, json!(2)).unwrap();
+    assert_eq!(read["tasks"], json!([{ "id": part, "name": "Relay" }]));
+}
+
+// RTK-FR-ZHGS, RTK-FR-BXWM: the tool needs no plan, and says when it could not read one.
+#[test]
+fn a_ticket_is_read_with_no_plan_and_with_one_that_is_broken() {
+    use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
+    let f = fixture();
+    f.h.save_delivery_settings(&DeliverySettings {
+        source: DeliverySourceChoice::plan(),
+        ..DeliverySettings::default()
+    });
+    for (flow, unread) in
+        [(r#"{ "version": 3, "items": [], "edges": [] }"#, false), ("no plan", true)]
+    {
+        f.h.write(".synthesis/plan.flow", flow);
+        let read = call(&f, true, json!(290)).unwrap();
+        assert_eq!((&read["title"], &read["plan"]), (&json!("Export hangs"), &Value::Null));
+        assert_eq!(read["planUnread"], unread, "{flow}");
+    }
 }
 
 // RTK-FR-ZHGS, RTK-FR-EDKU, RTK-FR-WOLG, RTK-FR-ETSG, RTK-FR-QUIO, RTK-FR-AQKD: each

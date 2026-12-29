@@ -153,7 +153,7 @@ fn a_defect_of_a_feature_goes_with_its_feature() {
 // FOR-FR-GNRE, FOR-FR-FQXE, MPR-FR-SDHR, MPR-FR-XTPU: one Go takes a ticket of GitHub,
 // a defect, a task, or a feature, in the plan or not, gives it its task, and starts
 // the work. No second ticket is made, and the ticket shows one time. The same Go
-// continues after each write that fails.
+// continues after a write that failed: map_plan/tests/tickets.rs has each such write.
 #[test]
 fn one_go_carries_a_ticket_to_the_queue() {
     let fx = FakeEffects::default();
@@ -221,9 +221,8 @@ fn one_go_carries_a_ticket_to_the_queue() {
                 let item = done.state.items.iter().find(|i| i.item_id == id).unwrap();
                 assert_eq!(item.approval, ApprovalState::Approved, "{what}");
                 assert_eq!(item.status, ItemStatus::Ready, "{what}");
-                if fails_after.is_none() {
-                    points.extend((0..h.fake.writes().len()).map(Some));
-                    assert!(points.len() >= 2, "{what}");
+                if fails_after.is_none() && single && !in_plan {
+                    points.push_back(Some(1));
                 }
             }
         }

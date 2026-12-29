@@ -7,6 +7,7 @@
 //! Every function here is pure, so the read of a plan and the edits that write
 //! these fields use the same rules.
 
+use super::tickets::TicketReference;
 use crate::flow_validation::field_rules::hld_entry_ok;
 use crate::flow_validation::model::Priority;
 
@@ -88,16 +89,31 @@ pub fn with_hld(body: &str, ids: &[String]) -> String {
     with_line(body, line_index(body, HLD_PREFIX, true), line)
 }
 
-/// MPR-FR-VIAQ: `description` with a ticket line for the issue at `url`.
-pub fn with_ticket(description: &str, url: &str) -> String {
-    let line = Some(format!("{TICKET_PREFIX} {url}"));
-    with_line(description, line_index(description, TICKET_PREFIX, true), line)
+/// The address on a ticket line, or `None` for each other line. A line that names
+/// something else than an issue page, for example `Ticket: PAY-12`, is plain text.
+fn ticket_of_line(line: &str) -> Option<&str> {
+    let url = line.strip_prefix(TICKET_PREFIX)?.trim();
+    matches!(TicketReference::parse(url), Some(TicketReference::Page { .. })).then_some(url)
+}
+
+/// MPR-FR-VIAQ, MPR-FR-WQHB: `description` with the ticket line of the issue at `url`
+/// as its only one, or with none. The text comes from an agent, which can copy such a
+/// line from a text that anybody wrote, and the line closes an issue.
+pub fn with_ticket(description: &str, url: Option<&str>) -> String {
+    let own = |l: &&str| ticket_of_line(l).is_none();
+    let text = match description.split('\n').all(|l| own(&l)) {
+        true => description.to_string(),
+        false => {
+            let kept: Vec<&str> = description.split('\n').filter(own).collect();
+            kept.join("\n").trim_end().to_string()
+        }
+    };
+    with_line(&text, None, url.map(|url| format!("{TICKET_PREFIX} {url}")))
 }
 
 /// MPR-FR-VIAQ: the address on the ticket line of a Flow item, or `None`.
 pub fn ticket_url(description: &str) -> Option<&str> {
-    let index = line_index(description, TICKET_PREFIX, true)?;
-    Some(line_value(description, index, TICKET_PREFIX)).filter(|url| !url.is_empty())
+    description.split('\n').filter_map(ticket_of_line).next_back()
 }
 
 /// GDP-FR-XLST: the new body of a `set_description` edit. It keeps the HLD

@@ -31,6 +31,13 @@ pub struct TicketRef {
     pub milestone: Option<MilestoneRef>,
     #[serde(default)]
     pub parent: Option<PlanNumber>,
+    /// The number of a milestone that the plan does not hold (PPT-FR-MADM). Only the
+    /// compare of MPR-FR-GCDK reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_milestone: Option<u64>,
+    /// The same for a parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_parent: Option<u64>,
     #[serde(default)]
     pub hld: Vec<String>,
     pub updated_at: String,
@@ -83,8 +90,8 @@ pub(super) fn adopt_write(
     let old = numbered(&ticket.milestone)?;
     if milestone != old {
         row.milestone = Some(milestone);
-        // One that the plan does not hold is not known here, so it is not compared.
-        before.extend(old.map(|n| ("milestone".to_string(), json!({ "number": n }))));
+        let was = old.or(ticket.other_milestone);
+        before.push(("milestone".into(), was.map_or(Value::Null, |n| json!({ "number": n }))));
     }
     let parent = match &fields.parent {
         None => None,
@@ -94,7 +101,8 @@ pub(super) fn adopt_write(
     let old = ticket.parent.as_ref().and_then(PlanNumber::as_u64);
     if parent != old {
         row.parent = Some(parent);
-        before.extend(old.map(|n| ("parent".to_string(), json!({ "issue": n }))));
+        let was = old.or(ticket.other_parent);
+        before.push(("parent".into(), was.map_or(Value::Null, |n| json!({ "issue": n }))));
     }
     let held = |label: &String| ticket.labels.iter().any(|l| l.eq_ignore_ascii_case(label));
     row.labels_add = fields.labels.iter().filter(|l| !held(l)).cloned().collect();
@@ -126,10 +134,62 @@ impl TicketRef {
             issue_type: issue.issue_type.clone(),
             labels: issue.labels.clone(),
             milestone: None,
+            other_milestone: None,
+            other_parent: None,
             parent: issue.parent.as_ref().map(|p| p.number.into()),
             hld: Vec::new(),
             updated_at: issue.updated_at.clone(),
             in_plan,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CASES: &str = include_str!("../../../src/state/mapPlan/ticket.cases.json");
+
+    /// `base` with the keys of `over`.
+    fn with(base: &Value, over: &Value) -> Value {
+        let mut value = base.clone();
+        value.as_object_mut().unwrap().extend(over.as_object().cloned().unwrap_or_default());
+        value
+    }
+
+    // MPR-FR-XTPU: the accept writes the fields that the page shows as changed. The page
+    // reads the same cases (ticket.test.ts).
+    #[test]
+    fn a_row_writes_what_differs_from_its_ticket() {
+        let file: Value = serde_json::from_str(CASES).unwrap();
+        for case in file["cases"].as_array().unwrap() {
+            let ticket = with(&file["ticket"], &case["ticket"]);
+            let row = with(&with(&file["row"], &case["row"]), &json!({ "ticket": ticket }));
+            let fields: CreateIssueFields = serde_json::from_value(row).unwrap();
+            let ticket = fields.ticket.clone().unwrap();
+            let proposal: MapPlanProposal = serde_json::from_value(json!({
+                "id": "p", "discussionId": "d", "commentId": "c", "createdAt": "2026-01-01T00:00:00Z",
+                "rows": [{ "key": "t", "kind": "create_issue", "state": "waiting", "fields": fields }],
+            }))
+            .unwrap();
+            let Ok(RowWrite::Adopt(w)) = adopt_write(&proposal, 0, &fields, &ticket) else {
+                panic!("{case}")
+            };
+            let changed: Vec<&str> = [
+                ("title", w.title.is_some()),
+                ("type", w.issue_type.is_some()),
+                ("milestone", w.milestone.is_some()),
+                ("parent", w.parent.is_some()),
+                ("labels", !w.labels_add.is_empty()),
+                ("release", w.release.is_some()),
+                ("priority", w.priority.is_some()),
+                ("hld", w.hld.is_some()),
+                ("body", w.body.is_some()),
+            ]
+            .into_iter()
+            .filter_map(|(name, on)| on.then_some(name))
+            .collect();
+            assert_eq!(json!(changed), case["changed"], "{}", case["name"]);
         }
     }
 }

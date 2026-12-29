@@ -224,7 +224,7 @@ fn create_issue(
             (None, None) => None,
         },
     };
-    let mut description = fields.body.clone().filter(|b| !b.trim().is_empty());
+    let mut description = fields.body.clone();
     let mut issue_url = None;
     if let Some(ticket) = &fields.ticket {
         // MPR-FR-VIAQ: one item for one ticket.
@@ -238,9 +238,10 @@ fn create_issue(
                 "The ticket is part of the plan already.",
             ));
         }
-        description = Some(with_ticket(description.as_deref().unwrap_or_default(), &ticket.url));
         issue_url = Some(ticket.url.clone());
     }
+    let named = with_ticket(description.as_deref().unwrap_or_default(), issue_url.as_deref());
+    description = Some(named).filter(|d| !d.trim().is_empty());
     let id = new_item_id(doc, kind);
     doc.items.push(Item {
         id: id.clone(),
@@ -313,13 +314,11 @@ fn modify(
         match change.field.as_str() {
             "title" => next.name = text(after)?.ok_or_else(invalid)?,
             "body" | "description" => {
-                // MPR-FR-VIAQ: the item stays the plan item of its ticket.
+                // MPR-FR-WQHB: the item stays the plan item of its ticket, and of no other.
                 let url = next.description.as_deref().and_then(ticket_url).map(str::to_string);
-                next.description = text(after)?;
-                let new = next.description.as_deref().unwrap_or_default();
-                if let Some(url) = url.filter(|_| ticket_url(new).is_none()) {
-                    next.description = Some(with_ticket(new, &url));
-                }
+                let new = text(after)?.unwrap_or_default();
+                next.description =
+                    Some(with_ticket(&new, url.as_deref())).filter(|d| !d.is_empty());
             }
             "type" => {
                 let name = text(after)?.ok_or_else(invalid)?;

@@ -371,3 +371,17 @@ fn assignees_and_labels_send_their_fields() {
         ]
     );
 }
+
+/// RTK-FR-WZYG, RTK-FR-TMLD: the read of a ticket asks GitHub for the count of the
+/// comments and for no comment. No other test can see this.
+#[test]
+fn the_read_of_a_ticket_asks_for_no_comment() {
+    let answer = json!({ "data": { "repository": { "issueOrPullRequest": null } } });
+    let (t, r) = recorded(vec![answer]);
+    assert_eq!(t.read_ticket(7).unwrap(), TicketRead::Missing);
+    let sent = sent(&r);
+    assert_eq!((sent.len(), sent[0].1.as_str()), (1, GRAPHQL));
+    let query = sent[0].2.as_ref().unwrap()["query"].as_str().unwrap().to_string();
+    assert!(query.contains("comments { totalCount }"), "{query}");
+    assert_eq!(query.matches("comments").count(), 1, "{query}");
+}

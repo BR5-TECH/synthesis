@@ -382,6 +382,28 @@ fn an_accepted_issue_row_names_its_number() {
     let line =
         format!("- proposal 1 row \"n\": new issue \"Relay auth\": accepted (issue #{number})");
     assert!(state.contains(&line), "{line} missing from {state}");
+
+    // A row that takes a ticket makes no issue, and says so.
+    let ticket = crate::delivery::github::tests::fake::issue(50, Some("Task"));
+    let RowFields::CreateIssue(mut fields) = decided.rows[0].fields.clone() else { unreachable!() };
+    fields.ticket = Some(Box::new(crate::map_plan::TicketRef::of_issue(&ticket, false)));
+    let row = MapPlanRow {
+        fields: RowFields::CreateIssue(fields),
+        state: RowState::Waiting,
+        result: None,
+        progress: None,
+        ..decided.rows[0].clone()
+    };
+    let comment = ProposalComment {
+        body: "Rows. <spoken>Rows.</spoken>".into(),
+        author: agent("a1", "arch"),
+        spoken_original: None,
+    };
+    crate::map_plan::record_map_plan_proposal(&f.app(), &f.discussion_id, vec![row], comment)
+        .unwrap();
+    let state = map_state_text(roots, &thread_of(roots.store, &f.discussion_id), "");
+    let line = "- proposal 2 row \"n\": takes ticket #50 \"Relay auth\": waiting";
+    assert!(state.contains(line), "{line} missing from {state}");
 }
 
 // MPR-FR-NXDX, AGC-FR-UOPJ, GDP-FR-LKXA: the short summary of the plan, the

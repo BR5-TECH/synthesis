@@ -46,6 +46,30 @@ fn a_row_starts_from_its_ticket() {
     }
 }
 
+// PPT-FR-MADM, PPT-FR-HVOO, PPT-FR-OIMA: a milestone and a parent outside the plan stay
+// on the ticket, which keeps them for the compare. A ticket of the plan says so, and the
+// author can want a task ticket with no text.
+#[test]
+fn a_row_shows_only_places_of_the_plan() {
+    let f = fixture(Some("Bug"));
+    {
+        let mut fake = f.plan.h.fake.lock();
+        let ticket = fake.issues.iter_mut().find(|i| i.number == 290).unwrap();
+        (ticket.parent, ticket.milestone) = (Some(link(77, "open")), Some(99));
+    }
+    let mut alone = take("u", 3);
+    alone["ticket_only"] = json!(true);
+    f.rows(json!([take("t", 290), text_of("t"), alone])).unwrap();
+    let proposal = &f.proposals()[0];
+    let row = create_fields(&proposal.rows[0]);
+    let ticket = row.ticket.as_ref().unwrap();
+    assert_eq!((&row.parent, &row.milestone), (&None, &None));
+    assert_eq!((&ticket.parent, &ticket.milestone), (&None, &None));
+    assert_eq!((ticket.other_parent, ticket.other_milestone), (Some(77), Some(99)));
+    let of_plan = |key: &str| proposal.rows.iter().find(|r| r.key == key).unwrap();
+    assert!(create_fields(of_plan("u")).ticket.as_ref().unwrap().in_plan);
+}
+
 // PPT-FR-GOCD, PPT-FR-MADM: a value of the row is a change of the ticket, and the
 // ticket keeps the value before. `null` removes one.
 #[test]
@@ -112,6 +136,9 @@ fn a_ticket_that_cannot_be_taken_is_refused() {
     ] {
         assert_eq!(refused(f.rows(rows)).code, code, "{what}");
     }
+    f.plan.h.fake.lock().read_error = Some("github_unreachable".into());
+    let rows = json!([take("t", 290), text_of("t")]);
+    assert_eq!(refused(f.rows(rows)).code, "ticket_not_readable");
     assert!(f.proposals().is_empty());
 }
 

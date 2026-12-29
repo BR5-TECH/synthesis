@@ -109,6 +109,15 @@ describe("the tasks of a feature in a proposal", () => {
     expect(text).not.toHaveTextContent("new description");
   });
 
+  it("MPV-FR-XUMS: a row that changes nothing in its ticket shows the text with no mark, and stays an added row", async () => {
+    await renderReview(backend(invokeMock, proposal([createRow("t", "Export hangs", {}, { body: "It hangs.", type: "Bug", ticket: ticketRef() })])));
+    await openSheet();
+    const text = within(detail()).getByTestId("pp-doc");
+    expect(text).toHaveTextContent("It hangs.");
+    expect(text.querySelector("del, ins")).toBeNull();
+    expect(within(detail()).getByText("added")).toBeInTheDocument();
+  });
+
   it("MPV-FR-LQLS, MPV-FR-WKWS: a new task of a feature shows its order and says that it is not in the plan yet", async () => {
     const rows = [added("n", "Show it", {}, { after: [{ item: "t1", name: "Tokenize" }] }), taskRow("x", "Alone", "Text.")];
     await renderReview(backend(invokeMock, proposal(rows)));

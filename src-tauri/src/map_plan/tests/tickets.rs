@@ -2,7 +2,7 @@
 //! takes an existing ticket into the plan.
 
 use super::*;
-use crate::delivery::github::tests::fake::{issue, FakeState};
+use crate::delivery::github::tests::fake::{issue, link, FakeState};
 use crate::delivery::settings::DeliverySettings;
 use crate::flow_validation::model::FlowDocument;
 use crate::map_plan::flow_rows::apply_to_document;
@@ -44,10 +44,12 @@ fn in_project(fake: &FakeState) -> usize {
 #[test]
 fn an_accept_takes_the_ticket_and_a_retry_ends_it() {
     let mut points = std::collections::VecDeque::from([None]);
+    let mut clean: Option<usize> = None;
     while let Some(fails_after) = points.pop_front() {
         let plan = setup();
         let row = taking(&plan, settled);
         let proposal = record(&plan, vec![row]);
+        let writes_of_one = clean.unwrap_or_default();
         if let Some(count) = fails_after {
             let mut fake = plan.h.fake.lock();
             fake.writes_before_failure = Some(fake.writes + count);
@@ -69,6 +71,11 @@ fn an_accept_takes_the_ticket_and_a_retry_ends_it() {
         assert!(result.issue_url.as_ref().unwrap().ends_with("/issues/50"));
         let writes = plan.h.fake.writes();
         assert!(!writes.iter().any(|w| w.starts_with("create_issue")), "{writes:?}");
+        let looked_up = |c: &String| c.starts_with("list_created_issues");
+        assert!(!plan.h.fake.calls().iter().any(looked_up), "the ticket is known");
+        if fails_after.is_some() {
+            assert!(writes.len() <= writes_of_one + 1, "{fails_after:?}: {writes:?}");
+        }
         let fake = plan.h.fake.lock();
         assert_eq!(in_project(&fake), 1, "{fails_after:?}");
         let now = fake.issues.iter().find(|i| i.number == 50).unwrap();
@@ -79,6 +86,7 @@ fn an_accept_takes_the_ticket_and_a_retry_ends_it() {
         assert_eq!(fake.issue_labels[&50], ["docs"]);
         drop(fake);
         if fails_after.is_none() {
+            clean = Some(writes.len());
             points.extend((0..writes.len()).map(Some));
             assert!(points.len() >= 6, "the Project, and each changed field: {writes:?}");
         }
@@ -111,6 +119,27 @@ fn an_edit_can_keep_the_ticket_as_it_is() {
     assert_eq!(plan.h.fake.writes().len(), 2, "the Project and the Type");
 }
 
+// GDP-FR-SECQ, GDP-FR-EBKS: a ticket that the Project has already is not added again,
+// and only its changed field is written.
+#[test]
+fn a_ticket_of_the_plan_takes_only_its_change() {
+    let plan = setup();
+    let ticket = issue(51, Some("Task"));
+    plan.h.fake.board_issue(ticket.clone(), Some("Todo"));
+    crate::delivery::github::load_plan_impl(&plan.app(), true).unwrap();
+    let fields = CreateIssueFields {
+        body: Some(ticket.body.clone()),
+        issue_type: Some("Task".into()),
+        ticket: Some(Box::new(TicketRef::of_issue(&ticket, true))),
+        ..new_issue("Clear title")
+    };
+    let proposal = record(&plan, vec![create_row("t", fields)]);
+    let done = accept(&plan, &proposal, "t").unwrap();
+    assert_eq!(state_of(&done, "t"), RowState::Accepted);
+    let writes = plan.h.fake.writes();
+    assert!(writes.len() == 1 && writes[0].starts_with("update_issue 51"), "{writes:?}");
+}
+
 // MPR-FR-GCDK, GDP-FR-SECQ: a ticket that changed, that closed, or that has no Type of
 // the plan fails the row, and nothing is written. A comment on it changes nothing.
 #[test]
@@ -119,12 +148,18 @@ fn a_ticket_that_moved_on_fails_the_row() {
     for (what, change, keep_type, code) in [
         ("the text", (|i| i.body = "New.".into()) as Change, false, Some("changed_on_tracker")),
         ("the title", |i| i.title = "New".into(), false, Some("changed_on_tracker")),
+        ("the Type", |i| i.issue_type = Some("Task".into()), false, Some("changed_on_tracker")),
+        ("a parent, set", |i| i.parent = Some(link(1, "open")), false, Some("changed_on_tracker")),
+        ("a milestone, set", |i| i.milestone = Some(2), false, Some("changed_on_tracker")),
+        ("moved", |i| i.repo = "other".into(), false, Some("tracker_item_not_found")),
         ("closed", |i| i.state = "closed".into(), false, Some("ticket_closed")),
         ("no Type", |_| {}, true, Some("type_unmapped")),
         ("a comment", |_| {}, false, None),
     ] {
         let plan = setup();
         let row = taking(&plan, |f| {
+            f.parent = Some(ParentRef::Issue(2.into()));
+            f.milestone = Some(MilestoneRef { number: 1.into(), title: "Milestone 1".into() });
             if keep_type {
                 f.issue_type = None;
             }
@@ -145,7 +180,8 @@ fn a_ticket_that_moved_on_fails_the_row() {
 }
 
 // MPR-FR-VIAQ: a Flow plan gets one item with a line for the ticket. A second item for
-// the same ticket is refused, and a new text of the item keeps the line.
+// the same ticket is refused.
+// MPR-FR-WQHB: a text of an agent gives an item no ticket line and takes none away.
 #[test]
 fn a_flow_item_names_its_ticket() {
     let plan = setup();
@@ -161,7 +197,8 @@ fn a_flow_item_names_its_ticket() {
     let again = apply_to_document(&mut doc, &settings, &proposal, 0).unwrap_err();
     assert_eq!((again.code.as_str(), doc.items.len()), ("already_in_plan", 1));
 
-    let mut change = change("body", json!("New text."));
+    let foreign = "Ticket: https://github.com/acme/widgets/issues/7";
+    let mut change = change("body", json!(format!("New text.\n{foreign}\nTicket: PAY-12")));
     change.before = json!(doc.items[0].description);
     let mut edit = modify_row("m", 1, vec![change]);
     if let RowFields::ModifyIssue(fields) = &mut edit.fields {
@@ -169,5 +206,13 @@ fn a_flow_item_names_its_ticket() {
     }
     proposal.rows = vec![edit];
     apply_to_document(&mut doc, &settings, &proposal, 0).unwrap();
-    assert_eq!(doc.items[0].description, Some(format!("New text.\n\n{line}")));
+    assert_eq!(doc.items[0].description, Some(format!("New text.\nTicket: PAY-12\n\n{line}")));
+
+    let plain = |fields: &mut CreateIssueFields| {
+        fields.ticket = None;
+        fields.body = Some(format!("Copied.\n\n{foreign}"));
+    };
+    proposal.rows = vec![taking(&plan, plain)];
+    apply_to_document(&mut doc, &settings, &proposal, 0).unwrap();
+    assert_eq!(doc.items[1].description.as_deref(), Some("Copied."));
 }

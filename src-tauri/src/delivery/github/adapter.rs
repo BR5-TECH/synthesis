@@ -24,6 +24,12 @@ impl TrackerRepository {
     pub fn is(&self, owner: &str, name: &str) -> bool {
         self.owner.eq_ignore_ascii_case(owner) && self.name.eq_ignore_ascii_case(name)
     }
+
+    /// RTK-FR-WOLG, RPR-FR-DFKO: whether `address` on `host` is an issue of this
+    /// repository.
+    pub fn is_page(&self, host: &str, address: &IssueAddress) -> bool {
+        self.host.eq_ignore_ascii_case(host) && self.is(&address.owner, &address.repo)
+    }
 }
 
 /// An issue that a relation names: a parent or a blocker.

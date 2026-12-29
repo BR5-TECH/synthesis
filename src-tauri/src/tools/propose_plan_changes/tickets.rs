@@ -154,7 +154,14 @@ pub fn over_ticket(
             )
         }
     };
+    let on_github = matches!(basis.plan, Plan::Github(_));
     let ticket = TicketRef {
+        other_milestone: issue.milestone.filter(|_| on_github && milestone.is_none()),
+        other_parent: issue
+            .parent
+            .as_ref()
+            .map(|p| p.number)
+            .filter(|_| on_github && parent.is_none()),
         number: issue.number,
         url: issue.url.clone(),
         title: issue.title.clone(),

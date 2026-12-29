@@ -79,8 +79,7 @@ pub(crate) fn read_ticket<R: Runtime>(
     let number = match reference {
         TicketReference::Number(number) => *number,
         TicketReference::Page { host, address } => {
-            let own = repository.is(&address.owner, &address.repo);
-            if !own || !repository.host.eq_ignore_ascii_case(host) {
+            if !repository.is_page(host, address) {
                 return Err(TicketError::AnotherRepository);
             }
             address.number
@@ -192,8 +191,12 @@ pub(crate) fn ticket_of_task<R: Runtime>(
         }
         PlanSource::File { .. } => {
             let url = item.description.as_deref().and_then(ticket_url)?;
+            // Only an issue of this repository: a merge closes the issue on this line.
+            let adapter = super::connect(app).ok()?;
             match TicketReference::parse(url)? {
-                TicketReference::Page { address, .. } => Some(address),
+                TicketReference::Page { host, address } => {
+                    adapter.repository().is_page(&host, &address).then_some(address)
+                }
                 TicketReference::Number(_) => None,
             }
         }
@@ -243,8 +246,14 @@ mod tests {
         });
         flow("No ticket.");
         assert_eq!(ticket_of_task(&app, &alone), None);
-        flow("Text.\\n\\nTicket: https://github.com/acme/widgets/issues/290");
-        assert_eq!(ticket_of_task(&app, &alone), widgets(290));
+        for (url, expected) in [
+            ("https://github.com/acme/widgets/issues/290", widgets(290)),
+            ("https://github.com/acme/gadgets/issues/290", None),
+            ("https://github.example.com/acme/widgets/issues/290", None),
+        ] {
+            flow(&format!("Text.\\n\\nTicket: {url}"));
+            assert_eq!(ticket_of_task(&app, &alone), expected, "{url}");
+        }
     }
 
     // RTK-FR-EDKU: the forms of a ticket that a person writes.

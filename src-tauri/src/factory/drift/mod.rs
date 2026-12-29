@@ -7,17 +7,25 @@
 //! - [`answers`], [`text`], [`sources`], and [`history`] check what an agent
 //!   answers against the pinned commit.
 //! - [`progress`] holds the rules of the parts and the limits.
+//! - [`deciding`], [`hld_edits`], and [`planning`] are the answers of the author.
+//! - [`ending`] tells the agent that started a check about its end, and
+//!   [`revising`] changes the text of a difference for it.
 //!
 //! The checks are one file in the Factory folder of the project, beside the
 //! Factory state, and are never committed (DRF-FR-YIMS).
 
 pub mod answers;
 pub mod commands;
+pub mod deciding;
+pub mod ending;
 pub mod history;
+pub mod hld_edits;
 pub mod input;
 pub mod model;
+pub mod planning;
 pub mod progress;
 pub mod read;
+pub mod revising;
 pub mod run_side;
 pub mod sources;
 pub mod start;
@@ -25,6 +33,8 @@ pub mod text;
 
 #[cfg(test)]
 mod tests_answers;
+#[cfg(test)]
+mod tests_deciding;
 #[cfg(test)]
 mod tests_rules;
 
@@ -46,6 +56,13 @@ pub const ERR_REQUEST_INVALID: &str = "request_invalid";
 pub const ERR_UNKNOWN_CHECK: &str = "unknown_check";
 pub const ERR_NOTHING_LEFT: &str = "nothing_left";
 pub const ERR_AGENT_UNAVAILABLE: &str = "agent_unavailable";
+/// DRF contract surface: the refusals of an answer of the author.
+pub const ERR_UNKNOWN_DIFFERENCE: &str = "unknown_difference";
+pub const ERR_DIFFERENCE_CHANGED: &str = "difference_changed";
+pub const ERR_TEXT_CHANGED: &str = "text_changed";
+pub const ERR_ALREADY_PLANNED: &str = "already_planned";
+pub const ERR_NOTHING_TO_PLAN: &str = "nothing_to_plan";
+pub use crate::prompt_proposals::ERR_PROPOSAL_PENDING;
 
 const DRIFT_FILE: &str = "drift.json";
 const DRIFT_VERSION: u32 = 1;

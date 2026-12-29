@@ -471,6 +471,8 @@ fn the_unsettled_differences_of_earlier_checks_are_known() {
         end: None,
         started_at: None,
         ended_at: None,
+        found_at: None,
+        plannings: Vec::new(),
     });
     for (id, state, quote) in [
         ("open", S::Open, NEW_TEXT),

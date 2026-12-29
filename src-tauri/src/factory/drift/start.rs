@@ -129,6 +129,8 @@ fn compose(
         end: None,
         started_at: None,
         ended_at: None,
+        found_at: None,
+        plannings: Vec::new(),
     })
 }
 

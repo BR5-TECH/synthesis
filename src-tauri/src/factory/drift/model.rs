@@ -271,9 +271,49 @@ pub struct Difference {
     #[serde(default)]
     pub decided_at: Option<String>,
     pub basis: String,
+    /// DRF-FR-KNXC: the HLD edits that the decision wrote. In the Factory state
+    /// alone: a surface gets none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub written: Vec<WrittenEdit>,
+    /// CTL-FR-YXNG: the call of the author that decided it, for its undo. In the
+    /// Factory state alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<Act>,
+}
+
+/// One entry of a call of `decide_drift`. The order of the acts is the order in which
+/// their edits were written.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Act {
+    /// The instant of the call in nanoseconds, which no other call has.
+    pub call: u64,
+    /// The position of the entry in the call.
+    pub at: usize,
+}
+
+/// DRF-FR-KNXC: one edit as it stands in its file. `after` has as much of the
+/// text around it as it needs to stand in the file one time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrittenEdit {
+    pub path: String,
+    pub before: String,
+    pub after: String,
 }
 
 impl Difference {
+    /// The difference of the contract surface.
+    fn shown(&self) -> Difference {
+        Difference { written: Vec::new(), act: None, ..self.clone() }
+    }
+
+    /// DRF-FR-KNXC: as it was before the author decided it.
+    pub fn reopen(&mut self) {
+        self.state = DifferenceState::Open;
+        (self.answer, self.reason, self.decided_at) = (None, None, None);
+        self.act = None;
+        self.written.clear();
+    }
+
     /// DRF-FR-ODFD: the hash of the statement, the answers, and their effects.
     /// Each change of one of them writes it again.
     pub fn refresh_basis(&mut self) {
@@ -310,6 +350,29 @@ pub struct StoredCheck {
     pub started_at: Option<String>,
     #[serde(default)]
     pub ended_at: Option<String>,
+    /// DIB-FR-UZID: when the check got its newest difference.
+    #[serde(default)]
+    pub found_at: Option<String>,
+    /// DRF-FR-TASY: the turns that plan the work, each one until it ends.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plannings: Vec<Planning>,
+}
+
+/// DRF-FR-TASY, DRF-FR-CWCD: the turn of the agent that plans the work of a
+/// check.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Planning {
+    pub comment_id: String,
+    pub discussion_id: String,
+    #[serde(default)]
+    pub turn_id: Option<String>,
+    /// The differences that the turn plans.
+    pub ids: Vec<String>,
+    /// The rows of the plan proposals of the conversation before the turn, by the
+    /// proposal.
+    #[serde(default)]
+    pub rows_before: BTreeMap<String, usize>,
 }
 
 /// DRF-FR-DMRS: the last check of one specification.
@@ -468,11 +531,19 @@ impl StoredCheck {
             summary: self.summary(run),
             commit: self.commit.clone(),
             parts: self.parts.clone(),
-            differences: self.differences.clone(),
+            differences: self.differences.iter().map(Difference::shown).collect(),
         }
     }
 
-    fn count_in(&self, state: DifferenceState) -> usize {
+    pub fn difference(&self, id: &str) -> Option<&Difference> {
+        self.differences.iter().find(|d| d.id == id)
+    }
+
+    pub fn difference_mut(&mut self, id: &str) -> Option<&mut Difference> {
+        self.differences.iter_mut().find(|d| d.id == id)
+    }
+
+    pub fn count_in(&self, state: DifferenceState) -> usize {
         self.differences.iter().filter(|d| d.state == state).count()
     }
 

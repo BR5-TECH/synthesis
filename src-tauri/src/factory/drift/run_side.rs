@@ -14,7 +14,7 @@ use super::sources::Sources;
 use super::text::text_hash;
 use super::{change_check, load_home};
 use crate::factory::FactoryError;
-use crate::graduation::GraduationRun;
+use crate::graduation::{GraduationRun, GraduationRunState};
 
 /// The check of a run, as it is stored now.
 pub fn check_of<R: Runtime>(
@@ -182,12 +182,18 @@ pub fn next<R: Runtime>(app: &AppHandle<R>, check_id: &str) -> Result<Next, Fact
 /// DRF-FR-VBVF: the run of a check moved to another state. Called after the run
 /// is stored.
 ///
-/// The comment of DRF-FR-HAVS starts here: a check with the cause `agent` whose
-/// run reached a terminal state.
-pub fn on_run_changed<R: Runtime>(app: &AppHandle<R>, check_id: &str, terminal: bool) {
-    let stored = if terminal {
-        change_check(app, check_id, |check| {
+/// DRF-FR-HAVS: the first change to a terminal state tells the agent.
+pub fn on_run_changed<R: Runtime>(app: &AppHandle<R>, check_id: &str, run: GraduationRunState) {
+    let stored = if run.is_terminal() {
+        let ended = change_check(app, check_id, |check| {
+            let first = check.ended_at.is_none();
             check.ended_at.get_or_insert_with(crate::notes::now_rfc3339);
+            first.then(|| check.clone())
+        });
+        ended.map(|first| {
+            if let Some(check) = first {
+                super::ending::tell_later(app, &check, run);
+            }
         })
     } else {
         super::emit_changed(app, check_id);

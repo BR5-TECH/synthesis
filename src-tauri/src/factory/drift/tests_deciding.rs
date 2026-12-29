@@ -1,0 +1,574 @@
+//! What the author does with the differences, on an open project: the answers, the
+//! undo, the plan of the work, and the turn at the end of a check.
+
+use std::sync::Mutex;
+
+use tauri::Manager as _;
+
+use super::deciding::{
+    decide_impl, question_impl, undo_impl, DriftAnswer, DriftResult, GivenAnswer,
+};
+use super::ending::{end_body, tells_the_agent};
+use super::model::{
+    Answer, AnswerKey, Answers, Cause, Difference, DifferenceState as S, EndReason, HldEdit, Kind,
+    Level, Part, PartState, Recommended, Side, StoredCheck,
+};
+use super::planning::{on_turn_ended, plan_impl, PlanTurns};
+use super::revising::{revise_impl, Revision};
+use super::run_side::on_run_changed;
+use super::{load_home, read::read_impl, update};
+use crate::agent_conversations::{AgentTurn, ConversationOrigin};
+use crate::comments::{self, Discussion, DiscussionTarget, Participant};
+use crate::conversation::answering::{is_for_agent_alone, DRIFT_LEAD};
+use crate::conversation::{decisions, DecisionKind, DecisionOutcome};
+use crate::delivery::github::tests::fake::Harness;
+use crate::factory::inbox::accept::AcceptResult;
+use crate::factory::orchestrator::store::home;
+use crate::factory::orchestrator::tests_fake::flow_harness;
+use crate::graduation::GraduationRunState;
+use crate::logging::BUFFER;
+use crate::prompt_proposals::{list_proposals_impl, PromptProposalState};
+
+type Mock = tauri::test::MockRuntime;
+
+const HLD: &str = "docs/HLD.md";
+const TEXT: &str = "# HLD\n\n- **A-1 End.** The run merges its branch.\n- **A-2 Wait.** It waits.\n- **A-3 Stop.** It stops.\n";
+
+struct World {
+    h: Harness,
+}
+
+fn edit(old: &str, new: &str) -> HldEdit {
+    HldEdit { path: HLD.into(), heading: None, old: old.into(), new: new.into() }
+}
+
+/// The answer `built` writes `edits`, and the answer `design` gives work.
+fn difference(id: &str, edits: Vec<HldEdit>) -> Difference {
+    let answer = |edits, work: Option<&str>| Answer {
+        label: "L".into(),
+        consequence: "C.".into(),
+        edits,
+        work: work.map(str::to_string),
+    };
+    let mut found = Difference {
+        id: id.into(),
+        kind: Kind::OldText,
+        question: "Secret question?".into(),
+        statement: format!("Secret statement of {id}."),
+        feature_ids: vec!["A-1".into()],
+        sides: vec![Side {
+            level: Level::Code,
+            path: Some("src/run.rs".into()),
+            line: Some(1),
+            reference: None,
+            quote: Some("fn end()".into()),
+        }],
+        decision: None,
+        answers: Answers {
+            design: answer(Vec::new(), Some("Secret work.")),
+            built: answer(edits, None),
+        },
+        recommended: None,
+        state: S::Open,
+        answer: None,
+        reason: None,
+        decided_at: None,
+        basis: String::new(),
+        written: Vec::new(),
+        act: None,
+    };
+    found.refresh_basis();
+    found
+}
+
+impl World {
+    fn new(differences: Vec<Difference>) -> World {
+        let h = flow_harness();
+        h.handle().manage(crate::global_settings::GlobalSettingsStore::in_memory());
+        h.write(HLD, TEXT);
+        let w = World { h };
+        w.add_check("dc1", Cause::Agent, differences);
+        w
+    }
+
+    /// Three differences with one edit each.
+    fn usual() -> World {
+        World::new(vec![
+            difference("d1", vec![edit("merges its branch", "opens a pull request")]),
+            difference("d2", vec![edit("It waits.", "It waits for you.")]),
+            difference("d3", vec![edit("It stops.", "It stops and says why.")]),
+        ])
+    }
+
+    fn app(&self) -> tauri::AppHandle<Mock> {
+        self.h.handle()
+    }
+
+    fn add_check(&self, id: &str, cause: Cause, differences: Vec<Difference>) {
+        let part = |state| Part { title: "P".into(), state, ..Part::default() };
+        let check = StoredCheck {
+            id: id.into(),
+            request: "Is it\n true?".into(),
+            cause,
+            continues: None,
+            run_id: "g1".into(),
+            created_at: String::new(),
+            commit: None,
+            scoped: true,
+            parts: vec![part(PartState::Checked), part(PartState::Waiting)],
+            differences,
+            end: Some(EndReason::TimeLimit),
+            started_at: None,
+            ended_at: None,
+            found_at: Some("2026-12-29T10:00:00Z".into()),
+            plannings: Vec::new(),
+        };
+        update(&home(&self.app()).unwrap(), |file| {
+            file.checks.push(check);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn check(&self) -> StoredCheck {
+        load_home(&self.app()).unwrap().1.check("dc1").cloned().unwrap()
+    }
+
+    fn states(&self) -> Vec<S> {
+        self.check().differences.iter().map(|d| d.state).collect()
+    }
+
+    fn hld(&self) -> String {
+        self.h.root().read_text(HLD).unwrap()
+    }
+
+    /// Decide with the basis that the check holds now.
+    fn decide(&self, answers: &[(&str, GivenAnswer)]) -> Vec<String> {
+        let check = self.check();
+        let basis = |id: &str| check.difference(id).map(|d| d.basis.clone()).unwrap_or_default();
+        let answers: Vec<DriftAnswer> = answers
+            .iter()
+            .map(|(id, answer)| DriftAnswer {
+                id: id.to_string(),
+                answer: *answer,
+                basis: basis(id),
+                reason: Some("  Because. ".into()),
+            })
+            .collect();
+        codes(decide_impl(&self.app(), &BUFFER, "dc1", &answers).unwrap())
+    }
+
+    fn undo(&self, ids: &[&str]) -> Vec<String> {
+        let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+        codes(undo_impl(&self.app(), &BUFFER, "dc1", &ids).unwrap())
+    }
+
+    /// The Dashboard conversation, without its opening line.
+    fn talk(&self) -> Vec<comments::Comment> {
+        let floor = DiscussionTarget::floor();
+        let thread = crate::factory::discussions::open_impl(&self.app(), &BUFFER, &floor).unwrap();
+        thread.comments.into_iter().skip(1).collect()
+    }
+
+    fn entries(&self) -> Vec<decisions::DecisionEntry> {
+        decisions::read(&self.h.machine_store())
+    }
+
+    fn proposals(&self) -> Vec<PromptProposalState> {
+        list_proposals_impl(&self.h.root(), HLD).iter().map(|p| p.state).collect()
+    }
+}
+
+fn codes(results: Vec<DriftResult>) -> Vec<String> {
+    let code = |one: DriftResult| match (one.result, one.error) {
+        (AcceptResult::Applied, None) => "applied".to_string(),
+        (AcceptResult::Refused, Some(error)) => error.code,
+        other => panic!("{other:?}"),
+    };
+    results.into_iter().map(code).collect()
+}
+
+// DRF-FR-OKNP, DRF-FR-FGMR, DRF-FR-JMAO, DRF-FR-JFGW, DRF-FR-JBVR, CTL-FR-YXNG,
+// PCP-FR-TFQW: one call decides each difference on its own. The edits of one file are
+// one accepted proposal, and the act is one entry with counts. The conversation gets
+// one line, which only the agent reads.
+#[test]
+fn one_call_decides_each_difference_on_its_own() {
+    use GivenAnswer::{Built, Design, Keep, Later};
+    let w = World::usual();
+    let second = vec![edit("# HLD", "# The HLD")];
+    let more = ["d4", "d5", "d6"].map(|id| difference(id, second.clone()));
+    update(&home(&w.app()).unwrap(), |file| {
+        file.checks[0].differences.extend(more);
+        Ok(())
+    })
+    .unwrap();
+    let given = [("d1", Built), ("d2", Built), ("d3", Design), ("d4", Keep), ("d5", Later)];
+    assert_eq!(w.decide(&given), ["applied"; 5]);
+
+    assert_eq!(w.states(), [S::Decided, S::Decided, S::ToPlan, S::Kept, S::Open, S::Open]);
+    let expected = TEXT
+        .replace("merges its branch", "opens a pull request")
+        .replace("It waits.", "It waits for you.");
+    assert_eq!(w.hld(), expected);
+    assert_eq!(w.proposals(), [PromptProposalState::Accepted]);
+    let check = w.check();
+    let reasons: Vec<_> = check.differences.iter().map(|d| d.reason.as_deref()).collect();
+    assert_eq!(reasons, [None, None, None, Some("Because."), None, None]);
+    // The surface does not see what the undo needs.
+    let shown = read_impl(&w.app(), &BUFFER, "dc1").unwrap();
+    assert!(shown.differences.iter().all(|d| d.written.is_empty() && d.act.is_none()));
+    assert_eq!(shown.summary.to_plan, 1);
+
+    let talk = w.talk();
+    assert_eq!(talk.len(), 1, "{talk:?}");
+    assert!(is_for_agent_alone(&talk[0]));
+    let words =
+        "4 differences of a drift check: the HLD changed in 2 places, 1 to build, 1 can stay";
+    assert!(talk[0].body.contains(&format!("The author decided {words}.")), "{}", talk[0].body);
+    let entries = w.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        (entries[0].kind, entries[0].outcome, entries[0].words.as_str()),
+        (DecisionKind::Drift, DecisionOutcome::Done, format!("You decided {words}").as_str())
+    );
+
+    // CTL-FR-BIEO: an act that decides nothing writes no entry.
+    assert_eq!(w.decide(&[("d5", Later)]), ["applied"]);
+    assert_eq!(w.entries().len(), 1);
+
+    // DRF-FR-UNEL.
+    let filter = crate::logging::LogFilter::default();
+    let (records, _) = BUFFER.export_text(&filter).expect("the records");
+    assert!(records.contains("decide_drift"));
+    for text in ["Secret", "opens a pull request", "Because."] {
+        assert!(!records.contains(text), "a record holds {text:?}");
+    }
+}
+
+// DRF-FR-OKNP, DRF-FR-ODFD, DRF-FR-FGMR: a refusal names its error and stops no other
+// entry. An entry whose edits do not all fit writes none of them.
+#[test]
+fn a_refused_answer_stops_no_other_one() {
+    let w = World::new(vec![
+        difference("old basis", vec![edit("It waits.", "x")]),
+        difference("half", vec![edit("It waits.", "x"), edit("No such text.", "y")]),
+        difference("same place", vec![edit("It stops.", "It ends.")]),
+        difference("taken place", vec![edit("It stops.", "It halts.")]),
+        difference("planned", Vec::new()),
+        difference("kept", Vec::new()),
+    ]);
+    update(&home(&w.app()).unwrap(), |file| {
+        let found = &mut file.checks[0].differences;
+        (found[4].state, found[5].state) = (S::Planned, S::Kept);
+        Ok(())
+    })
+    .unwrap();
+    let check = w.check();
+    let given = |id: &str, basis: &str| DriftAnswer {
+        id: id.into(),
+        answer: GivenAnswer::Built,
+        basis: basis.into(),
+        reason: None,
+    };
+    let now = |id: &str| given(id, &check.difference(id).unwrap().basis);
+    let answers = [
+        given("old basis", "0"),
+        given("none", ""),
+        now("half"),
+        now("same place"),
+        now("taken place"),
+        now("same place"),
+        now("planned"),
+        now("kept"),
+    ];
+    let results = decide_impl(&w.app(), &BUFFER, "dc1", &answers).unwrap();
+    assert_eq!(
+        codes(results),
+        [
+            "difference_changed",
+            "unknown_difference",
+            "text_changed",
+            "applied",
+            "text_changed",
+            "difference_changed",
+            "already_planned",
+            "difference_changed",
+        ]
+    );
+    assert_eq!(w.hld(), TEXT.replace("It stops.", "It ends."));
+    let unknown = decide_impl(&w.app(), &BUFFER, "dc9", &[]).unwrap_err();
+    assert_eq!(unknown.code, "unknown_check");
+}
+
+// DRF-FR-FGMR, PCP-FR-04: a proposal that waits on the file refuses each entry with an
+// edit of it, and not the others.
+#[test]
+fn a_proposal_that_waits_refuses_the_edits_of_its_file() {
+    let w = World::usual();
+    crate::factory::inbox::tests_accept::propose_hld_change(&w.h);
+    let before = w.hld();
+    let given = [("d1", GivenAnswer::Built), ("d2", GivenAnswer::Design)];
+    assert_eq!(w.decide(&given), ["proposal_pending", "applied"]);
+    assert_eq!(w.states(), [S::Open, S::ToPlan, S::Open]);
+    assert_eq!(w.hld(), before);
+}
+
+// DRF-FR-KNXC, CTL-FR-AXKT: an undo takes the edits back and opens the difference. The
+// entry of a call is undone when nothing of the call stands any more.
+#[test]
+fn an_undo_takes_the_edits_back() {
+    use GivenAnswer::{Built, Design, Keep};
+    let w = World::new(vec![
+        difference("d1", vec![edit("merges its branch", "opens a pull request")]),
+        // Its edit stands on the text of the first one.
+        difference("d2", vec![edit("opens a pull request", "opens a pull request for you")]),
+        difference("d3", vec![edit("- **A-3 Stop.** It stops.\n", "")]),
+        difference("d4", Vec::new()),
+        difference("d5", Vec::new()),
+    ]);
+    assert_eq!(w.decide(&[("d1", Built), ("d2", Built), ("d3", Built)]), ["applied"; 3]);
+    assert_eq!(w.decide(&[("d4", Keep), ("d5", Design)]), ["applied"; 2]);
+
+    // The second one was written over the text of the first one.
+    assert_eq!(w.undo(&["d1", "d3"]), ["text_changed", "applied"]);
+    assert_eq!(w.entries().len(), 2, "two answers of the first call still stand");
+    assert_eq!(w.undo(&["d1", "d2", "d1", "none"]), ["applied", "applied", "unknown_difference"]);
+    assert_eq!(w.hld(), TEXT);
+    assert_eq!(w.undo(&["d4", "d5"]), ["applied"; 2]);
+    assert_eq!(w.states(), [S::Open; 5]);
+    let check = w.check();
+    assert!(check.differences.iter().all(|d| d.answer.is_none() && d.decided_at.is_none()));
+    let entries = w.entries();
+    let undone: Vec<_> = entries.iter().map(|e| e.undoes.as_deref()).collect();
+    assert_eq!(undone, [None, None, Some(&*entries[0].id), Some(&*entries[1].id)]);
+
+    // The author changed the new text, and another one is planned.
+    assert_eq!(w.decide(&[("d1", Built), ("d4", Design)]), ["applied"; 2]);
+    w.h.write(HLD, &w.hld().replace("opens a pull request", "opens one"));
+    update(&home(&w.app()).unwrap(), |file| {
+        file.checks[0].differences[3].state = S::Planned;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(w.undo(&["d1", "d4"]), ["text_changed", "already_planned"]);
+    assert_eq!(w.states()[..4], [S::Decided, S::Open, S::Open, S::Planned]);
+}
+
+// DRF-FR-AQZK: the author does not agree with the proposed answer.
+#[test]
+fn a_questioned_difference_is_for_the_author_alone() {
+    let w = World::usual();
+    let check = question_impl(&w.app(), &BUFFER, "dc1", "d1").unwrap();
+    assert_eq!((check.summary.open.old_text, check.summary.open.your_call), (2, 1));
+    assert_eq!(w.decide(&[("d1", GivenAnswer::Keep)]), ["applied"]);
+    for (id, code) in [("d1", "difference_changed"), ("d9", "unknown_difference")] {
+        assert_eq!(question_impl(&w.app(), &BUFFER, "dc1", id).unwrap_err().code, code);
+    }
+}
+
+/// Turns that start with the id `turn-1`, or not at all.
+struct FakeTurns {
+    refuses: bool,
+    over: bool,
+    started: Mutex<Vec<String>>,
+}
+
+impl PlanTurns<Mock> for FakeTurns {
+    fn start(
+        &self,
+        _: &tauri::AppHandle<Mock>,
+        thread: &Discussion,
+        comment_id: &str,
+    ) -> Result<String, String> {
+        let comment = thread.comments.iter().find(|c| c.id == comment_id).expect("the comment");
+        assert!(is_for_agent_alone(comment));
+        self.started.lock().unwrap().push(comment.body.clone());
+        if self.refuses {
+            return Err("slot_agent_unavailable".into());
+        }
+        Ok("turn-1".into())
+    }
+
+    fn is_over(&self, _: &tauri::AppHandle<Mock>, _: &str) -> bool {
+        self.over
+    }
+}
+
+/// A turn of the Dashboard conversation.
+fn floor_turn(w: &World, id: &str) -> AgentTurn {
+    let floor = DiscussionTarget::floor();
+    let thread = crate::factory::discussions::open_impl(&w.app(), &BUFFER, &floor).unwrap();
+    let calls = serde_json::json!([]);
+    let turn = crate::agent_servers::fake_desk::turn(id, &thread.id, "delivered", calls);
+    AgentTurn { origin: ConversationOrigin::of(&thread), ..turn }
+}
+
+/// The agent proposes one task in the Dashboard conversation.
+fn propose_task(w: &World) {
+    use crate::map_plan::{MapPlanRow, NewTaskFields, ProposalComment, RowFields, RowState};
+    let floor = DiscussionTarget::floor();
+    let thread = crate::factory::discussions::open_impl(&w.app(), &BUFFER, &floor).unwrap();
+    let fields =
+        NewTaskFields { name: "Build it".into(), body: "Build.\n".into(), ..Default::default() };
+    let row = MapPlanRow {
+        key: "r".into(),
+        fields: RowFields::NewTask(fields),
+        state: RowState::Waiting,
+        blocked_by: None,
+        error: None,
+        result: None,
+        progress: None,
+    };
+    let author = Participant::Agent {
+        agent_id: crate::agents::DEFAULT_AGENT_ID.into(),
+        handle: "gerald".into(),
+        model: None,
+        title: None,
+    };
+    let comment = ProposalComment { body: "One task.".into(), author, spoken_original: None };
+    let origin = ConversationOrigin::of(&thread);
+    crate::map_plan::record_map_plan_proposal(&w.app(), &origin, vec![row], comment)
+        .expect("a proposal");
+}
+
+// DRF-FR-TASY, DRF-FR-CWCD: the work goes to the agent in one comment, and stays
+// planned only where its turn made a proposal.
+#[test]
+fn work_stays_planned_only_with_a_proposal() {
+    use GivenAnswer::{Built, Design};
+    struct Row {
+        name: &'static str,
+        turns: FakeTurns,
+        proposes: bool,
+        answer: Result<usize, &'static str>,
+        state: S,
+    }
+    let turns = |refuses, over| FakeTurns { refuses, over, started: Mutex::default() };
+    let row = |name, turns, proposes, answer, state| Row { name, turns, proposes, answer, state };
+    for row in [
+        row("a proposal", turns(false, false), true, Ok(2), S::Planned),
+        row("no proposal", turns(false, false), false, Ok(2), S::ToPlan),
+        row("over at once", turns(false, true), false, Ok(2), S::ToPlan),
+        row("no agent", turns(true, false), false, Err("slot_agent_unavailable"), S::ToPlan),
+    ] {
+        let w = World::usual();
+        let name = row.name;
+        let plan = || plan_impl(&w.app(), &BUFFER, &row.turns, "dc1");
+        assert_eq!(plan().unwrap_err().code, "nothing_to_plan", "{name}");
+        w.decide(&[("d1", Design), ("d2", Design), ("d3", Built)]);
+        let answer = plan().map(|done| done.planned).map_err(|e| e.code);
+        assert_eq!(answer, row.answer.map_err(str::to_string), "{name}");
+        let body = row.turns.started.lock().unwrap().pop().expect("a turn");
+        assert!(body.contains("`d1`: Secret statement of d1.") && body.contains("`d2`"), "{body}");
+        assert!(body.contains("Work: Secret work.") && !body.contains("`d3`"), "{body}");
+        if !row.turns.refuses && !row.turns.over {
+            assert_eq!(w.states()[..2], [S::Planned; 2], "{name}: while the turn runs");
+            // DRF-FR-CWCD: the turn of another comment ends nothing.
+            let mut turn = floor_turn(&w, "another");
+            on_turn_ended(&w.app(), &turn);
+            assert_eq!(w.states()[..2], [S::Planned; 2], "{name}");
+            if row.proposes {
+                propose_task(&w);
+            }
+            turn.id = "turn-1".into();
+            on_turn_ended(&w.app(), &turn);
+        }
+        assert_eq!(w.states(), [row.state, row.state, S::Decided], "{name}");
+        assert!(w.check().plannings.is_empty(), "{name}");
+    }
+}
+
+// DRF-FR-HAVS, DRF-FR-RBJE: only a check of an agent whose run ended by itself tells
+// the agent, and its comment has the counts.
+#[test]
+fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
+    use GraduationRunState::{Completed, Discarded, Failed, Interrupted};
+    let w = World::usual();
+    let mut check = w.check();
+    for (cause, run, tells) in [
+        (Cause::Agent, Completed, true),
+        (Cause::Agent, Failed, true),
+        (Cause::Agent, Discarded, false),
+        (Cause::Agent, Interrupted, false),
+        (Cause::Author, Completed, false),
+    ] {
+        check.cause = cause;
+        assert_eq!(tells_the_agent(&check, run), tells, "{cause:?} {run:?}");
+    }
+    let body = end_body(&check, Completed);
+    for part in [
+        "- Check: `dc1`",
+        "\"Is it true?\"",
+        "- End: `time_limit`",
+        "3 old_text, 0 missing_work, 0 your_call",
+        "1 of 2 checked, 1 left",
+    ] {
+        assert!(body.contains(part), "{part}: {body}");
+    }
+    check.end = None;
+    assert!(end_body(&check, Failed).contains("- End: `failed`"));
+
+    let lines = || w.talk().into_iter().filter(|c| c.body.starts_with(DRIFT_LEAD)).count();
+    on_run_changed(&w.app(), "dc1", Interrupted);
+    assert_eq!(lines(), 0);
+    for _ in 0..2 {
+        on_run_changed(&w.app(), "dc1", Completed);
+    }
+    assert_eq!(lines(), 1);
+    assert!(w.talk().iter().filter(|c| c.body.starts_with(DRIFT_LEAD)).all(is_for_agent_alone));
+}
+
+// DRT-FR-VPGK, DRT-FR-NVXD, DRF-FR-ODFD: a revision replaces what it names, and the
+// author must see it before the old answer counts.
+#[test]
+fn a_revision_changes_the_text_and_decides_nothing() {
+    let w = World::usual();
+    let old = w.check().differences[0].basis.clone();
+    let revise = |id: &str, revision| revise_impl(&w.app(), &BUFFER, "dc1", id, revision);
+    let answer = |edits, work: Option<&str>| Revision {
+        answer: Some((
+            AnswerKey::Built,
+            Answer {
+                label: "N".into(),
+                consequence: "D.".into(),
+                edits,
+                work: work.map(Into::into),
+            },
+        )),
+        ..Revision::default()
+    };
+    let statement = |text: &str| Revision { statement: Some(text.into()), ..Revision::default() };
+    for (name, id, revision, code) in [
+        ("nothing", "d1", Revision::default(), "bad_revision"),
+        ("blank", "d1", statement(" "), "bad_revision"),
+        ("no effect", "d1", answer(Vec::new(), Some(" ")), "bad_revision"),
+        ("no such text", "d1", answer(vec![edit("Nothing", "x")], None), "bad_edit"),
+        (
+            "no HLD file",
+            "d1",
+            {
+                let mut other = edit("Given", "x");
+                other.path = "stories/f1.md".into();
+                answer(vec![other], None)
+            },
+            "bad_edit",
+        ),
+        ("unknown", "d9", statement("New."), "unknown_difference"),
+    ] {
+        assert_eq!(revise(id, revision).unwrap_err().code, code, "{name}");
+    }
+    assert_eq!(w.check().differences[0].basis, old);
+    let mut revision = answer(vec![edit("merges its branch", "ends")], None);
+    revision.statement = Some(" New. ".into());
+    revision.recommended =
+        Some(Recommended { answer: AnswerKey::Design, reason: "It is safer.".into() });
+    revise("d1", revision).unwrap();
+    let found = w.check().differences[0].clone();
+    assert_eq!((found.statement.as_str(), found.state), ("New.", S::Open));
+    assert_eq!(found.answers.built.label, "N");
+    assert!(found.recommended.is_some() && found.basis != old);
+    assert_eq!(w.hld(), TEXT);
+    w.decide(&[("d1", GivenAnswer::Keep)]);
+    assert_eq!(revise("d1", statement("Late.")).unwrap_err().code, "already_decided");
+}

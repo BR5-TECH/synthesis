@@ -350,6 +350,7 @@ where
         hunk_ids: &hunk_ids,
         feedback: feedback.as_deref(),
         by: &by,
+        tells: true,
     };
     let outcome = accept_batch(&app, &root, &repo_store, request, &tracker)
         .inspect_err(|e| log_refusal(&app, "accept_hunks", e))?;

@@ -319,6 +319,8 @@ impl AgentDifference {
             reason: None,
             decided_at: None,
             basis: String::new(),
+            written: Vec::new(),
+            act: None,
         }
     }
 }

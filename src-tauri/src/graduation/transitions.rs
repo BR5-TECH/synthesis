@@ -136,7 +136,7 @@ pub fn transition<R: tauri::Runtime>(
     // DRF-FR-VBVF, GRD-FR-PFSB: the check of a drift run follows the run, and an
     // ended one that no loop drives has its checkout removed now.
     if let Some(data) = run.drift.as_ref() {
-        crate::factory::drift::run_side::on_run_changed(app, &data.check_id, next.is_terminal());
+        crate::factory::drift::run_side::on_run_changed(app, &data.check_id, next);
         crate::graduation::reclaim_ended_drift_run(app, run);
     }
     // OCR-FR-FJFI, OCR-FR-AWDH: a rework run that ended and is not driven by

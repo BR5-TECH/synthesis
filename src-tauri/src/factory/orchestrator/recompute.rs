@@ -226,6 +226,8 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     crate::factory::discussions::on_project_opened(app);
     // FIN-FR-DIMN.
     crate::factory::intake::turns::on_project_opened(app);
+    // DRF-FR-CWCD.
+    crate::factory::drift::planning::on_project_opened(app);
     schedule(app);
 }
 
@@ -248,6 +250,7 @@ pub const SOURCE_EVENTS: &[&str] = &[
     crate::factory::hld::HLD_INDEX_CHANGED,
     crate::map_plan::MAP_PLAN_PROPOSALS_CHANGED,
     crate::prompt_proposals::PROMPT_PROPOSALS_CHANGED,
+    crate::factory::drift::DRIFT_CHANGED,
 ];
 
 /// The project an event payload names (PWN-FR-AINZ).

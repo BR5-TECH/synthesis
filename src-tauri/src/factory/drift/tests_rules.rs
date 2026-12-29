@@ -3,7 +3,7 @@
 
 use super::model::*;
 use super::progress::{parts_left, Next, PartOutcome};
-use super::text::{apply_edit, EditRefusal, Normalized};
+use super::text::{take_back, write_edit, EditRefusal, Normalized};
 use crate::graduation::GraduationRunState;
 
 const HLD: &str = "\
@@ -42,8 +42,9 @@ fn a_quote_is_found_with_its_line_and_nothing_else_is() {
     }
 }
 
-// DRF-FR-YBXV: the old text stands exactly once. The empty old text adds the new
-// text after one named heading.
+// DRF-FR-YBXV, DRF-FR-KNXC: the old text stands exactly once. The empty old text adds
+// the new text after one named heading. Each edit can be taken back while its new text
+// stands in the file, also where the same words stand in another place.
 #[test]
 fn an_edit_applies_only_where_it_matches_one_place() {
     let edit = |heading: Option<&str>, old: &str, new: &str| HldEdit {
@@ -69,6 +70,7 @@ fn an_edit_applies_only_where_it_matches_one_place() {
             edit(Some("### Teams"), "", "N"),
             Ok("### Teams\n\nN\n\nText"),
         ),
+        ("words of another place", edit(None, "Text.", "It waits."), Ok("Teams\n\nIt waits.\n")),
         ("other white space", edit(None, "the run merges", "x"), Err(EditRefusal::OldTextGone)),
         ("two places", edit(None, "It waits.", "x"), Err(EditRefusal::OldTextRepeated)),
         ("no heading", edit(None, "", "x"), Err(EditRefusal::HeadingUnknown)),
@@ -76,8 +78,12 @@ fn an_edit_applies_only_where_it_matches_one_place() {
         ("no change", edit(None, "It", "It"), Err(EditRefusal::NoChange)),
         ("nothing to add", edit(Some("Teams"), "", " "), Err(EditRefusal::NoChange)),
     ] {
-        match (apply_edit(HLD, &given), expected) {
-            (Ok(text), Ok(part)) => assert!(text.contains(part), "{name}: {text}"),
+        match (write_edit(HLD, &given), expected) {
+            (Ok((text, written)), Ok(part)) => {
+                assert!(text.contains(part), "{name}: {text}");
+                assert_eq!(take_back(&text, &written).as_deref(), Some(HLD), "{name}");
+                assert_eq!(take_back(HLD, &written), None, "{name}: it does not stand there");
+            }
             (Err(refusal), Err(wanted)) => assert_eq!(refusal, wanted, "{name}"),
             (got, wanted) => panic!("{name}: {got:?}, and not {wanted:?}"),
         }
@@ -104,6 +110,8 @@ fn check(states: &[PartState], differences: usize) -> StoredCheck {
         end: None,
         started_at: None,
         ended_at: Some("t".into()),
+        found_at: None,
+        plannings: Vec::new(),
     }
 }
 
@@ -140,6 +148,8 @@ fn difference(statement: &str, commit: Option<&str>, edit: &str) -> Difference {
         reason: None,
         decided_at: None,
         basis: String::new(),
+        written: Vec::new(),
+        act: None,
     }
 }
 

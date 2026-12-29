@@ -1,7 +1,9 @@
 //! The two comparisons of the application with a file of the checkout: a quote
 //! (DRF-FR-ZHQV) and an edit of an HLD file (DRF-FR-YBXV). Pure.
 
-use super::model::HldEdit;
+use std::ops::Range;
+
+use super::model::{HldEdit, WrittenEdit};
 use crate::factory::hld::parse::{headings, without_marker};
 
 /// The words of a text, each one with its 0-based line. The ID marker of an HLD
@@ -96,9 +98,10 @@ impl EditRefusal {
     }
 }
 
-/// DRF-FR-YBXV: `text` with `edit` applied. The old text stands exactly once in
-/// it. The empty old text adds the new text after the named heading.
-pub fn apply_edit(text: &str, edit: &HldEdit) -> Result<String, EditRefusal> {
+/// DRF-FR-YBXV: the place of `edit` in `text`, and the text that goes there. The
+/// old text stands exactly once in it. The empty old text adds the new text after
+/// the named heading.
+fn place(text: &str, edit: &HldEdit) -> Result<(Range<usize>, String), EditRefusal> {
     if edit.old == edit.new || (edit.old.is_empty() && edit.new.trim().is_empty()) {
         return Err(EditRefusal::NoChange);
     }
@@ -108,19 +111,61 @@ pub fn apply_edit(text: &str, edit: &HldEdit) -> Result<String, EditRefusal> {
         if found.next().is_some() {
             return Err(EditRefusal::OldTextRepeated);
         }
-        return Ok(format!("{}{}{}", &text[..at], edit.new, &text[at + edit.old.len()..]));
+        return Ok((at..at + edit.old.len(), edit.new.clone()));
     }
     let named = edit.heading.as_deref().unwrap_or_default();
     let named = without_marker(named).trim().trim_start_matches('#').trim().to_string();
     let found: Vec<usize> =
         headings(text).into_iter().filter(|(_, text)| *text == named).map(|(at, _)| at).collect();
     let [at] = found[..] else { return Err(EditRefusal::HeadingUnknown) };
-    let lines: Vec<&str> = text.split('\n').collect();
-    let rest = lines[at + 1..].join("\n");
-    let head = lines[..=at].join("\n");
-    let rest = rest.trim_start_matches(['\r', '\n']);
-    let tail = if rest.is_empty() { String::new() } else { format!("\n{rest}") };
-    Ok(format!("{head}\n\n{}\n{tail}", edit.new.trim_matches(['\r', '\n'])))
+    let line_ends = text.match_indices('\n').map(|(end, _)| end);
+    let start = line_ends.chain([text.len()]).nth(at).unwrap_or(text.len());
+    let rest = text[start..].trim_start_matches(['\r', '\n']);
+    let space = if rest.is_empty() { "" } else { "\n" };
+    let added = format!("\n\n{}\n{space}", edit.new.trim_matches(['\r', '\n']));
+    Ok((start..text.len() - rest.len(), added))
+}
+
+/// DRF-FR-YBXV: `text` with `edit` applied, or why the edit does not match.
+pub fn apply_edit(text: &str, edit: &HldEdit) -> Result<String, EditRefusal> {
+    write_edit(text, edit).map(|(text, _)| text)
+}
+
+/// [`apply_edit`], with what takes the edit back (DRF-FR-KNXC).
+pub fn write_edit(text: &str, edit: &HldEdit) -> Result<(String, WrittenEdit), EditRefusal> {
+    let (range, new) = place(text, edit)?;
+    let out = format!("{}{new}{}", &text[..range.start], &text[range.end..]);
+    let own = range.start..range.start + new.len();
+    let wide = wide_enough(&out, own.clone());
+    let (lead, trail) = (&out[wide.start..own.start], &out[own.end..wide.end]);
+    let written = WrittenEdit {
+        path: edit.path.clone(),
+        before: format!("{lead}{}{trail}", &text[range]),
+        after: out[wide.clone()].to_string(),
+    };
+    Ok((out, written))
+}
+
+/// `range` of `text`, with as many whole lines around it as it needs to stand in
+/// the text one time.
+fn wide_enough(text: &str, mut range: Range<usize>) -> Range<usize> {
+    let stands_once = |part: &str| !part.trim().is_empty() && text.matches(part).count() == 1;
+    while !stands_once(&text[range.clone()]) && range != (0..text.len()) {
+        // One line more on each side: the end of the line that stands before it.
+        let before = text[..range.start].trim_end_matches('\n');
+        range.start = before.rfind('\n').map_or(0, |at| at + 1);
+        range.end = text[range.end..].find('\n').map_or(text.len(), |at| range.end + at + 1);
+    }
+    range
+}
+
+/// DRF-FR-KNXC: `text` with the edit taken back, where the new text still stands
+/// in it one time.
+pub fn take_back(text: &str, written: &WrittenEdit) -> Option<String> {
+    let mut found = text.match_indices(&written.after);
+    let (at, _) = found.next()?;
+    let once = found.next().is_none();
+    once.then(|| format!("{}{}{}", &text[..at], written.before, &text[at + written.after.len()..]))
 }
 
 /// DRF-FR-DMRS: the hash of the text of a specification. A line end of another

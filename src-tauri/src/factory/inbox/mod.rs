@@ -14,7 +14,7 @@ pub mod reject;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
-mod tests_accept;
+pub(crate) mod tests_accept;
 #[cfg(test)]
 mod tests_adapters;
 #[cfg(test)]

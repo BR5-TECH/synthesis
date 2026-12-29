@@ -104,6 +104,9 @@ impl StoredCheck {
             self.differences.push(found);
             added += 1;
         }
+        if added > 0 {
+            self.found_at = Some(crate::notes::now_rfc3339());
+        }
         if let Some(part) = self.parts.get_mut(at) {
             let whole = !(outcome.more || cut);
             part.state = if whole { PartState::Checked } else { PartState::PartlyChecked };

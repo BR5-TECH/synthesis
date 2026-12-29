@@ -19,6 +19,10 @@ use crate::logging::{log_warn, Domain, BUFFER};
 /// The start of the line. `src/text/factoryEvent.ts` holds the same words.
 pub const DECIDED_LEAD: &str = "The author decided on a card of this conversation.";
 
+/// DRF-FR-HAVS: the start of the comment for the end of a drift check.
+/// `src/text/factoryEvent.ts` holds the same words.
+pub const DRIFT_LEAD: &str = "A drift check that you started ended.";
+
 /// DCC-FR-OURQ: how long the first decision waits for the next ones.
 #[cfg(not(test))]
 const TOGETHER: Duration = Duration::from_secs(3);
@@ -62,12 +66,13 @@ pub fn request_body(decisions: &[String]) -> String {
 }
 
 /// Whether a comment is a line that the application wrote for the agent alone: the
-/// opening line of the discussion, or the line of a decided card.
+/// opening line of the discussion, the line of a decided card, or the end of a drift
+/// check.
 pub fn is_for_agent_alone(comment: &Comment) -> bool {
     let by_app = matches!(&comment.author, Participant::Agent { agent_id, .. }
         if agent_id == comments::SYNTHESIS_AGENT_ID);
     crate::factory::discussions::is_opening_line(comment)
-        || (by_app && comment.body.starts_with(DECIDED_LEAD))
+        || (by_app && [DECIDED_LEAD, DRIFT_LEAD].iter().any(|lead| comment.body.starts_with(lead)))
 }
 
 /// DCC-FR-BFIX: whether the agent answers this decision. It is a decision on a card

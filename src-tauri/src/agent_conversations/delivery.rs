@@ -482,6 +482,8 @@ pub(super) fn tell_factory<R: tauri::Runtime>(app: &tauri::AppHandle<R>, turn: &
     let reconcile = surface == comments::FactorySurface::Reconcile;
     crate::factory::reconcile::on_turn_ended(app, &turn.id, turn.state, reconcile);
     crate::factory::intake::turns::on_turn_ended(app, turn);
+    // DRF-FR-CWCD: the end of the turn that plans the work of a drift check.
+    crate::factory::drift::planning::on_turn_ended(app, turn);
     // MNT-FR-DSGE: the end of an event turn lets the next one start.
     let trigger = turn.trigger_comment_id.as_deref();
     let failure = turn.failure.as_deref();

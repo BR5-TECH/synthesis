@@ -209,7 +209,8 @@ async fn import(hub: &Arc<Hub>, bundle: Value) -> Result<Vec<Left>, Value> {
     let store = app.state::<crate::global_settings::GlobalSettingsStore>();
     // A new token changes nothing of the program that the host has.
     let vendors = if bundle.secrets_only { Vec::new() } else { bundle.vendors() };
-    copy::unpack(&store, &crate::secret_vault::global(), bundle).map_err(refused)?;
+    let ai = app.state::<crate::ai_api::AiApiIntegrations>();
+    copy::unpack(&store, &ai, &crate::secret_vault::global(), bundle).map_err(refused)?;
     hub.log("settings of a laptop were copied", "", "ok");
     let left = check(hub, Some(vendors)).await;
     for event in ["agents-changed", "compute-changed", "github-tokens-changed", "voice-ai-changed"]

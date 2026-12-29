@@ -163,7 +163,7 @@ fn the_owning_modules_are_wired_to_the_global_vault() {
             include_str!("../../github_tokens.rs"),
             "github_tokens::VAULT_NAMESPACE",
         ),
-        ("ai_api.rs", include_str!("../../ai_api.rs"), "ai_api::VAULT_NAMESPACE"),
+        ("ai_api/state.rs", include_str!("../../ai_api/state.rs"), "ai_api::VAULT_NAMESPACE"),
         ("agentic.rs", include_str!("../../agentic.rs"), "agentic::VAULT_NAMESPACE"),
     ] {
         let default = source

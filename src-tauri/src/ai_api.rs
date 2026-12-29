@@ -663,74 +663,6 @@ impl std::fmt::Debug for AiApiCall {
 }
 
 // ---------------------------------------------------------------------------
-// Managed state
-// ---------------------------------------------------------------------------
-
-/// The module's collaborators, as Tauri-managed state. The registry itself is
-/// not here — it lives in the user-global store (GSS-FR-27), which
-/// `GlobalSettingsStore` owns.
-pub struct AiApiIntegrations {
-    prober: Box<dyn EndpointProber>,
-    /// AAP-FR-QRAX: how a Custom verification asks a host for each model's
-    /// detected values. `NoDetection` unless set, so a test sends no request.
-    detector: Box<dyn detection::ModelDetector>,
-    /// AAP-FR-23: `openrouter` alone is reached through its SDK, because it is
-    /// the only provider whose listing reports per-model reasoning. `None`
-    /// routes it through `prober` like any other, which is what tests do.
-    openrouter_prober: Option<Box<dyn EndpointProber>>,
-    secrets: Box<dyn SecretStore>,
-    /// Serialises read-modify-write cycles over the registry, so two concurrent
-    /// `invoke`s cannot interleave and silently discard one another's record.
-    write_lock: Mutex<()>,
-}
-
-impl Default for AiApiIntegrations {
-    fn default() -> Self {
-        Self::new(
-            Box::new(HttpEndpointProber),
-            Box::new(crate::secret_vault::VaultSecrets::new(
-                crate::secret_vault::global(),
-                VAULT_NAMESPACE,
-            )),
-        )
-        .with_openrouter_prober(Box::new(OpenRouterProber))
-        .with_detector(Box::new(detection::HttpModelDetector::new()))
-    }
-}
-
-impl AiApiIntegrations {
-    pub fn new(prober: Box<dyn EndpointProber>, secrets: Box<dyn SecretStore>) -> Self {
-        Self {
-            prober,
-            detector: Box::new(detection::NoDetection),
-            openrouter_prober: None,
-            secrets,
-            write_lock: Mutex::new(()),
-        }
-    }
-
-    pub fn with_detector(mut self, detector: Box<dyn detection::ModelDetector>) -> Self {
-        self.detector = detector;
-        self
-    }
-
-    pub fn with_openrouter_prober(mut self, prober: Box<dyn EndpointProber>) -> Self {
-        self.openrouter_prober = Some(prober);
-        self
-    }
-
-    /// AAP-FR-23: which client reaches this provider. The dependency's blast
-    /// radius is exactly this match — every other provider keeps the generic
-    /// path, so an SDK that breaks cannot cost the application the other three.
-    fn prober_for(&self, provider: &str) -> &dyn EndpointProber {
-        match (provider, self.openrouter_prober.as_ref()) {
-            ("openrouter", Some(prober)) => &**prober,
-            _ => &*self.prober,
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Pure helpers
 // ---------------------------------------------------------------------------
 
@@ -978,7 +910,9 @@ pub mod image_check;
 mod probe_error;
 mod project_override;
 mod read_paths;
+mod refresh;
 mod selections;
+mod state;
 mod turn_timeout;
 pub(crate) mod vendor_reasoning;
 mod verify;
@@ -989,7 +923,10 @@ pub use image_check::*;
 use probe_error::api_probe_error;
 pub use project_override::*;
 pub use read_paths::*;
+pub(crate) use refresh::*;
 pub use selections::*;
+pub use state::AiApiIntegrations;
+use state::Revisions;
 pub use turn_timeout::*;
 pub use verify::*;
 

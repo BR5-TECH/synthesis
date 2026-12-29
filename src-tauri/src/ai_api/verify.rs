@@ -57,40 +57,20 @@ pub fn verify_integration_reported(
     }
     let key = key.as_deref();
 
-    let probed = ai
-        .prober_for(provider)
-        .probe(&ProbeRequest {
-            base_url: &normalized,
-            api_key: key,
-            auth: descriptor.auth,
-            models_path: descriptor.models_path,
-            models_format: descriptor.models_format,
-        })
-        .map_err(api_probe_error)?;
-
-    // AAP-FR-QRAX / AAP-FR-KJSL: a Custom list that verified is followed by
-    // detection. A failure gives a model no detected values and changes
-    // nothing else, so the verification goes on whatever detection reports.
-    let probed = if provider == custom_limits::CUSTOM {
-        let (models, detected) = detection::detect_all(&*ai.detector, &normalized, key, probed);
-        *report = Some(detected);
-        models
-    } else {
-        probed
-    };
+    let (probed, detected) =
+        read_models(ai, descriptor, &normalized, key).map_err(api_probe_error)?;
+    *report = detected;
 
     // AAP-FR-10: an endpoint that lists nothing degrades to the bundled catalog
     // rather than failing a verification that otherwise succeeded.
     let (models, models_origin) = if probed.is_empty() {
         (catalog_models(descriptor), ModelsOrigin::Catalog)
     } else {
-        // AAP-FR-35: what the probe declared about each model's input
-        // modalities stands; what it said nothing about the shipped catalog
-        // settles; and what neither declares carries `false`.
-        (settle_image_input(probed, descriptor), ModelsOrigin::Probed)
+        (probed, ModelsOrigin::Probed)
     };
 
-    let _guard = ai.write_lock.lock().map_err(|e| format!("ai api registry poisoned: {e}"))?;
+    let mut revisions =
+        ai.write_lock.lock().map_err(|e| format!("ai api registry poisoned: {e}"))?;
 
     // AAP-FR-06: a key the author supplied goes to the keychain first. A
     // keychain that refuses leaves the registry untouched, so a failed write
@@ -104,6 +84,8 @@ pub fn verify_integration_reported(
     if let Some(supplied) = supplied {
         ai.secrets.set(provider, supplied).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
     }
+    // AAP-FR-VRPI: a refresh that runs now gives way to this configuration.
+    *revisions.entry(provider.to_string()).or_default() += 1;
 
     let (mut records, active) = store.load_ai_api_registry()?;
     let index = match records.iter().position(|r| r.provider == provider) {
@@ -118,25 +100,7 @@ pub fn verify_integration_reported(
         record.base_url = Some(normalized);
         record.masked_hint = key.map(mask_hint);
         record.verified_at = Some(now_iso8601());
-        // AAP-FR-12: a selection the refreshed list no longer offers falls back
-        // to the provider's own default rather than requesting a model that
-        // endpoint does not serve.
-        if let Some(selected) = record.selected_model.clone() {
-            if !models.iter().any(|m| m.id == selected) {
-                record.selected_model = None;
-            }
-        }
-        // AAP-FR-29: and the reasoning choice is re-checked against the refreshed
-        // descriptors, so a level the model has stopped offering — or that fell
-        // away with the model itself just above — does not survive as a depth
-        // the endpoint would refuse.
-        if let Some(choice) = record.selected_reasoning.clone() {
-            if !reasoning_survives(provider, &models, record.selected_model.as_deref(), &choice) {
-                record.selected_reasoning = None;
-            }
-        }
-        record.models = models;
-        record.models_origin = models_origin;
+        adopt_models(record, provider, models, models_origin);
     }
 
     store.save_ai_api_registry(records.clone(), active.clone())?;
@@ -145,4 +109,35 @@ pub fn verify_integration_reported(
         .into_iter()
         .find(|i| i.provider == provider)
         .ok_or_else(|| ERR_UNKNOWN_PROVIDER.to_string())
+}
+
+/// The model list of one provider as its endpoint gives it: the probe, then for
+/// `custom` the detection (AAP-FR-QRAX), then the image input of each model
+/// (AAP-FR-35). A verification and the refresh at start both read it
+/// (AAP-FR-VDHN). The second value is present where a detection ran.
+pub(super) fn read_models(
+    ai: &AiApiIntegrations,
+    descriptor: &AiApiProvider,
+    base_url: &str,
+    api_key: Option<&str>,
+) -> Result<(Vec<ModelOption>, Option<detection::DetectionReport>), ProbeError> {
+    let provider = descriptor.provider;
+    let probed = ai.prober_for(provider).probe(&ProbeRequest {
+        base_url,
+        api_key,
+        auth: descriptor.auth,
+        models_path: descriptor.models_path,
+        models_format: descriptor.models_format,
+    })?;
+    // AAP-FR-KJSL: a detection failure gives a model no detected values and
+    // changes nothing else.
+    let (models, report) = if provider == custom_limits::CUSTOM {
+        let (models, report) = detection::detect_all(&*ai.detector, base_url, api_key, probed);
+        (models, Some(report))
+    } else {
+        (probed, None)
+    };
+    // AAP-FR-35: what the probe declared about each model's input modalities
+    // stands, and the shipped catalog settles what it said nothing about.
+    Ok((settle_image_input(models, descriptor), report))
 }

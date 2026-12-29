@@ -871,6 +871,9 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             voice_ai::linux_media::install(app.handle());
             assembly::start_services(app.handle());
+            // AAP-FR-EHSG: after `start_services`, which installs the vault's
+            // candidate source. It runs on its own thread and delays nothing.
+            ai_api::start_model_refresh(app.handle());
             environment::laptop::install(app.handle());
             if let Err(reason) = agent_servers::launch(app.handle(), servers, None) {
                 refuse_start(&reason);

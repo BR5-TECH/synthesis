@@ -508,7 +508,10 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
     expect(screen.queryByTestId("agents-roster-row")).not.toBeInTheDocument();
   });
 
-  it("AGT-FR-NJXP, AGR-FR-ZRJD: re-reads its count when another window reports a change to the agents", async () => {
+  it.each([
+    ["another window reports a change to the agents", "agents-changed"],
+    ["the refresh at start replaces a model list", "ai-api-models-changed"],
+  ])("AGT-FR-NJXP, AGR-FR-ZRJD, AGT-FR-PRVQ: reads again when %s", async (_name, event) => {
     // The Settings window is a webview of its own, so a write made there reaches
     // the chrome only as the backend's event.
     const b = backend({
@@ -522,9 +525,13 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
       enrolled(agent({ id: "a1", nickname: "arch" })),
       enrolled(agent({ id: "a2", nickname: "sec" })),
     ];
-    await waitFor(() => expect(listeners.get("agents-changed")).toHaveLength(1));
-    act(() => emit("agents-changed", null));
+    await waitFor(() => expect(listeners.get(event)).toHaveLength(1));
+    // The models come with the agents: availability is computed from both.
+    await userEvent.click(control);
+    await waitFor(() => expect(calls(b, "get_active_ai_api_catalog")).toHaveLength(1));
+    act(() => emit(event, null));
     await waitFor(() => expect(control).toHaveTextContent("2"));
+    await waitFor(() => expect(calls(b, "get_active_ai_api_catalog")).toHaveLength(2));
   });
 
   it("AGT-FR-RWHL: marks a Personal agent that a Project agent shadows as unavailable in the roster", async () => {

@@ -73,6 +73,8 @@ Synthesis never forces a push to a branch of yours. For a run on another compute
 | OpenRouter or Anthropic, for web search | The search of the agent. Only an agent on one of these two providers can search the web. The provider runs the search |
 | An MCP server that you add | What an agent gives to its tools |
 
+Each time Synthesis starts, it also asks each verified AI provider for its list of models. It sends your key for that provider, and no content of your project.
+
 Gerald also reads past discussions when nobody works with him, to put his memory in order. This sends them to your AI provider. To stop it, turn off **Gerald learns while nobody works with him** in **Settings**, **Agents and tools**, **Memory**.
 
 The memory and the record of decisions name people by their GitHub account. They hold no email address. A file that you [export from the memory](/synthesis/extend/memory/#save-the-memory-to-a-file) also has these names.

@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import * as api from "../api";
@@ -30,6 +31,8 @@ import {
   AiApiTokenLimitRow,
 } from "./AiApiCustomRows";
 import { useAiImageChecks } from "./useAiImageChecks";
+import { useAiApiModelsChanged } from "../hooks/useAiApiModelsChanged";
+import { logWarn } from "../logging";
 import { notifyAgentRegistryChanged } from "../state/agentRegistry";
 import { keptWhere, useWindowHost } from "../state/windowHost";
 import { formatRelative } from "./ProjectPicker";
@@ -294,6 +297,13 @@ export function AiApiIntegrations() {
     [],
   );
 
+  // AII-FR-FMRF: the refresh at start changed a record, so the records are read
+  // again. The open tab, the typed fields, and the shown errors stay.
+  const [revision, setRevision] = useState(0);
+  useAiApiModelsChanged(useCallback(() => setRevision((r) => r + 1), []));
+  /** Whether a read gave records, which a later read that fails keeps. */
+  const loaded = useRef(false);
+
   useEffect(() => {
     let cancelled = false;
     api
@@ -303,12 +313,14 @@ export function AiApiIntegrations() {
         // Defensive: the level must not crash on a backend (or a test double)
         // that answers with nothing where a list was promised.
         const safe = Array.isArray(list) ? list : [];
+        loaded.current = true;
         setIntegrations(safe);
-        setUrlDrafts(
-          Object.fromEntries(
+        setUrlDrafts((typed) => ({
+          ...Object.fromEntries(
             safe.map((i) => [i.provider, i.baseUrl ?? defaultBaseUrl(i.provider)]),
           ),
-        );
+          ...typed,
+        }));
         // AII-FR-03: the first tab is the level's own first tab, not the first
         // record the backend happened to return.
         setProvider(
@@ -318,13 +330,19 @@ export function AiApiIntegrations() {
       })
       .catch((e) => {
         if (cancelled) return;
+        if (loaded.current) {
+          logWarn(["frontend"], "AI API integrations could not be read again", {
+            reason: aiErrorMessage(e),
+          });
+          return;
+        }
         setIntegrations([]);
         setLoadError(aiErrorMessage(e));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   const current = integrations?.find((i) => i.provider === provider) ?? null;
   /** AII-FR-RYPC: the open project's image checks, read while Custom is open. */

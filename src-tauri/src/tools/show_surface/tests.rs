@@ -13,7 +13,12 @@ use crate::tools::tests::{block_on, closed_project, mounted};
 const MESSAGE: &str = "Pick a storage. <spoken>Pick a storage.</spoken>";
 
 fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 fn agent() -> Participant {

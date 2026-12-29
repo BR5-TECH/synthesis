@@ -182,6 +182,7 @@ impl Default for super::GithubTokenRecord {
             account_login: None,
             account_display_name: None,
             account_email: None,
+            account_number: None,
             scopes: Vec::new(),
             masked_hint: String::new(),
             added_at: String::new(),

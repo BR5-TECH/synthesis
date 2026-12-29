@@ -317,7 +317,12 @@ use crate::tools::tests::{block_on, closed_project, mounted, sorted_keys};
 static ADQ_LOG: LogBuffer = LogBuffer::new();
 
 fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 /// The agent the set is recorded as (ADQ-FR-GMDK).

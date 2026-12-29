@@ -46,6 +46,7 @@ fn faults(store: Arc<dyn MemoryStore>) -> Vec<String> {
             project: Ok(store),
             sources: Arc::<FakeSources>::default(),
             evidence: None,
+            present: None,
             clock: Arc::new(|| 1_800_000_000),
             writes: Arc::default(),
         },

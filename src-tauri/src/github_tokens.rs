@@ -38,7 +38,9 @@ mod discussion_identity;
 pub mod host;
 mod verifier;
 use discussion_identity::emit_tokens_changed;
-pub use discussion_identity::{resolve_github_identity_if_stored, GITHUB_TOKENS_CHANGED};
+pub use discussion_identity::{
+    number_account_later, resolve_github_identity_if_stored, GITHUB_TOKENS_CHANGED,
+};
 pub use host::{
     api_version_for_path, default_host, github_api_base, github_api_host, github_graphql_url,
     github_web_base, is_stacks_path, normalize_host, token_creation_url, DEFAULT_HOST,
@@ -47,8 +49,9 @@ pub use host::{
 #[cfg(test)]
 pub(crate) use verifier::verify_at;
 pub use verifier::{
-    account_from_user_payload, login_from_user_payload, parse_scopes, verify_failure_for_status,
-    GithubIdentity, GithubVerifier, HttpGithubVerifier, VerifiedIdentity, VerifyError,
+    account_from_user_payload, account_number_from_user_payload, login_from_user_payload,
+    parse_scopes, verify_failure_for_status, GithubIdentity, GithubVerifier, HttpGithubVerifier,
+    VerifiedIdentity, VerifyError,
 };
 
 // ---------------------------------------------------------------------------
@@ -147,6 +150,10 @@ pub struct GithubTokenRecord {
     /// The account's email, on the same terms as `account_display_name`. Absent
     /// for an account that keeps its email private.
     pub account_email: Option<String>,
+    /// GTS-FR-IPFI: the number of the account. `None` until a verification of a
+    /// build that reads it (GTS-FR-UDYC).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_number: Option<u64>,
     /// Granted scopes as GitHub reports them. Empty for a fine-grained token,
     /// which reports none through this header.
     pub scopes: Vec<String>,
@@ -247,6 +254,8 @@ pub struct GithubTokens {
     /// concurrent `invoke`s could interleave and one would silently discard
     /// the other's record.
     write_lock: Mutex<()>,
+    /// GTS-FR-UDYC: the tokens whose account number was asked for in this run.
+    asked_for_number: Mutex<std::collections::HashSet<String>>,
 }
 
 impl Default for GithubTokens {
@@ -265,7 +274,7 @@ impl Default for GithubTokens {
 
 impl GithubTokens {
     pub fn new(secrets: Box<dyn SecretStore>, verifier: Box<dyn GithubVerifier>) -> Self {
-        Self { secrets, verifier, write_lock: Mutex::new(()) }
+        Self { secrets, verifier, write_lock: Mutex::new(()), asked_for_number: Mutex::default() }
     }
 }
 
@@ -452,6 +461,7 @@ pub fn add_token_impl(
         account_login: Some(identity.login),
         account_display_name: identity.display_name,
         account_email: identity.email,
+        account_number: identity.account_number,
         scopes: identity.scopes,
         masked_hint: mask_hint(secret),
         added_at: now.clone(),
@@ -508,6 +518,7 @@ pub fn validate_token_impl(
             // next comment is stamped with.
             record.account_display_name = identity.display_name;
             record.account_email = identity.email;
+            record.account_number = identity.account_number;
             record.scopes = identity.scopes;
             record.last_verified_at = Some(now_iso8601());
         }
@@ -802,6 +813,7 @@ pub fn resolve_github_identity(
         login,
         display_name: record.account_display_name.clone(),
         email: record.account_email.clone(),
+        account_id: record.account_number.map(|n| format!("{}/{n}", record.effective_host())),
     })
 }
 

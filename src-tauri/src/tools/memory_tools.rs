@@ -15,7 +15,8 @@ use crate::agent_conversations::OwnedRoots;
 use crate::agent_memory::commands::emit_changed;
 use crate::agent_memory::core::{Remembered, RetireReason, Writer};
 use crate::agent_memory::model::*;
-use crate::agent_memory::{memory_of, text, AgentMemory};
+use crate::agent_memory::ports::Evidence;
+use crate::agent_memory::{memory_for_turn, memory_of, text, AgentMemory};
 use crate::log_fields;
 use crate::logging::{self, LogSink, BUFFER};
 
@@ -47,10 +48,20 @@ pub struct Binding<R: Runtime> {
     /// MEM-FR-GNEB: whether the turn may change memory now. It is asked at each call,
     /// because a turn that an event started can take a comment of the author.
     pub may_write: Box<dyn Fn() -> bool + Send + Sync>,
-    /// MRT-FR-CWBM: the comments of the author that this turn received.
-    pub author_words: Box<dyn Fn() -> Vec<String> + Send + Sync>,
+    /// MRT-FR-CWBM, MEM-FR-WSUU: the comments of the author that this turn received.
+    pub heard: Box<dyn Fn() -> Vec<Heard> + Send + Sync>,
+    /// MEM-FR-WSUU: who speaks, while the speech that started the turn is no comment yet.
+    pub speaker: Option<Actor>,
+    /// MEM-FR-WSUU: looks up the basis that a call names in a turn.
+    pub evidence: Option<Arc<dyn Evidence>>,
     /// MRT-FR-ENXA: the memory of a dream, which checks what a change rests on.
     pub dream: Option<AgentMemory>,
+}
+
+/// One comment of a person that a turn received.
+pub struct Heard {
+    pub words: String,
+    pub person: Option<Person>,
 }
 
 /// A refusal: its stable code for the log, and the text that the model reads.
@@ -87,6 +98,7 @@ impl From<MemoryError> for Refusal {
             MemoryError::Off
             | MemoryError::Unavailable(_)
             | MemoryError::UnknownOwner
+            | MemoryError::UnknownPerson
             | MemoryError::UndoNotPossible => (
                 ToolErrorKind::PermissionDenied,
                 "The memory is not available now. Continue without it, and do not try again in this turn.",
@@ -128,6 +140,10 @@ struct RememberArgs {
     #[serde(default)]
     expires_at: Option<String>,
     #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    check_at: Option<String>,
+    #[serde(default)]
     replaces: Vec<String>,
     #[serde(default)]
     keeps: Vec<String>,
@@ -145,6 +161,8 @@ struct RecallArgs {
 #[derive(Deserialize)]
 struct ConfirmArgs {
     id: String,
+    #[serde(default)]
+    check_at: Option<String>,
     #[serde(flatten)]
     why: Why,
 }
@@ -179,6 +197,9 @@ fn view(entry: &MemoryEntry) -> Value {
         "title": entry.title,
         "body": entry.body,
         "confirmed": day(&entry.confirmed_at),
+        "tags": entry.more.tags,
+        "from": people_text(entry),
+        "saved_by": entry.more.writer.as_ref().and_then(|w| w.actor.as_ref()).map(name_of),
         "discussion_id": entry.discussion_id,
     })
 }
@@ -188,8 +209,35 @@ pub fn day(at: &str) -> &str {
     at.get(..10).unwrap_or(at)
 }
 
+/// An actor as a model reads it (ACI-FR-SYSQ).
+fn name_of(actor: &Actor) -> String {
+    match actor.claimed {
+        true => format!("{} (an imported file says so)", actor.name),
+        false => actor.name.clone(),
+    }
+}
+
+/// MEM-FR-WQTF: who said or decided it, and when.
+pub fn people_text(entry: &MemoryEntry) -> String {
+    let one = |person: &Person| format!("{} on {}", name_of(&person.actor), day(&person.at));
+    entry.more.people.iter().map(one).collect::<Vec<_>>().join(", ")
+}
+
+/// MEM-FR-LLOI, in the words of the prompt.
+pub fn trust_text(trust: Trust) -> &'static str {
+    match trust {
+        Trust::Person => "checked by a person",
+        Trust::Agent => "checked by an agent",
+        Trust::None => "not checked",
+    }
+}
+
 fn recalled_view(recalled: &Recalled) -> Value {
     let mut view = view(&recalled.entry);
+    view["trust"] = json!(trust_text(recalled.trust));
+    if recalled.check_due {
+        view["needs_check"] = json!("Its check date came.");
+    }
     if !recalled.needs_check.is_empty() {
         view["needs_check"] = json!(recalled.needs_check);
     }
@@ -203,15 +251,42 @@ where
     fn memory(&self) -> AgentMemory {
         match &self.dream {
             Some(memory) => memory.clone(),
-            None => memory_of(&self.app, &self.owner, Some(&self.roots)),
+            None => match &self.evidence {
+                Some(evidence) => {
+                    memory_for_turn(&self.app, &self.owner, &self.roots, Arc::clone(evidence))
+                }
+                None => memory_of(&self.app, &self.owner, Some(&self.roots)),
+            },
         }
     }
 
     fn writer(&self, why: Why) -> Writer {
         let writer = self.writer.clone().allowed((self.may_write)());
+        // MRT-FR-HMWC: the words of the present discussion need no id.
+        let basis = why.basis.map(|mut basis| {
+            if self.dream.is_none() && basis.reference.trim().is_empty() {
+                basis.reference = self.writer.discussion_id.clone().unwrap_or_default();
+            }
+            basis
+        });
+        let writer = writer.because(why.reason, basis);
         match self.dream.is_some() {
-            true => writer.because(why.reason, why.basis),
-            false => writer,
+            true => writer,
+            false => writer.heard(self.people()),
+        }
+    }
+
+    /// MEM-FR-WSUU: each person whose comment the turn received.
+    fn people(&self) -> Vec<Person> {
+        let heard: Vec<Person> = (self.heard)().into_iter().filter_map(|h| h.person).collect();
+        match &self.speaker {
+            Some(actor) if heard.is_empty() => vec![Person {
+                actor: actor.clone(),
+                at: crate::notes::now_rfc3339(),
+                comment_id: None,
+                decision_id: None,
+            }],
+            _ => heard,
         }
     }
 
@@ -227,6 +302,8 @@ where
             body: args.body,
             sources: args.sources,
             expires_at: args.expires_at,
+            tags: args.tags,
+            check_at: args.check_at,
         };
         let memory = self.memory();
         let done = memory.remember(
@@ -270,7 +347,7 @@ where
     }
 
     fn confirm(&self, args: ConfirmArgs) -> Answer {
-        let entry = self.memory().confirm(&args.id, &self.writer(args.why))?;
+        let entry = self.memory().confirm(&args.id, args.check_at, &self.writer(args.why))?;
         self.changed(entry.scope);
         Ok(json!({ "confirmed": true, "id": entry.id }))
     }
@@ -305,7 +382,7 @@ where
 
     /// Whether a comment of the author that this turn received holds `words`.
     fn author_said(&self, words: &str) -> bool {
-        (self.author_words)().iter().any(|comment| text::quotes(comment, words))
+        (self.heard)().iter().any(|comment| text::quotes(&comment.words, words))
     }
 }
 
@@ -380,13 +457,25 @@ fn definition(name: &str) -> (&'static str, Value) {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "kind": { "type": "string", "enum": ["file", "hld_feature", "plan_item", "discussion"] },
-                                "ref": { "type": "string", "description": "The path of the file, relative to the project root, or the id." },
+                                "kind": { "type": "string", "enum": ["file", "hld_feature", "plan_item", "discussion", "url"] },
+                                "ref": { "type": "string", "description": "The path of the file, relative to the project root, the id, or the whole address of a web page." },
                             },
                             "required": ["kind", "ref"],
                         },
                     },
                     "expires_at": { "type": "string", "description": "The last day on which this is true, for example `2027-01-31`. Leave it out where no end is known." },
+                    "check_at": { "type": "string", "description": "The day from which somebody must check this again, for example the date of the next release. The entry stays. Give it only where you know a date." },
+                    "tags": ids("At most 5 short words for the subject, each one at most 40 characters."),
+                    "basis": {
+                        "type": "object",
+                        "description": "Whose words the entry rests on. The entry then names that person. Give it for a fact that a person told you, for the words of an earlier comment, and when you replace an entry that rests on the words of another person.",
+                        "properties": {
+                            "kind": { "type": "string", "enum": ["author_words", "entries"], "description": "`author_words`: a comment of a person. `entries`: the entry still rests on what the ones in `replaces` rest on, for example after a change of a source." },
+                            "ref": { "type": "string", "description": "For `author_words` in another discussion: its id. Leave it out for this discussion." },
+                            "words": { "type": "string", "description": "For `author_words`: a part of the comment, copied character for character, with at least 12 characters." },
+                        },
+                        "required": ["kind"],
+                    },
                     "replaces": ids("The ids of the entries that this one makes untrue."),
                     "keeps": ids("The ids of similar entries that stay true beside this one."),
                 },
@@ -406,7 +495,14 @@ fn definition(name: &str) -> (&'static str, Value) {
         ),
         CONFIRM => (
             CONFIRM_DESCRIPTION,
-            json!({ "type": "object", "properties": { "id": id_schema() }, "required": ["id"] }),
+            json!({
+                "type": "object",
+                "properties": {
+                    "id": id_schema(),
+                    "check_at": { "type": "string", "description": "The next day on which somebody must check it, where you know one. Without it, the present check date goes." },
+                },
+                "required": ["id"],
+            }),
         ),
         _ => (
             FORGET_DESCRIPTION,

@@ -310,6 +310,7 @@
   padding: var(--sp-3) var(--sp-4);
 }
 .mem-row:focus { outline: none; }
+.mem-row:not([data-shown]):focus-visible, .mem-done:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 .mem-row[data-shown] { background: var(--bg-active); box-shadow: inset 0 0 0 1px var(--accent); }
 .mem-row__text { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mem-row__title {
@@ -321,12 +322,19 @@
   font-size: var(--fs-ui-md); line-height: 1.45; color: var(--fg-1);
   overflow-wrap: anywhere; white-space: pre-line;
 }
-.mem-row__facts { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.mem-row__facts { font-size: var(--fs-ui-sm); line-height: 1.5; color: var(--fg-2); }
+.mem-row__facts b { font-weight: var(--fw-medium); color: var(--fg-1); }
+.mem-tags { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); margin-left: 2px; vertical-align: 1px; }
+.mem-tag {
+  padding: 0 6px; border-radius: var(--r-xs);
+  background: var(--bg-sunken); color: var(--fg-2);
+  font-size: var(--fs-ui-xs); font-weight: var(--fw-regular); line-height: 1.5;
+}
 .mem-row__check {
-  display: flex; align-items: center; gap: var(--sp-1);
+  display: flex; align-items: flex-start; gap: var(--sp-1);
   font-size: var(--fs-ui-sm); color: var(--fg-1); overflow-wrap: anywhere;
 }
-.mem-row__check svg { flex: none; }
+.mem-row__check svg { flex: none; margin-top: 3px; }
 .mem-row:not([data-status="active"]) .mem-row__title,
 .mem-row:not([data-status="active"]) .mem-row__body { color: var(--fg-2); }
 .mem-row__actions { display: flex; flex: none; gap: var(--sp-1); }
@@ -346,6 +354,16 @@
   display: flex; align-items: center; gap: var(--sp-2); margin-right: auto;
   font-size: var(--fs-ui-sm); color: var(--fg-2);
 }
+
+/* The note above the list, and what an import did. */
+.mem-note, .mem-done {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2-5) var(--sp-4);
+  font-size: var(--fs-ui-sm); color: var(--fg-1);
+}
+.mem-note { background: var(--accent-soft); }
+.mem-note > span, .mem-done > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mem-done:focus { outline: none; }
 
 /* A link inside the note of a settings field. It stands in a sentence, so it
    keeps its underline. */

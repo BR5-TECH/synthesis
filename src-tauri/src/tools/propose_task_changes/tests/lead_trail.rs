@@ -161,7 +161,12 @@ fn the_definition_names_lead_trail_and_ranged_reads() {
 }
 
 fn ada() -> crate::comments::Participant {
-    crate::comments::Participant::Human { login: "ada".into(), display_name: None, email: None }
+    crate::comments::Participant::Human {
+        login: "ada".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 // PDC-FR-WCXD, DCP-FR-JGCD: accepting a change recorded with a context changes

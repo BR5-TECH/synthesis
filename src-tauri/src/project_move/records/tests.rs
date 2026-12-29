@@ -238,6 +238,8 @@ fn the_memory_goes_to_the_default_agent_of_the_destination() {
         body: "Adyen.".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     std::fs::create_dir_all(Shelves::new(&laptop.ground).repository()).unwrap();
     let own = default_identity(on_laptop.handle()).unwrap();
@@ -283,6 +285,6 @@ fn the_memory_goes_to_the_default_agent_of_the_destination() {
     // Both changed, and nothing is overwritten.
     here().pin(&entry().id, false).unwrap();
     known(&on_host, &host).pin(&entry().id, false).unwrap();
-    known(&on_host, &host).confirm(&entry().id, &Writer::author()).unwrap();
+    known(&on_host, &host).confirm(&entry().id, None, &Writer::author()).unwrap();
     assert_eq!(laptop.take_with(&host, on_laptop.handle()).len(), 1);
 }

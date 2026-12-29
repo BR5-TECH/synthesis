@@ -68,7 +68,7 @@ Every method takes an absolute path and refuses one that resolves outside the al
 - **`sha256_file(path)`** — returns the SHA-256 of the file's content as a lowercase hex string. The checksum primitive backing Artifact-model file tracking (Notion: Artifact model → File tracking).
 - **`ensure_gitignored(synthesis_dir)`** — guarantees `<synthesis_dir>/.gitignore` exists, ignores at least `cache/` and `local.toml`, and holds no `drafts/` entry (Notion: Project storage → Folder structure).
 - **`session_temp_dir()`** → `Option<Path>` — the scratch directory this instance created and allowlisted, or `None` when it was built without one.
-- **`write_bytes_at_user_choice(chosen, bytes)`** / **`write_text_at_user_choice(chosen, text)`** — the only writes that reach outside the allowlist, and they accept a `UserChosenPath` alone. Backs the log export of `LGC-logging.md` (LGC-FR-18) and the document export of `DXP-document-export.md` (DXP-FR-XRAI).
+- **`write_bytes_at_user_choice(chosen, bytes)`** / **`write_text_at_user_choice(chosen, text)`** — the only writes that reach outside the allowlist, and they accept a `UserChosenPath` alone. Backs the log export of `LGC-logging.md` (LGC-FR-18) the document export of `DXP-document-export.md` (DXP-FR-XRAI), and the memory export of `OKF-okf-exchange.md` (OKF-FR-TJQB).
 - Errors surface as typed failures distinguishing missing, unreadable, and (for the typed variants) malformed. A write under a required root that does not exist fails with the typed `root_gone` (FSA-FR-RBGJ), and a write into Git metadata with the typed `git_metadata` (FSA-FR-MJWX).
 
 ### Payload shapes

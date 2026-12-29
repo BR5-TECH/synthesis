@@ -29,7 +29,12 @@ const ARTIFACT: &str = "spec.md";
 /// The author of the seed comment: a person, so the thread reads as a
 /// conversation an agent was addressed in.
 fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 /// The agent the tool posts as (AUC-FR-04).

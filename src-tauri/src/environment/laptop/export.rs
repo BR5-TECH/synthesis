@@ -64,8 +64,11 @@ pub async fn run(
     access
         .write_bytes_at_user_choice(&place, &taken.body)
         .map_err(|error| failed(&format!("The file cannot be written here. {error}")))?;
-    if answer.get("destination").is_some() {
-        answer["destination"] = json!(chosen);
+    // The place on the host means nothing to the author.
+    for field in ["destination", "path"] {
+        if answer.get(field).is_some() {
+            answer[field] = json!(chosen);
+        }
     }
     Ok(InvokeResponseBody::Json(answer.to_string()))
 }

@@ -146,3 +146,36 @@ fn entries_are_cut_listed_between_two_instants_and_never_fail_a_decision() {
     assert_eq!(list_decisions_impl(&app, "2026", None).unwrap_err(), "no_project_open");
     assert_eq!(load_timeline_impl(&app).unwrap_err(), "no_project_open");
 }
+
+// CTL-FR-TTEN, ACI-FR-HRKN: each entry names the person of the project at that time, and a
+// person who can not be told delays nothing.
+#[test]
+fn a_decision_names_the_person_who_made_it() {
+    use crate::github_tokens::GithubTokenRecord;
+    use tauri::Manager as _;
+    let w = world();
+    let app = w.h.handle();
+    app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
+    let settings = app.state::<crate::global_settings::GlobalSettingsStore>();
+    let token = |id: &str, number| GithubTokenRecord {
+        id: id.into(),
+        label: id.into(),
+        account_login: Some("ann".into()),
+        account_number: Some(number),
+        ..Default::default()
+    };
+    let rows = [
+        ("no token", vec![], Some("local")),
+        ("one account", vec![token("a", 7)], Some("github.com/7")),
+        ("nobody can tell which", vec![token("a", 7), token("b", 8)], None),
+    ];
+    for (name, tokens, id) in rows {
+        settings.save_github_token_registry(tokens).unwrap();
+        let entry = decide(&w, DecisionKind::Approve, "You approved T1", Place::default());
+        assert_eq!(entry.by.as_ref().map(|by| by.id.as_str()), id, "{name}");
+    }
+    // ACI-FR-KLEG: no record of the log says who it was.
+    let logs = crate::logging::BUFFER.query(&Default::default(), None, 5_000).unwrap().records;
+    assert!(logs.iter().any(|record| record.message == "decision of the author recorded"));
+    assert!(!serde_json::to_string(&logs).unwrap().contains("github.com/7"));
+}

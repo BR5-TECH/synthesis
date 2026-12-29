@@ -28,7 +28,7 @@ pub(super) fn wait_for_sessions(h: &Harness, expected: usize) {
 }
 
 pub(super) fn human(login: &str) -> Participant {
-    Participant::Human { login: login.into(), display_name: None, email: None }
+    Participant::Human { login: login.into(), display_name: None, email: None, account_id: None }
 }
 
 /// A prober that panics if a probe is attempted. Nothing in this module probes

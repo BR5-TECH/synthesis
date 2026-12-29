@@ -24,7 +24,12 @@ const PROPOSED: &str =
     "# Review\n\n## Steps\n\nRead the file.\n\nSummarise it, then file a note.\n";
 
 fn human() -> Participant {
-    Participant::Human { login: "raver119".into(), display_name: None, email: None }
+    Participant::Human {
+        login: "raver119".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    }
 }
 
 fn agent() -> Participant {

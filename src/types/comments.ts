@@ -43,6 +43,8 @@ export type Participant =
       login: string;
       displayName?: string;
       email?: string;
+      /** CMS-FR-SEBV: the host and the number of the account, where they are known. */
+      accountId?: string;
     }
   | {
       kind: "agent";

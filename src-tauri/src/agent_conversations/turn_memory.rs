@@ -3,12 +3,14 @@
 //! (AGC-FR-VSKB).
 
 use super::*;
+use crate::actors::Actor;
 use crate::agent_memory::core::{Question, RecentOf, TurnMemory, Writer};
 use crate::agent_memory::model::{
-    AgentIdentity, ChangeKind, Episode, MemoryEvent, NeedsCheck, Recalled, SourceState,
+    AgentIdentity, ChangeKind, Episode, MemoryEvent, NeedsCheck, Person, Recalled, SourceState,
+    Trust,
 };
 use crate::agent_memory::{default_identity, memory_identity, memory_of, AgentMemory};
-use crate::tools::memory_tools::{self, day, Binding};
+use crate::tools::memory_tools::{self, day, people_text, trust_text, Binding, Heard};
 
 pub const TAG_MEMORY: &str = "memory";
 pub const TAG_RECENT_WORK: &str = "recent_work";
@@ -74,13 +76,25 @@ fn subject_text(roots: Roots<'_>, origin: &ConversationOrigin) -> String {
 fn entry_line(recalled: &Recalled) -> String {
     let entry = &recalled.entry;
     let mut line = format!(
-        "- [{}] {}, confirmed {} - {}: {}",
+        "- [{}] {}{}, {} {} - {}: {}",
         entry.id,
         entry.kind.as_str(),
+        match people_text(entry) {
+            people if people.is_empty() => people,
+            people => format!(", from {people}"),
+        },
+        // The last confirmation of a text that nobody checked is the day it was written.
+        match recalled.trust {
+            Trust::None => "not checked, saved".to_string(),
+            trust => format!("{}, confirmed", trust_text(trust)),
+        },
         day(&entry.confirmed_at),
         entry.title,
         entry.body,
     );
+    if recalled.check_due {
+        line.push_str("\n  needs_check: its check date came");
+    }
     for NeedsCheck { source, state } in &recalled.needs_check {
         let state = match state {
             SourceState::Changed => "changed",
@@ -351,7 +365,9 @@ fn recall_tool<R: tauri::Runtime>(
         owner,
         writer,
         may_write: Box::new(|| false),
-        author_words: Box::new(Vec::new),
+        heard: Box::new(Vec::new),
+        speaker: None,
+        evidence: None,
         dream: None,
     };
     memory_tools::tools(binding, &[memory_tools::RECALL]).remove(0)
@@ -387,7 +403,8 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
     }
     let Some(owner) = memory_identity(app, &agent.id) else { return };
     let writer =
-        Writer::turn(Some(turn.id.clone()), Some(origin.discussion_id().to_string()), false);
+        Writer::turn(Some(turn.id.clone()), Some(origin.discussion_id().to_string()), false)
+            .by(Some(Actor::agent(&owner, &agent.nickname, Some(&agent.model_id))));
     // MRT-FR-CWBM: the comment that started the turn, and each later one of the
     // author, which the turn gets as steering. The turn of a speech reads the
     // comment that the speech became.
@@ -395,7 +412,7 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
     let started = turn.started_at.clone();
     // MEM-FR-GNEB: a speech is the author's own, also before its comment exists.
     let by_speech = trigger.is_none();
-    let author_words = Arc::new(move || {
+    let heard = Arc::new(move || {
         let Some(discussion) = resolve_origin(owned.borrowed(), &of) else { return Vec::new() };
         let from = discussion
             .comments
@@ -404,10 +421,18 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
             .unwrap_or(discussion.comments.len());
         let own = discussion.comments.into_iter().skip(from);
         own.filter(|c| matches!(c.author, Participant::Human { .. }))
-            .map(|c| c.body)
-            .collect::<Vec<String>>()
+            .map(|c| Heard {
+                person: crate::actors::person_of(&c.author).map(|actor| Person {
+                    actor,
+                    at: c.created_at,
+                    comment_id: Some(c.id),
+                    decision_id: None,
+                }),
+                words: c.body,
+            })
+            .collect::<Vec<Heard>>()
     });
-    let said = Arc::clone(&author_words);
+    let said = Arc::clone(&heard);
     let may_write = Box::new(move || by_speech || !said().is_empty());
     let binding = Binding {
         app: app.clone(),
@@ -415,7 +440,12 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
         owner,
         writer,
         may_write,
-        author_words: Box::new(move || author_words()),
+        heard: Box::new(move || heard()),
+        speaker: by_speech.then(|| crate::actors::present_person(app)).flatten(),
+        evidence: Some(Arc::new(dreaming::evidence::ProjectEvidence {
+            app: app.clone(),
+            roots: roots.owned(),
+        })),
         dream: None,
     };
     let at = tools

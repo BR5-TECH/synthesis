@@ -26,7 +26,12 @@ fn token(id: &str, login: Option<&str>) -> GithubTokenRecord {
 fn the_local_participant_is_one_fixed_human_without_a_github_account() {
     assert_eq!(
         Participant::local_human(),
-        Participant::Human { login: String::new(), display_name: Some("Me".into()), email: None }
+        Participant::Human {
+            login: String::new(),
+            display_name: Some("Me".into()),
+            email: None,
+            account_id: None
+        }
     );
     let wire = serde_json::to_value(Participant::local_human()).unwrap();
     assert_eq!(wire["kind"], "human");
@@ -43,13 +48,16 @@ fn an_empty_token_registry_writes_as_the_local_participant() {
     assert_eq!(participant_for_slot(&store, "/dev/acme").unwrap(), Participant::local_human());
 }
 
-// CMS-FR-12: one token keeps GitHub attribution; several tokens keep the
+// CMS-FR-SEBV. CMS-FR-12: one token keeps GitHub attribution; several tokens keep the
 // selection refusal; an unverified token keeps its own refusal.
 #[test]
 fn stored_tokens_keep_their_existing_attribution_and_refusals() {
-    let one = store_with(vec![token("a", Some("raver119"))]);
+    let numbered = GithubTokenRecord { account_number: Some(7), ..token("a", Some("raver119")) };
+    let one = store_with(vec![numbered]);
     match participant_for_slot(&one, "/dev/acme").unwrap() {
-        Participant::Human { login, .. } => assert_eq!(login, "raver119"),
+        Participant::Human { login, account_id, .. } => {
+            assert_eq!((&*login, account_id.as_deref()), ("raver119", Some("github.com/7")));
+        }
         other => panic!("expected a human, got {other:?}"),
     }
 

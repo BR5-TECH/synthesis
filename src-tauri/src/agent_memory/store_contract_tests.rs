@@ -5,6 +5,7 @@ use super::in_memory::InMemoryStore;
 use super::model::*;
 use super::ports::*;
 use super::sqlite::{SqliteStore, FILE};
+use super::tests::person;
 
 /// A store with what keeps its file alive.
 struct Fixture {
@@ -71,6 +72,7 @@ pub(super) fn entry(id: &str, title: &str, body: &str) -> MemoryEntry {
         updated_at: at.clone(),
         confirmed_at: at.clone(),
         used_at: at,
+        more: More::default(),
     }
 }
 
@@ -90,6 +92,8 @@ fn event(id: &str, change: ChangeKind, of: &MemoryEntry, discussion: Option<&str
         reason: None,
         basis: None,
         kind: None,
+        actor: None,
+        import_id: None,
     }
 }
 
@@ -116,6 +120,30 @@ fn an_entry_comes_back_as_it_was_written(f: Fixture) {
         discussion_id: Some("d1".into()),
         expires_at: Some("2027-01-31T23:59:59Z".into()),
         pinned: true,
+        more: More {
+            tags: vec!["export".into()],
+            check_at: Some("2027-01-01T00:00:00Z".into()),
+            people: vec![Person {
+                actor: person("ann", "github.com/1"),
+                at: "2026-01-01T00:00:00Z".into(),
+                comment_id: Some("c1".into()),
+                decision_id: None,
+            }],
+            writer: Some(Written { actor: None, at: "2026-01-01T00:00:00Z".into() }),
+            checks: vec![Check {
+                actor: Actor { claimed: true, ..person("ben", "github.com/2") },
+                at: "2026-01-02T00:00:00Z".into(),
+            }],
+            imported: Some(Imported {
+                by: Some(person("ann", "github.com/1")),
+                at: "2026-01-03T00:00:00Z".into(),
+                import_id: "i1".into(),
+            }),
+            foreign: Foreign {
+                of_type: Some("Metric".into()),
+                keys: serde_json::from_str(r#"{"owner":"finance"}"#).unwrap(),
+            },
+        },
         ..entry("a", "It's \"quoted\"", "Line 1\nLine 2 é")
     };
     put(&*f.store, std::slice::from_ref(&full));
@@ -218,6 +246,9 @@ fn an_event_is_found_by_its_entry_and_by_its_discussion(f: Fixture) {
         event("e1", ChangeKind::Added, &a, Some("d1")),
         event("e2", ChangeKind::Added, &b, Some("d2")),
         event("e3", ChangeKind::Retired, &a, None),
+        // MEM-FR-IQFF, DRM-FR-CCSJ.
+        Event { import_id: Some("i1".into()), ..event("e4", ChangeKind::Added, &b, None) },
+        Event { dream_id: Some("n1".into()), ..event("e5", ChangeKind::Added, &b, None) },
     ];
     f.store.apply(&me(), &Batch { writes: Vec::new(), events: events.clone() }).unwrap();
     let found = |of| {
@@ -226,6 +257,8 @@ fn an_event_is_found_by_its_entry_and_by_its_discussion(f: Fixture) {
     };
     assert_eq!(found(EventsOf::Entry("a")), ["e1", "e3"]);
     assert_eq!(found(EventsOf::Discussion("d2")), ["e2"]);
+    assert_eq!(found(EventsOf::Import("i1")), ["e4"]);
+    assert_eq!(found(EventsOf::Dream("n1")), ["e5"]);
     assert_eq!(f.store.event(&me(), "e3").unwrap(), Some(events[2].clone()));
     assert_eq!(f.store.event(&me(), "x").unwrap(), None);
 }

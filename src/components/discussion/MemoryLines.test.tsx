@@ -31,6 +31,8 @@ const event = (id: string, at: string, over: Partial<MemoryEvent> = {}): MemoryE
   change: "added",
   entryId: `e-${id}`,
   title: `Title ${id}`,
+  actor: null,
+  importId: null,
   cause: "agent",
   turnId: "t1",
   dreamId: null,

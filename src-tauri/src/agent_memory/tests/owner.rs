@@ -10,7 +10,8 @@ use crate::agent_memory::in_memory::InMemoryStore;
 use crate::agent_memory::model::*;
 use crate::agent_memory::ports::*;
 use crate::agent_memory::sources::NoSources;
-use crate::agent_memory::sqlite::{SqliteStore, FILE, STEPS};
+use crate::agent_memory::sqlite::schema::STEPS;
+use crate::agent_memory::sqlite::{SqliteStore, FILE};
 use crate::agent_memory::store_contract_tests::{entry, me, someone_else};
 use crate::agent_memory::{MemoryHost, StoreChoice};
 use crate::global_settings::GlobalSettingsStore;
@@ -24,6 +25,7 @@ fn memory_over(owner: AgentIdentity, project: Arc<dyn MemoryStore>) -> AgentMemo
             project: Ok(project),
             sources: Arc::new(NoSources),
             evidence: None,
+            present: None,
             clock: Arc::new(|| 1_800_000_000),
             writes: Arc::default(),
         },
@@ -41,6 +43,8 @@ fn add(memory: &AgentMemory, body: &str) -> Remembered {
         body: body.into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     memory.remember(Scope::Project, draft, &[], &[], &writer()).unwrap()
 }
@@ -61,11 +65,11 @@ fn two_agents_on_one_store_know_nothing_of_each_other() {
     assert_eq!((recalled(&mine), recalled(&theirs)), (vec![own.id.clone()], vec![other.id]));
     let refusals = [
         theirs.revise(&own.id, Revision::default(), &writer()).map(|_| ()),
-        theirs.confirm(&own.id, &writer()).map(|_| ()),
+        theirs.confirm(&own.id, None, &writer()).map(|_| ()),
         theirs.retire(&own.id, RetireReason::Wrong, &writer()).map(|_| ()),
         theirs.pin(&own.id, true).map(|_| ()),
         theirs.erase(&own.id, &writer()).map(|_| ()),
-        theirs.undo(&mine.events("d1").unwrap()[0].id).map(|_| ()),
+        theirs.undo(&mine.events("d1").unwrap()[0].id, None).map(|_| ()),
     ];
     for refused in refusals {
         assert_eq!(refused.unwrap_err(), MemoryError::NotFound);
@@ -99,6 +103,8 @@ fn first_version(path: &std::path::Path) {
         reason: None,
         basis: None,
         kind: None,
+        actor: None,
+        import_id: None,
     };
     let event = serde_json::to_string(&event).unwrap();
     conn.execute(
@@ -146,10 +152,69 @@ fn a_file_with_no_owners_goes_to_the_default_agent() {
     let agents = |found: Vec<Episode>| found.into_iter().map(|e| e.agent).collect::<Vec<_>>();
     assert_eq!(agents(store.recent_episodes(&me(), 9).unwrap()), ["Gerald"]);
     assert_eq!(agents(store.search_episodes(&me(), "adyen", 9).unwrap()), ["Gerald"]);
+    // MEM-FR-SQGB: the writer is the agent that claimed the file.
+    let writer = store.get(&me(), "a").unwrap().unwrap().more.writer.unwrap();
+    assert_eq!(
+        (writer.actor.unwrap().id.as_str(), &*writer.at),
+        (me().as_str(), "2027-01-10T00:00:00Z")
+    );
     let memory = memory_over(me(), Arc::new(store));
-    memory.undo("e1").unwrap();
+    memory.undo("e1", None).unwrap();
     let back = memory.list(Scope::Project, None, None).unwrap();
     assert_eq!(back[0].entry.body, "Payments use Stripe.");
+}
+
+// MEM-FR-SQGB, MEM-FR-YNEV: the last event that wrote an entry gives its writer. A person is
+// never made up, and a check is never one of a person.
+#[test]
+fn a_file_with_no_writers_gets_them_from_its_events() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join(FILE);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    STEPS[..3].iter().for_each(|step| conn.execute_batch(step).unwrap());
+    let (made, later) = ("2026-01-01T00:00:00Z", "2026-01-09T00:00:00Z");
+    let own = me();
+    conn.execute("UPDATE default_owner SET identity = ?1", [own.as_str()]).unwrap();
+    // The entry, the causes of its events, its confirmation, the writer, and its checks.
+    type Row<'a> = (&'a str, &'a [&'a str], &'a str, Option<&'a str>, usize);
+    let rows: [Row; 5] = [
+        ("no-event", &[], made, Some("Gerald"), 0),
+        ("agent", &["agent"], later, Some("Gerald"), 1),
+        ("author", &["agent", "author"], made, None, 0),
+        ("seen", &["application"], made, Some("Synthesis"), 0),
+        ("dream", &["author", "dream"], later, Some("Gerald"), 1),
+    ];
+    for (id, causes, confirmed, ..) in rows {
+        conn.execute(
+            "INSERT INTO entries VALUES (?1, 'project', 'fact', ?1, 'B', 'active', NULL, '[]',
+             NULL, NULL, 0, ?2, ?2, ?3, ?2, ?4)",
+            [id, made, confirmed, own.as_str()],
+        )
+        .unwrap();
+        for (at, cause) in causes.iter().enumerate() {
+            let event = serde_json::json!({ "change": "revised", "cause": cause });
+            conn.execute(
+                "INSERT INTO events (id, at, entry_id, event, owner) VALUES (?1, ?2, ?3, ?4, ?5)",
+                [&format!("{id}{at}"), made, id, &event.to_string(), own.as_str()],
+            )
+            .unwrap();
+        }
+    }
+    // An event that nobody can read stops nothing.
+    let torn =
+        "INSERT INTO events (id, at, entry_id, event, owner) VALUES ('t', '', 'agent', '', ?1)";
+    conn.execute(torn, [own.as_str()]).unwrap();
+    conn.execute_batch("PRAGMA user_version = 3;").unwrap();
+    drop(conn);
+    let store = SqliteStore::open(&path, None).unwrap();
+    for (id, .., name, checks) in rows {
+        let entry = store.get(&own, id).unwrap().expect(id);
+        let writer = entry.more.writer.expect(id);
+        assert_eq!(writer.actor.map(|actor| actor.name).as_deref(), name, "{id}");
+        assert_eq!(entry.more.checks.len(), checks, "{id}");
+        assert!(entry.more.checks.iter().all(|check| !check.actor.is_person()), "{id}");
+        assert!(entry.more.people.is_empty(), "{id}");
+    }
 }
 
 fn host(choice: StoreChoice, dir: &tempfile::TempDir) -> MemoryHost {

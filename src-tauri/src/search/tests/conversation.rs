@@ -70,8 +70,12 @@ fn each_mode_finds_the_comments_that_hold_the_query() {
         ],
     );
     // The words of a person are shown as they are.
-    let person =
-        Participant::Human { login: "ada".into(), display_name: Some("Ada".into()), email: None };
+    let person = Participant::Human {
+        login: "ada".into(),
+        display_name: Some("Ada".into()),
+        email: None,
+        account_id: None,
+    };
     let thread =
         crate::comments::find_open_factory_discussion(&root, FactorySurface::Floor, None).unwrap();
     append_decision_comment_event(

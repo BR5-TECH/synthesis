@@ -5,6 +5,7 @@ use super::super::*;
 use super::{
     after_failure, in_hours, warn, DreamCall, DreamObserver, Due, DEFAULT_NEXT_HOURS, NEXT_HOURS,
 };
+use crate::actors::Actor;
 use crate::agent_memory::commands::emit_changed;
 use crate::agent_memory::core::Writer;
 use crate::agent_memory::model::{
@@ -55,9 +56,9 @@ fn titles(memory: &AgentMemory) -> String {
     let mut left = TITLES_CHARS;
     for scope in [Scope::Author, Scope::Project] {
         let entries = memory.list(scope, Some(Status::Active), None).unwrap_or_default();
-        for Recalled { entry, needs_check } in entries {
+        for Recalled { entry, needs_check, check_due, .. } in entries {
             let mark = if entry.pinned { ", pinned" } else { "" };
-            let check = if needs_check.is_empty() { "" } else { ", needs_check" };
+            let check = if needs_check.is_empty() && !check_due { "" } else { ", needs_check" };
             let line = format!(
                 "- [{}] {} {}, confirmed {}{mark}{check} - {}",
                 entry.id,
@@ -146,9 +147,15 @@ fn tools_of<R: tauri::Runtime>(
         app: app.clone(),
         roots: roots.clone(),
         owner: memory.owner().clone(),
-        writer: Writer::dream(dream_id, Arc::clone(stop)),
+        writer: Writer::dream(dream_id, Arc::clone(stop)).by(Some(Actor::agent(
+            memory.owner(),
+            &agent.nickname,
+            Some(&agent.model_id),
+        ))),
         may_write: Box::new(|| true),
-        author_words: Box::new(Vec::new),
+        heard: Box::new(Vec::new),
+        speaker: None,
+        evidence: None,
         dream: Some(memory.clone()),
     };
     tools.extend(memory_tools::tools(binding, &memory_tools::WRITING));

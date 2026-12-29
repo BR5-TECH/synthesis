@@ -237,6 +237,23 @@ where
     assembled(app, owner, roots, None)
 }
 
+/// [`memory_of`] for the tools of a turn, which can look up the words that a new entry
+/// rests on (MEM-FR-WSUU).
+pub fn memory_for_turn<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &AgentIdentity,
+    roots: &OwnedRoots,
+    evidence: Arc<dyn Evidence>,
+) -> AgentMemory
+where
+    AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
+{
+    match is_on(app) {
+        true => assembled(app, owner, Some(roots), Some(evidence)),
+        false => AgentMemory::off(owner.clone()),
+    }
+}
+
 /// [`memory_of`] for a dream, which needs evidence for each change (DRM-FR-RHLV).
 /// Off where the author turned the dreams off (MEM-FR-HXJH).
 pub fn memory_for_dream<R: Runtime>(
@@ -292,6 +309,7 @@ where
                 None => Arc::new(NoSources),
             },
             evidence,
+            present: crate::actors::present_person(app),
             clock: Arc::new(now_seconds),
             writes: Arc::clone(&host.writes),
         },

@@ -8,11 +8,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use super::model::*;
 use super::ports::*;
 use super::text;
+use crate::agents::default_agent::DEFAULT_AGENT_NICKNAME;
 use crate::notes::format_rfc3339_utc;
 
+mod adding;
 mod dreams;
 mod episodes;
 mod forgetting;
+mod importing;
+
+use adding::{check_address, check_scope, check_text, checked_tags};
+pub use importing::{Assessed, Chosen, Imports, Incoming, Outcome, SimilarImport, Undone};
 
 pub type MemoryResult<T> = Result<T, MemoryError>;
 
@@ -41,6 +47,12 @@ pub struct Writer {
     pub discussion_id: Option<String>,
     /// MEM-FR-GNEB: whether this turn may change memory at all.
     pub allowed: bool,
+    /// MEM-FR-HKGQ: who writes, where the cause alone does not say it.
+    actor: Option<Actor>,
+    /// MEM-FR-WSUU: the persons whose comments the turn received.
+    people: Vec<Person>,
+    /// MEM-FR-RNVR.
+    import_id: Option<String>,
     /// The event that this write reverses, for an undo.
     undoes: Option<String>,
     /// MEM-FR-AVKD.
@@ -59,6 +71,9 @@ impl Writer {
             turn_id,
             discussion_id,
             allowed,
+            actor: None,
+            people: Vec::new(),
+            import_id: None,
             undoes: None,
             dream_id: None,
             reason: None,
@@ -88,6 +103,17 @@ impl Writer {
         Writer { reason, basis, ..self }
     }
 
+    /// This writer, with its identity (ACI-FR-GRYU). The core of the application alone
+    /// knows it.
+    pub fn by(self, actor: Option<Actor>) -> Writer {
+        Writer { actor, ..self }
+    }
+
+    /// MEM-FR-WSUU.
+    pub fn heard(self, people: Vec<Person>) -> Writer {
+        Writer { people, ..self }
+    }
+
     pub fn author() -> Writer {
         Writer { cause: Cause::Author, ..Writer::turn(None, None, true) }
     }
@@ -111,6 +137,8 @@ pub struct Revision {
     pub body: Option<String>,
     pub sources: Option<Vec<Source>>,
     pub expires_at: Option<Option<String>>,
+    pub tags: Option<Vec<String>>,
+    pub check_at: Option<Option<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,8 +206,11 @@ pub struct Adapters {
     pub author: Result<Arc<dyn MemoryStore>, String>,
     pub project: Result<Arc<dyn MemoryStore>, String>,
     pub sources: Arc<dyn SourceProbe>,
-    /// MEM-FR-SKXA: `None` where no dream writes, and then no basis holds.
+    /// MEM-FR-SKXA: `None` where nothing can be looked up, and then no basis holds.
     pub evidence: Option<Arc<dyn Evidence>>,
+    /// ACI-FR-BKOI: who works in the project now. It says how a person is shown, and
+    /// changes no record.
+    pub present: Option<Actor>,
     pub clock: Clock,
     /// One change at a time: a change reads an entry and then writes it, and an
     /// erase between the two must not be lost.
@@ -293,6 +324,8 @@ impl AgentMemory {
             turn_id: writer.turn_id.clone(),
             discussion_id: writer.discussion_id.clone(),
             before: Some(entry.clone()),
+            actor: self.actor_of(writer),
+            import_id: writer.import_id.clone(),
             undoes: writer.undoes.clone(),
             dream_id: writer.dream_id.clone(),
             reason: writer.reason.clone(),
@@ -367,7 +400,13 @@ impl AgentMemory {
             };
             Some(NeedsCheck { source: kept.source.clone(), state })
         };
-        Recalled { needs_check: entry.sources.iter().filter_map(check).collect(), entry }
+        let needs_check = entry.sources.iter().filter_map(check).collect();
+        let (trust, check_due) = (entry.more.trust(), entry.is_due(&self.now()));
+        let present = self.adapters.as_ref().and_then(|parts| parts.present.as_ref());
+        let more = entry.more.clone().shown_to(present);
+        let checked = more.trusted().cloned();
+        let entry = MemoryEntry { more, ..entry };
+        Recalled { entry, trust, checked, needs_check, check_due }
     }
 
     /// The entries that fit in `chars`, each one whole (MEM-FR-HHEY).
@@ -518,208 +557,10 @@ impl AgentMemory {
         Ok(entries.into_iter().map(|e| self.recalled(e)).collect())
     }
 
-    // -- Adding ------------------------------------------------------------
-
-    /// MEM-FR-ONYW, MEM-FR-ZSLS.
-    fn checked(&self, mut draft: Draft) -> MemoryResult<Draft> {
-        draft.title = draft.title.trim().to_string();
-        draft.body = draft.body.trim().to_string();
-        check_text(&draft.title, &draft.body)?;
-        if draft.sources.len() > MAX_SOURCES {
-            return Err(MemoryError::Invalid("An entry has at most 5 sources."));
-        }
-        if draft.sources.iter().any(|s| s.reference.trim().is_empty()) {
-            return Err(MemoryError::Invalid("A source needs a `ref`."));
-        }
-        draft.expires_at = draft.expires_at.map(end_of).transpose()?;
-        Ok(draft)
-    }
-
-    /// MEM-FR-BMZB, MEM-FR-ROWS, MEM-FR-XSWB, MEM-FR-ZZDG.
-    pub fn remember(
-        &self,
-        scope: Scope,
-        draft: Draft,
-        replaces: &[String],
-        keeps: &[String],
-        writer: &Writer,
-    ) -> MemoryResult<Remembered> {
-        self.may_write(writer)?;
-        let draft = self.checked(draft)?;
-        let _one = self.writes(writer)?;
-        let store = self.store(scope)?;
-        self.tidy_held(store)?;
-        let active = store.list(&self.owner, Some(Status::Active)).map_err(failed)?;
-        let mut replaced = Vec::new();
-        for id in replaces {
-            let entry = active.iter().find(|e| e.id == *id).ok_or(MemoryError::NotFound)?;
-            if !replaced.contains(entry) {
-                replaced.push(entry.clone());
-            }
-        }
-        self.check_new(scope, &draft, &replaced, writer)?;
-        if writer.cause == Cause::Dream {
-            self.check_not_taken_back(store, &draft, &replaced)?;
-        }
-        let equal = active.iter().find(|e| {
-            text::same_text(&e.title, &draft.title) && text::same_text(&e.body, &draft.body)
-        });
-        if let Some(entry) = equal.filter(|e| !replaces.contains(&e.id)) {
-            return self.confirm_held(&entry.id, writer).map(Remembered::Already);
-        }
-        let mut similar =
-            store.similar(&self.owner, &draft.title, &draft.body, active.len()).map_err(failed)?;
-        similar.retain(|e| !replaces.contains(&e.id) && !keeps.contains(&e.id));
-        if !similar.is_empty() {
-            similar.truncate(MAX_SIMILAR);
-            return Ok(Remembered::SimilarExists(similar));
-        }
-        let now = self.now();
-        let entry = MemoryEntry {
-            id: crate::notes::new_note_id(),
-            scope,
-            kind: draft.kind,
-            title: draft.title,
-            body: draft.body,
-            status: Status::Active,
-            superseded_by: None,
-            sources: self.kept(scope, draft.sources)?,
-            discussion_id: writer.discussion_id.clone(),
-            expires_at: self.end_of_kind(draft.kind, draft.expires_at),
-            pinned: false,
-            created_at: now.clone(),
-            updated_at: now.clone(),
-            confirmed_at: now.clone(),
-            used_at: now.clone(),
-        };
-        let mut batch = Batch::default();
-        if active.len() - replaced.len() >= MAX_ACTIVE {
-            let oldest = active
-                .iter()
-                .filter(|e| {
-                    let stays = matches!(e.kind, Kind::Preference | Kind::Practice);
-                    !e.pinned && !stays && !replaced.contains(e)
-                })
-                .min_by(|a, b| a.used_at.cmp(&b.used_at))
-                .ok_or(MemoryError::Full)?;
-            self.leave(&mut batch, oldest, Status::Retired, None, writer);
-        }
-        for old in &replaced {
-            self.leave(&mut batch, old, Status::Superseded, Some(&entry.id), writer);
-        }
-        batch.events.push(Event { before: None, ..self.event(ChangeKind::Added, &entry, writer) });
-        batch.writes.push(Write::put(entry.clone()));
-        store.apply(&self.owner, &batch).map_err(failed)?;
-        Ok(Remembered::Added(entry))
-    }
-
-    /// Put the end of an active entry in `batch`.
-    fn leave(
-        &self,
-        batch: &mut Batch,
-        entry: &MemoryEntry,
-        status: Status,
-        by: Option<&str>,
-        writer: &Writer,
-    ) {
-        let change = match status {
-            Status::Superseded => ChangeKind::Superseded,
-            _ => ChangeKind::Retired,
-        };
-        batch.events.push(self.event(change, entry, writer));
-        batch.writes.push(Write::put(MemoryEntry {
-            status,
-            superseded_by: by.map(str::to_string),
-            updated_at: self.now(),
-            ..entry.clone()
-        }));
-    }
-
-    /// Write a changed entry with its event.
-    fn put(
-        &self,
-        store: &Arc<dyn MemoryStore>,
-        change: ChangeKind,
-        before: &MemoryEntry,
-        after: MemoryEntry,
-        writer: &Writer,
-    ) -> MemoryResult<MemoryEntry> {
-        let event = Event { title: after.title.clone(), ..self.event(change, before, writer) };
-        let batch = Batch { writes: vec![Write::put(after.clone())], events: vec![event] };
-        store.apply(&self.owner, &batch).map_err(failed)?;
-        Ok(after)
-    }
-
-    /// MEM-FR-LMVB.
-    pub fn revise(&self, id: &str, change: Revision, writer: &Writer) -> MemoryResult<MemoryEntry> {
-        let _one = self.writes(writer)?;
-        let (store, before) = self.active(id)?;
-        let keep = || before.sources.iter().map(|kept| kept.source.clone()).collect();
-        let draft = self.checked(Draft {
-            kind: change.kind.unwrap_or(before.kind),
-            title: change.title.unwrap_or_else(|| before.title.clone()),
-            body: change.body.unwrap_or_else(|| before.body.clone()),
-            sources: change.sources.unwrap_or_else(keep),
-            expires_at: change.expires_at.unwrap_or_else(|| before.expires_at.clone()),
-        })?;
-        check_scope(draft.kind, before.scope)?;
-        let now = self.now();
-        let after = MemoryEntry {
-            kind: draft.kind,
-            title: draft.title,
-            body: draft.body,
-            sources: self.kept(before.scope, draft.sources)?,
-            expires_at: draft.expires_at,
-            updated_at: now.clone(),
-            confirmed_at: now,
-            ..before.clone()
-        };
-        self.put(store, ChangeKind::Revised, &before, after, writer)
-    }
-
-    /// MEM-FR-PIPK.
-    pub fn confirm(&self, id: &str, writer: &Writer) -> MemoryResult<MemoryEntry> {
-        let _one = self.writes(writer)?;
-        if writer.cause == Cause::Dream {
-            self.check_known(&self.active(id)?.1, writer)?;
-        }
-        self.confirm_held(id, writer)
-    }
-
-    fn confirm_held(&self, id: &str, writer: &Writer) -> MemoryResult<MemoryEntry> {
-        let (store, before) = self.active(id)?;
-        let probe = &self.parts()?.sources;
-        let sources = before
-            .sources
-            .iter()
-            .filter_map(|kept| match probe.probe(&kept.source) {
-                Probe::Gone => None,
-                Probe::Unknown => Some(kept.clone()),
-                Probe::Is(print) => {
-                    Some(KeptSource { source: kept.source.clone(), fingerprint: Some(print) })
-                }
-            })
-            .collect();
-        let expires_at = self.end_of_kind(before.kind, before.expires_at.clone());
-        let after = MemoryEntry { sources, expires_at, confirmed_at: self.now(), ..before.clone() };
-        self.put(store, ChangeKind::Confirmed, &before, after, writer)
-    }
-
-    /// The pin of the author (MEM-FR-FKIM). It changes no text, so it makes no
-    /// event that a discussion shows.
-    pub fn pin(&self, id: &str, pinned: bool) -> MemoryResult<MemoryEntry> {
-        let _one = self.one_writer()?;
-        let (store, before) = self.active(id)?;
-        let after = MemoryEntry { pinned, ..before };
-        let batch = Batch { writes: vec![Write::put(after.clone())], events: Vec::new() };
-        store.apply(&self.owner, &batch).map_err(failed)?;
-        Ok(after)
-    }
-
     // -- Undo --------------------------------------------------------------
 
-    /// MEM-FR-LLCU. Answers with the scope of the entry.
-    pub fn undo(&self, event_id: &str) -> MemoryResult<Scope> {
+    /// MEM-FR-LLCU. Answers with the scope of the entry. `by` is the person who undoes.
+    pub fn undo(&self, event_id: &str, by: Option<Actor>) -> MemoryResult<Scope> {
         let _one = self.one_writer()?;
         for scope in [Scope::Author, Scope::Project] {
             let Ok(store) = self.store(scope) else { continue };
@@ -731,29 +572,43 @@ impl AgentMemory {
                 discussion_id: event.discussion_id.clone(),
                 undoes: Some(event.id.clone()),
                 dream_id: event.dream_id.clone(),
-                ..Writer::author()
+                ..Writer::author().by(by)
             };
-            match event.before {
-                Some(before) => {
-                    let current = store.get(&self.owner, &event.entry_id).map_err(failed)?;
-                    let current = current.ok_or(MemoryError::UndoNotPossible)?;
-                    if event.change == ChangeKind::Retired {
-                        self.end_taken_back(store, &current)?;
-                    }
-                    // A pin and a use since then are no part of the change.
-                    let after = MemoryEntry {
-                        updated_at: self.now(),
-                        pinned: current.pinned,
-                        used_at: current.used_at.clone(),
-                        ..before
-                    };
-                    self.put(store, ChangeKind::Revised, &current, after, &writer)?;
-                }
-                None => self.take_back(store, &event.entry_id, &writer)?,
-            }
+            self.reverse(store, event, &writer, true)?;
             return Ok(scope);
         }
         Err(MemoryError::NotFound)
+    }
+
+    /// Take one change back. `keeps` says whether an added entry stays known as taken
+    /// back (MEM-FR-YAFS, MEM-FR-IQFF).
+    fn reverse(
+        &self,
+        store: &Arc<dyn MemoryStore>,
+        event: Event,
+        writer: &Writer,
+        keeps: bool,
+    ) -> MemoryResult<()> {
+        match event.before {
+            Some(before) => {
+                let current = store.get(&self.owner, &event.entry_id).map_err(failed)?;
+                let current = current.ok_or(MemoryError::UndoNotPossible)?;
+                if event.change == ChangeKind::Retired {
+                    self.end_taken_back(store, &current)?;
+                }
+                // A pin and a use since then are no part of the change.
+                let after = MemoryEntry {
+                    updated_at: self.now(),
+                    pinned: current.pinned,
+                    used_at: current.used_at.clone(),
+                    ..before
+                };
+                self.put(store, ChangeKind::Revised, &current, after, writer)?;
+            }
+            None if keeps => self.take_back(store, &event.entry_id, writer)?,
+            None => self.erase_all(store, vec![event.entry_id], writer)?,
+        }
+        Ok(())
     }
 
     /// The undo of an added entry: it goes, and what it superseded comes back.
@@ -829,6 +684,11 @@ impl AgentMemory {
                     change: event.change,
                     entry_id: event.entry_id,
                     title: event.title,
+                    actor: event.actor.map(|actor| {
+                        let present = self.adapters.as_ref().and_then(|p| p.present.as_ref());
+                        actor.shown_as(present)
+                    }),
+                    import_id: event.import_id,
                     cause: event.cause,
                     turn_id: event.turn_id,
                     dream_id: event.dream_id,
@@ -849,51 +709,4 @@ fn take_kind(entries: &mut Vec<MemoryEntry>, kind: Kind) -> Vec<MemoryEntry> {
     let (of_kind, others) = std::mem::take(entries).into_iter().partition(|e| e.kind == kind);
     *entries = others;
     of_kind
-}
-
-/// MEM-FR-TNXU.
-fn check_scope(kind: Kind, scope: Scope) -> MemoryResult<()> {
-    match kind == Kind::Observation && scope == Scope::Author {
-        true => Err(MemoryError::Invalid("An observation has the scope `project`.")),
-        false => Ok(()),
-    }
-}
-
-/// MEM-FR-ONYW, MEM-FR-ZSLS.
-fn check_text(title: &str, body: &str) -> MemoryResult<()> {
-    let fits = |text: &str, most: usize| (1..=most).contains(&text.chars().count());
-    if !fits(title, MAX_TITLE_CHARS) {
-        return Err(MemoryError::Invalid("A title has 1 to 120 characters."));
-    }
-    if !fits(body, MAX_BODY_CHARS) {
-        return Err(MemoryError::Invalid("A body has 1 to 1000 characters."));
-    }
-    match text::looks_like_credential(title) || text::looks_like_credential(body) {
-        true => Err(MemoryError::Secret),
-        false => Ok(()),
-    }
-}
-
-/// An end date: a day, which ends with that day, or an instant in UTC.
-fn end_of(date: String) -> MemoryResult<String> {
-    const BAD: MemoryError =
-        MemoryError::Invalid("`expires_at` is a date such as `2027-01-31`, or an instant in UTC.");
-    let date = date.trim();
-    let digits =
-        |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_digit());
-    let day = date.get(..10).ok_or(BAD)?;
-    let mut parts = day.split('-');
-    let is_day = matches!(
-        (parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some(y), Some(m), Some(d), None)
-            if digits(y, 4) && digits(m, 2) && digits(d, 2)
-                && ("01"..="12").contains(&m) && ("01"..="31").contains(&d)
-    );
-    match (is_day, &date[10..]) {
-        (true, "") => Ok(format!("{day}T23:59:59Z")),
-        (true, rest) if rest.starts_with('T') && rest.ends_with('Z') && rest.len() >= 10 => {
-            Ok(date.to_string())
-        }
-        _ => Err(BAD),
-    }
 }

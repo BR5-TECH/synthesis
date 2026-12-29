@@ -38,6 +38,7 @@ fn discuss(root: &crate::fs::RootFs, note_id: &str, body: &str) -> String {
             login: "raver119".into(),
             display_name: None,
             email: None,
+            account_id: None,
         },
         "2025-03-04T11:00:00Z",
     )

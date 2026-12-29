@@ -8,6 +8,7 @@ use super::model::{
     AgentIdentity, Draft, Dream, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status,
 };
 use super::{authors_memory, default_identity};
+use crate::actors::present_person;
 use crate::agent_conversations::dreaming::stop_dream;
 use crate::agent_conversations::{OwnedRoots, ERR_NO_PROJECT_OPEN};
 use crate::global_settings::{GlobalSettingsStore, MemorySettings};
@@ -40,6 +41,11 @@ pub fn emit_changed<R: Runtime>(
         app.emit_project(MEMORY_CHANGED, Changed { owner: owner.clone(), scope, discussion_id });
 }
 
+/// ACI-FR-GRYU: the person who works in the project now. No command names a person.
+fn author<R: Runtime>(app: &AppHandle<R>) -> Writer {
+    Writer::author().by(present_person(app))
+}
+
 /// The owner that a command names: the identity of an agent with a memory.
 fn known_owner<R: Runtime>(app: &AppHandle<R>, owner: &str) -> MemoryResult<AgentIdentity> {
     let default = default_identity(app).map_err(MemoryError::Unavailable)?;
@@ -50,7 +56,7 @@ fn known_owner<R: Runtime>(app: &AppHandle<R>, owner: &str) -> MemoryResult<Agen
 }
 
 /// The memory for a command. A command on the `project` scope needs a project.
-fn memory<R: Runtime>(
+pub(super) fn memory<R: Runtime>(
     app: &AppHandle<R>,
     project: &ProjectState,
     owner: &str,
@@ -160,20 +166,27 @@ pub fn save_agent_memory_entry<R: Runtime>(
                 body: Some(draft.body),
                 sources: None,
                 expires_at: Some(draft.expires_at),
+                tags: Some(draft.tags),
+                check_at: Some(draft.check_at),
             },
-            &Writer::author(),
+            &author(&app),
         ),
-        None => save_new(&memory, scope, draft),
+        None => save_new(&memory, scope, draft, &author(&app)),
     };
     let saved = done(&app, "save", Some(scope), saved)?;
     emit_changed(&app, memory.owner(), scope, None);
     Ok(saved)
 }
 
-fn save_new(memory: &AgentMemory, scope: Scope, draft: Draft) -> MemoryResult<MemoryEntry> {
+fn save_new(
+    memory: &AgentMemory,
+    scope: Scope,
+    draft: Draft,
+    writer: &Writer,
+) -> MemoryResult<MemoryEntry> {
     let mut keeps = Vec::new();
     loop {
-        match memory.remember(scope, draft.clone(), &[], &keeps, &Writer::author())? {
+        match memory.remember(scope, draft.clone(), &[], &keeps, writer)? {
             Remembered::Added(entry) | Remembered::Already(entry) => return Ok(entry),
             Remembered::SimilarExists(similar) => keeps.extend(similar.into_iter().map(|e| e.id)),
         }
@@ -197,6 +210,27 @@ pub fn pin_agent_memory_entry<R: Runtime>(
     Ok(entry)
 }
 
+/// MEM-FR-UNID: the person read the entry, and it is true.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn confirm_agent_memory_entry<R: Runtime>(
+    owner: String,
+    scope: Scope,
+    id: String,
+    app: AppHandle<R>,
+    project: Scoped<'_, ProjectState>,
+) -> Result<MemoryEntry, String> {
+    stop_dream(&app);
+    let memory = memory(&app, &project, &owner, Some(scope))?;
+    let confirmed = match present_person(&app) {
+        Some(person) => memory.confirm(&id, None, &Writer::author().by(Some(person))),
+        None => Err(MemoryError::UnknownPerson),
+    };
+    let entry = done(&app, "confirm", Some(scope), confirmed)?;
+    emit_changed(&app, memory.owner(), scope, None);
+    Ok(entry)
+}
+
 /// MMU-FR-XWVQ: the agent uses the entry no more. It stays with the forgotten ones.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
@@ -209,7 +243,7 @@ pub fn retire_agent_memory_entry<R: Runtime>(
 ) -> Result<MemoryEntry, String> {
     stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
-    let retired = memory.retire(&id, RetireReason::Wrong, &Writer::author());
+    let retired = memory.retire(&id, RetireReason::Wrong, &author(&app));
     let entry = done(&app, "retire", Some(scope), retired)?;
     emit_changed(&app, memory.owner(), scope, None);
     Ok(entry)
@@ -228,8 +262,8 @@ pub fn erase_agent_memory<R: Runtime>(
     stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
     let erased = match id {
-        Some(id) => memory.erase(&id, &Writer::author()),
-        None => memory.erase_scope(scope, &Writer::author()).map(|()| scope),
+        Some(id) => memory.erase(&id, &author(&app)),
+        None => memory.erase_scope(scope, &author(&app)).map(|()| scope),
     };
     let scope = done(&app, "erase", Some(scope), erased)?;
     emit_changed(&app, memory.owner(), scope, None);
@@ -263,7 +297,7 @@ pub fn undo_agent_memory_change<R: Runtime>(
 ) -> Result<(), String> {
     stop_dream(&app);
     let memory = memory(&app, &project, &owner, None)?;
-    let scope = done(&app, "undo", None, memory.undo(&event_id))?;
+    let scope = done(&app, "undo", None, memory.undo(&event_id, present_person(&app)))?;
     emit_changed(&app, memory.owner(), scope, None);
     Ok(())
 }

@@ -19,6 +19,8 @@ pub struct VerifiedIdentity {
     /// The account's email, when GitHub reports one (GTS-FR-16). A private email
     /// comes back `null` from `GET /user`, which is absence, not failure.
     pub email: Option<String>,
+    /// GTS-FR-IPFI: the number of the account. It stays when the login changes.
+    pub account_number: Option<u64>,
     pub scopes: Vec<String>,
 }
 
@@ -35,6 +37,9 @@ pub struct GithubIdentity {
     pub display_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
+    /// GTS-FR-IPFI: the host and the number of the account, `github.com/1234567`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
 }
 
 /// The two outcomes a caller must tell apart (GTS-FR-04): GitHub answered and
@@ -100,6 +105,7 @@ pub(crate) fn verify_at(user_api: &str, secret: &str) -> Result<VerifiedIdentity
     let scopes = response.header("x-oauth-scopes").map(parse_scopes).unwrap_or_default();
 
     let body = response.text().map_err(|e| VerifyError::Unreachable(e.to_string()))?;
+    let account_number = account_number_from_user_payload(body);
     let account = account_from_user_payload(body).ok_or_else(|| {
         VerifyError::Unreachable("GitHub returned an unrecognised response".into())
     })?;
@@ -108,6 +114,7 @@ pub(crate) fn verify_at(user_api: &str, secret: &str) -> Result<VerifiedIdentity
         login: account.login,
         display_name: account.display_name,
         email: account.email,
+        account_number,
         scopes,
     })
 }
@@ -133,6 +140,11 @@ pub fn login_from_user_payload(body: &str) -> Option<String> {
     account_from_user_payload(body).map(|a| a.login)
 }
 
+/// GTS-FR-IPFI: the number of the account in a `GET /user` payload.
+pub fn account_number_from_user_payload(body: &str) -> Option<u64> {
+    serde_json::from_str::<serde_json::Value>(body).ok()?.get("id")?.as_u64()
+}
+
 /// GTS-FR-16: extract the whole describable account — login, display name, email
 /// — from a `GET /user` payload.
 ///
@@ -154,7 +166,12 @@ pub fn account_from_user_payload(body: &str) -> Option<GithubIdentity> {
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
     };
-    Some(GithubIdentity { login, display_name: field("name"), email: field("email") })
+    Some(GithubIdentity {
+        login,
+        display_name: field("name"),
+        email: field("email"),
+        account_id: None,
+    })
 }
 
 /// Split the `x-oauth-scopes` header into its scope list, dropping the empty

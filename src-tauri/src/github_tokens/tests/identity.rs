@@ -7,6 +7,7 @@ use super::*;
 
 // -- resolve_github_identity (GTS-FR-16 / GTS-FR-10) ------------------
 
+// GTS-FR-IPFI too: the account number, which a change of the login does not change.
 #[test]
 fn ts17_resolving_an_identity_returns_the_account_and_never_reads_the_keychain() {
     let Harness { store, tokens, secrets, .. } = harness(FakeVerifier::accepting_account(
@@ -32,6 +33,47 @@ fn ts17_resolving_an_identity_returns_the_account_and_never_reads_the_keychain()
     assert_eq!(identity.login, "raver119");
     assert_eq!(identity.display_name.as_deref(), Some("Demo Author"));
     assert_eq!(identity.email.as_deref(), Some("author@example.com"));
+    assert_eq!(identity.account_id.as_deref(), Some("github.com/7"));
+}
+
+// GTS-FR-UDYC: a record of an earlier build is asked for one time, and one with a
+// number never.
+#[test]
+fn a_record_with_no_account_number_is_asked_for_one_time() {
+    let Harness { store, tokens, .. } =
+        harness(FakeVerifier::accepting("ghp_secret_1234", "raver119", &["repo"]));
+    let added = add_token_impl(&store, &tokens, "work", "ghp_secret_1234", "").unwrap();
+    let ask = || discussion_identity::unnumbered(&store, &tokens, "/dev/acme");
+    assert_eq!(ask(), None, "the number is known");
+
+    let old = GithubTokenRecord { account_number: None, ..added.clone() };
+    store.save_github_token_registry(vec![old]).unwrap();
+    assert_eq!(resolve_github_identity(&store, "/dev/acme").unwrap().account_id, None);
+    assert_eq!((ask(), ask()), (Some(added.id.clone()), None));
+    discussion_identity::read_account_number(&store, &tokens, &added.id).unwrap();
+    let kept = |store: &GlobalSettingsStore| store.load_github_token_registry().unwrap().remove(0);
+    assert_eq!(kept(&store), added, "the number, and nothing else");
+
+    // A failure changes nothing, not even the state of the token.
+    for (name, verifier, code) in [
+        ("refused", FakeVerifier::rejecting(), ERR_INVALID_TOKEN),
+        ("no answer", FakeVerifier::offline(), ERR_GITHUB_UNREACHABLE),
+        (
+            "another login",
+            FakeVerifier::accepting("ghp_secret_1234", "ben", &[]),
+            ERR_IDENTITY_UNRESOLVED,
+        ),
+    ] {
+        let Harness { store, tokens, secrets, .. } = harness(verifier);
+        let old = GithubTokenRecord { account_number: None, ..added.clone() };
+        store.save_github_token_registry(vec![old.clone()]).unwrap();
+        secrets.set(&added.id, "ghp_secret_1234").unwrap();
+        let read = || discussion_identity::read_account_number(&store, &tokens, &added.id);
+        assert_eq!(read().unwrap_err(), code, "{name}");
+        secrets.forget(&added.id);
+        assert_eq!(read().unwrap_err(), ERR_KEYCHAIN_UNAVAILABLE, "{name}");
+        assert_eq!(kept(&store), old, "{name}");
+    }
 }
 
 #[test]
@@ -122,6 +164,8 @@ fn account_payload_parsing_tolerates_the_nullable_fields() {
     assert_eq!(full.login, "raver119");
     assert_eq!(full.display_name.as_deref(), Some("Demo Author"));
     assert_eq!(full.email.as_deref(), Some("a@b.c"));
+    assert_eq!(account_number_from_user_payload(r#"{"login":"a","id":7}"#), Some(7));
+    assert_eq!(account_number_from_user_payload(r#"{"login":"a"}"#), None);
 
     let sparse =
         account_from_user_payload(r#"{"login":"octocat","name":null,"email":null}"#).unwrap();

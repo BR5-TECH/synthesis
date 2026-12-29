@@ -18,7 +18,7 @@ use crate::factory::orchestrator::tests_start_due::ready;
 use crate::implementation_agents::SteeringMode;
 
 fn human() -> Participant {
-    Participant::Human { login: "ada".into(), display_name: None, email: None }
+    Participant::Human { login: "ada".into(), display_name: None, email: None, account_id: None }
 }
 
 fn event_turn(h: &Harness, comment_id: &str) {

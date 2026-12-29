@@ -85,6 +85,8 @@ impl<R: Runtime> SourceProbe for ProjectSources<R> {
             SourceKind::HldFeature => self.hld_feature(of),
             SourceKind::PlanItem => self.plan_item(of),
             SourceKind::Discussion => self.discussion(of),
+            // MEM-FR-ZHQI: no request goes out for a check.
+            SourceKind::Url => Probe::Unknown,
         }
     }
 }
@@ -131,6 +133,8 @@ mod tests {
             assert_eq!(of(kind, "none"), Probe::Gone, "{kind:?}");
         }
         assert_eq!(of(SourceKind::Discussion, "none"), Probe::Gone);
+        // MEM-FR-ZHQI.
+        assert_eq!(of(SourceKind::Url, "https://example.com/a.md"), Probe::Unknown);
         assert_eq!(of(SourceKind::File, "../outside.md"), Probe::Gone);
         // A plan that can not be read says nothing about its items.
         h.write(FLOW, "{");

@@ -101,6 +101,7 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
         outcome: if undoes.is_some() { DecisionOutcome::Undone } else { DecisionOutcome::Done },
         subject: DecisionSubject::project(),
         words: format!("Words {id}"),
+        by: None,
         inbox_id: None,
         discussion_id: comment.map(|_| discussion.id.clone()),
         comment_id: comment.map(str::to_string),

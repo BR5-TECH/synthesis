@@ -33,6 +33,22 @@ dockerfile = "docker/agent-images/claude-code/Dockerfile"
 imageName = "claude-code"
 tag = "latest"
 
+[factory]
+autonomy = "step"
+components = []
+featureMergeRules = []
+limits = []
+maintainerActs = false
+mergeRule = "ask"
+proofOfDelivery = true
+shelf = []
+
+[[factory.itemAutonomy]]
+itemId = "issue-288"
+level = "next_gate"
+
+[factory.roles]
+
 [githubPolling]
 inProgressStatus = "In progress"
 projectNodeId = "PVT_kwDOBGMvbM4Blx47"

@@ -79,6 +79,15 @@ describe("the page of a follow-up", () => {
     const button = screen.queryByTestId("follow-up-primary");
     expect(button?.textContent ?? null).toBe(primary);
     if (button) expect((button as HTMLButtonElement).disabled).toBe(!enabled);
-    if (entry === accepted) expect(names()).not.toContain("Dismiss");
+    if (entry === accepted) expect(names()).not.toContain("Dismiss…");
+  });
+
+  it("DPR-FR-LKQE, DCC-FR-FMRI: Dismiss asks why, and the reason goes with the decision", async () => {
+    show({}, factoryState({ items: [ORIGIN] }));
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss…" }));
+    expect(backend.calls("decide_follow_up")).toEqual([]);
+    await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "We have a cache.");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(backend.calls("decide_follow_up")).toMatchObject([{ decision: "dismiss", decidedAt: { ...AT, reason: "We have a cache." } }]);
   });
 });

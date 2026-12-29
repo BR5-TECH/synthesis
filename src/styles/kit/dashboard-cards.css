@@ -37,6 +37,7 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-done__text b { font-weight: 600; }
 .dash-done time { flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .dash-done__more { padding: 0 14px 10px; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.dash-done__reason { display: block; margin-top: 4px; color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .dash-edits { margin: 8px -14px 0; padding: 0; list-style: none; }
 .dash-card .dash-card__body:has(.dash-edits) { padding-bottom: 0; }
@@ -94,6 +95,24 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-waits__head .fac-inbox__accept { margin-left: auto; }
 .dash-waits__hidden { font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-waits__keys { margin: 14px 8px 0; }
+
+/* INB-FR-CUIJ, INB-FR-DXLC: why the author rejects something. */
+.reject-reason { flex: 1; min-width: 0; font-size: var(--fs-ui-md); }
+.reject-reason__label { display: block; margin: 0 0 var(--sp-1); font-weight: var(--fw-medium); color: var(--fg-1); }
+.reject-reason .input { display: block; box-sizing: border-box; width: 100%; height: auto; padding: var(--sp-2) var(--sp-2-5); font: inherit; resize: vertical; }
+.reject-reason__common { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-1-5) 0 var(--sp-2-5); }
+.reject-reason__chip { padding: 2px var(--sp-2); border: 1px solid var(--border-2); border-radius: var(--r-sm); background: var(--bg-canvas); font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-2); cursor: pointer; }
+.reject-reason__chip:hover { background: var(--bg-hover); color: var(--fg-1); }
+.reject-reason__chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.reject-reason__chip:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.reject-reason__effect, .reject-reason__error { margin: 0 0 var(--sp-2); font-size: var(--fs-ui-sm); line-height: var(--lh-normal); color: var(--fg-2); }
+.reject-reason__error { color: var(--danger); }
+.reject-reason__acts { display: flex; align-items: center; gap: var(--sp-1-5); }
+/* The form stands under the text of its row, and not under the badge. */
+.fac-inbox__group > .reject-reason { flex: none; margin: var(--sp-1) var(--sp-2) var(--sp-2-5); padding: var(--sp-2-5) var(--sp-3) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-panel); }
+.fac-inbox__row .btn { flex: none; padding-inline: var(--sp-1-5); }
+.fac-inbox__reject { margin-right: calc(var(--sp-2) * -1); }
+.fac-inbox__reject:not(:hover, [aria-expanded="true"]) { color: var(--fg-3); }
 
 /* DCC-FR-SJDB: the card itself has the question and the time that is left. */
 .dash-card .graduation__escalation { padding: 0; margin: 0; max-width: none; }

@@ -353,6 +353,19 @@ pub fn accept_inbox_recommendations(
     author(&app, None).accept_inbox(&items)
 }
 
+/// DIB-FR-YYFM: `"reject inbox item (id, basis)"`. No agent tool reaches it
+/// (DIB-FR-GBVX).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn reject_inbox_item(
+    app: AppHandle,
+    id: String,
+    basis: String,
+    decided_at: Option<DecisionContext>,
+) -> Result<(), FactoryError> {
+    author(&app, decided_at).reject_inbox(&id, &basis)
+}
+
 /// DIB-FR-RPGJ: `"list factory inbox"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

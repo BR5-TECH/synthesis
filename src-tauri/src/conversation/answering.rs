@@ -36,6 +36,14 @@ fn wait_with(discussion_id: &str, words: &str) -> bool {
     of_this.len() == 1
 }
 
+/// DCC-FR-BFIX: the words of a decision, with the reason of the author.
+fn told(entry: &DecisionEntry) -> String {
+    match entry.reason_line() {
+        Some(reason) => format!("{}. The reason of the author: \"{reason}\"", entry.words),
+        None => entry.words.clone(),
+    }
+}
+
 /// The words that waited there, which wait no more.
 fn take_waiting(discussion_id: &str) -> Vec<String> {
     let mut waiting = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -103,7 +111,7 @@ pub fn answer_later<R: Runtime>(
     if !wants_answer(entry, discussion) {
         return;
     }
-    if !wait_with(&discussion.id, &entry.words) {
+    if !wait_with(&discussion.id, &told(entry)) {
         return;
     }
     let (app, id) = (app.clone(), discussion.id.clone());

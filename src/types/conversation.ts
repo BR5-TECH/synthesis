@@ -62,6 +62,8 @@ export interface DecisionEntry {
   subject: DecisionSubject;
   /** CTL-FR-WDIJ: one line, made by the core. */
   words: string;
+  /** CTL-FR-YLZL: why the author refused, in their own words. */
+  reason?: string | null;
   /** Who decided. An entry of an earlier build has nobody. */
   by?: Actor | null;
   inboxId?: string | null;
@@ -73,10 +75,16 @@ export interface DecisionEntry {
 
 /** CTL-FR-FCTC: where the author decided. The argument `decidedAt` of each decision command. */
 export interface DecisionContext {
-  discussionId: string;
+  discussionId?: string;
   commentId?: string | null;
   inboxId?: string | null;
+  /** CTL-FR-YLZL: why the author refuses. Absent where the author gave no reason. */
+  reason?: string;
 }
+
+/** CTL-FR-YLZL: the place of a decision with the reason of the author, where there is one. */
+export const withReason = (at: DecisionContext | undefined, reason: string): DecisionContext | undefined =>
+  reason === "" ? at : { ...at, reason };
 
 /** The `decidedAt` argument of a decision command. Absent where the author decided on another surface. */
 export const decidedOn = (decidedAt?: DecisionContext): { decidedAt?: DecisionContext } => (decidedAt ? { decidedAt } : {});

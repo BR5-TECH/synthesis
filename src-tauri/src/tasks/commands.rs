@@ -562,24 +562,30 @@ pub async fn set_task_status<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
-    run_write(app, "set_task_status", move |app| {
-        let root = synthesis_root(&app)?;
-        let _sequence = in_sequence();
-        // DRS-FR-QPSC: a GitHub-shadow task refuses every write with its own
-        // reason, whatever its status — so this guard runs before the lock.
-        require_not_github_shadow(&root, &id)?;
-        // DRS-FR-19 / DRS-FR-20: a task a graduation holds, or has already
-        // graduated, changes in no way — not the record, not the prompt, not a byte
-        // under its folder — and nothing is emitted for a call that landed nowhere.
-        crate::graduation::require_unlocked_task(&app, &id)?;
-        let record = set_task_status_impl(&root, &id, status)?;
-        // DRS-FR-10: archiving moves not one file, so the change is to the record
-        // alone and names no path.
-        announce(&app, TaskChange::record_of(&id));
-        crate::synthesis_store::state::share_task(&app, &id);
-        Ok(record)
-    })
-    .await
+    run_write(app, "set_task_status", move |app| set_status_in_process(&app, &id, status)).await
+}
+
+/// DRS-FR-10, DIB-FR-AHJO: the body of `set_task_status`.
+pub(crate) fn set_status_in_process<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    id: &str,
+    status: TaskStatus,
+) -> Result<TaskRecord, String> {
+    let root = synthesis_root(app)?;
+    let _sequence = in_sequence();
+    // DRS-FR-QPSC: a GitHub-shadow task refuses every write with its own
+    // reason, whatever its status — so this guard runs before the lock.
+    require_not_github_shadow(&root, id)?;
+    // DRS-FR-19 / DRS-FR-20: a task a graduation holds, or has already
+    // graduated, changes in no way — not the record, not the prompt, not a byte
+    // under its folder — and nothing is emitted for a call that landed nowhere.
+    crate::graduation::require_unlocked_task(app, id)?;
+    let record = set_task_status_impl(&root, id, status)?;
+    // DRS-FR-10: archiving moves not one file, so the change is to the record
+    // alone and names no path.
+    announce(app, TaskChange::record_of(id));
+    crate::synthesis_store::state::share_task(app, id);
+    Ok(record)
 }
 
 #[project_scope_macros::project_scoped]

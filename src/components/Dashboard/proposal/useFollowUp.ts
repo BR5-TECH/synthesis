@@ -12,7 +12,7 @@ import { noteFollowUpRead, useFollowUpRead, type ReadText } from "../../../state
 import { splitTyped } from "../../../state/graduation/messages";
 import { clearActError, useActState, runAct, type ActState } from "../../../state/mapPlan/proposalActs";
 import type { FactoryItem, FactoryState, FollowUp, FollowUpDecision, GraduationRun } from "../../../types";
-import type { DecisionContext } from "../../../types/conversation";
+import { withReason, type DecisionContext } from "../../../types/conversation";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { notesRefusal } from "../../GraduationRuns/runNotes";
 
@@ -47,7 +47,8 @@ export interface FollowUpReview {
   /** The plan item of its task, once it exists. */
   item: FactoryItem | null;
   state: ActState;
-  decide: (decision: FollowUpDecision) => void;
+  /** The reason is the one of a dismissal, and can be empty. */
+  decide: (decision: FollowUpDecision, reason?: string) => void;
 }
 
 export function useFollowUp({
@@ -95,9 +96,9 @@ export function useFollowUp({
     noteRead,
     item,
     state,
-    decide: (decision) =>
+    decide: (decision, reason = "") =>
       void runAct(id, decision === "dismiss" ? "reject" : decision === "plan" ? "plan" : "go", {}, () =>
-        api.decideFollowUp(runId, followUpId, decision, at, entry?.revision ?? 0).then(
+        api.decideFollowUp(runId, followUpId, decision, withReason(at, reason), entry?.revision ?? 0).then(
           () => undefined,
           (e: unknown) => {
             // The words are ready, so the shared state shows them as they are.

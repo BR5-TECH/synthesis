@@ -75,6 +75,10 @@ function show(rows: MapPlanRow[], state: FactoryState = factoryState({ items: []
     preview_factory_go: previewOf,
     accept_map_plan_row: accept,
     reject_map_plan_row: decide("rejected"),
+    reject_map_plan_rows: ({ rowKeys }: { rowKeys: string[] }) => {
+      rowKeys.forEach((rowKey) => decide("rejected")({ rowKey }));
+      return held;
+    },
     reopen_map_plan_row: decide("waiting"),
     go_factory: ({ seen }: { seen: { id: string }[] }) => {
       given += 1;
@@ -239,7 +243,7 @@ describe("the decision", () => {
   });
 
   it.each([
-    ["Reject", "reject_map_plan_row", async () => { await press("Reject…"); await press("Reject"); }],
+    ["Reject", "reject_map_plan_rows", async () => { await press("Reject…"); await press("Reject"); }],
     ["Leave out", "reject_map_plan_row", () => press("Leave out Voice providers")],
   ])("DPR-FR-DQSY: a %s that stops offers no Go in its place", async (_, command, act) => {
     show(PACKAGE);
@@ -366,13 +370,17 @@ describe("the decision", () => {
     expect(backend.calls("go_factory")).toEqual([]);
   });
 
-  it("DPR-FR-RVEH: Reject asks what is wrong, and the text goes to the agent after the rows are rejected", async () => {
+  it.each([["Too much.", [["Too much."]]], ["", []]])("DPR-FR-RVEH, INB-FR-CEUV: Reject asks why, rejects the rows as one act with the reason, and tells the agent: '%s'", async (reason, said) => {
     show(PACKAGE);
     await press("Reject…");
-    await userEvent.type(screen.getByRole("textbox", { name: "What is wrong" }), "Too much.");
+    if (reason) await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), reason);
     await press("Reject");
-    await waitFor(() => expect(onSay).toHaveBeenCalledWith("Too much."));
-    expect(held.rows.every((r) => r.state === "rejected")).toBe(true);
+    await waitFor(() => expect(held.rows.every((r) => r.state === "rejected")).toBe(true));
+    await waitFor(() => expect(onSay.mock.calls).toEqual(said));
+    const [call, ...others] = backend.calls("reject_map_plan_rows");
+    expect(others).toEqual([]);
+    expect(call).toMatchObject({ discussionId: THREAD_ID, proposalId: "pp-1", rowKeys: ["f", "t1", "t2"] });
+    expect((call.decidedAt as { reason?: string }).reason).toBe(reason || undefined);
   });
 
   it("DPR-FR-WVMJ: a message about a part of a proposal of another discussion goes there from the page", async () => {

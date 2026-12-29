@@ -285,14 +285,18 @@ fn each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill() {
     assert_eq!(named, used.into_iter().collect::<Vec<_>>());
 }
 
-/// DRM-FR-IUSB: a dream keeps each entry checkable.
+/// DRM-FR-IUSB, DRM-FR-ZUJU: a dream keeps each entry checkable, and learns from the
+/// reason of a refusal and not from its own guess.
 #[test]
-fn the_prompt_of_a_dream_asks_for_sources_and_dates() {
+fn the_prompt_of_a_dream_asks_for_sources_dates_and_reasons() {
     let dream = crate::agent_conversations::dreaming::DREAM_PROMPT_TEMPLATE;
     for needle in [
         "Name the source of a fact in `sources`",
         "Give `check_at` only where the material gives a date",
         "Confirm an entry only after you looked at that",
+        "A decision that the author refused teaches the most where it has a reason",
+        "Do not save the refused thing itself",
+        "do not guess the cause",
     ] {
         assert!(dream.contains(needle), "{needle}");
     }

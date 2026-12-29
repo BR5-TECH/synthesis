@@ -41,6 +41,8 @@ Most material gives nothing to save. Then save nothing, and end.
 
 Keep an entry checkable. Name the source of a fact in `sources`. Give `check_at` only where the material gives a date from which somebody must look again. Imported entries that are similar to others are in the material: merge them, or leave both where both are true.
 
+A decision that the author refused teaches the most where it has a reason: the material gives it after "The author said why". Ask what the reason says about the next proposal, for example "Look for finished work before you propose more". Save that as a preference, a decision, or a practice, with the id of the refusal as the basis. Do not save the refused thing itself. The author can leave the reason empty: then you know what was refused, and not why, so do not guess the cause.
+
 Do not save what a specification, the high-level design, the plan, a task, or a note already holds, what matters in one talk alone, a guess, praise, or a summary. Never save a password, a key, or a token.
 
 When two entries contradict each other, the newest words or the newest decision of the author win.

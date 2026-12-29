@@ -106,6 +106,8 @@ pub struct GoEntry {
     pub without_task: usize,
     /// DIB-FR-LREH: what a package makes. `None` for work of the plan.
     pub makes: Option<PackageKind>,
+    /// INB-FR-PJWW: the number of the ticket that the package takes into the plan.
+    pub ticket: Option<u64>,
 }
 
 /// DIB-FR-HYGC: the request that a request question item is about.
@@ -233,6 +235,8 @@ pub struct PackageFact {
     /// The count of its tasks that are not in the plan.
     pub changes: usize,
     pub makes: Option<PackageKind>,
+    /// INB-FR-PJWW: the number of the ticket that the package takes into the plan.
+    pub ticket: Option<u64>,
 }
 
 /// DIB-FR-OSKZ, DIB-FR-UJNE: a plan proposal of `MPR-map-plan-proposals.md`

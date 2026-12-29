@@ -45,6 +45,7 @@ describe("waitsModel", () => {
     expect(facts({ scope: { kind: "items", itemIds: ["x1"] }, approves: ["x1"] })).toEqual(["1 task to approve"]);
     const scope = { kind: "package", discussionId: "d", proposalId: "p", rowKey: "a" } as const;
     expect(facts({ scope, withoutTask: 1 })).toEqual(["new feature", "1 not in the plan"]);
+    expect(facts({ scope, makes: "task", ticket: 290 })).toEqual(["ticket #290"]);
     expect(goFacts(inboxItem("p", "go"))).toEqual([]);
   });
 

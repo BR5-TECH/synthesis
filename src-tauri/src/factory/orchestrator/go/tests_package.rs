@@ -184,7 +184,7 @@ fn one_go_carries_a_ticket_to_the_queue() {
                 let rows = vec![row("f", RowFields::CreateIssue(fields)), fix];
                 let scope = propose_rows(&h, rows);
                 let shown = seen_now(&h, &fx, &scope);
-                assert_eq!(shown.makes, Some(makes), "{what}");
+                assert_eq!((shown.makes, shown.ticket), (Some(makes), Some(50)), "{what}");
                 let single = makes.is_single();
                 let lines: Vec<&str> = shown.seen.iter().map(|s| s.id.as_str()).collect();
                 assert_eq!(lines, if single { vec!["f"] } else { vec!["f", "a"] }, "{what}");

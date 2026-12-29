@@ -152,6 +152,8 @@ pub struct GoPreview {
     pub plan_revision: String,
     /// What a package makes. `None` for another scope.
     pub makes: Option<PackageKind>,
+    /// BTD-FR-UKLN: the number of the ticket that the package takes into the plan.
+    pub ticket: Option<u64>,
     pub seen: Vec<Seen>,
     pub approves: Vec<String>,
     pub creates: Vec<Creates>,

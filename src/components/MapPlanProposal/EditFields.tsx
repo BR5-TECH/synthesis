@@ -11,6 +11,7 @@ import { isImeComposing } from "../../imeComposition";
 import type { MapPlanRow, PlanCatalog, RowEdits } from "../../types";
 import { editableFields, nowValue, type EditField } from "../../state/mapPlan/edits";
 import { rowTitle } from "../../state/mapPlan/derive";
+import { ticketOf } from "../../state/mapPlan/ticket";
 import { ChangeValue, Value } from "./Fields";
 import { EditedMark, useEdit, type EditContextValue } from "./editContext";
 import { plainValue } from "./words";
@@ -31,7 +32,7 @@ export const FIELD_LABEL: Readonly<Record<EditField, string>> = {
 /** The words that name the row in the accessible name of a control. */
 function rowName(row: MapPlanRow): string {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
-  return row.kind === "new_draft" ? "new task" : "new issue";
+  return row.kind === "new_draft" ? "new task" : ticketOf(row) ? `#${ticketOf(row)!.number}` : "new issue";
 }
 
 const changeOf = (row: MapPlanRow, field: string) =>

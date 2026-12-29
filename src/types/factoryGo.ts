@@ -47,6 +47,8 @@ export type GoLeftOutReason = "shelved" | "no_text" | "delivered_outside" | "fin
 export interface GoPreview {
   /** MPR-FR-SDHR: what a package makes. Null for another scope, and absent from an older backend. */
   makes?: PackageKind | null;
+  /** BTD-FR-UKLN: the ticket that a package takes into the plan. */
+  ticket?: number | null;
   scope: GoScope;
   planRevision: string;
   seen: GoSeen[];

@@ -585,7 +585,7 @@ fn takes_merge_rule<R: Runtime>(
     scope: &super::model::GoScope,
 ) -> Result<bool, FactoryError> {
     Ok(matches!(scope, super::model::GoScope::Feature { .. })
-        || package::made_by(app, snapshot, scope)? == Some(PackageKind::Feature))
+        || package::made_by(app, snapshot, scope)?.0 == Some(PackageKind::Feature))
 }
 
 /// FOR-FR-MPXG: `go_factory(scope, plan_revision, seen, order, hold,

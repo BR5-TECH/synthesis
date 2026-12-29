@@ -146,18 +146,25 @@ pub fn kind_of_row(row: &MapPlanRow, settings: &DeliverySettings) -> Option<Pack
     }
 }
 
-/// What the package of a scope makes, or `None` for another scope.
+/// The number of the ticket that a row takes into the plan.
+pub fn ticket_of_row(row: &MapPlanRow) -> Option<u64> {
+    let RowFields::CreateIssue(fields) = &row.fields else { return None };
+    fields.ticket.as_ref().map(|t| t.number)
+}
+
+/// What the package of a scope makes, and the ticket that it takes, or two `None` for
+/// another scope.
 pub fn made_by<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,
     scope: &GoScope,
-) -> Result<Option<PackageKind>, FactoryError> {
-    let Some((discussion, proposal, row, _)) = parts(scope) else { return Ok(None) };
+) -> Result<(Option<PackageKind>, Option<u64>), FactoryError> {
+    let Some((discussion, proposal, row, _)) = parts(scope) else { return Ok((None, None)) };
     let settings = crate::delivery::source::load_settings(&snapshot.root)
         .map_err(FactoryError::from_delivery)?;
     let proposal = proposal_of(app, discussion, proposal)?;
     let row = proposal.rows.iter().find(|r| r.key == row);
-    Ok(row.and_then(|r| kind_of_row(r, &settings)))
+    Ok((row.and_then(|r| kind_of_row(r, &settings)), row.and_then(ticket_of_row)))
 }
 
 /// The task that an accepted change row made, or `None`.

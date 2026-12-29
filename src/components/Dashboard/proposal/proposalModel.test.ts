@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { factoryState, item } from "../../../test/factoryFixtures";
-import { createMilestoneRow, createRow, modifyRow, proposal, taskRow } from "../../../test/mapPlanFixtures";
+import { createMilestoneRow, createRow, modifyRow, proposal, taskRow, ticketRef } from "../../../test/mapPlanFixtures";
 import type { FactoryState, GoPreview, MapPlanRow, NewTaskFields, OrderRef } from "../../../types";
 import { actOf, actSentence, canLeaveOut, countsOf, headOf, isDecided, leaveOutKeys, partsOf, partState, resultOf, takeBackKeys, whenOf } from "./proposalModel";
 
@@ -35,6 +35,13 @@ describe("the parts", () => {
     expect(headOf(proposal([modifyRow("x", 1, "X", [{ field: "body", before: "a", after: "b" }])]), kindOf).line).toBe("Changes the text.");
     expect(headOf(proposal([...ONE, modifyRow("x", 1, "X", [])]), kindOf).what).toBeNull();
     expect(countsOf(proposal([...ONE, modifyRow("x", 1, "X", [])]), kindOf)).toBe("new feature, 2 tasks, 1 other change");
+  });
+
+  it("DPR-FR-HWSE: a ticket is existing work, also with a Type that the plan does not know", () => {
+    const ticket = createRow("f", "Export hangs", {}, { ticket: ticketRef() });
+    expect(headOf(proposal([ticket, task("t1", "f")]), () => "defect")).toMatchObject({ what: "Existing defect", name: "Export hangs" });
+    expect(countsOf(proposal([ticket, task("t1", "f")]), () => "task")).toBe("existing task, 1 task");
+    expect(headOf(proposal([ticket]), () => null).what).toBe("Existing ticket");
   });
 
   it("DPR-FR-UVNO: a task names the one before it by its number, and by its name in another feature", () => {

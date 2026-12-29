@@ -118,6 +118,7 @@ fn entry(
         starts: ids(&starts),
         without_task: tasks.len(),
         makes: None,
+        ticket: None,
     });
     out.item_id = Some(id);
     Some(out)
@@ -157,6 +158,7 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
                     _ => package.changes,
                 },
                 makes: package.makes,
+                ticket: package.ticket,
             });
             out.push(item);
         }

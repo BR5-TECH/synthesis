@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+
+import { createRow, proposal, ticketRef } from "../../test/mapPlanFixtures";
+import type { CreateIssueFields, TicketRef } from "../../types";
+import { rowRef } from "./derive";
+import { ticketChanges, ticketLine } from "./ticket";
+
+const row = (fields: Partial<CreateIssueFields> = {}, ticket: Partial<TicketRef> = {}) =>
+  createRow("t", fields.title ?? "Export hangs", {}, { body: "It hangs.", type: "Bug", ticket: ticketRef(ticket), ...fields });
+
+describe("a row that takes a ticket", () => {
+  it("MPV-FR-XUMS: it has the number of the ticket, and shows each field that it changes against the ticket", () => {
+    expect(rowRef(row())).toBe("#290");
+    expect(ticketChanges(row())).toEqual([]);
+    // Line endings and the space at the end are no change.
+    expect(ticketChanges(row({ body: "It hangs.\n" }, { body: "It hangs.\r\n" }))).toEqual([]);
+    const changed = row(
+      { title: "The export must end", type: "Task", body: "It must end.", labels: ["docs", "BUG"], parent: { issue: 2 }, hld: ["FA-1"], milestone: { number: 4, title: "M" } },
+      { labels: ["bug"], parent: 1 },
+    );
+    expect(ticketChanges(changed).map((c) => [c.field, c.before, c.after])).toEqual([
+      ["title", "Export hangs", "The export must end"],
+      ["type", "Bug", "Task"],
+      ["milestone", null, { number: 4, title: "M" }],
+      ["parent", { issue: 1 }, { issue: 2 }],
+      ["labels", ["bug"], ["bug", "docs"]],
+      ["hld", [], ["FA-1"]],
+      ["body", "It hangs.", "It must end."],
+    ]);
+    expect(ticketChanges(createRow("n", "New"))).toEqual([]);
+  });
+
+  it.each([
+    ["nothing changes", {}, {}, "github", null],
+    ["the title and the text", { title: "New", body: "New." }, null, "github", { changes: "the title and the text", canKeep: true }],
+    ["the Type alone, which the plan needs", { type: "Task" }, null, "github", { changes: "the Type", canKeep: false }],
+    ["the author keeps the ticket", {}, { title: "New" }, "github", { changes: null, canKeep: true }],
+    ["a Flow plan changes no ticket", { title: "New" }, null, "file", null],
+  ] as const)("DPR-FR-AWMC, DPR-FR-YFJU: %s", (_, shown, agent, source, line) => {
+    expect(ticketLine(proposal([], { source }), row(shown), row(agent ?? shown))).toEqual(line);
+  });
+});

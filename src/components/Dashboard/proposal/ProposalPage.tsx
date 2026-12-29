@@ -10,7 +10,7 @@ import { changedRows, noteRead, useReadTexts, type PartChange } from "../../../s
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryItem, FactoryState } from "../../../types";
 import { ActButtons, ActSentence, DiscussForm, RejectForm } from "./Foot";
-import { canLeaveOut, count, partsOf, textOf, whenOf, type Part } from "./proposalModel";
+import { canLeaveOut, count, kindWord, partsOf, textOf, whatOf, whenOf, type Part } from "./proposalModel";
 import { ProposalPart } from "./ProposalPart";
 import { useProposalReview } from "./useProposalReview";
 
@@ -130,7 +130,7 @@ export function ProposalPage({
               title={rowTitle(p.row)}
             >
               {p.number !== null && <b>{p.number}</b>}
-              <span>{p.number === null && p.level !== "other" ? (p.level === "milestone" ? "Milestone" : "Feature") : rowTitle(p.row)}</span>
+              <span>{p.number === null && p.level !== "other" ? kindWord(whatOf(p.row, proposal, review.kindOf)) : rowTitle(p.row)}</span>
             </button>
           ))}
         </nav>

@@ -81,6 +81,23 @@ export interface CreateIssueFields {
   priority?: "high" | "normal" | "low" | null;
   /** MPR-FR-ZSCK: the HLD feature ids that the item cites. */
   hld?: string[];
+  /** MPR-FR-XTPU: the existing issue that the row takes into the plan, in place of a new one. */
+  ticket?: TicketRef;
+}
+
+/** MPR-FR-XTPU: an issue of the repository as it was at the proposal. */
+export interface TicketRef {
+  number: number;
+  url: string;
+  title: string;
+  body: string;
+  type: string | null;
+  labels: string[];
+  milestone: { number: number; title: string } | null;
+  parent: number | null;
+  hld: string[];
+  updatedAt: string;
+  inPlan: boolean;
 }
 
 /** MPR-FR-GKOL: one changed field, as it was and as it would be. */

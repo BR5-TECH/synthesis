@@ -7,6 +7,7 @@
 import { isRetryable, isTaskRow, notApprovedText, rowOp, rowTitle } from "../../../state/mapPlan/derive";
 import { orderedTaskRows, packageIsOpen, packageOfRow, rowsBefore } from "../../../state/mapPlan/packages";
 import type { FactoryItem, FactoryItemStatus, FactoryState, GoPreview, IssueKind, MapPlanProposal, MapPlanRow, OrderRef, RowChange } from "../../../types";
+import { ticketOf } from "../../../state/mapPlan/ticket";
 import { parseFeatureBody } from "../../Roadmap/featureBody";
 import { acceptedItemId, sourceOf } from "../../Roadmap/roadmapModel";
 
@@ -86,11 +87,17 @@ export function whatOf(row: MapPlanRow, proposal: MapPlanProposal, kindOf: KindO
     case "modify_issue":
       return rowOp(row) === "withdrawn" ? "Item to close" : "Change of a plan item";
     case "create_issue": {
-      const kind = kindOf(row.fields.type ?? null) ?? (orderedTaskRows(proposal, row.key).length > 0 || parseFeatureBody(row.fields.body ?? "").form ? "feature" : null);
+      const named = kindOf(row.fields.type ?? null);
+      // DPR-FR-HWSE: a ticket is there already.
+      if (row.fields.ticket) return named === null ? "Existing ticket" : `Existing ${named}`;
+      const kind = named ?? (orderedTaskRows(proposal, row.key).length > 0 || parseFeatureBody(row.fields.body ?? "").form ? "feature" : null);
       return kind === "feature" ? "New feature" : kind === "defect" ? "New defect" : kind === "epic" ? "New epic" : "New plan item";
     }
   }
 }
+
+/** The kind alone, for a button: `Defect` of `New defect` and of `Existing defect`. */
+export const kindWord = (what: string): string => capital(what.replace(/^(New|Existing) /, ""));
 
 /** The text of a row, as Markdown. Empty where it has none. */
 export function textOf(row: MapPlanRow): string {
@@ -302,10 +309,11 @@ export function actSentence(
   const tasks = going.filter((p) => p.row.kind === "new_draft");
   const milestones = parts.filter((p) => waits(p) && p.row.kind === "create_milestone").length;
   const rest = parts.filter((p) => waits(p) && !going.includes(p) && p.row.kind !== "create_milestone").length;
-  const first = heads[0] ? whatOf(heads[0].row, proposal, kindOf).replace("New ", "") : "feature";
+  const ticket = heads[0] ? ticketOf(heads[0].row) : null;
+  const first = ticket ? `ticket #${ticket.number}` : `the ${heads[0] ? whatOf(heads[0].row, proposal, kindOf).replace("New ", "") : "feature"}`;
   const things = [
     milestones > 0 ? count(milestones, "milestone") : null,
-    heads.length === 1 ? `the ${first}` : heads.length > 1 ? count(heads.length, "feature") : null,
+    heads.length === 1 ? first : heads.length > 1 ? count(heads.length, "feature") : null,
     tasks.length > 0 ? count(tasks.length, "task") : null,
   ].filter((w): w is string => w !== null);
   const startKeys = new Set([

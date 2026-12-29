@@ -345,10 +345,12 @@ export interface InboxGo {
   withoutTask: number;
   /** DIB-FR-LREH: what a package makes. Null for work of the plan, and absent from an older backend. */
   makes?: PackageKind | null;
+  /** INB-FR-PJWW: the ticket that a package takes into the plan. */
+  ticket?: number | null;
 }
 
 /** MPR-FR-SDHR: what a package makes. */
-export type PackageKind = "feature" | "defect";
+export type PackageKind = "feature" | "defect" | "task";
 
 /** DIB-FR-EEKX: the result of one accepted recommendation. */
 export interface AcceptedRecommendation {

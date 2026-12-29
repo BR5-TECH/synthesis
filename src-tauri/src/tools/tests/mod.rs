@@ -13,6 +13,7 @@ use tempfile::TempDir;
 pub(crate) mod document_fixture;
 #[cfg(unix)]
 pub(crate) mod fifo_writer;
+mod index_wait;
 pub(crate) mod plan_fixture;
 
 use super::*;

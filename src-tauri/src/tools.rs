@@ -407,6 +407,62 @@ pub fn require_open_project<'a, R: tauri::Runtime>(
     Ok(indexer)
 }
 
+/// TLC-FR-VAZY: how long a search waits for the first build of its index.
+const INDEX_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// How often such a search looks again.
+const INDEX_LOOK: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// TLC-FR-VAZY.
+pub const INDEX_NOT_READY: ToolRefusal = ToolRefusal::Fixed {
+    kind: FixedKind::Other,
+    message: "The index of this project is not ready yet, so nothing was searched. This does not mean that nothing exists. Call the tool again in a moment.",
+    code: "index_not_ready",
+    retryable: true,
+};
+
+/// TLC-FR-VAZY: wait until `index` of the open project is ready. A build that ended is seen
+/// at once, so a call after the first build waits for nothing.
+pub async fn wait_for_index<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    index: crate::bm25_index::IndexId,
+) -> Result<(), ToolRefusal> {
+    use crate::bm25_index::IndexId;
+    use crate::project_scope::ProjectStores as _;
+    let mut waited = std::time::Duration::ZERO;
+    loop {
+        {
+            let indexer = require_open_project(app)?;
+            // The collection reads its sources before it asks for a pass.
+            let collection = app.try_project_store::<crate::documents::DocumentsCollection>();
+            let reads = index == IndexId::Documents
+                && collection.as_ref().is_some_and(|collection| !collection.has_refreshed());
+            // With no open collection the tool gives its own refusal, and a collection that was
+            // read and holds no document asks for no pass.
+            let documents = collection.as_ref().and_then(|collection| collection.snapshot().ok());
+            let has_none = index == IndexId::Documents
+                && !documents.is_some_and(|found| reads || !found.documents.is_empty());
+            // Read before the state of the index, so a pass that ends between the two is seen.
+            let coming = indexer.pass_is_coming() || reads;
+            if has_none || indexer.is_ready(index) {
+                return Ok(());
+            }
+            if !coming || waited >= INDEX_WAIT {
+                return Err(INDEX_NOT_READY);
+            }
+        }
+        tokio::time::sleep(INDEX_LOOK).await;
+        waited += INDEX_LOOK;
+    }
+}
+
+/// TLC-FR-VAZY: the same wait for the registry of the skills, which the first pass fills.
+pub async fn wait_for_skills<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<(), ToolRefusal> {
+    wait_for_index(app, crate::bm25_index::IndexId::Skills).await
+}
+
 /// The open project's active worktree, governed by the agent session's own
 /// `FsAccess`, or the shared refusal (TLC-FR-13).
 ///

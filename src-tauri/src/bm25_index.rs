@@ -62,10 +62,11 @@ use crate::scanning::ArtifactType;
 // Tuning
 // ---------------------------------------------------------------------------
 
-/// The chunk size ceiling of BMI-FR-06, in characters. No chunk exceeds it, so
-/// no file — however large, however free of headings — is ever indexed as one
-/// unbounded document.
-pub const MAX_CHUNK_CHARS: usize = 4_000;
+/// The chunk size ceiling of BMI-FR-06, in estimated tokens (BMI-FR-MXUD). No chunk
+/// exceeds it, so no file is ever indexed as one unbounded document. The estimate is at
+/// most one fifth too low, so a chunk stays below the 512 tokens that an embedding model
+/// reads (EMB-FR-OJRK).
+pub const MAX_CHUNK_TOKENS: usize = 400;
 
 /// The per-file size ceiling of BMI-FR-09. A file above it contributes no
 /// chunks and is skipped with a `WARN`, exactly as a file that does not decode
@@ -235,18 +236,6 @@ pub fn parse_chunk_id(id: &str) -> Option<(&str, u32)> {
     Some((path, ordinal.parse().ok()?))
 }
 
-/// BMI-FR-05 / BMI-FR-06 / BMI-FR-FGGU: the chunks of one file's text, cut by
-/// the rule a pass uses for it. `plain_text` selects the blank-line rule of a
-/// `text` or `pdf` document. The vector index cuts the files it reads from Git
-/// with this function, so its chunks and their IDs equal the indexed ones.
-pub fn chunk_file_text(text: &str, plain_text: bool) -> Vec<String> {
-    if plain_text {
-        documents::chunk_plain_text(text)
-    } else {
-        chunk_text(text)
-    }
-}
-
 /// The file a chunk belongs to — a [`ChunkKey`] without its ordinal.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileRef {
@@ -326,7 +315,7 @@ pub struct ChunkHit {
 // The index set
 // ---------------------------------------------------------------------------
 
-type Engine = SearchEngine<ChunkKey>;
+type Engine = SearchEngine<ChunkKey, u32, tokenizer::Words>;
 
 /// What one file contributed to an index, so a later pass can tell whether it
 /// still agrees with disk and can remove exactly what it added.
@@ -523,9 +512,8 @@ pub struct SourceFile {
     /// `Ok(text)` to index it, `Err(reason)` to skip it with a `WARN`
     /// (BMI-FR-09).
     pub text: Result<String, String>,
-    /// BMI-FR-FGGU: split at blank lines only, and never at a heading. A `text`
-    /// or `pdf` document is plain text, so a `#` line in it is not a section.
-    pub plain_text: bool,
+    /// BMI-FR-FGGU: how the text is divided.
+    pub cut: Cut,
     /// BMI-FR-MWFJ: the `revision` of a document. When it equals the revision
     /// the index holds for the file, the file keeps its chunks and `text` is not
     /// looked at. `None` for every source that is not a document.
@@ -562,11 +550,13 @@ struct Published {
     /// Bumped on every mount and teardown.
     generation: u64,
     set: Arc<IndexSet>,
+    /// BMI-FR-XJZR: what the passes since the mount covered.
+    built: PassScope,
 }
 
 impl Default for Published {
     fn default() -> Self {
-        Published { generation: 0, set: Arc::new(IndexSet::default()) }
+        Published { generation: 0, set: Arc::new(IndexSet::default()), built: PassScope::default() }
     }
 }
 
@@ -624,13 +614,36 @@ impl Bm25Indexer {
 
     /// Publish `next` only if the mounted root has not moved since `generation`
     /// was taken. Returns whether it was published (BMI-FR-25).
-    fn publish_if_current(&self, next: IndexSet, generation: u64) -> bool {
+    fn publish_if_current(&self, next: IndexSet, scope: PassScope, generation: u64) -> bool {
         let mut published = self.published();
         if published.generation != generation {
             return false;
         }
         published.set = Arc::new(next);
+        published.built = published.built.merge(scope);
         true
+    }
+
+    /// BMI-FR-XJZR: whether a pass since the mount built `index`.
+    pub(crate) fn is_ready(&self, index: IndexId) -> bool {
+        let published = self.published();
+        match index {
+            // The first pass covers every index, and each pass covers the skills.
+            IndexId::Skills => !published.built.is_empty(),
+            IndexId::Documents => published.built.documents && published.set.documents_fed,
+            _ => published.built.covers(index),
+        }
+    }
+
+    /// As [`request_pass`] leaves it, with no thread.
+    #[cfg(test)]
+    pub(crate) fn schedule_for_test(&self) {
+        self.schedule().scheduled = true;
+    }
+
+    /// Whether a pass runs, or waits to run.
+    pub(crate) fn pass_is_coming(&self) -> bool {
+        self.schedule().scheduled
     }
 
     /// Discard the indexes and move to a new generation, abandoning any pass
@@ -638,6 +651,7 @@ impl Bm25Indexer {
     fn reset(&self) {
         let mut published = self.published();
         published.generation += 1;
+        published.built = PassScope::default();
         published.set = Arc::new(IndexSet::default());
     }
 
@@ -651,6 +665,7 @@ impl Bm25Indexer {
     fn reset_keeping_documents(&self) {
         let mut published = self.published();
         published.generation += 1;
+        published.built = PassScope::default();
         let (sources, skills) = sources::builtin_skill_sources();
         let scope = PassScope { artifacts: false, tasks: false, notes: false, documents: false };
         let (mut next, _) = reconcile::reconcile(
@@ -885,7 +900,7 @@ impl Bm25Indexer {
         // describes a checkout the application is no longer reading. The check
         // and the swap are one critical section, so a teardown cannot land
         // between them and be overwritten by the snapshot it was discarding.
-        if !self.publish_if_current(next, generation) {
+        if !self.publish_if_current(next, scope, generation) {
             progress::terminate_and_publish(app, &registry, operation, OperationState::Cancelled);
             return None;
         }
@@ -918,8 +933,10 @@ mod reconcile;
 mod retrieval;
 mod scheduling;
 mod sources;
+mod tokenizer;
+mod units;
 
-pub use chunking::{chunk_text, detect_file_language};
+pub use chunking::{chunk_text, detect_file_language, Cut};
 pub use reconcile::reconcile;
 pub use retrieval::{search, search_snapshot};
 pub use scheduling::{
@@ -929,7 +946,6 @@ pub use scheduling::{
 
 #[cfg(test)]
 use crate::scanning::CandidateStore;
-use chunking::bound_to_blocks;
 #[cfg(test)]
 use sources::read_bounded;
 use sources::{collect_sources, log_skill_exclusions};

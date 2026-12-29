@@ -107,6 +107,7 @@ static DST_BOUND_BUFFER: LogBuffer = LogBuffer::new();
 #[test]
 fn logs_a_bounded_query() {
     let fixture = TaskFixture::new();
+    fixture.reindex();
     DST_BOUND_BUFFER.clear();
     let query = "sarcophagus ".repeat(2000);
 

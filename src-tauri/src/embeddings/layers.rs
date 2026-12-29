@@ -4,7 +4,7 @@
 //! The working copy's chunks come from the published BM25 snapshot, so they
 //! are cut by the same rules and named by the same chunk IDs. The root layer's
 //! chunks are read from the Git objects of the root tip and cut by the same
-//! function (`bm25_index::chunk_file_text`).
+//! function (`bm25_index::chunk_text`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -217,7 +217,7 @@ pub fn root_chunks(repo: &Repository, tip: &str, prefix: &str) -> Result<RootRea
             out.skipped.push((rel.clone(), "too large or not UTF-8"));
             continue;
         };
-        for (ordinal, chunk) in bm25_index::chunk_file_text(&text, false).into_iter().enumerate() {
+        for (ordinal, chunk) in bm25_index::chunk_text(&text).into_iter().enumerate() {
             let id = bm25_index::chunk_id(rel, ordinal as u32);
             out.chunks.insert(id, Chunk { hash: hash_text(&chunk), text: chunk });
         }

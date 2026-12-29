@@ -100,15 +100,15 @@ fn documents_that_left_or_became_unavailable_are_omitted() {
 // characters with an ellipsis, and a PDF's snippet is its extracted text.
 #[test]
 fn a_snippet_is_bounded_and_a_pdf_snippet_is_extracted_text() {
-    let long = "tapir ".repeat(120);
+    let long = "tapir ".repeat(400);
     assert_eq!(snippet_of("short"), "short");
     let cut = snippet_of(&long);
-    assert_eq!(cut.chars().count(), SNIPPET_LIMIT);
+    assert_eq!(cut.chars().count(), 2_000);
     assert!(cut.ends_with('…'));
     // A multibyte text is cut on a character boundary and never panics.
-    let multibyte = "é".repeat(2000);
+    let multibyte = "é".repeat(3000);
     let cut = snippet_of(&multibyte);
-    assert_eq!(cut.chars().count(), SNIPPET_LIMIT);
+    assert_eq!(cut.chars().count(), 2_000);
     assert!(cut.ends_with('…'));
 
     let fixture = DocFixture::new();
@@ -117,12 +117,12 @@ fn a_snippet_is_bounded_and_a_pdf_snippet_is_extracted_text() {
     let matches = search(&fixture, "quokka smiles", None);
     assert_eq!(matches.len(), 1);
     assert_eq!(matches[0].format, "pdf");
-    assert_eq!(matches[0].snippet, "Quokka smiles are famous worldwide.");
+    assert_eq!(matches[0].snippet, "paper.pdf › page 1\n\nQuokka smiles are famous worldwide.");
 
     fixture.write("refs/big.md", &long.repeat(5));
     fixture.sync();
     let matches = search(&fixture, "tapir", None);
-    assert!(matches[0].snippet.chars().count() <= SNIPPET_LIMIT);
+    assert!(matches[0].snippet.chars().count() <= 2_000);
 }
 
 // SDT-FR-YEPA: no match, and a project with no selected document, are successes
@@ -130,6 +130,7 @@ fn a_snippet_is_bounded_and_a_pdf_snippet_is_extracted_text() {
 #[test]
 fn nothing_matching_is_an_empty_success() {
     let fixture = DocFixture::new();
+    fixture.sync();
     assert!(search(&fixture, "anything at all", None).is_empty());
     fixture.write("refs/a.md", "Dugong grazes on seagrass.");
     fixture.select(SourceKind::Folder, "refs");

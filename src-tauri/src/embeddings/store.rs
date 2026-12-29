@@ -18,8 +18,9 @@ pub const STORE_FILE: &str = "embeddings.sqlite";
 
 /// EMB-FR-UJLS: the schema version of this build. A store with another version
 /// is stale and is built again. EMB-FR-QQER: a change of the model prefixes
-/// (`catalog::prefixes_for`) changes this version too.
-pub const SCHEMA_VERSION: &str = "2";
+/// (`catalog::prefixes_for`) or of the rules that divide a text into chunks changes this
+/// version too, because the root layer keeps its chunks while its commit stays.
+pub const SCHEMA_VERSION: &str = "3";
 
 /// EMB-FR-RFBJ: how long an open waits for another process before the store is
 /// unavailable for that attempt.

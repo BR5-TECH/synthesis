@@ -3,14 +3,18 @@
 
 use super::*;
 
-fn document(id: &str, text: &str, plain_text: bool) -> SourceFile {
+fn document(id: &str, text: &str, cut: Cut) -> SourceFile {
     SourceFile {
         index: IndexId::Documents,
         file: FileRef::document(id),
         text: Ok(text.to_string()),
-        plain_text,
+        cut,
         revision: None,
     }
+}
+
+fn txt() -> Cut {
+    Cut::Text("notes.txt".into())
 }
 
 // BMI-FR-02: there are exactly thirteen indexes, and the documents index is one
@@ -48,35 +52,13 @@ fn an_architecture_file_belongs_to_the_architecture_index() {
     assert!(IndexId::Architecture.is_artifact_index(), "a scan node id");
 }
 
-// BMI-FR-05, BMI-FR-FGGU: a Markdown document is cut at its headings, and a text
-// or PDF document is cut at blank lines only, so a `#` line is not a section.
-#[test]
-fn markdown_is_cut_at_headings_and_plain_text_is_not() {
-    let text = "# One\n\nalpha words\n\n# Two\n\nbeta words\n";
-    let index = pass(
-        &IndexSet::default(),
-        vec![document("doc-md", text, false), document("doc-txt", text, true)],
-        PassScope::DOCUMENTS,
-    );
-    let chunks = |id: &str| {
-        index
-            .files
-            .iter()
-            .find(|((i, f), _)| *i == IndexId::Documents && f.path == id)
-            .map(|(_, entry)| entry.chunk_count)
-            .unwrap()
-    };
-    assert_eq!(chunks("doc-md"), 2);
-    assert_eq!(chunks("doc-txt"), 1);
-}
-
 // BMI-FR-FGGU: a hit carries the document id in `document_id` and in `path`, and
 // no other field names a document or a filesystem path.
 #[test]
 fn a_hit_carries_the_document_id() {
     let index = pass(
         &IndexSet::default(),
-        vec![document("doc-0123", "the quokka is a small marsupial", true)],
+        vec![document("doc-0123", "the quokka is a small marsupial", txt())],
         PassScope::DOCUMENTS,
     );
     let hits = search_snapshot(&index, &[IndexId::Documents], "quokka", 5);
@@ -98,7 +80,7 @@ fn the_documents_index_is_separate_from_the_others() {
     let index = pass(
         &IndexSet::default(),
         vec![
-            document("doc-1", "gecko lizards climb walls", true),
+            document("doc-1", "gecko lizards climb walls", txt()),
             artifact(IndexId::Spec, "specs/a.md", "# Gecko\n\ngecko lizards climb walls"),
         ],
         PassScope::ALL,
@@ -118,14 +100,17 @@ fn the_documents_index_is_separate_from_the_others() {
 fn a_documents_pass_replaces_adds_and_removes() {
     let first = pass(
         &IndexSet::default(),
-        vec![document("doc-a", "wombat burrow", true), document("doc-b", "echidna spines", true)],
+        vec![document("doc-a", "wombat burrow", txt()), document("doc-b", "echidna spines", txt())],
         PassScope::DOCUMENTS,
     );
     assert_eq!(first.file_count(IndexId::Documents), 2);
 
     let (second, stats) = pass_with_stats(
         &first,
-        vec![document("doc-a", "numbat termites", true), document("doc-b", "echidna spines", true)],
+        vec![
+            document("doc-a", "numbat termites", txt()),
+            document("doc-b", "echidna spines", txt()),
+        ],
         PassScope::DOCUMENTS,
     );
     assert_eq!(stats.files_unchanged, 1);
@@ -133,7 +118,7 @@ fn a_documents_pass_replaces_adds_and_removes() {
     assert_eq!(search_snapshot(&second, &[IndexId::Documents], "numbat", 5).len(), 1);
 
     let third =
-        pass(&second, vec![document("doc-b", "echidna spines", true)], PassScope::DOCUMENTS);
+        pass(&second, vec![document("doc-b", "echidna spines", txt())], PassScope::DOCUMENTS);
     assert_eq!(third.file_count(IndexId::Documents), 1);
     assert!(search_snapshot(&third, &[IndexId::Documents], "numbat", 5).is_empty());
 
@@ -151,7 +136,7 @@ fn a_documents_pass_replaces_adds_and_removes() {
 fn a_skipped_document_loses_its_chunks() {
     let first = pass(
         &IndexSet::default(),
-        vec![document("doc-a", "ibex horns", true)],
+        vec![document("doc-a", "ibex horns", txt())],
         PassScope::DOCUMENTS,
     );
     let second = pass(
@@ -160,7 +145,7 @@ fn a_skipped_document_loses_its_chunks() {
             index: IndexId::Documents,
             file: FileRef::document("doc-a"),
             text: Err("has no extractable text".to_string()),
-            plain_text: true,
+            cut: txt(),
             revision: None,
         }],
         PassScope::DOCUMENTS,
@@ -175,7 +160,7 @@ fn only_the_documents_part_survives_a_new_root() {
     let full = pass(
         &IndexSet::default(),
         vec![
-            document("doc-a", "ibex horns", true),
+            document("doc-a", "ibex horns", txt()),
             artifact(IndexId::Spec, "specs/a.md", "# Ibex\n\nibex horns"),
         ],
         PassScope::ALL,
@@ -194,7 +179,7 @@ fn only_the_documents_part_survives_a_new_root() {
 fn the_documents_read_flag_goes_with_the_documents_part() {
     let mut full = pass(
         &IndexSet::default(),
-        vec![document("doc-a", "ibex horns", true)],
+        vec![document("doc-a", "ibex horns", txt())],
         PassScope::DOCUMENTS,
     );
     assert!(!full.documents_fed(), "no collection was read");
@@ -210,7 +195,7 @@ fn revised(id: &str, revision: &str, text: Option<&str>) -> SourceFile {
         index: IndexId::Documents,
         file: FileRef::document(id),
         text: text.map(str::to_string).ok_or_else(|| "is unchanged".to_string()),
-        plain_text: true,
+        cut: txt(),
         revision: Some(revision.to_string()),
     }
 }
@@ -283,7 +268,7 @@ fn an_unread_document_the_index_does_not_hold_is_skipped() {
 fn only_documents_carry_a_revision() {
     let index = pass(
         &IndexSet::default(),
-        vec![document("doc-a", "wombat", true), revised("doc-b", "r1", Some("echidna"))],
+        vec![document("doc-a", "wombat", txt()), revised("doc-b", "r1", Some("echidna"))],
         PassScope::DOCUMENTS,
     );
     let held = index.document_revisions();

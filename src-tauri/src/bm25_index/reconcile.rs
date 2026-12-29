@@ -5,10 +5,9 @@ use std::sync::Arc;
 
 use bm25::{Document, Language, SearchEngineBuilder};
 
-use super::chunking::{chunk_text, detect_file_language, language_key};
-use super::{
-    documents, ChunkKey, FileEntry, FileRef, IndexId, IndexSet, PassScope, PassStats, SourceFile,
-};
+use super::chunking::{chunk_file, detect_file_language, language_key, without_embedded_data};
+use super::tokenizer::Words;
+use super::{ChunkKey, FileEntry, FileRef, IndexId, IndexSet, PassScope, PassStats, SourceFile};
 
 /// Reconcile `previous` against the files that ought to be indexed, returning
 /// the next snapshot.
@@ -82,14 +81,12 @@ pub fn reconcile(
             drop_file(&mut next, &mut working, &key);
         }
 
-        let language = detect_file_language(&text);
+        let language = detect_file_language(&without_embedded_data(&text));
         // BMI-FR-05: the nine file-backed indexes split a file into chunks; the
         // `skills` index takes its document whole, since a descriptor has no
         // sections to cut at and its ordinal is always 0.
-        let chunks = if source.plain_text {
-            documents::chunk_plain_text(&text)
-        } else if source.index.splits_into_chunks() {
-            chunk_text(&text)
+        let chunks = if source.index.splits_into_chunks() {
+            chunk_file(&text, &source.cut)
         } else if text.trim().is_empty() {
             Vec::new()
         } else {
@@ -194,7 +191,9 @@ fn rebuild_shards(set: &mut IndexSet, working: BTreeMap<(IndexId, &'static str),
         // same sequence however the pass arrived at it (BMI-FR-27).
         let docs: Vec<Document<ChunkKey>> =
             shard.documents.into_iter().map(|(id, contents)| Document::new(id, contents)).collect();
-        let engine = SearchEngineBuilder::<ChunkKey>::with_documents(shard.language, docs).build();
+        let engine =
+            SearchEngineBuilder::with_tokenizer_and_documents(Words::of(shard.language), docs)
+                .build();
         set.shards.insert(shard_key, Arc::new(engine));
     }
 }

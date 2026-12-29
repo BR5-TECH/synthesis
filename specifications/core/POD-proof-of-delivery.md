@@ -16,7 +16,7 @@ The backend step that shows the author what a run changed and how the product be
 6. **POD-FR-OEND** The built-in skill `proof-of-delivery` tells the agent to write one HTML page for a person who uses the product and does not read code. The page has these parts, in this order: a headline that says what is different now, a short summary, the before and after, the other effects that a person notices, and what a person must know (what is not done, what is not proven, and the result of the review). These limits are instructions of the skill alone: the host checks none of them.
    - The before and after holds one visual comparison for each important change, at most 4, and at least 1. The kind of change decides the picture: screenshots for a screen, two flowcharts for a process, two sequence diagrams for an exchange between parties, and a table of situations for a rule. A change that no user sees gets one picture of what is better, and the page says that no user sees a difference.
    - The page holds no diff, no code, no text of a specification, no requirement id, no commit id, no file name, and no name of a function or an event.
-   - The page has at most 500 words, so a person reads it in 2 to 3 minutes.
+   - The page has at most 1500 words, so a person reads it in 5 to 7 minutes.
    - The page holds at most 6 screenshots, each inlined as a data URL. Where the agent can take no screenshot of a changed screen, it draws the screen, and the caption says that the picture is a drawing.
    - The page loads no script and refers to no other file and no network address.
    - The agent renders the finished page, looks at it, and corrects what is not readable.

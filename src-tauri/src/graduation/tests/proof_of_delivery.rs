@@ -128,7 +128,7 @@ fn a_ready_run_stores_the_proof_beside_its_task() {
     assert_eq!(context["review"][0]["verdict"], "ready");
     let skill = context["skill"].as_str().unwrap();
     assert!(skill.contains("name: proof-of-delivery"));
-    assert!(skill.contains("at most 500 words") && skill.contains("At most 6 on the page"));
+    assert!(skill.contains("at most 1500 words") && skill.contains("At most 6 on the page"));
     // POD-FR-WEUD: the turn is told that it can run the product, and where its files go.
     assert!(turn.instruction.contains("outside the working copy"));
     // GOB contract surface: the run ends at `done`.

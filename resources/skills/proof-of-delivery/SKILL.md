@@ -5,7 +5,7 @@ description: Write the proof of delivery of finished work - one self-contained H
 
 # Proof of delivery
 
-The proof of delivery shows what a piece of work changed. The reader uses the product and does not read code. After 2 minutes with the page, the reader can say to another person: "Before, this happened. Now, that happens."
+The proof of delivery shows what a piece of work changed. The reader uses the product and does not read code. After the page, the reader can say to another person: "Before, this happened. Now, that happens."
 
 The pictures carry the page. The text explains the pictures. The reader has a separate view for the changed code, so the page holds none of it.
 
@@ -27,10 +27,10 @@ Put these parts on the page, in this order:
 1. **Headline.** One sentence that says what is different now. "New AI models appear by themselves after a restart", not "Proof of delivery: model list refresh".
 2. **Summary.** 2 or 3 sentences: the problem before, and what happens now.
 3. **Before and after.** The main part. For each selected change: a short title, one sentence that says when this happens in daily use, and the comparison. Before is on the left, now is on the right.
-4. **What you will notice.** At most 3 short points: the other effects that a person meets in daily use. Leave out rare cases.
-5. **Good to know.** At most 4 short points: what was not done, what nobody tried in real use, what the reader must do or watch, and the result of the review. Give the limits honestly and in plain words. Leave out each point that has no effect for the reader, such as a check that did not run in your environment, or the way you took the pictures.
+4. **What you will notice.** At most 6 short points: the other effects that a person meets in daily use. Leave out rare cases.
+5. **Good to know.** At most 6 short points: what was not done, what nobody tried in real use, what the reader must do or watch, and the result of the review. Give the limits honestly and in plain words. Leave out each point that has no effect for the reader, such as a check that did not run in your environment, or the way you took the pictures.
 
-Write at most 500 words on the whole page, the labels in the pictures included. A person reads it in 2 to 3 minutes.
+Write at most 1500 words on the whole page, the labels in the pictures included. A person reads it in 5 to 7 minutes. This is a limit and not a goal: a small change needs a short page. Use the room of a large change to explain its situations and its effects, and not to add technical detail. The headline, the summary, and the first comparison alone tell the reader what changed.
 
 ## Select the picture
 

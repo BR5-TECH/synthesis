@@ -2,7 +2,9 @@
 //! adapter does with its file.
 
 mod dreams;
+mod importing;
 mod owner;
+mod people;
 mod recall_set;
 
 use std::collections::HashMap;
@@ -15,6 +17,7 @@ use super::model::*;
 use super::ports::*;
 use super::sqlite::{Embedder, SqliteStore, FILE};
 use super::store_contract_tests::{entry, me, someone_else};
+use crate::actors::ActorKind;
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -41,8 +44,14 @@ impl Evidence for FakeEvidence {
         known.then(|| Said {
             at: if later { "2999-01-01T00:00:00Z" } else { "2026-01-01T00:00:00Z" }.into(),
             discussion_id: place.then(|| "d1".to_string()),
+            person: place.then(|| person("ann", "github.com/1")),
+            comment_id: place.then(|| "c1".to_string()),
         })
     }
+}
+
+pub(super) fn person(name: &str, id: &str) -> Actor {
+    Actor { kind: ActorKind::Person, id: id.into(), name: name.into(), model: None, claimed: false }
 }
 
 struct World {
@@ -65,6 +74,7 @@ fn world() -> World {
             project: Ok(project.clone()),
             sources: sources.clone(),
             evidence: Some(evidence.clone()),
+            present: None,
             clock: Arc::new(move || clock.load(Ordering::SeqCst)),
             writes: Arc::default(),
         },
@@ -73,7 +83,15 @@ fn world() -> World {
 }
 
 fn draft(kind: Kind, title: &str, body: &str) -> Draft {
-    Draft { kind, title: title.into(), body: body.into(), sources: Vec::new(), expires_at: None }
+    Draft {
+        kind,
+        title: title.into(),
+        body: body.into(),
+        sources: Vec::new(),
+        expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
+    }
 }
 
 fn agent() -> Writer {
@@ -245,7 +263,7 @@ fn an_erase_takes_the_earlier_forms_of_the_entry_with_it() {
     // MEM-FR-LLCU: an erase has no undo.
     let erased = w.last_event();
     assert_eq!((erased.change, erased.undoable), (ChangeKind::Erased, false));
-    assert_eq!(w.memory.undo(&erased.id).unwrap_err(), MemoryError::UndoNotPossible);
+    assert_eq!(w.memory.undo(&erased.id, None).unwrap_err(), MemoryError::UndoNotPossible);
 }
 
 // MEM-FR-LLCU, MEM-FR-LMVB, MEM-FR-HKGQ.
@@ -260,9 +278,9 @@ fn an_undo_reverses_the_last_change_of_an_entry_and_no_earlier_one() {
     let body = Some("Payments use Stripe and PayPal.".to_string());
     w.memory.revise(&old.id, Revision { body, ..Revision::default() }, &agent()).unwrap();
     let revised = w.last_event();
-    assert_eq!(w.memory.undo(&added.id).unwrap_err(), MemoryError::UndoNotPossible);
+    assert_eq!(w.memory.undo(&added.id, None).unwrap_err(), MemoryError::UndoNotPossible);
     w.memory.pin(&old.id, true).unwrap();
-    w.memory.undo(&revised.id).unwrap();
+    w.memory.undo(&revised.id, None).unwrap();
     let back = w.project.get(&me(), &old.id).unwrap().unwrap();
     assert_eq!((back.body.as_str(), back.pinned), ("Payments use Stripe.", true));
     // MMU-FR-PTPH: the undo is no change of its own. It marks the one it reversed.
@@ -273,7 +291,7 @@ fn an_undo_reverses_the_last_change_of_an_entry_and_no_earlier_one() {
     w.memory.retire(&old.id, RetireReason::Outdated, &agent()).unwrap();
     let retired = w.last_event();
     assert_eq!((retired.change, retired.undone), (ChangeKind::Retired, false));
-    w.memory.undo(&retired.id).unwrap();
+    w.memory.undo(&retired.id, None).unwrap();
     assert_eq!(w.status(&old.id), Some(Status::Active));
 
     // To take back a new entry brings back the one that it replaced.
@@ -281,14 +299,14 @@ fn an_undo_reverses_the_last_change_of_an_entry_and_no_earlier_one() {
     let Remembered::Added(new) = w.save(new, std::slice::from_ref(&old.id), &[]) else { panic!() };
     let added = w.last_event();
     assert_eq!((added.change, &added.entry_id), (ChangeKind::Added, &new.id));
-    w.memory.undo(&added.id).unwrap();
+    w.memory.undo(&added.id, None).unwrap();
     assert_eq!((w.status(&new.id), w.status(&old.id)), (None, Some(Status::Active)));
 
     w.memory.retire(&old.id, RetireReason::Wrong, &agent()).unwrap();
     let late = w.last_event();
     w.pass(91);
-    assert_eq!(w.memory.undo(&late.id).unwrap_err(), MemoryError::UndoNotPossible);
-    assert_eq!(w.memory.undo("x").unwrap_err(), MemoryError::NotFound);
+    assert_eq!(w.memory.undo(&late.id, None).unwrap_err(), MemoryError::UndoNotPossible);
+    assert_eq!(w.memory.undo("x", None).unwrap_err(), MemoryError::NotFound);
 }
 
 // MEM-FR-NSWJ, MEM-FR-JVIH, MEM-FR-PIPK.
@@ -319,7 +337,7 @@ fn an_entry_whose_source_changed_is_marked_until_it_is_confirmed() {
     let expected =
         [("a.md".to_string(), SourceState::Changed), ("b.md".to_string(), SourceState::Gone)];
     assert_eq!(marks(), expected);
-    let confirmed = w.memory.confirm(&saved.id, &agent()).unwrap();
+    let confirmed = w.memory.confirm(&saved.id, None, &agent()).unwrap();
     assert_eq!(confirmed.sources.len(), 1, "a source that is gone leaves the entry");
     assert!(marks().is_empty());
     // Each project reads an entry about the author, and a source is of one project.
@@ -455,7 +473,7 @@ fn a_turn_that_may_not_write_and_a_memory_that_is_off_change_nothing() {
             memory.remember(Scope::Project, new, &[], &[], writer).map(|_| ()),
             memory.revise(&kept.id, Revision::default(), writer).map(|_| ()),
             memory.retire(&kept.id, RetireReason::Wrong, writer).map(|_| ()),
-            memory.confirm(&kept.id, writer).map(|_| ()),
+            memory.confirm(&kept.id, None, writer).map(|_| ()),
             memory.erase(&kept.id, writer).map(|_| ()),
         ];
         for refused in refusals {
@@ -481,6 +499,7 @@ fn a_store_that_is_not_available_leaves_the_other_scope() {
             project: Ok(w.project.clone()),
             sources: w.sources.clone(),
             evidence: None,
+            present: None,
             clock: Arc::new(|| 1_800_000_000),
             writes: Arc::default(),
         },
@@ -515,6 +534,8 @@ fn an_erased_text_is_not_in_the_file() {
     apply(&store, vec![Write::put(secret)]);
     let held = store.get(&me(), "a").unwrap().unwrap();
     let event = Event {
+        actor: None,
+        import_id: None,
         id: "e1".into(),
         at: held.updated_at.clone(),
         change: ChangeKind::Revised,

@@ -60,6 +60,7 @@ impl AgentMemory {
         }
     }
 
+    /// DRM-FR-EEUX: nobody can tell if a web page exists, so it is no evidence.
     fn exists(&self, source: &Source) -> bool {
         self.parts().is_ok_and(|parts| matches!(parts.sources.probe(source), Probe::Is(_)))
     }
@@ -80,7 +81,9 @@ impl AgentMemory {
             ));
         }
         if writer.cause != Cause::Dream {
-            return Ok(());
+            // MEM-FR-WSUU: a turn needs no basis, and a false one is refused.
+            let named = writer.basis.as_ref().filter(|_| writer.cause == Cause::Agent);
+            return named.map_or(Ok(()), |basis| self.proves(basis));
         }
         let basis = self.why(writer)?;
         let is_rule =

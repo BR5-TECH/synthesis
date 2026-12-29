@@ -85,6 +85,8 @@ impl<R: Runtime> SourceProbe for ProjectSources<R> {
             SourceKind::HldFeature => self.hld_feature(of),
             SourceKind::PlanItem => self.plan_item(of),
             SourceKind::Discussion => self.discussion(of),
+            // MEM-FR-ZHQI: no request goes out for a check.
+            SourceKind::Url => Probe::Unknown,
         }
     }
 }

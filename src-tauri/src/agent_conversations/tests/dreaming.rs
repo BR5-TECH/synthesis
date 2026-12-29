@@ -475,6 +475,8 @@ fn a_change_of_the_memory_by_the_author_stops_a_dream() {
         body: "B".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     let (scope, id) = (Scope::Author, || "x".to_string());
     type Command<'a> = Box<dyn Fn() + 'a>;
@@ -665,6 +667,8 @@ fn a_turn_reads_its_practices() {
         body: "Propose one option.".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     let writer = crate::agent_memory::core::Writer::author();
     w.memory().remember(Scope::Project, draft, &[], &[], &writer).unwrap();
@@ -697,6 +701,8 @@ fn a_dream_does_not_read_a_talk_from_before_an_erase() {
         body: "Propose one option.".into(),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     };
     use crate::agent_memory::core::{Remembered, Writer};
     let turn = Writer::turn(Some("t1".into()), Some(w.thread.id.clone()), true);

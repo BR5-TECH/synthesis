@@ -2,8 +2,8 @@
 //! `core.rs` calls them and names no adapter.
 
 use super::model::{
-    AgentIdentity, Basis, DreamPlan, DreamRecord, Episode, Event, MemoryEntry, Source, Status,
-    TakenBack,
+    Actor, AgentIdentity, Basis, DreamPlan, DreamRecord, Episode, Event, MemoryEntry, Source,
+    Status, TakenBack,
 };
 
 /// Why a store did not answer. The text goes to the log and holds no entry.
@@ -49,6 +49,8 @@ pub enum EventsOf<'a> {
     Entry(&'a str),
     Discussion(&'a str),
     Dream(&'a str),
+    /// MEM-FR-IQFF.
+    Import(&'a str),
 }
 
 /// MEM-FR-DUSQ: how well an entry must match.
@@ -141,6 +143,9 @@ pub trait MemoryStore: Send + Sync {
 pub struct Said {
     pub at: String,
     pub discussion_id: Option<String>,
+    /// MEM-FR-VPLM: who said or decided it. `None` where the record names nobody.
+    pub person: Option<Actor>,
+    pub comment_id: Option<String>,
 }
 
 /// MEM-FR-SKXA: finds the evidence of a change, the newest where there is more, or `None`

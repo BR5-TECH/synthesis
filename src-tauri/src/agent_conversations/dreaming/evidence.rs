@@ -5,9 +5,14 @@ use crate::agent_memory::model::{Basis, BasisKind};
 use crate::agent_memory::ports::{Evidence, Said};
 use crate::agent_memory::text;
 
-pub(super) struct ProjectEvidence<R: tauri::Runtime> {
+pub(in crate::agent_conversations) struct ProjectEvidence<R: tauri::Runtime> {
     pub app: tauri::AppHandle<R>,
     pub roots: OwnedRoots,
+}
+
+/// A result is what happened, and no person said it.
+fn of_nobody(at: String, discussion_id: Option<String>) -> Said {
+    Said { at, discussion_id, person: None, comment_id: None }
 }
 
 impl<R: tauri::Runtime> Evidence for ProjectEvidence<R> {
@@ -22,22 +27,32 @@ impl<R: tauri::Runtime> Evidence for ProjectEvidence<R> {
                         && text::quotes(&c.body, &basis.words)
                 };
                 let said = discussion.comments.iter().rev().find(own)?;
-                Some(Said { at: said.created_at.clone(), discussion_id: Some(discussion.id) })
+                Some(Said {
+                    at: said.created_at.clone(),
+                    discussion_id: Some(discussion.id.clone()),
+                    person: crate::actors::person_of(&said.author),
+                    comment_id: Some(said.id.clone()),
+                })
             }
             BasisKind::Decision => crate::conversation::decisions::read(&self.roots.store)
                 .into_iter()
                 .find(|entry| entry.id == id)
-                .map(|entry| Said { at: entry.at, discussion_id: entry.discussion_id }),
+                .map(|entry| Said {
+                    at: entry.at,
+                    discussion_id: entry.discussion_id,
+                    person: entry.by,
+                    comment_id: entry.comment_id,
+                }),
             BasisKind::Outcome => {
                 let mut results = super::material::results(&self.app).into_iter();
                 if let Some(action) = results.find(|action| action.id == id) {
-                    return action.result.map(|r| Said { at: r.at, discussion_id: None });
+                    return action.result.map(|r| of_nobody(r.at, None));
                 }
                 // LWK-FR-VNRM.
                 let mut work =
                     crate::conversation::work::work_records(&self.roots.store).into_iter();
                 let work = work.find(|record| record.id == id)?;
-                Some(Said { at: work.at, discussion_id: Some(work.discussion_id) })
+                Some(of_nobody(work.at, Some(work.discussion_id)))
             }
             BasisKind::Source | BasisKind::Entries => None,
         }

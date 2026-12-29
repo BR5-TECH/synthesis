@@ -13,6 +13,7 @@ mod episodes_of;
 mod in_memory;
 pub mod model;
 pub mod ports;
+pub mod provenance;
 mod sources;
 mod sqlite;
 pub mod text;
@@ -24,7 +25,7 @@ mod tests;
 
 pub use assembly::{
     authors_memory, claim_moved, default_identity, dreams_are_on, is_on, memory_for_dream,
-    memory_identity, memory_of, owners_in_project, MemoryHost,
+    memory_for_turn, memory_identity, memory_of, owners_in_project, MemoryHost,
 };
 pub use core::AgentMemory;
 pub use episodes_of::EpisodesOf;

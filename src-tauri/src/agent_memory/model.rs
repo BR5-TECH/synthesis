@@ -6,11 +6,20 @@ use serde::{Deserialize, Serialize};
 /// MEM-FR-OYKK: the owner of a memory.
 pub use crate::agents::AgentIdentity;
 
+/// MEM-FR-VPLM.
+pub use crate::actors::Actor;
+
+pub use super::provenance::*;
+
 /// MEM-FR-ONYW, MEM-FR-ZZDG: the limits of an entry and of a scope.
 pub const MAX_TITLE_CHARS: usize = 120;
 pub const MAX_BODY_CHARS: usize = 1000;
 pub const MAX_SOURCES: usize = 5;
 pub const MAX_ACTIVE: usize = 500;
+pub const MAX_TAGS: usize = 5;
+pub const MAX_TAG_CHARS: usize = 40;
+/// MEM-FR-ZHQI.
+pub const MAX_ADDRESS_CHARS: usize = 2000;
 
 /// MEM-FR-ZSZR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +80,8 @@ pub enum SourceKind {
     HldFeature,
     PlanItem,
     Discussion,
+    /// MEM-FR-ZHQI: a web page.
+    Url,
 }
 
 impl SourceKind {
@@ -80,6 +91,7 @@ impl SourceKind {
             SourceKind::HldFeature => "hld_feature",
             SourceKind::PlanItem => "plan_item",
             SourceKind::Discussion => "discussion",
+            SourceKind::Url => "url",
         }
     }
 }
@@ -120,6 +132,8 @@ pub struct MemoryEntry {
     pub updated_at: String,
     pub confirmed_at: String,
     pub used_at: String,
+    #[serde(flatten)]
+    pub more: More,
 }
 
 impl MemoryEntry {
@@ -139,6 +153,11 @@ pub struct Draft {
     pub sources: Vec<Source>,
     #[serde(default)]
     pub expires_at: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// MEM-FR-WZXS.
+    #[serde(default)]
+    pub check_at: Option<String>,
 }
 
 /// MEM-FR-JVIH: a source of a recalled entry that is not as it was.
@@ -160,7 +179,11 @@ pub enum SourceState {
 #[serde(rename_all = "camelCase")]
 pub struct Recalled {
     pub entry: MemoryEntry,
+    /// MEM-FR-LLOI.
+    pub trust: Trust,
     pub needs_check: Vec<NeedsCheck>,
+    /// MEM-FR-WZXS: the check date of the entry came.
+    pub check_due: bool,
 }
 
 /// MEM-FR-HDVS.
@@ -200,6 +223,8 @@ pub enum Cause {
     /// MEM-FR-POCI.
     Application,
     Author,
+    /// MEM-FR-ZVCV.
+    Import,
     Expired,
 }
 
@@ -295,6 +320,12 @@ pub struct Event {
     pub turn_id: Option<String>,
     pub discussion_id: Option<String>,
     pub before: Option<MemoryEntry>,
+    /// MEM-FR-HKGQ: who made the change. An event of an earlier build has nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor: Option<Actor>,
+    /// MEM-FR-RNVR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_id: Option<String>,
     /// The event that this one reverses, for an undo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
@@ -321,9 +352,11 @@ pub struct MemoryEvent {
     pub change: ChangeKind,
     pub entry_id: String,
     pub title: String,
+    pub actor: Option<Actor>,
     pub cause: Cause,
     pub turn_id: Option<String>,
     pub dream_id: Option<String>,
+    pub import_id: Option<String>,
     pub reason: Option<String>,
     pub kind: Option<Kind>,
     /// DRM-FR-QRWE: the entry took the place of two or more that said one thing.

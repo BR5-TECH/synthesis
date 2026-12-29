@@ -12,7 +12,7 @@ use crate::agent_memory::AgentMemory;
 use crate::project_scope::ProjectStores;
 
 mod cycle;
-mod evidence;
+pub(super) mod evidence;
 mod material;
 
 #[cfg(test)]

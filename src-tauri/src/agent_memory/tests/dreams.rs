@@ -99,8 +99,8 @@ fn a_document_ends_only_what_rests_on_it() {
     };
     let rule = w.add_kind(Kind::Preference, "Short answers", "The author wants two sentences.");
     let document = || dreams(basis(BasisKind::Source, "spec.md", ""));
-    assert_eq!(code(w.memory.confirm(&rule.id, &document())), "memory_no_evidence");
-    assert_eq!(code(w.memory.confirm(&rests.id, &document())), "ok");
+    assert_eq!(code(w.memory.confirm(&rule.id, None, &document())), "memory_no_evidence");
+    assert_eq!(code(w.memory.confirm(&rests.id, None, &document())), "ok");
     let end = |id: &str, writer: Writer| code(w.memory.retire(id, RetireReason::Outdated, &writer));
     assert_eq!(end(&rule.id, document()), "memory_no_evidence");
     let replace = |id: &str| {
@@ -141,7 +141,7 @@ fn a_merge_keeps_the_words_of_its_parts_and_can_be_taken_back() {
     assert!(changes.iter().all(|c| c.reason.as_deref() == Some("It helps the author.")));
     let added = changes.iter().find(|c| c.change == ChangeKind::Added).unwrap();
     assert!(added.merged && added.kind == Some(Kind::Preference), "{added:?}");
-    w.memory.undo(&added.id).unwrap();
+    w.memory.undo(&added.id, None).unwrap();
     for part in [&a, &b] {
         assert_eq!(w.status(&part.id), Some(Status::Active));
     }
@@ -168,7 +168,7 @@ fn a_dream_leaves_a_pin_and_never_repeats_what_was_taken_back() {
     assert_eq!(save(&rule, &[], &said()), "ok");
     let added = w.memory.changes_of_dream("n1").unwrap().pop().unwrap();
     assert_eq!((added.cause, added.undoable), (Cause::Dream, true));
-    w.memory.undo(&added.id).unwrap();
+    w.memory.undo(&added.id, None).unwrap();
     let taken = w.memory.taken_back().unwrap();
     assert_eq!((taken.len(), taken[0].title.as_str()), (1, "One option"));
     let other_words = draft(Kind::Practice, "One option only", "Give one option, and not three.");
@@ -193,7 +193,7 @@ fn an_undone_retirement_stays_undone() {
     let retire = || code(w.memory.retire(&entry.id, RetireReason::Outdated, &said()));
     assert_eq!(retire(), "ok");
     let change = w.memory.changes_of_dream("n1").unwrap().pop().unwrap();
-    w.memory.undo(&change.id).unwrap();
+    w.memory.undo(&change.id, None).unwrap();
     assert_eq!(w.status(&entry.id), Some(Status::Active));
     assert_eq!(retire(), "memory_kept");
 }
@@ -218,7 +218,7 @@ fn an_observation_is_of_the_project_ends_by_itself_and_never_crowds_out() {
     assert_eq!(w.status(&first.id), Some(Status::Retired), "the oldest one went");
     let kept = w.memory.observe(seen(100), result()).unwrap();
     w.pass(50);
-    w.memory.confirm(&kept.id, &dreams(result())).unwrap();
+    w.memory.confirm(&kept.id, None, &dreams(result())).unwrap();
     w.pass(20);
     assert_eq!(w.active().len(), 1, "60 days after the last confirmation");
     w.pass(41);
@@ -301,7 +301,7 @@ fn a_stopped_dream_can_change_nothing() {
     let new = draft(Kind::Practice, "One option", "Propose one option.");
     let refused = "memory_not_allowed";
     assert_eq!(code(w.memory.remember(Scope::Project, new, &[], &[], &writer)), refused);
-    assert_eq!(code(w.memory.confirm(&kept.id, &writer)), refused);
+    assert_eq!(code(w.memory.confirm(&kept.id, None, &writer)), refused);
     assert_eq!(code(w.memory.retire(&kept.id, RetireReason::Wrong, &writer)), refused);
     assert_eq!(w.active(), ["Release day"]);
 }
@@ -335,7 +335,7 @@ fn an_erase_reaches_the_agenda_and_what_was_taken_back() {
         let new = draft(Kind::Practice, "One option", "Propose one option.");
         w.memory.remember(Scope::Project, new, &[], &[], &said()).unwrap();
         let change = w.memory.changes_of_dream("n1").unwrap().pop().unwrap();
-        w.memory.undo(&change.id).unwrap();
+        w.memory.undo(&change.id, None).unwrap();
         assert_eq!(w.memory.taken_back().unwrap().len(), 1);
         w.memory.erase_scope(Scope::Project, &Writer::author()).unwrap();
         assert!(w.memory.taken_back().unwrap().is_empty());
@@ -359,7 +359,7 @@ fn what_the_author_forgets_does_not_come_back() {
         w.memory.retire(&kept.id, RetireReason::Wrong, &writer).unwrap();
         if undone {
             let events = w.project.events(&me(), EventsOf::Entry(&kept.id)).unwrap();
-            w.memory.undo(&events.last().unwrap().id).unwrap();
+            w.memory.undo(&events.last().unwrap().id, None).unwrap();
         }
         for scope in [Scope::Author, Scope::Project] {
             let done = w.memory.remember(scope, new(), &[], &[], &said());

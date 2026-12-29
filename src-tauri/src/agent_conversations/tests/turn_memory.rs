@@ -43,6 +43,8 @@ impl World {
             body: body.into(),
             sources: Vec::new(),
             expires_at: None,
+            tags: Vec::new(),
+            check_at: None,
         };
         let saved = self.memory().remember(scope, draft, &[], &[], &Writer::author()).unwrap();
         let Remembered::Added(entry) = saved else { panic!("{saved:?}") };
@@ -477,6 +479,8 @@ fn no_log_record_holds_the_text_of_the_memory() {
 #[test]
 fn an_erase_belongs_to_the_turn_that_the_comment_started() {
     let erased = |turn: &str, at: &str| MemoryEvent {
+        actor: None,
+        import_id: None,
         id: "e".into(),
         owner: crate::agents::AgentIdentity::random(),
         scope: Scope::Author,

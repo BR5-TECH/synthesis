@@ -117,6 +117,8 @@ pub fn observation(action: &MaintainerAction) -> Option<Draft> {
         body: format!("Why: {why}. You {did}: \"{told}\". {after}"),
         sources: Vec::new(),
         expires_at: None,
+        tags: Vec::new(),
+        check_at: None,
     })
 }
 

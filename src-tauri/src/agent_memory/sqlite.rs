@@ -13,6 +13,10 @@ use super::ports::*;
 use super::text;
 use crate::embeddings::rrf;
 
+pub(super) mod schema;
+
+use schema::STEPS;
+
 /// MEM-FR-UGWD: the name of the file, in each of the two folders.
 pub const FILE: &str = "memory.sqlite";
 
@@ -20,76 +24,6 @@ pub const FILE: &str = "memory.sqlite";
 /// its start waits for the other, and one that takes it later is refused.
 const WRITES: TransactionBehavior = TransactionBehavior::Immediate;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// MEM-FR-RHGJ: the steps that bring a file to the version of this build. The
-/// version of a file is the count of its steps. A step never changes; a new
-/// form of the schema is a new step.
-pub(super) const STEPS: [&str; 3] = ["
-CREATE TABLE entries (
-    id TEXT PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
-    title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
-    superseded_by TEXT, sources TEXT NOT NULL, discussion_id TEXT,
-    expires_at TEXT, pinned INTEGER NOT NULL, created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL, confirmed_at TEXT NOT NULL, used_at TEXT NOT NULL
-);
-CREATE VIRTUAL TABLE entry_words USING fts5(id UNINDEXED, title, body, tokenize = 'porter unicode61');
-INSERT INTO entry_words(entry_words, rank) VALUES('secure-delete', 1);
-CREATE TABLE vectors (entry_id TEXT PRIMARY KEY, model TEXT NOT NULL, embedding BLOB NOT NULL);
-CREATE TABLE events (
-    seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at TEXT NOT NULL,
-    entry_id TEXT NOT NULL, discussion_id TEXT, event TEXT NOT NULL
-);
-CREATE INDEX events_entry ON events (entry_id);
-CREATE INDEX events_discussion ON events (discussion_id);
-CREATE TABLE episodes (
-    seq INTEGER PRIMARY KEY, discussion_id TEXT NOT NULL, subject TEXT NOT NULL,
-    agent TEXT NOT NULL, at TEXT NOT NULL, request TEXT NOT NULL, answer TEXT NOT NULL
-);
-CREATE INDEX episodes_discussion ON episodes (discussion_id);
-CREATE VIRTUAL TABLE episode_words USING fts5(text, tokenize = 'porter unicode61');
-INSERT INTO episode_words(episode_words, rank) VALUES('secure-delete', 1);
-CREATE TABLE reviews (discussion_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
-", "
--- MEM-FR-OYKK, MEM-FR-BKNM: each record gets an owner. An empty owner is the
--- default agent of a file that no installation claimed yet.
-ALTER TABLE entries ADD COLUMN owner TEXT NOT NULL DEFAULT '';
-ALTER TABLE events ADD COLUMN owner TEXT NOT NULL DEFAULT '';
-ALTER TABLE episodes ADD COLUMN owner TEXT NOT NULL DEFAULT '';
-CREATE INDEX entries_owner ON entries (owner, status);
-DROP INDEX events_entry;
-DROP INDEX events_discussion;
-DROP INDEX episodes_discussion;
-CREATE INDEX events_entry ON events (owner, entry_id);
-CREATE INDEX events_discussion ON events (owner, discussion_id);
-CREATE INDEX episodes_discussion ON episodes (owner, discussion_id);
-CREATE TABLE owned_reviews (
-    owner TEXT NOT NULL, discussion_id TEXT NOT NULL, mark TEXT NOT NULL,
-    PRIMARY KEY (owner, discussion_id)
-);
-INSERT INTO owned_reviews SELECT '', discussion_id, mark FROM reviews;
-DROP TABLE reviews;
-ALTER TABLE owned_reviews RENAME TO reviews;
-DELETE FROM episode_words
-    WHERE rowid IN (SELECT seq FROM episodes WHERE lower(agent) <> 'gerald');
-DELETE FROM episodes WHERE lower(agent) <> 'gerald';
-CREATE TABLE default_owner (identity TEXT NOT NULL);
-INSERT INTO default_owner VALUES ('');
-", "
--- DRM-FR-CCSJ, MEM-FR-YAFS: the dreams, and what the author took back.
-ALTER TABLE episodes ADD COLUMN topic_id TEXT;
-ALTER TABLE events ADD COLUMN dream_id TEXT;
-CREATE INDEX events_dream ON events (owner, dream_id);
-CREATE TABLE dreams (
-    seq INTEGER PRIMARY KEY, owner TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL
-);
-CREATE INDEX dreams_owner ON dreams (owner);
-CREATE TABLE dream_plans (owner TEXT PRIMARY KEY, plan TEXT NOT NULL);
-CREATE TABLE taken_back (
-    seq INTEGER PRIMARY KEY, owner TEXT NOT NULL, at TEXT NOT NULL,
-    title TEXT NOT NULL, body TEXT NOT NULL
-);
-CREATE INDEX taken_back_owner ON taken_back (owner);
-"];
 
 /// MEM-FR-YZAK: how near two vectors must be for one subject, and for a match.
 const SAME_SUBJECT: f32 = 0.86;
@@ -117,7 +51,7 @@ fn says(what: &'static str) -> impl Fn(rusqlite::Error) -> String {
 }
 
 const COLUMNS: &str = "id, scope, kind, title, body, status, superseded_by, sources, \
-     discussion_id, expires_at, pinned, created_at, updated_at, confirmed_at, used_at";
+     discussion_id, expires_at, pinned, created_at, updated_at, confirmed_at, used_at, more";
 
 /// A value of one of the enumerations, from its stored name.
 fn named<T: serde::de::DeserializeOwned>(row: &Row<'_>, at: usize) -> rusqlite::Result<T> {
@@ -128,7 +62,7 @@ fn named<T: serde::de::DeserializeOwned>(row: &Row<'_>, at: usize) -> rusqlite::
 }
 
 fn entry_of(row: &Row<'_>) -> rusqlite::Result<MemoryEntry> {
-    let sources: String = row.get(7)?;
+    let (sources, more): (String, String) = (row.get(7)?, row.get(15)?);
     Ok(MemoryEntry {
         id: row.get(0)?,
         scope: named(row, 1)?,
@@ -145,6 +79,7 @@ fn entry_of(row: &Row<'_>) -> rusqlite::Result<MemoryEntry> {
         updated_at: row.get(12)?,
         confirmed_at: row.get(13)?,
         used_at: row.get(14)?,
+        more: serde_json::from_str(&more).unwrap_or_default(),
     })
 }
 
@@ -340,10 +275,11 @@ fn put(tx: &Transaction<'_>, owner: &AgentIdentity, entry: &MemoryEntry) -> rusq
         })
         .optional()?;
     let sources = serde_json::to_string(&entry.sources).unwrap_or_else(|_| "[]".into());
+    let more = serde_json::to_string(&entry.more).unwrap_or_else(|_| "{}".into());
     tx.execute(
         &format!(
             "INSERT OR REPLACE INTO entries ({COLUMNS}, owner)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"
         ),
         params![
             entry.id,
@@ -361,6 +297,7 @@ fn put(tx: &Transaction<'_>, owner: &AgentIdentity, entry: &MemoryEntry) -> rusq
             entry.updated_at,
             entry.confirmed_at,
             entry.used_at,
+            more,
             owner.as_str(),
         ],
     )?;
@@ -460,6 +397,12 @@ fn give_default(tx: &Transaction<'_>, owner: &AgentIdentity) -> rusqlite::Result
         let sql = format!("UPDATE OR REPLACE {table} SET owner = ?2 WHERE owner = ?1");
         tx.execute(&sql, [old.as_str(), owner.as_str()])?;
     }
+    if old.is_empty() {
+        // MEM-FR-SQGB: the writer of a file that nobody claimed is this agent.
+        let named = format!("\"id\":\"{}\"", owner.as_str());
+        let sql = "UPDATE entries SET more = replace(more, '\"id\":\"\"', ?1) WHERE owner = ?2";
+        tx.execute(sql, [named.as_str(), owner.as_str()])?;
+    }
     tx.execute("DELETE FROM default_owner", [])?;
     tx.execute("INSERT INTO default_owner VALUES (?1)", [owner.as_str()])?;
     Ok(())
@@ -529,8 +472,9 @@ impl MemoryStore for SqliteStore {
         }
         for event in &batch.events {
             tx.execute(
-                "INSERT INTO events (id, at, entry_id, discussion_id, event, owner, dream_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO events
+                     (id, at, entry_id, discussion_id, event, owner, dream_id, import_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     event.id,
                     event.at,
@@ -538,7 +482,8 @@ impl MemoryStore for SqliteStore {
                     event.discussion_id,
                     event_json(event),
                     owner.as_str(),
-                    event.dream_id
+                    event.dream_id,
+                    event.import_id
                 ],
             )
             .map_err(says("write an event"))?;
@@ -780,6 +725,7 @@ impl MemoryStore for SqliteStore {
             EventsOf::Entry(id) => ("entry_id", id),
             EventsOf::Discussion(id) => ("discussion_id", id),
             EventsOf::Dream(id) => ("dream_id", id),
+            EventsOf::Import(id) => ("import_id", id),
         };
         let conn = self.conn();
         let mut read = conn

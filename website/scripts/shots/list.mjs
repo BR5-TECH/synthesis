@@ -37,6 +37,15 @@ async function openMove(page) {
   await page.waitForTimeout(1200);
 }
 
+/** Open the page of the drift check from its card. */
+async function openDrift(page) {
+  await openProject(page);
+  await press(page, "Start");
+  await page.getByTestId("drift-page").waitFor();
+  await page.waitForTimeout(800);
+  await dismiss(page);
+}
+
 /** What the terminal shows. */
 const TEST_RUN = [
   "pnpm test refunds",
@@ -213,6 +222,25 @@ export const SHOTS = {
       await page.getByText("merge it", { exact: true }).first().click();
       await page.waitForTimeout(1200);
       return page.locator(".dash-card").last();
+    },
+  },
+  drift: {
+    query: { drift: "1", side: "0", activeBranch: "feature/partial-refunds" },
+    width: 1240,
+    height: 800,
+    async steps(page) {
+      await openDrift(page);
+    },
+  },
+  "drift-question": {
+    query: { drift: "1", side: "0", activeBranch: "feature/partial-refunds" },
+    width: 1300,
+    height: 800,
+    async steps(page) {
+      await openDrift(page);
+      await page.getByRole("button", { name: /^Your call/ }).click();
+      await page.waitForTimeout(500);
+      return page.getByTestId("dashboard-side");
     },
   },
   "pull-request": {

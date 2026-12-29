@@ -69,7 +69,7 @@ const ten = () => [
   ]),
   old("A stream is removed after its pull request merges.", "Pull request at the end of a run", [edit("The author removes a stream by hand.", "A stream is removed after its pull request merges.")]),
   old("A finished change is archived before the push.", "Archive in the pull request", [edit("The change is archived after the merge.", "The change is archived before the push, so the archive is a part of the pull request.")]),
-  old("Runs can work on other computers.", "Executors", [edit("", "A run can work on an **executor**: another computer that the author connects.", "Runs")]),
+  old("Runs can work on other computers.", "Runs on executors", [edit("", "A run can work on an **executor**: another computer that the author connects.", "Runs")]),
   old("The delivery line stands inside the Dashboard.", "Dashboard with Gerald", [edit("- **PAY-9** The delivery line has a tab of its own.", "- **PAY-9** The delivery line stands on top of the Dashboard.")]),
   promise("The window has a content security policy.", "Agents show web content in this window. A policy keeps a bad page away from your files."),
   promise("Each discussion agent can use your MCP tools.", "Factory discussions have none, and you asked for them twice."),

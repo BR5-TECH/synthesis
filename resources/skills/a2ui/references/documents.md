@@ -22,7 +22,7 @@ Do not use it for a short answer, for a question, or for an edit of a file. When
 
 ## Rules
 
-- The text is Markdown. HTML does not render. An image shows only where the author saves or exports the report, so do not depend on one.
+- The text is Markdown. HTML does not render. An image file of the project shows by its path from the project root, with no `/` at the start: `![Login screen](docs/img/login.png)`. Use only an image that a document of the project refers to. An image with a web address does not load.
 - All documents of one panel together have at most 128 KiB of text.
 - Each `mermaid` and `calm` fence must draw. A broken one is refused, with its number and the reason.
 - A `Document` cannot stand in the content of a `Modal`.

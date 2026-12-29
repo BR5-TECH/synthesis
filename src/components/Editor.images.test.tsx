@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { Editor } from "./Editor";
+import { EditorTab } from "./Editor/EditorTab";
 import { EditSessionStore } from "../state/editSessions";
 import {
   IMAGE_LABEL_CLASS,
@@ -261,6 +262,22 @@ describe("EDT-FR-85: an image's destination is resolved by the host", () => {
     });
     const raw = document.querySelector(".editor__source") as HTMLTextAreaElement;
     expect(raw.value).toContain("![a diagram](../assets/missing.png)");
+  });
+
+  it("EDT-FR-OFQM: an Editor tab draws an image of its project", async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "load_artifact_contents_by_id") return { body: "![a](img/a.png)\n", checksum: "c1" };
+      if (cmd === "read_document_image") return { mediaType: "image/png", data: "AAAA" };
+      return undefined;
+    });
+    render(
+      <EditorTab artifactId="docs/a.md" artifactName="a.md" sessions={new EditSessionStore()} />,
+    );
+    await waitFor(() => expect(images()[0]?.getAttribute("src")).toBe(DRAWN));
+    expect(invokeMock).toHaveBeenCalledWith("read_document_image", {
+      document: "docs/a.md",
+      destination: "img/a.png",
+    });
   });
 
   it("EDT-FR-85: a surface with no host resolves nothing and draws the destination as it stands", async () => {

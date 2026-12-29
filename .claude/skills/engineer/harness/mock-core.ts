@@ -20,6 +20,7 @@ import {
   typeSourceAt,
 } from "./mock-documents";
 import { terminalsInvoke } from "./mock-terminals";
+import { readDocumentImage } from "./mock-document-images";
 import { REPORT_SURFACE_PREFIX, reportComments, reportComponents } from "./mock-report";
 import { DIAGRAM_COMPONENTS, DIAGRAM_SURFACE_PREFIX, diagramComments } from "./mock-diagrams";
 import { embeddingsInvoke } from "./mock-embeddings";
@@ -1183,6 +1184,10 @@ const total = 10;
 `;
 
 const MD_BODY_DIAGRAMS = `# Diagrams fixture
+
+![A picture of the project](../img/check.png)
+
+![An old picture](../img/missing.png)
 
 A paragraph before the diagram.
 
@@ -10037,6 +10042,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return (agentSurfaces[id] ??= seededSurface(id));
     }
     // AUI-FR-JUDL: the harness serves no project media; an https image loads as it is.
+    case "read_document_image":
+      return readDocumentImage(String(a.destination));
     case "read_surface_media":
       throw "media_not_found";
     case "submit_surface_action": {

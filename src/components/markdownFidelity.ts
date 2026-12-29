@@ -33,11 +33,11 @@
 import { Extension, Node } from "@tiptap/react";
 import type { Extensions, Mark } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Image } from "@tiptap/extension-image";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Markdown } from "tiptap-markdown";
 import { LiteralBacktick } from "./markdownBacktick";
+import { HostedImage } from "./hostImages";
 import { LinkNavigation } from "./linkNavigation";
 import type { LinkHost } from "./linkFollow";
 import { MermaidDiagrams } from "./markdownMermaid";
@@ -200,7 +200,14 @@ export function markdownExtensions(
     diagramEditor = true,
     undoRedo = false,
     linkHost,
-  }: { diagramEditor?: boolean; undoRedo?: boolean; linkHost?: () => LinkHost | null } = {},
+    imagesHosted = () => false,
+  }: {
+    diagramEditor?: boolean;
+    undoRedo?: boolean;
+    linkHost?: () => LinkHost | null;
+    /** EDT-FR-85: whether a host decides what each image draws. */
+    imagesHosted?: () => boolean;
+  } = {},
 ): Extensions {
   return [
     // EDT-FR-YHKG: the Link extension opens nothing itself. `window.open` does
@@ -224,7 +231,7 @@ export function markdownExtensions(
     // written as a `data:` URI is an image like any other: the extension's
     // default parse rule excludes `src^="data:"`, which would drop it from the
     // document and so from the bytes a save writes (EDT-FR-68).
-    Image.configure({ inline: true, allowBase64: true }),
+    HostedImage.configure({ inline: true, allowBase64: true, hosted: imagesHosted }),
     Table,
     TableRow,
     TableHeader,

@@ -17,7 +17,7 @@ import {
   type SurfaceDocument,
 } from "../../state/surfaceDocument";
 import { OverlayFrame } from "../DiagramEditor/OverlayFrame";
-import { readerImageHost } from "../DocumentViewer";
+import { readerImageHost } from "../documentImages";
 import { Editor } from "../Editor";
 import { windowLinkOpener, type LinkHost } from "../linkFollow";
 
@@ -32,6 +32,9 @@ function textOf(body: HTMLElement | null): HTMLElement | null {
   const source = surfaceDocumentSessions.get(SURFACE_DOCUMENT_KEY)?.mode === "text";
   return body?.querySelector<HTMLElement>(source ? ".editor__source" : '[role="region"]') ?? null;
 }
+
+/** SDV-FR-JNYV: a report is no file, so its paths start at the project root. */
+const REPORT_IMAGES = readerImageHost(null);
 
 export function SurfaceDocumentView({ document: shown }: { document: SurfaceDocument }) {
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -130,7 +133,7 @@ export function SurfaceDocumentView({ document: shown }: { document: SurfaceDocu
             showActions={false}
             toc
             linkHost={linkHost}
-            imageHost={readerImageHost}
+            imageHost={REPORT_IMAGES}
           />
         </TabScrollScope>
       </div>

@@ -299,9 +299,9 @@ export interface EditorProps {
   /**
    * EDT-FR-85 / EDT-FR-86: what this surface's **host** lends it about images.
    *
-   * Absent for an Editor tab on a project file, which resolves no destination
-   * and takes no pasted picture — so a paste there behaves exactly as it does
-   * today (EDT-FR-86). A New Artifact tab supplies one, and it is that tab
+   * An Editor tab on a project file resolves a destination against its file
+   * (EDT-FR-OFQM) and takes no pasted picture, so a paste there is the paste of
+   * the text (EDT-FR-86). A New Artifact tab supplies one, and it is that tab
    * rather than this surface that decides what an image resolves to and what a
    * paste writes (per `../../specifications/ui/NAW-new-artifact.md` NAW-FR-50,
    * NAW-FR-52).

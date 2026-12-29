@@ -22,6 +22,7 @@ export * from "./isolation";
 export * from "./documents";
 export * from "./documentExport";
 export * from "./agentSurfaces";
+export * from "./documentImages";
 export * from "./embeddings";
 export * from "./flowPlan";
 export * from "./delegation";

@@ -6,6 +6,7 @@ import type {
   Discussion,
   DocumentEntry,
   DocumentFormat,
+  DocumentImage,
   DocumentsSnapshot,
   DocumentText,
 } from "../../types";
@@ -42,6 +43,7 @@ export function resetFixtures(): void {
   backend.discussions = [];
   backend.documents = [];
   backend.unknown = [];
+  backend.images = {};
   // A call left over from the last test gets an answer or a rejection, never
   // undefined.
   wire();
@@ -72,6 +74,8 @@ export interface ReaderBackend {
   discussions: Discussion[];
   documents: DocumentEntry[];
   unknown: string[];
+  /** By destination: the image files of the project. */
+  images: Record<string, DocumentImage>;
 }
 
 export const backend: ReaderBackend = {
@@ -79,6 +83,7 @@ export const backend: ReaderBackend = {
   discussions: [],
   documents: [],
   unknown: [],
+  images: {},
 };
 
 const ME = { kind: "human", login: "me", name: "Me", avatarUrl: null } as const;
@@ -90,6 +95,11 @@ function wire(): void {
         return undefined;
       case "read_document":
         return backend.read();
+      case "read_document_image": {
+        const image = backend.images[String(args.destination)];
+        if (!image) throw "image_not_found";
+        return image;
+      }
       case "list_documents":
         return { sources: [], documents: backend.documents };
       case "list_discussions":

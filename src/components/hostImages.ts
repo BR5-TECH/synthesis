@@ -3,8 +3,8 @@
  * editing surface owns, and the surface's side of each.
  *
  * An image's destination is resolved by the tab that hosts the surface, not by
- * the surface itself: an Editor tab on a project file resolves nothing, and a
- * New Artifact tab resolves against the task (per `NAW-new-artifact.md`
+ * the surface itself: an Editor tab on a project file resolves against that file
+ * (EDT-FR-OFQM), and a New Artifact tab resolves against the task (per `NAW-new-artifact.md`
  * NAW-FR-52). Image data pasted or dropped is offered to the host first: an
  * Editor tab takes none, so pasting a picture into a project file is unchanged,
  * and a New Artifact tab takes it (NAW-FR-50).
@@ -17,7 +17,8 @@
  * take, so it occupies the cursor position without occupying a character
  * (NAW-FR-51).
  */
-import { Extension } from "@tiptap/react";
+import { Image, type ImageOptions } from "@tiptap/extension-image";
+import { Extension, mergeAttributes } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -34,8 +35,7 @@ export interface PastedImage {
 
 /**
  * What a host lends an editing surface. A surface with no host resolves no
- * destination and takes no picture, which is the Editor tab's own behaviour
- * (EDT-FR-86).
+ * destination and takes no picture (EDT-FR-86).
  */
 export interface EditorImageHost {
   /**
@@ -67,9 +67,8 @@ export interface HostImagePayload {
   /**
    * EDT-FR-86: whether this surface has a host at all.
    *
-   * A surface with none resolves no destination, so it decorates none: an
-   * Editor tab on a project file draws the `src` the Markdown carries, exactly
-   * as it does today. Distinct from "a host that has not answered yet", which
+   * A surface with none resolves no destination, so it decorates none and draws
+   * the `src` the Markdown carries. Distinct from "a host that has not answered yet", which
    * is what the pending placeholder is for.
    */
   hosted: boolean;
@@ -285,6 +284,26 @@ function buildDecorations(doc: PMNode, payload: HostImagePayload): DecorationSet
   }
   return DecorationSet.create(doc, decos);
 }
+
+/**
+ * EDT-FR-85: the image node of the Markdown surfaces. On a surface with a host,
+ * its element never has the destination as its `src`, not even before the
+ * decorations of {@link HostImages} apply or after the surface goes. WebKit
+ * starts to load an image when its `src` is set, so a web address would be
+ * requested although the host does not draw it. A copy writes the destination
+ * (`richClipboard.ts`).
+ */
+export const HostedImage = Image.extend<ImageOptions & { hosted: () => boolean }>({
+  addOptions() {
+    return { ...this.parent!(), hosted: () => false };
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const { src, ...others } = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes);
+    if (!this.options.hosted()) return ["img", { src, ...others }];
+    return ["img", { ...others, src: BLANK, [IMAGE_DESTINATION_ATTR]: src ?? "" }];
+  },
+});
 
 /**
  * EDT-FR-85 / NAW-FR-51: the resolution of every image destination the document

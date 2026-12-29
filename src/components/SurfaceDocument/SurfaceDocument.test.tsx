@@ -188,16 +188,25 @@ describe("the document view", () => {
     await waitFor(() => expect(document.activeElement).toBe(view));
   });
 
-  it("SDV-FR-JNYV: draws an image of the text alone, and asks for no other", async () => {
+  it("SDV-FR-JNYV: draws an image of the text and a file of the project, and asks for no other", async () => {
     const pixel = "data:image/png;base64,iVBORw0KGgo=";
     const source = `![mine](${pixel})\n\n![web](https://example.com/a.png)\n\n![file](docs/a.png)`;
+    handlers.read_document_image = () => ({ mediaType: "image/png", data: "QUJD" });
     fireEvent.click((await mount(report({}, source))).view);
-    // All three images are there: the one of the text, and two placeholders.
+    await waitFor(() =>
+      expect(theView()!.querySelector('img[src="data:image/png;base64,QUJD"]')).not.toBeNull(),
+    );
+    // A report is no file, so the path is relative to the project root.
+    expect(invokeMock).toHaveBeenCalledWith("read_document_image", {
+      document: null,
+      destination: "docs/a.png",
+    });
+    // All three images are there, and the web image is a placeholder.
     // The editor can add empty ones of its own.
     await waitFor(() => expect(theView()!.querySelector(`img[src="${pixel}"]`)).not.toBeNull());
     await waitFor(() => expect(theView()!.querySelectorAll("img").length).toBeGreaterThanOrEqual(3));
     const sources = [...document.querySelectorAll("img")].map((img) => img.getAttribute("src") ?? "");
-    // The placeholder of the other two draws from its own bytes.
+    // The placeholder draws from its own bytes.
     expect(sources.filter((src) => src !== "" && !src.startsWith("data:image/"))).toEqual([]);
   });
 

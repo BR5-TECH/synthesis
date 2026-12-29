@@ -8,6 +8,7 @@ import { useMemo } from "react";
 
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { useEditorView } from "../../state/editorViews";
+import { editorImageHost } from "../documentImages";
 import { focusConversationComposer } from "../Dashboard/talk/focusComposer";
 import { subjectRoutes } from "../Dashboard/side/subjectRoutes";
 import { Editor } from "./index";
@@ -22,5 +23,7 @@ export function EditorTab(props: EditorProps) {
     () => (view === "project" ? { ...subjectRoutes(path, focusConversationComposer), agentName } : undefined),
     [view, path, agentName],
   );
-  return <Editor {...props} hunkHost={hunkHost} />;
+  // EDT-FR-OFQM: the images of a project file.
+  const imageHost = useMemo(() => (path ? editorImageHost(path) : undefined), [path]);
+  return <Editor imageHost={imageHost} {...props} hunkHost={hunkHost} />;
 }

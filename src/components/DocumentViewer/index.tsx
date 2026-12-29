@@ -30,7 +30,7 @@ import {
 import { showLinkRefused } from "../../state/linkToasts";
 import type { DocumentText } from "../../types";
 import { Editor } from "../Editor";
-import type { EditorImageHost } from "../hostImages";
+import { readerImageHost } from "../documentImages";
 import { useLinkOpener, type LinkHost, type LinkOpener } from "../linkFollow";
 import { classifyDocumentLink, normaliseAbsolutePath } from "../markdownLinks";
 import { DocumentDiscussionSplit, useDocumentDiscussion } from "./DocumentDiscussion";
@@ -41,19 +41,6 @@ const UNAVAILABLE_CAUSES =
 function isTextFormat(data: DocumentText): boolean {
   return data.format === "markdown" || data.format === "text";
 }
-
-/** A `data:` URI of a raster image type (DTV-FR-SPUB). */
-const RASTER_DATA_URI = /^data:image\/(png|jpe?g|gif|webp|bmp|avif)[;,]/i;
-
-/**
- * DTV-FR-SPUB: the image host of the reader. Only a `data:` URI of a raster
- * image type is drawn. Every other destination shows the labelled placeholder,
- * and nothing is requested for it.
- */
-export const readerImageHost: EditorImageHost = {
-  resolve: (destination) =>
-    Promise.resolve(RASTER_DATA_URI.test(destination.trim()) ? destination.trim() : null),
-};
 
 /**
  * DTV-FR-FOEG: open the document of the collection at `path`, at its
@@ -132,6 +119,9 @@ function Reader({ data }: { data: DocumentText }) {
     [documentPath, opener],
   );
 
+  // DTV-FR-SPUB: the image rules of this host.
+  const imageHost = useMemo(() => readerImageHost(data.path), [data.path]);
+
   const discussion = useDocumentDiscussion({
     documentId: data.id,
     name: data.name,
@@ -165,7 +155,7 @@ function Reader({ data }: { data: DocumentText }) {
           fragmentHost={discussion.fragments.host}
           linkHost={linkHost}
           takePendingFragment={takeFragmentOfKey}
-          imageHost={readerImageHost}
+          imageHost={imageHost}
           hostSplit={discussion.hostSplit}
           hostLayout={hostLayout}
         />

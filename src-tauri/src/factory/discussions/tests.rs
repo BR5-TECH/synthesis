@@ -388,7 +388,7 @@ fn each_slot_prompt_states_the_limits() {
                 "{slot:?} {needle}"
             );
         }
-        // FDS-FR-AVRZ, FDS-FR-JYUB, FDS-FR-GNLN, FDS-FR-NXSS, FDS-FR-GXVM.
+        // FDS-FR-AVRZ, FDS-FR-JYUB, FDS-FR-GNLN, FDS-FR-NXSS, FDS-FR-GXVM, FDS-FR-YRJB.
         for needle in [
             "answer from the `brief` part",
             "the one conversation of the project, from the first idea to the last release",
@@ -398,6 +398,7 @@ fn each_slot_prompt_states_the_limits() {
             "offer the update of them with one question",
             "with the edits themselves, and not with a description of them",
             "`show_decisions` shows",
+            "the author dismisses the follow-up",
         ] {
             assert_eq!(prompt.contains(needle), slot == FactorySlot::Floor, "{slot:?} {needle}");
         }

@@ -114,6 +114,10 @@ pub struct FollowUp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FollowUpDecision {
+    /// Accept it, add its task to the plan, and approve that task alone.
+    Go,
+    /// Accept it and add its task to the plan.
+    Plan,
     Accept,
     Dismiss,
 }

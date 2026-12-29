@@ -163,7 +163,8 @@ fn a_note_is_acknowledged_once() {
 // RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT, RNF-FR-GWOJ: a dismiss creates
 // nothing; an accept creates a task named for the title with the description
 // as its prompt; a decided follow-up is refused; a run of no Factory item
-// records no task.
+// records no task. RNF-FR-CZLT: such a run has no place in the plan, so a go
+// and a plan write nothing.
 #[test]
 fn a_follow_up_is_dismissed_or_accepted_as_a_task() {
     let fx = Fixture::new();
@@ -172,6 +173,10 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_task() {
     desk.propose_follow_up(follow_up("cache")).unwrap();
     desk.propose_follow_up(follow_up("index")).unwrap();
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
+    for decision in [FollowUpDecision::Go, FollowUpDecision::Plan] {
+        assert_eq!(decide(&fx, &run.id, "f1", decision).unwrap_err(), "no_feature");
+        assert_eq!(fx.reload(&run.id).follow_ups[0].state, FollowUpState::Proposed);
+    }
     let dismissed = decide(&fx, &run.id, "f1", FollowUpDecision::Dismiss).expect("dismissed");
     assert!(shares.take().is_empty());
     assert_eq!(dismissed.follow_ups[0].state, FollowUpState::Dismissed);

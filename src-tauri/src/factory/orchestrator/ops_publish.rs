@@ -25,6 +25,19 @@ pub fn record_unpublished_task<R: Runtime>(
     feature_id: &str,
     task_id: &str,
 ) -> Result<(), FactoryError> {
+    record_unpublished_task_after(app, buffer, effects, feature_id, task_id, Vec::new())
+}
+
+/// The same with the order of FOR-FR-HJIP, in one write. A record that the state
+/// holds already keeps its order.
+pub fn record_unpublished_task_after<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    feature_id: &str,
+    task_id: &str,
+    after: Vec<String>,
+) -> Result<(), FactoryError> {
     let op = Op::start(app, buffer, "record_unpublished_task");
     let run = || {
         let home = super::store::home(app)?;
@@ -34,7 +47,9 @@ pub fn record_unpublished_task<R: Runtime>(
                 .iter()
                 .any(|u| u.feature_id == feature_id && u.task_id == task_id);
             if !known {
-                state.unpublished.push(UnpublishedTask::new(feature_id, task_id));
+                state
+                    .unpublished
+                    .push(UnpublishedTask { after, ..UnpublishedTask::new(feature_id, task_id) });
             }
             Ok(!known)
         })?;

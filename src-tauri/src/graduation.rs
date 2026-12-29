@@ -140,9 +140,9 @@ pub use run_activity::{run_activity, RunActivity};
 #[cfg(test)]
 pub(crate) use run_activity::{ActivityRow, LastStep};
 pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
-#[cfg(test)]
-pub(crate) use run_notes_commands::record_task;
 pub use run_notes_commands::*;
+#[cfg(test)]
+pub(crate) use run_notes_commands::{decide_follow_up_with, record_task};
 pub use run_progress::{end_with_loop as end_run_progress, PROGRESS_KIND_GRADUATION};
 pub(crate) use runs::load_run_if_present;
 pub use runs::{

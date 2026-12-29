@@ -485,6 +485,7 @@ pub(crate) fn commands(
         factory::commands_orchestrator::get_ready_effect,
         factory::commands_orchestrator::link_task_text,
         factory::commands_orchestrator::add_feature_tasks,
+        factory::commands_orchestrator::go_feature_tasks,
         factory::commands_orchestrator::preview_factory_go,
         factory::commands_orchestrator::go_factory,
         factory::commands_orchestrator::set_factory_shelf,

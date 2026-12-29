@@ -13,6 +13,7 @@ import type {
   FactoryInboxChangedPayload,
   FactorySpendChangedPayload,
 } from "./types/factory";
+import type { DriftChangedPayload } from "./types/drift";
 import type { IntakeChangedPayload } from "./types/intake";
 import type { ReconcileFindingsChangedPayload } from "./types/reconcile";
 
@@ -32,6 +33,8 @@ export const MAINTAINER_ACTIONS_CHANGED = "maintainer-actions-changed";
 export const FACTORY_SPEND_CHANGED = "factory-spend-changed";
 /** RCN-FR-YMXX: a Reconcile finding changed. */
 export const RECONCILE_FINDINGS_CHANGED = "reconcile-findings-changed";
+/** DRF-FR-VBVF: a drift check changed. */
+export const DRIFT_CHANGED = "drift-changed";
 
 export const onFactoryChanged = (
   handler: (payload: FactoryChangedPayload) => void,
@@ -64,3 +67,6 @@ export const onReconcileFindingsChanged = (
   handler: (payload: ReconcileFindingsChangedPayload) => void,
 ): Promise<UnlistenFn> =>
   listenProject<ReconcileFindingsChangedPayload>(RECONCILE_FINDINGS_CHANGED, (e) => handler(e.payload));
+
+export const onDriftChanged = (handler: (payload: DriftChangedPayload) => void): Promise<UnlistenFn> =>
+  listenProject<DriftChangedPayload>(DRIFT_CHANGED, (e) => handler(e.payload));

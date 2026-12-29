@@ -1,0 +1,408 @@
+/**
+ * The drift checks that a surface shows (`DRV-drift-review.md`), outside React,
+ * because the side of the Dashboard, the tab, and the card of the conversation
+ * show one state (DRV-FR-EFCV). Which differences show is in `driftRules.ts`.
+ */
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+
+import {
+  continueDriftCheck,
+  decideDrift,
+  discardGraduationRun,
+  listDriftChecks,
+  planDriftWork,
+  questionDrift,
+  readDriftCheck,
+  undoDrift,
+} from "../api";
+import { onDriftChanged } from "../factoryEvents";
+import { logInfo, logWarn } from "../logging";
+import type { DriftCheck, DriftDecision, DriftDifference, DriftKind, DriftOutcome } from "../types";
+import { editsOf, settle, toAnswer, type DriftPlace } from "./driftRules";
+import { saveFiles } from "./driftFiles";
+import { factoryErrorCode, factoryErrorMessage } from "./factoryErrors";
+import { runMainBranchWrite, WRITE_CANCELLED } from "./mainBranchWrite";
+import { alsoAfterResync } from "./resync";
+
+/** DRV-FR-KMMA: why an answer was refused. */
+export interface DriftRefusal {
+  code: string;
+  message: string;
+  /** The answer that was refused. */
+  answer: DriftDecision;
+}
+
+/** DRV-FR-APTU: the last act, as **Undo** takes it back. */
+export interface DriftAct {
+  words: string;
+  ids: string[];
+  later: string[];
+}
+
+export interface DriftView extends DriftPlace {
+  /** Null until the first read answers. */
+  check: DriftCheck | null;
+  /** Why the check could not be read. */
+  error: string | null;
+  /** DSD-FR-BRPV: the project has no such check any more. */
+  isGone: boolean;
+  /** The one open row, or null. */
+  openId: string | null;
+  /** DRV-FR-GNRR: the choices that the author changed and that are not sent. */
+  choices: ReadonlyMap<string, DriftDecision>;
+  refused: ReadonlyMap<string, DriftRefusal>;
+  /** Why an act failed as a whole. */
+  failed: string | null;
+  isBusy: boolean;
+  last: DriftAct | null;
+  /** DRV-FR-ZFRP: the plan of the work. `asked` waits for the proposal of the agent. */
+  planning: "idle" | "sending" | "asked" | "failed";
+  /** The check that continues this one. */
+  next: string | null;
+  /** Counts the moves of the page, so that it can move the focus. */
+  moved: number;
+}
+
+const EMPTY: DriftView = {
+  check: null,
+  error: null,
+  isGone: false,
+  step: null,
+  isChosen: false,
+  shown: [],
+  later: new Set(),
+  openId: null,
+  choices: new Map(),
+  refused: new Map(),
+  failed: null,
+  isBusy: false,
+  last: null,
+  planning: "idle",
+  next: null,
+  moved: 0,
+};
+
+let views = new Map<string, DriftView>();
+const readers = new Map<string, number>();
+const reads = new Map<string, number>();
+/** The newest read of each check. */
+const running = new Map<string, Promise<void>>();
+const listeners = new Set<() => void>();
+let stop: (() => void) | null = null;
+/** The check that the author opened, whose page has not taken the focus yet. */
+let focusAsked: string | null = null;
+/** Counts the projects of this window: an answer about the last project is dropped. */
+let project = 0;
+
+export const readDrift = (id: string): DriftView => views.get(id) ?? EMPTY;
+
+function set(id: string, next: Partial<DriftView>): void {
+  views = new Map(views).set(id, { ...readDrift(id), ...next });
+  listeners.forEach((listener) => listener());
+}
+
+/** Put a check into the view. `place` is what an act changed before. */
+function take(id: string, check: DriftCheck, place: Partial<DriftPlace> = {}): void {
+  const held = readDrift(id);
+  const next = settle(check, { step: held.step, isChosen: held.isChosen, shown: held.shown, later: held.later, ...place });
+  const isNewSet = next.step !== held.step || !next.shown.some((x) => held.shown.includes(x));
+  const isShown = held.openId !== null && next.shown.includes(held.openId);
+  // DRV-FR-ZACW: the first row of a new set is open at first.
+  const openId = isNewSet ? (next.step === "old_text" ? (next.shown[0] ?? null) : null) : isShown ? held.openId : null;
+  // DRF-FR-CWCD: the work is to plan again, so the turn of the agent made no proposal.
+  const planning = held.planning === "asked" && check.summary.toPlan > 0 ? "failed" : held.planning;
+  set(id, { check, error: null, isGone: false, ...next, openId, planning });
+}
+
+/** Read a check again. It ends with the newest read, because an event can start one more. */
+function refresh(id: string): Promise<void> {
+  const at = (reads.get(id) ?? 0) + 1;
+  reads.set(id, at);
+  const of = project;
+  const isNewest = () => reads.get(id) === at && of === project;
+  // The answer of an act can also overtake a read, and then no other read runs.
+  const newer = () => (running.get(id) === run ? undefined : running.get(id));
+  const run: Promise<void> = readDriftCheck(id).then(
+    (check) => (isNewest() ? take(id, check) : newer()),
+    (e: unknown) => {
+      if (!isNewest()) return newer();
+      const code = factoryErrorCode(e);
+      set(id, { error: factoryErrorMessage(e), isGone: code === "unknown_check" });
+      logWarn(["frontend", "backend"], "a drift check could not be read", { code });
+    },
+  );
+  running.set(id, run);
+  return run;
+}
+
+export const refreshDrift = (id: string): Promise<void> => refresh(id);
+
+function start(): void {
+  const readAll = () => readers.forEach((_, id) => void refresh(id));
+  const unlisten = alsoAfterResync(
+    onDriftChanged(({ checkId }) => {
+      if (readers.has(checkId)) void refresh(checkId);
+    }),
+    readAll,
+  );
+  stop = () => void unlisten.then((fn) => fn()).catch(() => undefined);
+}
+
+function subscribe(id: string, listener: () => void): () => void {
+  if (stop === null) start();
+  listeners.add(listener);
+  readers.set(id, (readers.get(id) ?? 0) + 1);
+  if (readers.get(id) === 1) void refresh(id);
+  return () => {
+    listeners.delete(listener);
+    const left = (readers.get(id) ?? 1) - 1;
+    if (left > 0) readers.set(id, left);
+    else readers.delete(id);
+    if (readers.size === 0) {
+      stop?.();
+      stop = null;
+    }
+  };
+}
+
+export function useDrift(id: string): DriftView {
+  const follow = useCallback((listener: () => void) => subscribe(id, listener), [id]);
+  const read = useCallback(() => readDrift(id), [id]);
+  return useSyncExternalStore(follow, read, read);
+}
+
+/** DSD-FR-BRPV: whether the check of the side is gone. */
+export function useDriftGone(id: string | null): boolean {
+  return useSyncExternalStore(
+    useCallback((listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    }, []),
+    () => id !== null && readDrift(id).isGone,
+  );
+}
+
+// ---- what the page shows ----
+
+/** DRV-FR-PFOO: the author opens a step. What was left for later in it is asked again. */
+export function openDriftStep(id: string, step: DriftKind): void {
+  const { check, later } = readDrift(id);
+  if (!check) return;
+  const again = new Set([...later].filter((x) => check.differences.find((d) => d.id === x)?.kind !== step));
+  take(id, check, { step, isChosen: true, shown: [], later: again });
+  set(id, { moved: readDrift(id).moved + 1 });
+}
+
+export const openDriftRow = (id: string, row: string | null): void => set(id, { openId: row });
+
+export function chooseDrift(id: string, row: string, choice: DriftDecision): void {
+  set(id, { choices: new Map(readDrift(id).choices).set(row, choice) });
+}
+
+/** Go on from a set in which each row moved to Your call. */
+export function leaveDriftSet(id: string): void {
+  const { check } = readDrift(id);
+  if (!check) return;
+  take(id, check, { isChosen: false, shown: [] });
+  set(id, { moved: readDrift(id).moved + 1 });
+}
+
+/** DRV-FR-VWEJ: the author opens the page, so the focus goes to its title. */
+export function askDriftFocus(id: string): void {
+  focusAsked = id;
+  if (readers.has(id)) set(id, { moved: readDrift(id).moved + 1 });
+}
+
+export const isDriftFocusAsked = (id: string): boolean => focusAsked === id;
+
+export function endDriftFocus(): void {
+  focusAsked = null;
+}
+
+// ---- the acts ----
+
+export interface DriftEntry {
+  difference: DriftDifference;
+  answer: DriftDecision;
+  reason?: string;
+}
+
+/** DRV-FR-NKHV: kinds and counts alone. */
+const countsOf = (entries: readonly DriftEntry[]) => {
+  const count = (answer: DriftDecision) => entries.filter((e) => e.answer === answer).length;
+  return { design: count("design"), built: count("built"), keep: count("keep"), later: count("later") };
+};
+
+const refusalOf = (e: unknown) => ({ code: factoryErrorCode(e), message: factoryErrorMessage(e) });
+
+/** One act at a time. A failure of the act as a whole keeps what shows. */
+async function act<T>(id: string, kind: string, paths: string[], call: () => Promise<T>, then: (answer: T) => Promise<void>): Promise<void> {
+  if (readDrift(id).isBusy) return;
+  const of = project;
+  set(id, { isBusy: true, failed: null });
+  const fail = (code: string, message: string) => {
+    logWarn(["frontend", "backend"], "an act of the drift review failed", { act: kind, code });
+    if (of === project) set(id, { failed: message });
+  };
+  try {
+    if (!(await saveFiles(paths))) return fail("not_saved", "Your text of the HLD file could not be saved, so nothing was changed.");
+    const answer = paths.length > 0 ? await runMainBranchWrite("accept_change", call) : await call();
+    if (answer === WRITE_CANCELLED || of !== project) return;
+    await then(answer as T);
+  } catch (e) {
+    const { code, message } = refusalOf(e);
+    fail(code, message);
+  } finally {
+    if (of === project) set(id, { isBusy: false });
+  }
+}
+
+/** DRF-FR-OKNP: send the answers of the author. `say` gives the words of what was applied. */
+export function decideDifferences(id: string, entries: readonly DriftEntry[], say: (applied: readonly DriftEntry[]) => string): Promise<void> {
+  const paths = entries.flatMap(({ difference, answer }) => editsOf(difference, answer).map((edit) => edit.path));
+  const answers = entries.map(({ difference, answer, reason }) => ({ id: difference.id, answer, basis: difference.basis, ...(reason ? { reason } : {}) }));
+  return act(id, "decide", paths, () => decideDrift(id, answers), async (outcomes: DriftOutcome[]) => {
+    const isRefused = new Map(outcomes.filter((o) => o.result === "refused").map((o) => [o.id, o.error]));
+    const applied = entries.filter((e) => !isRefused.has(e.difference.id));
+    const held = readDrift(id);
+    const refused = new Map([...held.refused].filter(([row]) => !entries.some((e) => e.difference.id === row)));
+    for (const { difference, answer } of entries) {
+      if (isRefused.has(difference.id)) refused.set(difference.id, { ...refusalOf(isRefused.get(difference.id)), answer });
+    }
+    const left = applied.filter((e) => e.answer === "later").map((e) => e.difference.id);
+    const decided = applied.filter((e) => e.answer !== "later").map((e) => e.difference.id);
+    logInfo(["frontend"], "drift differences answered", { ...countsOf(entries), applied: applied.length, refused: isRefused.size });
+    set(id, {
+      refused,
+      last: applied.length > 0 ? { words: say(applied), ids: decided, later: left } : held.last,
+      planning: decided.length > 0 ? "idle" : held.planning,
+      isChosen: false,
+      later: new Set([...held.later, ...left]),
+      // The rows that moved to Your call leave with the act.
+      shown: held.shown.filter((row) => isRefused.has(row)),
+    });
+    await refresh(id);
+    const now = readDrift(id);
+    // DRV-FR-KMMA: the first refused row is open, with its reason.
+    set(id, { moved: now.moved + 1, openId: now.shown.find((row) => isRefused.has(row)) ?? now.openId });
+  });
+}
+
+/** DRV-FR-QITE: the author does not agree, so the difference becomes a question. */
+export function questionDifference(id: string, row: string): Promise<void> {
+  return act(id, "question", [], () => questionDrift(id, row), async (check) => {
+    reads.set(id, (reads.get(id) ?? 0) + 1);
+    logInfo(["frontend"], "a drift difference moved to your call", {});
+    take(id, check);
+    set(id, { openId: null });
+  });
+}
+
+/** DRV-FR-APTU: take decided differences back. `later` alone changes nothing in the core. */
+export function undoDifferences(id: string, { ids, later }: Pick<DriftAct, "ids" | "later">): Promise<void> {
+  const { check } = readDrift(id);
+  const of = (row: string) => check?.differences.find((d) => d.id === row);
+  const paths = ids.flatMap((row) => {
+    const d = of(row);
+    return d ? editsOf(d, d.answer).map((edit) => edit.path) : [];
+  });
+  const call = (): Promise<DriftOutcome[]> => (ids.length > 0 ? undoDrift(id, ids) : Promise.resolve([]));
+  return act(id, "undo", paths, call, async (outcomes) => {
+    const refused = outcomes.filter((o) => o.result === "refused");
+    const back = [...ids, ...later].filter((row) => !refused.some((o) => o.id === row));
+    logInfo(["frontend"], "drift answers taken back", { applied: back.length, refused: refused.length });
+    const held = readDrift(id);
+    // The first one that is open again shows first.
+    const first = back.map(of).find((d) => d !== undefined);
+    set(id, {
+      last: null,
+      failed: refused[0] ? refusalOf(refused[0].error).message : null,
+      isChosen: false,
+      later: new Set([...held.later].filter((row) => !later.includes(row))),
+      ...(first ? { planning: "idle", step: first.kind, shown: first.kind === "your_call" ? [first.id] : [] } : {}),
+    });
+    await refresh(id);
+    set(id, { moved: readDrift(id).moved + 1 });
+  });
+}
+
+/** DRV-FR-ZFRP, DRV-FR-VPAJ: the agent plans the work, in the Dashboard conversation. */
+export async function planDrift(id: string): Promise<void> {
+  const { planning } = readDrift(id);
+  if (planning === "sending" || planning === "asked") return;
+  const of = project;
+  set(id, { planning: "sending", failed: null, moved: readDrift(id).moved + 1 });
+  try {
+    const { planned } = await planDriftWork(id);
+    if (of !== project) return;
+    logInfo(["frontend"], "drift work given to the agent", { planned });
+    await refresh(id);
+    set(id, { planning: (readDrift(id).check?.summary.toPlan ?? 0) > 0 ? "failed" : "asked" });
+  } catch (e) {
+    const { code, message } = refusalOf(e);
+    logWarn(["frontend", "backend"], "drift work was not given to the agent", { code });
+    if (of === project) set(id, { planning: "failed", failed: message });
+  }
+}
+
+/** The proposal of the agent is there. */
+export const endDriftPlan = (id: string): void => set(id, { planning: "idle" });
+
+/** DCC-FR-LSPZ: end the run of the check. The differences that it found stay. */
+export function stopDrift(id: string, runId: string): Promise<void> {
+  return act(id, "stop", [], () => discardGraduationRun(runId), async () => {
+    logInfo(["frontend"], "a drift check was stopped", {});
+    await refresh(id);
+  });
+}
+
+/** DRV-FR-TJEM: the check of the parts that are left. One that exists already answers. */
+export async function checkNextPart(id: string): Promise<string | null> {
+  const known = readDrift(id).next;
+  if (known !== null) return known;
+  await act(id, "next", [], () => continueDriftCheck(id), async (summary) => {
+    logInfo(["frontend"], "the next part of a drift check started", { left: readDrift(id).check?.summary.parts.left ?? 0 });
+    set(id, { next: summary.id });
+  });
+  return readDrift(id).next;
+}
+
+/** Look for the check that continues this one, so that no second one starts. */
+export function useNextCheck(id: string, isOffered: boolean): void {
+  useEffect(() => {
+    if (!isOffered || readDrift(id).next !== null) return;
+    const of = project;
+    listDriftChecks().then(
+      ({ checks }) => {
+        const next = checks.find((c) => c.continues === id);
+        if (next && of === project) set(id, { next: next.id });
+      },
+      (e: unknown) => logWarn(["frontend", "backend"], "the drift checks could not be read", { code: factoryErrorCode(e) }),
+    );
+  }, [id, isOffered]);
+}
+
+/** The rows that show and that the act of the step answers. */
+export const rowsToAnswer = (view: DriftView): DriftDifference[] => (view.check ? toAnswer(view.check, view) : []);
+
+/** Another project opened in this window: its checks are not the ones of the last project. */
+export function forgetDriftChecks(): void {
+  project += 1;
+  focusAsked = null;
+  reads.forEach((at, id) => reads.set(id, at + 1));
+  views = new Map();
+  listeners.forEach((listener) => listener());
+  readers.forEach((_, id) => void refresh(id));
+}
+
+/** Forget everything. Tests only. */
+export function resetDriftChecksForTest(): void {
+  stop?.();
+  stop = null;
+  listeners.clear();
+  readers.clear();
+  project += 1;
+  focusAsked = null;
+  views = new Map();
+  running.clear();
+}

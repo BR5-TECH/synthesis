@@ -18,10 +18,12 @@
  *   Its dream shows with `localStorage["harness.memory"] = "1"`.
  * - `?talkLive` writes the answer of the next message piece by piece. A number is the
  *   time between two pieces in ms, `?talkLive=300`.
+ * - `?drift` ends it with a drift check (see `mock-drift.ts`).
  * - `?talkRecord` ends it with many decisions between two messages (see `mock-record.ts`).
  * - `?talkFails` refuses to open the conversation one time.
  */
 import { planComments, talksPlan } from "./mock-plan-proposal";
+import { driftComments, onDriftPlan, talksDrift } from "./mock-drift";
 import { diagramComments } from "./mock-diagrams";
 import { reportComments } from "./mock-report";
 import { recordComments, recordDecisions, recordTopics, talksRecord } from "./mock-record";
@@ -78,7 +80,7 @@ const topics: any[] = [
   { id: "tp-shops", title: "Fraud rules of other shops", state: "no_decision", discussionId: "factory-floor-1", place: null, waitsFor: null, outcome: null, raised: [] },
 ];
 
-const last = talksPlan || flag("talkNow") || flag("talkEdits") || flag("talkAsk") || talksRecord ? 6 * MIN : 17 * 60 * MIN;
+const last = talksDrift ? 45 * MIN : talksPlan || flag("talkNow") || flag("talkEdits") || flag("talkAsk") || talksRecord ? 6 * MIN : 17 * 60 * MIN;
 
 function seed(): any[] {
   if (flag("talkEmpty")) return [say(SYNTHESIS, "This is the discussion of the project.", before(MIN))];
@@ -175,6 +177,7 @@ function seed(): any[] {
       : []),
     ...recordComments(say, ME, GERALD),
     ...planComments(say, ME, GERALD),
+    ...driftComments(say, ME, GERALD),
     ...(flag("diagrams") ? diagramComments("factory-floor-1", GERALD, before(last)) : []),
     ...(flag("report") ? reportComments("factory-floor-1", GERALD, before(last)) : []),
   ];
@@ -220,6 +223,13 @@ const thread: any = {
   updatedAt: createdAt,
 };
 const comments = (): any[] => (thread.comments ??= seed());
+
+onDriftPlan(() => {
+  comments().push(
+    say(GERALD, "<spoken>The plan is ready.</spoken>\n\nTwo promises are left to build, and they are ready for your Go.", new Date().toISOString(), { attachments: [{ kind: "mapPlanProposal", proposalId: "pp-plan" }] }),
+  );
+  fire("discussion-changed", floorThread());
+});
 
 const WINDOW = 100;
 /** CMS-FR-YEQF: the newest 100 comments, and the count of the earlier ones. */

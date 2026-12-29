@@ -66,6 +66,7 @@ import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./moc
 import { conversationHits, conversationInvoke, recordDecision } from "./mock-conversation";
 import { acceptedRows } from "./mock-factory-go";
 import { goChangeInvoke, planProposalInvoke } from "./mock-plan-proposal";
+import { DRIFT_RUN, driftInvoke, driftRunData, driftRunState, talksDrift } from "./mock-drift";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -8289,6 +8290,17 @@ if (harnessFlag("prSummaryRun")) {
   );
 }
 
+// GRU-FR-YREV: the run of the drift check of `?drift` (mock-drift.ts).
+if (talksDrift) {
+  const run = makePrSummarySeed(DRIFT_RUN, driftRunState(), "", "", "diff");
+  graduationRuns.push({
+    ...run,
+    prSummary: null,
+    drift: driftRunData(),
+    liveTurn: driftRunState() === "working" ? { turnKind: "drift_check", backend: { kind: "cli", vendor: "claude_code" }, steerable: false } : null,
+  });
+}
+
 /** WKS-FR-KHJS: the stream's newest live merge run, from the queue alone. */
 function mergeRunOf(streamId: string) {
   const runs = graduationRuns.filter(
@@ -9466,6 +9478,9 @@ async function answer(cmd: string, args?: Record<string, any>): Promise<any> {
   const intake = intakeInvoke(cmd, args ?? {});
   if (intake !== NOT_HANDLED) return intake;
   // DPR: the plan proposal of the Dashboard conversation (see mock-plan-proposal.ts).
+  // DRF: the drift check of the Dashboard conversation (see mock-drift.ts).
+  const drift = driftInvoke(cmd, args ?? {});
+  if (drift !== NOT_HANDLED) return drift;
   const inGo = goChangeInvoke(cmd, args ?? {});
   if (inGo !== NOT_HANDLED) return inGo;
   const planned = planProposalInvoke(cmd, args ?? {});

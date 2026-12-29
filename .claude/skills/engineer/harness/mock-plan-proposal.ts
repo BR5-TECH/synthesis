@@ -13,6 +13,8 @@ const THREAD = "factory-floor-1";
 const ID = "pp-plan";
 const mode = new URLSearchParams(location.search).get("talkPlan");
 export const talksPlan = mode !== null;
+/** `?drift` ends with the plan of its work (see mock-drift.ts). */
+const plansDrift = new URLSearchParams(location.search).has("drift");
 let stops = mode === "stops";
 
 const row = (key: string, kind: string, fields: any) => ({ key, kind, fields, state: "waiting", blockedBy: null, error: null, result: null });
@@ -87,7 +89,12 @@ const SETS: Record<string, any[]> = {
     }),
   ],
 };
-const rows: any[] = SETS[mode ?? ""] ?? SETS[""];
+const DRIFT_ROWS = [
+  feature("f", "Build what the HLD promises", { body: "The HLD promises a content security policy and MCP tools in each discussion." }),
+  task("d1", "Give the window a content security policy", "f", "window"),
+  task("d2", "Give Factory discussions your MCP tools", "f", "discussion"),
+];
+const rows: any[] = plansDrift ? DRIFT_ROWS : (SETS[mode ?? ""] ?? SETS[""]);
 const at = new Date(Date.now() - 4 * 60_000).toISOString();
 const text: Record<string, string[]> = {
   "": ["Refresh at application start. Keep the old list when it fails. Do the voice providers too.", "4 specifications. No open task, and no run."],
@@ -124,7 +131,7 @@ const accept = (r: any) => {
 
 /** The commands on the proposal, or NOT_HANDLED. */
 export function planProposalInvoke(cmd: string, a: Record<string, any>): unknown {
-  if (!talksPlan) return NOT_HANDLED;
+  if (!talksPlan && !plansDrift) return NOT_HANDLED;
   const scope = a.scope;
   if (cmd === "preview_factory_go" && scope?.proposalId === ID) {
     const own = rows.filter((r) => r.state !== "rejected" && (r.key === scope.rowKey || r.fields.parentRow === scope.rowKey));

@@ -24,6 +24,8 @@ export interface LineMenuProps {
   onWaits: () => void;
   onOpenMap: () => void;
   onReconcile: () => void;
+  /** DRV-FR-DZUI: it starts nothing. */
+  onDrift: () => void;
   onSettings?: () => void;
 }
 
@@ -144,6 +146,7 @@ export function LineMenu(props: LineMenuProps) {
           {entry(props.waiting > 0 ? `Waits for you (${props.waiting})` : "Waits for you", props.onWaits)}
           {entry("Open the plan in the Map", props.onOpenMap)}
           {entry("Reconcile", props.onReconcile)}
+          {entry("Check for drift", props.onDrift)}
           {props.onSettings && entry("Factory settings…", props.onSettings)}
         </div>
       )}

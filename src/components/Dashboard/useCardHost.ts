@@ -22,6 +22,7 @@ export function useCardHost({
   here = null,
   shown = here,
   shownProposal = null,
+  shownDrift = null,
   onShow,
   onLimit,
   onDiscuss,
@@ -35,6 +36,7 @@ export function useCardHost({
   here?: string | null;
   shown?: string | null;
   shownProposal?: string | null;
+  shownDrift?: string | null;
   onShow: (thing: SideThing) => void;
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
@@ -68,12 +70,13 @@ export function useCardHost({
       here,
       shown,
       shownProposal,
+      shownDrift,
       onShow,
       onLimit,
       onDiscuss,
       onSay,
       onChanged,
     }),
-    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, shown, shownProposal, onShow, onLimit, onDiscuss, onSay, onChanged],
+    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, shown, shownProposal, shownDrift, onShow, onLimit, onDiscuss, onSay, onChanged],
   );
 }

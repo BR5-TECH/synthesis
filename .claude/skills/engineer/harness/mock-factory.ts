@@ -27,6 +27,7 @@
 
 import { goChangeInbox } from "./mock-plan-proposal";
 import { conflictInbox } from "./mock-conflicts";
+import { driftInbox } from "./mock-drift";
 import { intakeInbox } from "./mock-intake";
 import { briefInvoke } from "./mock-factory-brief";
 import { acceptedRows, goInvoke, goRows, mergeOf, recommendedRows } from "./mock-factory-go";
@@ -669,7 +670,7 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       rows.splice(at < 0 ? rows.length : at, 0, ...intakeInbox(), ...goChangeInbox());
       // DIB-FR-QWEN: before the merges.
       const merges = rows.findIndex((r) => r.group === "merges");
-      rows.splice(merges < 0 ? rows.length : merges, 0, ...conflictInbox());
+      rows.splice(merges < 0 ? rows.length : merges, 0, ...conflictInbox(), ...driftInbox());
       return rows;
     }
     case "load_factory_spend":

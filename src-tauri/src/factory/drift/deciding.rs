@@ -14,8 +14,8 @@ use super::model::{
     WrittenEdit,
 };
 use super::{
-    emit_changed, load, run_states, unknown_check, update, ERR_ALREADY_PLANNED,
-    ERR_DIFFERENCE_CHANGED, ERR_UNKNOWN_DIFFERENCE,
+    emit_changed, load, run_states, unknown_check, unknown_difference, update, ERR_ALREADY_PLANNED,
+    ERR_DIFFERENCE_CHANGED,
 };
 use crate::conversation::{
     record_author_decision, record_undo, Decided, DecisionKind, DecisionSubject, Place, SubjectKind,
@@ -88,10 +88,6 @@ fn results(outcomes: Outcomes) -> Vec<DriftResult> {
 /// HLD, and then writes the check.
 pub(super) fn act_lock(home: &FactoryHome) -> Arc<Mutex<()>> {
     lock_for(&format!("{}\0drift-act", home.project_key))
-}
-
-pub(super) fn unknown_difference() -> FactoryError {
-    FactoryError::new(ERR_UNKNOWN_DIFFERENCE, "The check has no such difference.")
 }
 
 fn difference_changed() -> FactoryError {

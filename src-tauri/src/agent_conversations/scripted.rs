@@ -671,6 +671,10 @@ impl CompletionSeam for ScriptedCompletion {
             // CFT-FR-YXYG.
             crate::tools::conflict_tools::READ_CONFLICTS,
             crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,
+            // DRT-FR-DDAA.
+            crate::tools::factory_tools::CHECK_DRIFT,
+            crate::tools::factory_tools::READ_DRIFT,
+            crate::tools::factory_tools::REVISE_DRIFT,
         ]);
         // CVL-FR-ETSC: a comparison and a request from outside show no panel.
         let with_panel = |set: &Vec<&'static str>| {

@@ -141,6 +141,29 @@ pub fn run_states<R: tauri::Runtime>(
     index.runs.into_iter().map(|entry| (entry.run_id, entry.state)).collect()
 }
 
+/// DRT-FR-QCTB: how many runs of the project start or end before the drift run `run_id`
+/// can start (GRD-FR-LFVP). Zero for one that works.
+pub fn runs_before_drift<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str) -> usize {
+    let Some(queue) = queue::project_queue(app) else { return 0 };
+    let Some(at) = queue.runs.iter().position(|run| run.id == run_id) else { return 0 };
+    if !queue.runs[at].is_drift_slot_free() {
+        return 0;
+    }
+    let holders = queue::slot_holders(&queue);
+    let state = app.try_project_store::<GraduationState>();
+    let in_use = state.map_or(holders.len(), |state| state.slots_in_use(&holders));
+    let full = scheduler::concurrency_limit(app).is_full(in_use);
+    let before = queue.runs.iter().enumerate().filter(|(place, run)| {
+        let waits = run.state == GraduationRunState::Queued;
+        match run.is_drift() {
+            // One drift run works at a time, and each of them gives way.
+            true => *place < at && (waits || run.state.is_agent_work()),
+            false => waits || (full && holders.contains(&run.id)),
+        }
+    });
+    before.count()
+}
+
 /// GRD-FR-PFSB: remove the checkout of a drift run that has ended. Idempotent. A
 /// run that a loop of this process is still inside is left alone.
 pub fn reclaim_ended_drift_run<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &GraduationRun) {

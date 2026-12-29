@@ -135,7 +135,7 @@ pub fn append_agent_answer_with(
         return Err(ERR_MALFORMED_ATTACHMENT.to_string());
     }
     // AGC-FR-VDOO: the group marks of the agent's running turn.
-    let attachments = turn_marks::with_turn_marks(thread_id, by, attachments);
+    let mut attachments = turn_marks::with_turn_marks(thread_id, by, attachments);
     let thread = target.find(root, thread_id)?;
     // CMS-FR-17 / CMS-FR-41: a resolution stops an agent exactly as it stops a
     // person.
@@ -149,6 +149,8 @@ pub fn append_agent_answer_with(
         at,
     };
     let facts = turn_marks::answer_facts(thread_id, by, &read);
+    // DRT-FR-FHKP.
+    attachments.extend(turn_marks::take_turn_cards(thread_id, by));
     crate::conversation::labels::with_label(root, labelled, read, |topic_id| {
         append_as_scoped(
             root,

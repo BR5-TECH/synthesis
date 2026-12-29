@@ -15,6 +15,7 @@
 //! publishes a proof, or writes to a main branch (FTL-FR-JCGI).
 
 mod coverage;
+mod drift;
 mod focus;
 mod follow_up;
 mod maintainer;
@@ -32,6 +33,8 @@ mod tests_coverage;
 #[cfg(test)]
 mod tests_documents;
 #[cfg(test)]
+mod tests_drift;
+#[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
 mod tests_maintainer;
@@ -39,6 +42,9 @@ mod tests_maintainer;
 mod tests_state;
 
 pub use coverage::{ReadTaskCoverageTool, ReportTaskCoverageTool};
+pub use drift::{
+    CheckDriftTool, ReadDriftTool, ReviseDriftTool, CHECK_DRIFT, READ_DRIFT, REVISE_DRIFT,
+};
 pub use focus::{ProposeFocusTool, ReadFactoryBriefTool};
 pub use follow_up::ReviseFollowUpTool;
 pub use maintainer::{HoldItemTool, MessageRunTool, ReadRunActivityTool, RestartRunTurnTool};

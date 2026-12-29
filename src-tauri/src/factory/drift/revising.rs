@@ -3,10 +3,10 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::deciding::{act_lock, unknown_difference};
+use super::deciding::act_lock;
 use super::hld_edits::first_that_does_not_fit;
 use super::model::{Answer, AnswerKey, DifferenceState, Recommended};
-use super::{emit_changed, unknown_check, update};
+use super::{emit_changed, unknown_check, unknown_difference, update};
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::store::home;
 use crate::factory::settings::project_root;

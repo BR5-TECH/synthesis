@@ -85,6 +85,41 @@ pub fn agent_to_check<R: Runtime>(
     }
 }
 
+/// Who does the turns of a role, by the names that the author knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Selection {
+    /// The CLI, or the connected agent.
+    pub agent: String,
+    /// `None` for the default of the agent, and for a connected agent, which holds
+    /// its own model (AIC-FR-19).
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// DRT-FR-QCTB: the agent, the model, and the effort of `role` in the open project. An
+/// agent that does not resolve has an empty name.
+pub fn selection_of<R: Runtime>(app: &AppHandle<R>, role: AgentRole) -> Selection {
+    use crate::agentic::AgenticInvocation;
+    use crate::project::OpenProject as _;
+    let key = app.open_project_state().map(|project| project.slot_key()).unwrap_or_default();
+    let Ok((store, integrations)) = settings(app) else { return Selection::default() };
+    let stage = Some(role.as_str());
+    match crate::agentic::resolve_agentic_invocation_with(&store, &integrations, &key, stage, None)
+    {
+        Ok(AgenticInvocation::Cli { vendor, model_id, effort_id, .. }) => Selection {
+            agent: crate::agentic::vendor_descriptor(&vendor)
+                .map_or(vendor.clone(), |known| known.display_name.to_string()),
+            model: model_id,
+            effort: effort_id,
+        },
+        Ok(AgenticInvocation::Protocol { backend_id, .. }) => Selection {
+            agent: record_of(&store, &backend_id).map_or(backend_id, |record| record.name),
+            ..Selection::default()
+        },
+        Err(_) => Selection::default(),
+    }
+}
+
 type Settings<'a> = (tauri::State<'a, GlobalSettingsStore>, tauri::State<'a, AgenticIntegrations>);
 
 fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<Settings<'_>, TurnFailure> {

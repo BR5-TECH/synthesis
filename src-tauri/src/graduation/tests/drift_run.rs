@@ -677,3 +677,57 @@ fn a_start_refuses_what_it_cannot_check() {
     let listed = read::list_impl(&fx.app, &crate::logging::BUFFER).expect("the checks");
     assert_eq!(listed.checks.len(), 2);
 }
+
+// DRT-FR-JIYT, DRT-FR-BDKA, DRT-FR-QCTB, DRT-FR-FHKP, DRF-FR-RBJE: the tool of the default agent
+// starts a check for a message of the author alone, says who does it and what goes
+// first, and gives the card to the next comment of the turn.
+#[test]
+fn an_agent_starts_a_check_for_the_author() {
+    use crate::comments::{take_turn_cards, Attachment, Participant};
+    use crate::factory::maintainer::model::ActionCause;
+    use crate::tools::factory_tools::CheckDriftTool;
+    let fx = project();
+    let by = Participant::Agent {
+        agent_id: "gerald".into(),
+        handle: "gerald".into(),
+        model: None,
+        title: None,
+    };
+    let call = |cause, args: Value| {
+        let tool = CheckDriftTool::new(fx.app.clone(), "drift-talk", by.clone(), cause);
+        tool.run(serde_json::from_value(args).unwrap())
+    };
+    let author = Some(ActionCause::Author);
+    let request = "Is the end true? ".repeat(20);
+    let first = call(author, json!({ "request": request })).expect("started");
+    assert_eq!((first.agent.as_str(), first.model, first.effort), ("Claude Code", None, None));
+    assert_eq!(first.waits_behind, 0);
+    assert_eq!(fx.drift_check(&first.check_id).summary.cause, Cause::Agent);
+    let cards = take_turn_cards("drift-talk", &by);
+    let [Attachment::DriftCheck { check_id, request: shown }] = &cards[..] else {
+        panic!("{cards:?}")
+    };
+    assert_eq!((check_id, shown.chars().count()), (&first.check_id, 200));
+    // One drift run works at a time.
+    let second = call(author, json!({ "request": "And the wait?" })).expect("started");
+    assert_eq!(second.waits_behind, 1);
+    take_turn_cards("drift-talk", &by);
+
+    for (cause, args, code) in [
+        (Some(ActionCause::Event), json!({ "request": "Is it true?" }), "not_allowed"),
+        (None, json!({ "request": "Is it true?" }), "not_allowed"),
+        (author, json!({}), "bad_request"),
+        (author, json!({ "continues": "dc9" }), "unknown_check"),
+        (author, json!({ "continues": first.check_id }), "nothing_left"),
+    ] {
+        assert_eq!(call(cause, args.clone()).unwrap_err().code, code, "{cause:?} {args}");
+    }
+    fx.app
+        .state::<crate::global_settings::GlobalSettingsStore>()
+        .save_agentic_registry(Vec::new(), None)
+        .expect("no agent");
+    let refusal = call(author, json!({ "request": "Is it true?" })).unwrap_err();
+    assert_eq!((refusal.code, refusal.retryable), ("no_agent", false));
+    assert!(refusal.message.contains("Settings → Runs → Implementation"), "{refusal}");
+    assert!(take_turn_cards("drift-talk", &by).is_empty(), "a refusal gives no card");
+}

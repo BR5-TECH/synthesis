@@ -34,7 +34,7 @@ pub mod text;
 #[cfg(test)]
 mod tests_answers;
 #[cfg(test)]
-mod tests_deciding;
+pub(crate) mod tests_deciding;
 #[cfg(test)]
 mod tests_rules;
 
@@ -66,6 +66,10 @@ pub use crate::prompt_proposals::ERR_PROPOSAL_PENDING;
 
 const DRIFT_FILE: &str = "drift.json";
 const DRIFT_VERSION: u32 = 1;
+
+pub(crate) fn unknown_difference() -> FactoryError {
+    FactoryError::new(ERR_UNKNOWN_DIFFERENCE, "The check has no such difference.")
+}
 
 pub(super) fn unknown_check() -> FactoryError {
     FactoryError::new(ERR_UNKNOWN_CHECK, "The project has no such drift check.")

@@ -34,8 +34,8 @@ type Mock = tauri::test::MockRuntime;
 const HLD: &str = "docs/HLD.md";
 const TEXT: &str = "# HLD\n\n- **A-1 End.** The run merges its branch.\n- **A-2 Wait.** It waits.\n- **A-3 Stop.** It stops.\n";
 
-struct World {
-    h: Harness,
+pub(crate) struct World {
+    pub(crate) h: Harness,
 }
 
 fn edit(old: &str, new: &str) -> HldEdit {
@@ -92,7 +92,7 @@ impl World {
     }
 
     /// Three differences with one edit each.
-    fn usual() -> World {
+    pub(crate) fn usual() -> World {
         World::new(vec![
             difference("d1", vec![edit("merges its branch", "opens a pull request")]),
             difference("d2", vec![edit("It waits.", "It waits for you.")]),
@@ -100,7 +100,7 @@ impl World {
         ])
     }
 
-    fn app(&self) -> tauri::AppHandle<Mock> {
+    pub(crate) fn app(&self) -> tauri::AppHandle<Mock> {
         self.h.handle()
     }
 

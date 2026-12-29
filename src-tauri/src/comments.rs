@@ -90,9 +90,9 @@ pub use scope::*;
 pub use spoken_part::{spoken_part, visible_body, without_spoken_tags};
 pub use topic_tag::{one_line, take_topic_tag, TagFault, TakenTopic, TopicRead, TopicTag};
 pub use turn_marks::{
-    add_turn_usage, clear_turn_marks, clear_turn_tool_source, clear_turn_usage, set_turn_marks,
-    set_turn_tool_source, set_turn_topic, take_turn_topic, turn_advisors_mark, turn_tool_list,
-    ToolListSource,
+    add_turn_card, add_turn_usage, clear_turn_marks, clear_turn_tool_source, clear_turn_usage,
+    set_turn_marks, set_turn_tool_source, set_turn_topic, take_turn_cards, take_turn_topic,
+    turn_advisors_mark, turn_tool_list, ToolListSource,
 };
 
 #[cfg(test)]

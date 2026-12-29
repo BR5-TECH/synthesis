@@ -461,7 +461,7 @@ if-addrs = "0.13"
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # `=4.17.0`, not `4.17`: a bare version string is a CARET requirement, so
 # `4.17` resolves to 4.18.x. The pin was set because 4.18 needs rustc 1.89; the
-# pinned toolchain is now 1.95, so the pin stays only until 4.18 is verified on
+# pinned toolchain is now 1.101, so the pin stays only until 4.18 is verified on
 # Linux.
 # Defaults are left ON deliberately: `default = ["z"]` is the zbus/D-Bus
 # backend, and disabling it leaves Linux with no way to post at all.

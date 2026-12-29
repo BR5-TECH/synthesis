@@ -72,7 +72,7 @@ impl DevcontainerRuntime for FakeRuntime {
         self.calls.lock().unwrap().push(Call::Remove(scope_key.to_string(), compose));
         let fails = self
             .failing_removals
-            .fetch_update(
+            .try_update(
                 std::sync::atomic::Ordering::SeqCst,
                 std::sync::atomic::Ordering::SeqCst,
                 |n| n.checked_sub(1),

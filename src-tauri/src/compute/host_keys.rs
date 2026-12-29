@@ -74,6 +74,8 @@ fn way(manager: &ComputeManager, host: &ProviderRecord) -> Vec<ProviderRecord> {
 
 /// Connect to a host for an author who looks at it. `known` is the text of the
 /// known hosts file.
+// Reason: the error holds the question for the author, and one look returns it one time.
+#[allow(clippy::result_large_err)]
 pub async fn look(
     manager: &ComputeManager,
     settings: &GlobalSettingsStore,

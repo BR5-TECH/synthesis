@@ -181,7 +181,7 @@ struct LiveSlot;
 
 impl LiveSlot {
     fn take() -> Option<LiveSlot> {
-        let taken = LIVE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |live| {
+        let taken = LIVE.try_update(Ordering::AcqRel, Ordering::Acquire, |live| {
             (live < MAX_LIVE_EXTRACTIONS).then_some(live + 1)
         });
         taken.ok().map(|_| LiveSlot)

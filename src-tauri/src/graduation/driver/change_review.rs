@@ -23,7 +23,7 @@ const TASKS_FILE: &str = "tasks.md";
 /// GRL-FR-BHGJ, GRL-FR-KDYL: the task progress of an apply run's change in
 /// the review checkout, `Ok(None)` for every other run, or `Err` where the run
 /// now rests `blocked` and no review turn may be dispatched.
-pub async fn apply_progress<R: tauri::Runtime>(
+pub(crate) async fn apply_progress<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     checkout: &Path,

@@ -21,7 +21,7 @@ pub const BLOCKER_VALIDATION_UNAVAILABLE: &str = "openspec_validation_unavailabl
 /// GRL-FR-CDNI, GRL-FR-KDYL: the validation of a propose run's change in the
 /// review checkout, `Ok(None)` for every other run, or `Err` where the run
 /// now rests `blocked` and no review turn may be dispatched.
-pub async fn validation<R: tauri::Runtime>(
+pub(crate) async fn validation<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     checkout: &Path,

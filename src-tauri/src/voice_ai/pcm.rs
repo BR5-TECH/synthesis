@@ -10,7 +10,7 @@ const CHUNK_FRAMES: usize = 1024;
 /// VOP-FR-DXPK: little-endian PCM16 bytes as samples. A last odd byte is not
 /// a sample, so it is dropped.
 pub(crate) fn samples_of(bytes: &[u8]) -> Vec<i16> {
-    bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
+    bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect()
 }
 
 pub(crate) fn bytes_of(samples: &[i16]) -> Vec<u8> {

@@ -235,7 +235,7 @@ fn kind_word(kind: crate::tools::author_tools::FollowUpKindArg) -> &'static str 
 /// RNF-FR-TJVW: take one of `limit` places, or `false` where none is left.
 fn take_one(count: &std::sync::atomic::AtomicUsize, limit: usize) -> bool {
     use std::sync::atomic::Ordering;
-    count.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < limit).then_some(n + 1)).is_ok()
+    count.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < limit).then_some(n + 1)).is_ok()
 }
 
 /// GXD-FR-NCCQ: the author desk of one dispatch of a run.

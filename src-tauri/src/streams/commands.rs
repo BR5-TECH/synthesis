@@ -1,6 +1,5 @@
 //! The commands a work stream is managed through (WKS contract surface).
 
-use crate::project::OpenProject as _;
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 

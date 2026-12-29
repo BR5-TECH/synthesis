@@ -125,10 +125,7 @@ fn dispatch(
         // WSK-FR-EQRV: `client_attach` stays in the pre-authentication set, so
         // a client that re-attaches on a live socket is not thrown off it.
         "client_attach" => {
-            if attach(frame, outgoing, state, socket_id).is_none() {
-                return false;
-            }
-            true
+            attach(frame, outgoing, state, socket_id).is_some()
         }
 
         // WSK-FR-CJWA: the proof and the key agreement reach the worker unread.

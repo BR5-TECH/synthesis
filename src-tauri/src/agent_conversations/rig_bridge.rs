@@ -205,6 +205,8 @@ pub(super) mod rig_seam {
     /// prose is the ordinary middle of a loop, and whether emptiness ends the
     /// turn as `empty_reply` is the loop's decision (CVL-FR-13), not this
     /// function's.
+    // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+    #[allow(clippy::result_large_err)]
     pub async fn run_model(
         model: impl Into<DynModel<Completion>>,
         request: CompletionRequest,
@@ -218,6 +220,8 @@ pub(super) mod rig_seam {
 
     /// LVT-FR-NVWR: [`run_model`], with each text of the reply given to `sink` when it
     /// comes.
+    // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+    #[allow(clippy::result_large_err)]
     pub async fn stream_model(
         model: impl Into<DynModel<Completion>>,
         request: CompletionRequest,
@@ -236,6 +240,8 @@ pub(super) mod rig_seam {
     }
 
     /// [`run_model`], or [`stream_model`] where a reader waits for the text.
+    // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+    #[allow(clippy::result_large_err)]
     pub async fn run_or_stream(
         model: impl Into<DynModel<Completion>>,
         request: CompletionRequest,
@@ -611,6 +617,8 @@ impl CompletionSeam for RigCompletion {
     }
 }
 
+// Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+#[allow(clippy::result_large_err)]
 async fn carry_anthropic(
     request: rig::completion::CompletionRequest,
     endpoint: AiApiCall,
@@ -783,6 +791,8 @@ pub(super) fn openai_request(
 ///
 /// Carries `openai` and `custom` alike (CVL-FR-ZPGW): the secret is presented as
 /// a bearer token by the client.
+// Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+#[allow(clippy::result_large_err)]
 async fn carry_openai(
     request: rig::completion::CompletionRequest,
     endpoint: AiApiCall,

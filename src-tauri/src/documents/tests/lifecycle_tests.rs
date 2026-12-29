@@ -274,9 +274,11 @@ fn closing_the_project_discards_the_collection() {
 #[test]
 fn the_documents_index_holds_document_text_under_document_ids() {
     let t = App::new();
+    // BMI-FR-09: a file of some megabytes, where nearly all is an embedded picture.
+    let picture = format!("![It](data:image/png;base64,{})", "iVBORw0KGgo+/A==".repeat(200_000));
     t.write(
         "refs/guide.md",
-        "# Alpha section\n\nzebrafish habitat\n\n# Beta section\n\nquokka diet",
+        &format!("# Alpha section\n\nzebrafish habitat {picture}\n\n# Beta section\n\nquokka diet"),
     );
     t.write("refs/notes.txt", "# not a heading\n\nplatypus venom");
     t.write("refs/paper.pdf", "narwhal tusk anatomy");

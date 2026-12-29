@@ -339,9 +339,8 @@ pub fn read_project_file(
     String::from_utf8(bytes).map_err(|_| ToolRefusal::SkillFileNotFound)
 }
 
-/// LSK-FR-WJFE: the largest file of a project skill the tool reads, the ceiling
-/// of BMI-FR-09.
-pub const SKILL_FILE_MAX_BYTES: u64 = crate::bm25_index::MAX_FILE_BYTES;
+/// LSK-FR-WJFE: the largest file of a project skill the tool reads.
+pub const SKILL_FILE_MAX_BYTES: u64 = crate::skills::MAX_SKILL_FILE_BYTES;
 
 /// LSK-FR-WJFE: the `file` of `load_skill` is above [`SKILL_FILE_MAX_BYTES`].
 pub const SKILL_FILE_TOO_LARGE: &str = "That file of the skill is too large to read with this tool. Continue without it, or call again with another file that the skill's instructions name.";

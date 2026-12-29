@@ -411,8 +411,19 @@ fn an_oversized_file_is_skipped_and_a_readable_one_beside_it_is_not() {
     let dir = tempfile::TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
     std::fs::create_dir_all(root.join("specifications")).unwrap();
-    std::fs::write(root.join("specifications/big.md"), "x".repeat(MAX_FILE_BYTES as usize + 1))
-        .unwrap();
+    // A file with this length and nearly no content on the disk.
+    std::fs::write(root.join("specifications/big.md"), "xxxx").unwrap();
+    let big = std::fs::OpenOptions::new().write(true).open(root.join("specifications/big.md"));
+    big.unwrap().set_len(MAX_READ_BYTES + 1).unwrap();
+    // The bytes of a picture count for the read alone, and leave the memory after it.
+    let picture = "iVBORw0KGgo+/A==".repeat(200_000);
+    std::fs::write(
+        root.join("specifications/picture.md"),
+        format!("# Panel\n\n![It](data:image/png;base64,{picture})\n\nteardown\n"),
+    )
+    .unwrap();
+    let text = read_bounded(root, &root.join("specifications/picture.md")).expect("it is read");
+    assert_eq!(text, "# Panel\n\n![It](data:image/png)\n\nteardown\n");
     std::fs::write(root.join("specifications/small.md"), "teardown\n").unwrap();
 
     assert!(read_bounded(&crate::fs::RootFs::for_root(root), &root.join("specifications/big.md"))

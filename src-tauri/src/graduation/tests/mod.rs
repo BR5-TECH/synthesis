@@ -49,6 +49,8 @@ mod direct;
 mod direct_lifecycle;
 mod direct_message;
 mod docker_socket;
+mod drift_agents;
+mod drift_run;
 mod e2e;
 mod escalation_gate;
 mod executors;

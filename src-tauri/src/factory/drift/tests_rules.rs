@@ -1,0 +1,296 @@
+//! The pure rules of a drift check: the comparison of a quote and of an edit,
+//! the next step of a run, and what a part adds to its check.
+
+use super::model::*;
+use super::progress::{parts_left, Next, PartOutcome};
+use super::text::{apply_edit, EditRefusal, Normalized};
+use crate::graduation::GraduationRunState;
+
+const HLD: &str = "\
+# Design
+
+### Runs
+
+- **RUN-1 A run ends.** <!-- id: RUN-9 --> After a review,
+  the run   merges its branch.
+- **RUN-2 A run waits.** It waits. It waits.
+
+### Teams
+
+Text.
+";
+
+// DRF-FR-ZHQV, DRF-FR-OOVH, HLI-FR-PRNP: a quote stands in its file with white
+// space normalized and without an ID marker. The application finds its line.
+#[test]
+fn a_quote_is_found_with_its_line_and_nothing_else_is() {
+    let file = Normalized::of(HLD);
+    for (name, quote, line) in [
+        ("word for word", "It waits. It waits.", Some(7)),
+        ("over a line end", "After a review, the run merges its branch.", Some(5)),
+        ("without the marker", "A run ends.** After a review,", Some(5)),
+        ("with the marker", "A run ends.** <!-- id: RUN-9 --> After", Some(5)),
+        ("in the second line", "merges its branch.", Some(6)),
+        ("other letter case", "it waits.", None),
+        ("a changed word", "the run merges the branch.", None),
+        ("no word", " \n ", None),
+    ] {
+        assert_eq!(file.line_of(quote), line, "{name}");
+    }
+}
+
+// DRF-FR-YBXV: the old text stands exactly once. The empty old text adds the new
+// text after one named heading.
+#[test]
+fn an_edit_applies_only_where_it_matches_one_place() {
+    let edit = |heading: Option<&str>, old: &str, new: &str| HldEdit {
+        path: "docs/HLD.md".into(),
+        heading: heading.map(str::to_string),
+        old: old.into(),
+        new: new.into(),
+    };
+    for (name, given, expected) in [
+        ("a replacement", edit(None, "merges its branch.", "ends."), Ok("the run   ends.\n")),
+        (
+            "a deletion",
+            edit(None, "  the run   merges its branch.\n", ""),
+            Ok("review,\n- **RUN-2"),
+        ),
+        (
+            "an addition",
+            edit(Some("Teams"), "", "New text.\n"),
+            Ok("### Teams\n\nNew text.\n\nText.\n"),
+        ),
+        (
+            "a heading with its marks",
+            edit(Some("### Teams"), "", "N"),
+            Ok("### Teams\n\nN\n\nText"),
+        ),
+        ("other white space", edit(None, "the run merges", "x"), Err(EditRefusal::OldTextGone)),
+        ("two places", edit(None, "It waits.", "x"), Err(EditRefusal::OldTextRepeated)),
+        ("no heading", edit(None, "", "x"), Err(EditRefusal::HeadingUnknown)),
+        ("an unknown heading", edit(Some("Tools"), "", "x"), Err(EditRefusal::HeadingUnknown)),
+        ("no change", edit(None, "It", "It"), Err(EditRefusal::NoChange)),
+        ("nothing to add", edit(Some("Teams"), "", " "), Err(EditRefusal::NoChange)),
+    ] {
+        match (apply_edit(HLD, &given), expected) {
+            (Ok(text), Ok(part)) => assert!(text.contains(part), "{name}: {text}"),
+            (Err(refusal), Err(wanted)) => assert_eq!(refusal, wanted, "{name}"),
+            (got, wanted) => panic!("{name}: {got:?}, and not {wanted:?}"),
+        }
+    }
+}
+
+fn part(state: PartState) -> Part {
+    let cause = (state == PartState::NotChecked).then(|| "agent_exited".to_string());
+    Part { title: "P".into(), state, cause, ..Part::default() }
+}
+
+fn check(states: &[PartState], differences: usize) -> StoredCheck {
+    StoredCheck {
+        id: "dc1".into(),
+        request: "Is it true?".into(),
+        cause: Cause::Author,
+        continues: None,
+        run_id: "g1".into(),
+        created_at: String::new(),
+        commit: Some("c".into()),
+        scoped: true,
+        parts: states.iter().map(|s| part(*s)).collect(),
+        differences: (0..differences).map(|n| difference(&format!("S{n}"), None, "e")).collect(),
+        end: None,
+        started_at: None,
+        ended_at: None,
+    }
+}
+
+fn difference(statement: &str, commit: Option<&str>, edit: &str) -> Difference {
+    let answer = |edits: Vec<HldEdit>, work: Option<&str>| Answer {
+        label: "L".into(),
+        consequence: "C.".into(),
+        edits,
+        work: work.map(str::to_string),
+    };
+    Difference {
+        id: String::new(),
+        kind: if commit.is_some() { Kind::OldText } else { Kind::YourCall },
+        question: "Q?".into(),
+        statement: statement.into(),
+        feature_ids: vec![format!("F-{edit}")],
+        sides: Vec::new(),
+        decision: commit.map(|c| Decision { name: "D".into(), commit: c.into(), at: "t".into() }),
+        answers: Answers {
+            design: answer(Vec::new(), Some("W")),
+            built: answer(
+                vec![HldEdit {
+                    path: "docs/HLD.md".into(),
+                    heading: None,
+                    old: edit.into(),
+                    new: "n".into(),
+                }],
+                None,
+            ),
+        },
+        recommended: None,
+        state: DifferenceState::Open,
+        answer: None,
+        reason: None,
+        decided_at: None,
+        basis: String::new(),
+    }
+}
+
+// DRF-FR-NYEK, DRF-FR-SNGH, DRF-FR-LMSC, DRF-FR-QDRM: what the run does next, and
+// what the end of its time means.
+#[test]
+fn the_parts_and_the_limits_say_what_comes_next() {
+    use EndReason::{AllChecked, PageFull, TimeLimit};
+    use PartState::{Checked as C, NotChecked as N, PartlyChecked as P, Waiting as W};
+    for (name, states, found, next, time) in [
+        ("nothing done", &[W, W][..], 0, Next::Part(0), None),
+        ("one done", &[C, W], 3, Next::Part(1), Some(TimeLimit)),
+        ("after a pause", &[C, N, W], 0, Next::Part(2), Some(TimeLimit)),
+        ("all done", &[C, C], 0, Next::End(AllChecked), Some(TimeLimit)),
+        ("one failed", &[C, N], 0, Next::End(AllChecked), Some(TimeLimit)),
+        ("one has more", &[P, C], 5, Next::End(AllChecked), Some(TimeLimit)),
+        ("full", &[C, W], 100, Next::End(PageFull), Some(TimeLimit)),
+        ("full in the last part", &[C, P], 100, Next::End(PageFull), Some(TimeLimit)),
+        ("full, and all done", &[C, C], 100, Next::End(AllChecked), Some(TimeLimit)),
+        ("two failures in a row", &[C, N, N, W], 0, Next::Part(3), Some(TimeLimit)),
+        ("three failures in a row", &[C, N, N, N, W], 0, Next::Fail, Some(TimeLimit)),
+        ("three failures, not in a row", &[N, N, C, N, W], 0, Next::Part(4), Some(TimeLimit)),
+        ("no part checked", &[N], 0, Next::Fail, None),
+    ] {
+        let check = check(states, found);
+        assert_eq!(check.next(), next, "{name}");
+        assert_eq!(check.time_is_up(), time, "{name}");
+    }
+    let unscoped = StoredCheck { scoped: false, ..check(&[], 0) };
+    assert_eq!(unscoped.next(), Next::Scope);
+}
+
+// DRF-FR-CDVO, DRF-FR-QDRM, DRF-FR-QBZE, DRF-FR-ODFD: a part adds its differences
+// with an id and a basis. The one over the limit is cut, and two with the same
+// decision and statement are one with the edits of both.
+#[test]
+fn a_part_adds_its_differences_up_to_the_limit_and_joins_equal_ones() {
+    let mut page = check(&[PartState::Waiting, PartState::Waiting], 98);
+    let outcome = |differences| PartOutcome { differences, dropped: 2, ..PartOutcome::default() };
+    let added = page.finish_part(
+        0,
+        outcome(vec![
+            difference("It  moved.", Some("c1"), "one"),
+            difference("It moved.", Some("c1"), "two"),
+            difference("It moved.", Some("c2"), "three"),
+        ]),
+    );
+    assert_eq!((added, page.room()), (2, 0));
+    let joined = &page.differences[98];
+    assert_eq!(joined.id, "dc1-99");
+    let old =
+        |d: &Difference| d.answers.built.edits.iter().map(|e| e.old.clone()).collect::<Vec<_>>();
+    assert_eq!(old(joined), ["one", "two"]);
+    assert_eq!(joined.feature_ids, ["F-one", "F-two"]);
+    let alone = {
+        let mut alone = difference("It  moved.", Some("c1"), "one");
+        alone.refresh_basis();
+        alone.basis
+    };
+    assert!(!joined.basis.is_empty() && joined.basis != alone, "the basis holds the edits");
+    assert_eq!((page.parts[0].state, page.parts[0].dropped), (PartState::Checked, 2));
+
+    // The check is full. An equal difference still joins, and a new one is cut.
+    let added = page.finish_part(
+        1,
+        outcome(vec![
+            difference("It moved.", Some("c2"), "four"),
+            difference("New.", None, "five"),
+        ]),
+    );
+    assert_eq!((added, page.differences.len()), (0, 100));
+    assert_eq!(old(&page.differences[99]), ["three", "four"]);
+    assert_eq!(page.parts[1].state, PartState::PartlyChecked, "the part has more");
+
+    // DRF-FR-QBZE: a decided difference takes no edit any more.
+    let mut decided = check(&[PartState::Waiting], 0);
+    decided.finish_part(0, outcome(vec![difference("S", Some("c"), "a")]));
+    decided.differences[0].state = DifferenceState::Decided;
+    assert_eq!(decided.finish_part(0, outcome(vec![difference("S", Some("c"), "b")])), 1);
+}
+
+// DRF-FR-IPTN, DRF-FR-LMSC: a follow-up takes each part that is not checked, in
+// the same order and as a new one. A part whose files all are gone is left out,
+// and a gone file is not named again.
+#[test]
+fn a_follow_up_takes_the_parts_that_are_left() {
+    let with = |title: &str, state, files: &[&str]| Part {
+        title: title.into(),
+        specifications: files.iter().map(|f| f.to_string()).collect(),
+        dropped: 1,
+        ..part(state)
+    };
+    let mut earlier = check(&[], 0);
+    earlier.parts = vec![
+        with("done", PartState::Checked, &["a.md"]),
+        with("has more", PartState::PartlyChecked, &["a.md", "gone.md"]),
+        with("failed", PartState::NotChecked, &[]),
+        with("gone", PartState::Waiting, &["gone.md"]),
+        with("not reached", PartState::Waiting, &["a.md"]),
+    ];
+    let left = parts_left(&earlier, |path| path != "gone.md");
+    let named: Vec<_> = left.iter().map(|p| (p.title.as_str(), p.specifications.len())).collect();
+    assert_eq!(named, [("has more", 1), ("failed", 0), ("not reached", 1)]);
+    assert!(left
+        .iter()
+        .all(|p| p.state == PartState::Waiting && p.cause.is_none() && p.dropped == 0));
+}
+
+// DRF contract surface: the state of a check is that of its run, and the run is
+// the one truth of it.
+#[test]
+fn the_state_of_a_check_is_that_of_its_run() {
+    use CheckState::{Ended, Failed, Running, Stopped, Waiting};
+    use GraduationRunState as S;
+    for (run, ended, expected) in [
+        (Some(S::Queued), false, Waiting),
+        (Some(S::Working), false, Running),
+        (Some(S::Completed), true, Ended),
+        (Some(S::Failed), false, Failed),
+        (Some(S::Interrupted), false, Stopped),
+        (Some(S::Blocked), false, Stopped),
+        (Some(S::Discarded), false, Stopped),
+        (None, true, Ended),
+        (None, false, Stopped),
+    ] {
+        assert_eq!(CheckState::of(run, ended), expected, "{run:?} {ended}");
+    }
+}
+
+// DRF-FR-YIMS: the newest 50 checks are kept, and each older one with something
+// that the author still needs.
+#[test]
+fn old_checks_go_unless_the_author_needs_them() {
+    let mut file = DriftFile::default();
+    for (n, state) in [
+        DifferenceState::Open,
+        DifferenceState::Decided,
+        DifferenceState::Kept,
+        DifferenceState::ToPlan,
+        DifferenceState::Planned,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut old = StoredCheck { id: format!("old{n}"), ..check(&[], 1) };
+        old.differences[0].state = state;
+        file.checks.push(old);
+    }
+    for n in 0..KEPT_CHECKS {
+        file.checks.push(StoredCheck { id: format!("new{n}"), ..check(&[], 0) });
+    }
+    super::prune(&mut file);
+    let old: Vec<&str> =
+        file.checks.iter().map(|c| c.id.as_str()).filter(|id| id.starts_with("old")).collect();
+    assert_eq!(old, ["old0", "old2", "old3"]);
+    assert_eq!(file.checks.len(), KEPT_CHECKS + 3);
+}

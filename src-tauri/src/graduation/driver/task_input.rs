@@ -254,6 +254,9 @@ pub struct GraduationTaskInput {
     /// GRL-FR-SNHR: the pull request the turn of a PR summary run describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr_summary: Option<PrSummaryTaskContext>,
+    /// GRL-FR-NJRS: the check that a turn of a drift run works for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drift: Option<crate::factory::drift::input::DriftTaskContext>,
     /// GRL-FR-MXXA: the phase, the change, and a rework run's instruction, on
     /// every turn of an OpenSpec run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -327,7 +330,12 @@ impl GraduationTaskInput {
         if pr_part != self.pr_summary.is_some() {
             return Err(format!("the PR summary context does not match the part {:?}", self.part));
         }
-        if !pr_part && self.prompt.trim().is_empty() {
+        // GRL-FR-NJRS: so does a turn of a drift run.
+        let drift_part = phases::is_drift_part(&self.part);
+        if drift_part != self.drift.is_some() {
+            return Err(format!("the drift context does not match the part {:?}", self.part));
+        }
+        if !pr_part && !drift_part && self.prompt.trim().is_empty() {
             return Err("graduation input carries no prompt".to_string());
         }
         if !matches!(
@@ -339,7 +347,8 @@ impl GraduationTaskInput {
                 | phases::PART_MERGE_REVIEW
                 | phases::PART_PR_SUMMARY
                 | phases::PART_PROOF
-        ) {
+        ) && !drift_part
+        {
             return Err(format!("unknown graduation part {:?}", self.part));
         }
         // POD-FR-AGCE: the proof context travels with the proof part and with
@@ -414,6 +423,8 @@ pub(crate) fn turn_kind_for(part: &str) -> crate::implementation_agents::TurnKin
         phases::PART_SEMANTIC_MERGE => TurnKind::SemanticRebase,
         // GXD-FR-KOEX: the proof turn has a kind of its own.
         phases::PART_PROOF => TurnKind::Proof,
+        // GRL-FR-VCTL: each turn of a drift run.
+        part if phases::is_drift_part(part) => TurnKind::DriftCheck,
         // Every turn that does the work, and anything a later part forgets to
         // name. It is never the masked kind, so a part nobody named can neither
         // reach EAC-FR-41's masking by accident nor escape it.
@@ -533,6 +544,7 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         merge,
         maintenance: run.attempt().and_then(|attempt| attempt.context.clone()),
         pr_summary: None,
+        drift: None,
         // GRL-FR-MXXA: every turn of an OpenSpec run names its change.
         openspec: run.ruling_openspec().map(OpenSpecTaskContext::of),
         // GRL-FR-CDNI: set by the review alone, once its checkout stands.
@@ -626,4 +638,23 @@ pub fn compose_pr_summary_input(run: &GraduationRun) -> Option<GraduationTaskInp
         author_steering: author_steering_for(run, phases::PART_PR_SUMMARY),
         ..GraduationTaskInput::default()
     })
+}
+
+/// GRL-FR-NJRS: the input one turn of a drift run carries. Its `task_name`,
+/// `prompt`, and `stream_name` are empty.
+pub fn compose_drift_input(
+    run: &GraduationRun,
+    part: &str,
+    drift: crate::factory::drift::input::DriftTaskContext,
+) -> GraduationTaskInput {
+    GraduationTaskInput {
+        graduation_input_version: GRADUATION_INPUT_VERSION,
+        run_id: run.id.clone(),
+        part: part.to_string(),
+        purpose: PURPOSE_GENERATE.to_string(),
+        pass: 1,
+        drift: Some(drift),
+        author_steering: author_steering_for(run, turn_kind_for(part).as_str()),
+        ..GraduationTaskInput::default()
+    }
 }

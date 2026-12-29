@@ -18,6 +18,8 @@ const MERGE_DIR: &str = "mw";
 const REWORK_DIR: &str = "cw";
 /// GRD-FR-TYVT: the name stem of a PR summary turn's disposable checkout.
 pub(crate) const PR_SUMMARY_DIR: &str = "ps";
+/// GRD-FR-PFSB: the name stem of the disposable checkout of a drift run.
+pub(crate) const DRIFT_DIR: &str = "dr";
 /// GRL-FR-BIQX: the number of hexadecimal digits in a checkout nonce.
 const CHECKOUT_NONCE_LEN: usize = 8;
 
@@ -70,7 +72,11 @@ pub struct QueueIndexEntry {
     /// Empty on every other run.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pr_head: String,
-    /// AWK-FR-FTYA, AWK-FR-YBNV: assisted work keeps the run without a slot.
+    /// GRD-FR-VVZH: a drift run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drift: bool,
+    /// AWK-FR-FTYA, AWK-FR-YBNV, GRD-FR-GVUS: the run holds no slot in a state
+    /// that holds one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slot_free: bool,
     /// GRD-FR-DPQX: the work of the run is done (`GraduationRun::work_is_done`).
@@ -81,7 +87,9 @@ pub struct QueueIndexEntry {
 impl QueueIndexEntry {
     /// GRD-FR-ZVNO: the key of the queue this run belongs to.
     pub fn queue_key(&self) -> String {
-        if self.pr_summary {
+        if self.drift {
+            DRIFT_QUEUE_KEY.to_string()
+        } else if self.pr_summary {
             pr_queue_key(&self.pr_head)
         } else if self.stream_id.is_empty() && !self.worktree_path.is_empty() {
             worktree_queue_key(&self.worktree_path)
@@ -90,15 +98,25 @@ impl QueueIndexEntry {
         }
     }
 
+    /// See `GraduationRun::is_taskless`.
+    pub fn is_taskless(&self) -> bool {
+        self.pr_summary || self.drift
+    }
+
+    /// See `GraduationRun::failure_frees`.
+    fn failure_frees(&self) -> bool {
+        self.is_taskless() || self.merge
+    }
+
     /// GRD-FR-BNTC: whether this run holds its queue (see
     /// `GraduationRun::holds_queue`).
     pub fn holds_queue(&self) -> bool {
-        holds_queue_in(self.state, self.dispatched, self.pr_summary || self.merge)
+        holds_queue_in(self.state, self.dispatched, self.failure_frees())
     }
 
     /// GRD-FR-KKKN: whether this run holds a project slot.
     pub fn holds_slot(&self) -> bool {
-        !self.slot_free && holds_slot_in(self.state, self.dispatched, self.pr_summary || self.merge)
+        !self.slot_free && holds_slot_in(self.state, self.dispatched, self.failure_frees())
     }
 
     /// GRD-FR-DPQX: whether the work of the run is done. A record of an older

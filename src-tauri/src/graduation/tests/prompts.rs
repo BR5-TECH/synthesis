@@ -22,6 +22,15 @@ fn prompt_sources() -> Vec<(&'static str, &'static str)> {
         ),
         ("pr-summary.md", include_str!("../../../../resources/prompts/graduation/pr-summary.md")),
         ("proof.md", include_str!("../../../../resources/prompts/graduation/proof.md")),
+        ("drift-scope.md", include_str!("../../../../resources/prompts/graduation/drift-scope.md")),
+        (
+            "drift-compare.md",
+            include_str!("../../../../resources/prompts/graduation/drift-compare.md"),
+        ),
+        (
+            "drift-confirm.md",
+            include_str!("../../../../resources/prompts/graduation/drift-confirm.md"),
+        ),
     ]
 }
 
@@ -32,6 +41,61 @@ fn pr_summary_input_fields() -> Vec<String> {
     let mut input = driver::compose_pr_summary_input(&run).expect("a PR summary run");
     input.correction = Some("send this instead".into());
     input.to_map().keys().cloned().collect()
+}
+
+/// GRL-FR-NJRS: every field the task input of a drift turn carries, with the
+/// optional ones set, and each field of its `drift` object as `drift.<name>`.
+fn drift_input_fields(part: &str) -> Vec<String> {
+    use crate::factory::drift::input::DriftTaskContext;
+    let run = GraduationRun::new_for_test("g1", "", "2026-12-29T09:00:00Z");
+    let confirms = part == driver::PART_DRIFT_CONFIRM;
+    let differences = confirms.then(|| {
+        let example = example_of("drift-confirm.md");
+        serde_json::from_value(example["differences"].clone()).expect("the tested differences")
+    });
+    let context = DriftTaskContext {
+        part: (part != driver::PART_DRIFT_SCOPE).then(Default::default),
+        differences: differences.unwrap_or_default(),
+        problems: vec!["a problem".into()],
+        ..DriftTaskContext::default()
+    };
+    let mut input = driver::compose_drift_input(&run, part, context);
+    input.correction = Some("send this instead".into());
+    let input = input.to_map();
+    let nested = input["drift"].as_object().expect("the drift object");
+    input.keys().cloned().chain(nested.keys().map(|key| format!("drift.{key}"))).collect()
+}
+
+/// The JSON example of an instruction.
+fn example_of(name: &str) -> serde_json::Value {
+    let (_, source) = prompt_sources().into_iter().find(|(n, _)| *n == name).expect(name);
+    let text = source.split("```json").nth(1).and_then(|rest| rest.split("```").next());
+    serde_json::from_str(text.expect("an example")).expect("the example is JSON")
+}
+
+// GRL-FR-NJRS, GRL-FR-CUCL, EAC-FR-FVMZ, EAC-FR-TOMQ: each field of `input.drift`
+// that an instruction of a drift run names is one that its turn has, and the
+// example of the instruction is an answer that its contract admits.
+#[test]
+fn the_drift_instructions_name_what_their_turns_have() {
+    use crate::implementation_agents::protocol::ResultContract;
+    for (name, part, contract) in [
+        ("drift-scope.md", driver::PART_DRIFT_SCOPE, ResultContract::DriftScope),
+        ("drift-compare.md", driver::PART_DRIFT_COMPARE, ResultContract::DriftFindings),
+        ("drift-confirm.md", driver::PART_DRIFT_CONFIRM, ResultContract::DriftFindings),
+    ] {
+        let carried = drift_input_fields(part);
+        let (_, source) = prompt_sources().into_iter().find(|(n, _)| *n == name).expect(name);
+        let is_name = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
+        for named in source.split("input.drift.").skip(1) {
+            let field: String = named.chars().take_while(is_name).collect();
+            assert!(carried.contains(&format!("drift.{field}")), "{name}: input.drift.{field}");
+        }
+        assert!(
+            jsonschema::is_valid(contract.schema_value(), &example_of(name)),
+            "{name}: the example"
+        );
+    }
 }
 
 /// GRL-FR-VHIS: a review history that has an earlier pass in it, so that the
@@ -160,6 +224,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         failure: None,
         merge: None,
         pr_summary: None,
+        drift: None,
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),
@@ -222,8 +287,9 @@ fn every_input_field_a_prompt_names_exists() {
     let merge_work = merge_input_fields(driver::PART_WORK);
     let merge_review = merge_input_fields(driver::PART_REVIEW);
     let pr_summary = pr_summary_input_fields();
-    // Its sections correct a work turn or a review turn.
-    let refusals = [work.clone(), review.clone()].concat();
+    let drift = drift_input_fields(driver::PART_DRIFT_COMPARE);
+    // Its sections correct a work turn, a review turn, or a drift turn.
+    let refusals = [work.clone(), review.clone(), drift.clone()].concat();
 
     let proof: Vec<String> = {
         let run = GraduationRun::new_for_test("g1", "d1", "2026-12-01T09:00:00Z");
@@ -246,6 +312,8 @@ fn every_input_field_a_prompt_names_exists() {
             "pr-summary.md" => &pr_summary,
             // POD-FR-AGCE: the proof turn is held to its own input.
             "proof.md" => &proof,
+            // GRL-FR-NJRS: so is each turn of a drift run.
+            "drift-scope.md" | "drift-compare.md" | "drift-confirm.md" => &drift,
             _ => &work,
         };
         for field in fields_named(source) {

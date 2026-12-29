@@ -38,7 +38,7 @@ fn correctable(run: &GraduationRun) -> bool {
         && !run.stream_id.is_empty()
         && !run.is_direct()
         && !run.is_merge()
-        && !run.is_pr_summary()
+        && !run.is_taskless()
         && !run.is_change_rework()
 }
 

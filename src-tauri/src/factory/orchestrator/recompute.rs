@@ -196,6 +196,8 @@ pub fn recompute_impl<R: Runtime>(
     if let Err(e) = super::start::start_due(app, buffer, effects) {
         warn("start", &e.code);
     }
+    // GRD-FR-LFVP: a drift run is the last one to get a slot.
+    crate::graduation::dispatch_drift(app);
     match Snapshot::take(app, effects) {
         Ok(snapshot) => {
             crate::factory::brief::journal::note(app, buffer, &snapshot);

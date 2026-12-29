@@ -77,7 +77,8 @@ pub fn transition<R: tauri::Runtime>(
     // GRD-FR-BNTC: a run that has stopped holding its queue releases it, and
     // the stream's record is cleared with it (WKS-FR-JQJA). A run that rests
     // keeps both: only the end of a run frees a queue, and a `failed` run frees
-    // it for a merge run and a PR summary run alone (GRD-FR-PUFC). The release
+    // it for a merge run, a PR summary run, and a drift run alone (GRD-FR-PUFC,
+    // GRD-FR-DWAQ). The release
     // comes after the save below, so a save that fails leaves the stream held
     // as the stored run still holds it.
     let releases = held_queue && !run.holds_queue();
@@ -131,6 +132,12 @@ pub fn transition<R: tauri::Runtime>(
     // process has its disposable checkout removed now.
     if run.is_pr_summary() && next.is_terminal() {
         crate::graduation::reclaim_ended_pr_summary_run(app, run);
+    }
+    // DRF-FR-VBVF, GRD-FR-PFSB: the check of a drift run follows the run, and an
+    // ended one that no loop drives has its checkout removed now.
+    if let Some(data) = run.drift.as_ref() {
+        crate::factory::drift::run_side::on_run_changed(app, &data.check_id, next.is_terminal());
+        crate::graduation::reclaim_ended_drift_run(app, run);
     }
     // OCR-FR-FJFI, OCR-FR-AWDH: a rework run that ended and is not driven by
     // this process has what it owns removed now.

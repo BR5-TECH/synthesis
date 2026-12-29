@@ -398,3 +398,10 @@ pub fn start_due<R: Runtime>(
     });
     Ok(result.started)
 }
+
+/// GRD-FR-GVUS, FOR-FR-HLXI: whether an item of the Factory waits for a free slot
+/// alone. A plan that cannot be read waits for nothing.
+pub fn an_item_waits_for_a_slot<R: Runtime>(app: &AppHandle<R>) -> bool {
+    Snapshot::take(app, &super::effects::LiveEffects)
+        .is_ok_and(|snapshot| snapshot.view.items.iter().any(|item| item.waits_for_slot))
+}

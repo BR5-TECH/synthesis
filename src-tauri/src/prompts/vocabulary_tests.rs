@@ -56,6 +56,18 @@ const PROMPTS: &[(&str, &str)] = &[
         include_str!("../../../resources/prompts/graduation/maintainer.md"),
     ),
     (
+        "graduation/drift-scope.md",
+        include_str!("../../../resources/prompts/graduation/drift-scope.md"),
+    ),
+    (
+        "graduation/drift-compare.md",
+        include_str!("../../../resources/prompts/graduation/drift-compare.md"),
+    ),
+    (
+        "graduation/drift-confirm.md",
+        include_str!("../../../resources/prompts/graduation/drift-confirm.md"),
+    ),
+    (
         "graduation/pr-summary.md",
         include_str!("../../../resources/prompts/graduation/pr-summary.md"),
     ),

@@ -46,10 +46,10 @@ pub const ERR_PAGES_NOT_CONFIGURED: &str = "pages_not_configured";
 
 /// POD-FR-LWJV: whether the proof step applies to the kind of `run`. It applies
 /// to a task run on a stream and to an OpenSpec apply run, and to no direct,
-/// merge, pull, PR summary, propose, or rework run. The run also needs a source
+/// merge, pull, PR summary, drift, propose, or rework run. The run also needs a source
 /// task ([`source_task`]).
 pub fn applies_to(run: &GraduationRun) -> bool {
-    if run.is_direct() || run.is_merge() || run.is_pull() || run.is_pr_summary() {
+    if run.is_direct() || run.is_merge() || run.is_pull() || run.is_taskless() {
         return false;
     }
     match run.openspec.as_ref() {

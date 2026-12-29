@@ -1,0 +1,467 @@
+//! What an agent answers, checked against a real repository: the names and the
+//! quotes (DRF-FR-EUAP, DRF-FR-ZHQV, DRF-FR-YBXV), and the proof of a newer
+//! decision in its history (DRF-FR-KUOZ).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use git2::{Oid, Repository};
+use serde_json::{json, Value};
+
+use super::answers::{check_findings, read_findings, read_scope, Checked, Known};
+use super::history::proof_of;
+use super::model::{Level, Side};
+use super::sources::Sources;
+
+const HLD: &str = "docs/HLD.md";
+const SPEC: &str = "specs/run.md";
+const CODE: &str = "src/run.rs";
+const OLD_TEXT: &str = "After a ready review, the run merges its branch itself.";
+const NEW_TEXT: &str = "A completed run opens a pull request for the author.";
+
+struct Project {
+    dir: tempfile::TempDir,
+}
+
+impl Project {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+        Self { dir }
+    }
+
+    fn repo(&self) -> Repository {
+        Repository::open(self.dir.path()).unwrap()
+    }
+
+    /// One commit at the instant `time` with exactly `files` changed. `None`
+    /// removes a file.
+    fn commit(&self, time: i64, files: &[(&str, Option<&str>)]) -> Oid {
+        self.commit_on(time, files, None)
+    }
+
+    fn commit_on(&self, time: i64, files: &[(&str, Option<&str>)], parents: Option<&[Oid]>) -> Oid {
+        let repo = self.repo();
+        let head = repo.head().ok().and_then(|h| h.target());
+        let parents: Vec<Oid> =
+            parents.map(<[Oid]>::to_vec).unwrap_or_else(|| head.into_iter().collect());
+        let found: Vec<git2::Commit<'_>> =
+            parents.iter().map(|oid| repo.find_commit(*oid).unwrap()).collect();
+        let mut index = git2::Index::new().unwrap();
+        if let Some(first) = found.first() {
+            index.read_tree(&first.tree().unwrap()).unwrap();
+        }
+        for (path, text) in files {
+            match text {
+                Some(text) => {
+                    let entry = git2::IndexEntry {
+                        ctime: git2::IndexTime::new(0, 0),
+                        mtime: git2::IndexTime::new(0, 0),
+                        dev: 0,
+                        ino: 0,
+                        mode: 0o100644,
+                        uid: 0,
+                        gid: 0,
+                        file_size: 0,
+                        id: repo.blob(text.as_bytes()).unwrap(),
+                        flags: 0,
+                        flags_extended: 0,
+                        path: path.as_bytes().to_vec(),
+                    };
+                    index.add(&entry).unwrap();
+                }
+                None => index.remove(Path::new(path), 0).unwrap(),
+            }
+        }
+        let tree = repo.find_tree(index.write_tree_to(&repo).unwrap()).unwrap();
+        let at = git2::Time::new(1_700_000_000 + time, 0);
+        let by = git2::Signature::new("A", "a@example.com", &at).unwrap();
+        let parents: Vec<&git2::Commit<'_>> = found.iter().collect();
+        let made = repo.commit(None, &by, &by, "a change", &tree, &parents).unwrap();
+        repo.set_head_detached(made).unwrap();
+        made
+    }
+
+    /// The sources at HEAD, with `hld` as the text of the active worktree.
+    fn sources(&self, hld: &str) -> Sources {
+        let repo = self.repo();
+        let commit = repo.head().unwrap().target().unwrap();
+        let hld = BTreeMap::from([(HLD.to_string(), hld.to_string())]);
+        Sources::new(repo, commit, Path::new(""), hld)
+    }
+}
+
+fn side(level: Level, path: &str, quote: &str) -> Side {
+    Side { level, path: Some(path.into()), line: None, reference: None, quote: Some(quote.into()) }
+}
+
+fn text(line: &str) -> String {
+    format!("# A title\n\n{line}\n")
+}
+
+type Files = Vec<(&'static str, Option<String>)>;
+
+/// The files of one commit of a case.
+fn files(list: &[(&'static str, Option<&str>)]) -> Files {
+    list.iter().map(|(path, line)| (*path, line.map(text))).collect()
+}
+
+// DRF-FR-KUOZ: a decision is a commit that changed the quoted text of the
+// specification or of the code, and that is newer than the last change of the
+// quoted text of the HLD. `proof` is the position of that commit.
+#[test]
+fn only_a_newer_change_of_a_quoted_text_proves_a_decision() {
+    let code = "open_pull_request(run)?; // for the author";
+    let spec_only = |quote: &str| vec![side(Level::Specification, SPEC, quote)];
+    let reflowed = NEW_TEXT.replace(" pull", "\n  pull");
+    struct Case {
+        name: &'static str,
+        commits: Vec<Files>,
+        /// The HLD of the active worktree, where it is not the committed one.
+        hld: Option<&'static str>,
+        others: Vec<Side>,
+        named: Option<usize>,
+        proof: Option<usize>,
+    }
+    let case = |name, commits, others, proof| Case {
+        name,
+        commits,
+        hld: None,
+        others,
+        named: None,
+        proof,
+    };
+    let first = || files(&[(HLD, Some(OLD_TEXT)), (SPEC, Some("Old."))]);
+    let decided = || files(&[(SPEC, Some(NEW_TEXT))]);
+    let cases = vec![
+        case("the specification is newer", vec![first(), decided()], spec_only(NEW_TEXT), Some(1)),
+        case(
+            "the HLD text is newer",
+            vec![files(&[(SPEC, Some(NEW_TEXT))]), files(&[(HLD, Some(OLD_TEXT))])],
+            spec_only(NEW_TEXT),
+            None,
+        ),
+        case(
+            "one commit wrote both",
+            vec![files(&[(HLD, Some(OLD_TEXT)), (SPEC, Some(NEW_TEXT))])],
+            spec_only(NEW_TEXT),
+            None,
+        ),
+        case(
+            "another change of the file is no decision",
+            vec![
+                files(&[(HLD, Some("Older.")), (SPEC, Some(NEW_TEXT))]),
+                files(&[(HLD, Some(OLD_TEXT))]),
+                vec![(SPEC, Some(format!("{}\nMore.\n", text(NEW_TEXT))))],
+            ],
+            spec_only(NEW_TEXT),
+            None,
+        ),
+        case(
+            "other white space is no decision",
+            vec![
+                files(&[(SPEC, Some(NEW_TEXT))]),
+                files(&[(HLD, Some(OLD_TEXT))]),
+                vec![(SPEC, Some(text(&reflowed)))],
+            ],
+            spec_only(NEW_TEXT),
+            None,
+        ),
+        case(
+            "a move to another file is no decision",
+            vec![
+                files(&[("specs/old.md", Some(NEW_TEXT))]),
+                files(&[(HLD, Some(OLD_TEXT))]),
+                files(&[("specs/old.md", None), (SPEC, Some(NEW_TEXT))]),
+            ],
+            spec_only(NEW_TEXT),
+            None,
+        ),
+        case(
+            "a decision before a move still counts",
+            vec![
+                files(&[(HLD, Some(OLD_TEXT)), ("specs/old.md", Some("Old."))]),
+                files(&[("specs/old.md", Some(NEW_TEXT))]),
+                files(&[("specs/old.md", None), (SPEC, Some(NEW_TEXT))]),
+            ],
+            spec_only(NEW_TEXT),
+            Some(1),
+        ),
+        Case {
+            hld: Some("After a ready review, the run asks the author."),
+            ..case(
+                "the HLD text is not committed",
+                vec![first(), decided()],
+                spec_only(NEW_TEXT),
+                None,
+            )
+        },
+        case(
+            "the specification comes before the code",
+            vec![first(), files(&[(CODE, Some(code))]), decided()],
+            vec![side(Level::Code, CODE, code), side(Level::Specification, SPEC, NEW_TEXT)],
+            Some(2),
+        ),
+        Case {
+            named: Some(1),
+            ..case(
+                "the commit that the agent names, where it is a proof",
+                vec![first(), files(&[(CODE, Some(code))]), decided()],
+                vec![side(Level::Code, CODE, code), side(Level::Specification, SPEC, NEW_TEXT)],
+                Some(1),
+            )
+        },
+        Case {
+            named: Some(0),
+            ..case(
+                "a named commit that proves nothing",
+                vec![first(), decided()],
+                spec_only(NEW_TEXT),
+                Some(1),
+            )
+        },
+        case(
+            "no level but the HLD speaks",
+            vec![first(), decided()],
+            vec![Side { path: None, quote: None, ..side(Level::Code, "", "") }],
+            None,
+        ),
+    ];
+    for case in cases {
+        let project = Project::new();
+        let mut made = Vec::new();
+        let mut committed = String::new();
+        for (at, commit) in case.commits.iter().enumerate() {
+            let changed: Vec<(&str, Option<&str>)> =
+                commit.iter().map(|(path, text)| (*path, text.as_deref())).collect();
+            if let Some((_, Some(hld))) = changed.iter().find(|(path, _)| *path == HLD) {
+                committed = hld.to_string();
+            }
+            made.push(project.commit(at as i64, &changed));
+        }
+        let sources = project.sources(&case.hld.map(text).unwrap_or(committed));
+        let mut sides = vec![side(Level::Hld, HLD, case.hld.unwrap_or(OLD_TEXT))];
+        sides.extend(case.others);
+        let named = case.named.map(|at| made[at].to_string()[..10].to_string());
+        let proof = proof_of(&sources, &sides, named.as_deref());
+        assert_eq!(proof, case.proof.map(|at| made[at]), "{}", case.name);
+    }
+}
+
+// DRF-FR-KUOZ: a decision on a branch that was merged after a change of the HLD
+// is newer only where its commit is.
+#[test]
+fn a_decision_of_a_merged_branch_is_compared_by_its_time() {
+    for (branch_time, proves) in [(5, true), (1, false)] {
+        let project = Project::new();
+        let base = project.commit(0, &[(HLD, Some("Older.\n")), (SPEC, Some("Old.\n"))]);
+        let decision = project.commit(branch_time, &[(SPEC, Some(NEW_TEXT))]);
+        let hld = project.commit_on(3, &[(HLD, Some(OLD_TEXT))], Some(&[base]));
+        project.commit_on(9, &[(SPEC, Some(NEW_TEXT))], Some(&[hld, decision]));
+        let sides = [side(Level::Hld, HLD, OLD_TEXT), side(Level::Specification, SPEC, NEW_TEXT)];
+        let proof = proof_of(&project.sources(OLD_TEXT), &sides, None);
+        assert_eq!(proof, proves.then_some(decision), "{branch_time}");
+    }
+}
+
+fn features() -> BTreeSet<String> {
+    BTreeSet::from(["RUN-1".to_string()])
+}
+
+/// A project with one HLD file, one specification, and one code file.
+fn small_project() -> (Project, Sources) {
+    let project = Project::new();
+    let hld = format!("### Runs\n\n- **RUN-1 End.** {OLD_TEXT}\n");
+    project.commit(0, &[(HLD, Some(&hld)), (SPEC, Some(NEW_TEXT)), (CODE, Some("fn end() {}\n"))]);
+    let sources = project.sources(&hld);
+    (project, sources)
+}
+
+// DRF-FR-XQZZ, DRF-FR-EUAP: the parts name features, files, and folders of the
+// project alone. Each problem is named, and a path that leaves the project does
+// not exist.
+#[test]
+fn a_scope_answer_names_what_the_project_has() {
+    let (_project, sources) = small_project();
+    let known = Known { sources: &sources, features: &features() };
+    let part = |title: &str, features: &[&str], specs: &[&str], code: &[&str]| json!({ "title": title, "feature_ids": features, "specifications": specs, "code_paths": code });
+    let good =
+        json!({ "parts": [part(" Runs ", &["RUN-1"], &["./specs/run.md"], &["src/", CODE])] });
+    let parts = read_scope(&good, &known).expect("a good answer");
+    assert_eq!(parts[0].title, "Runs");
+    assert_eq!(parts[0].specifications, [SPEC]);
+    assert_eq!(parts[0].code_paths, ["src", CODE]);
+
+    for (name, answer, problems) in [
+        ("no part", json!({ "parts": [] }), &["1 to 200"][..]),
+        ("another shape", json!({ "part": "x" }), &["shape"]),
+        ("a blank title", json!({ "parts": [part(" ", &["RUN-1"], &[], &[])] }), &["blank title"]),
+        ("nothing named", json!({ "parts": [part("A", &[], &[], &[])] }), &["names no feature"]),
+        ("9 specifications", json!({ "parts": [part("A", &[], &[SPEC; 9], &[])] }), &["divide it"]),
+        (
+            "two unknown names",
+            json!({ "parts": [part("A", &["RUN-7"], &["specs/no.md"], &[])] }),
+            &["`RUN-7`", "`specs/no.md`"],
+        ),
+        (
+            "a folder as a specification",
+            json!({ "parts": [part("A", &[], &["specs"], &[])] }),
+            &["`specs`"],
+        ),
+        (
+            "paths outside the project",
+            json!({ "parts": [part("A", &[], &[], &["../x", "/etc/hosts", "src/../../x", ".git/config"])] }),
+            &["`../x`", "`/etc/hosts`", "`src/../../x`", "`.git/config`"],
+        ),
+    ] {
+        let found = read_scope(&answer, &known).expect_err(name);
+        assert_eq!(found.len(), problems.len(), "{name}: {found:?}");
+        for (problem, part) in found.iter().zip(problems) {
+            assert!(problem.contains(part), "{name}: {problem}");
+        }
+    }
+}
+
+/// A difference that holds against [`small_project`].
+fn good() -> Value {
+    json!({
+        "question": "Does a run merge?", "statement": "It opens a pull request.",
+        "feature_ids": ["RUN-1"], "kind": "old_text",
+        "sides": [
+            { "level": "hld", "path": HLD, "line": -1, "ref": "RUN-1", "quote": OLD_TEXT },
+            { "level": "specification", "path": SPEC, "quote": NEW_TEXT },
+            { "level": "code" }
+        ],
+        "answers": {
+            "design": { "label": "Yes", "consequence": "It merges.", "edits": [], "work": "Merge it." },
+            "built": { "label": "No", "consequence": "You merge.",
+                "edits": [{ "path": HLD, "old": OLD_TEXT, "new": NEW_TEXT }] }
+        }
+    })
+}
+
+fn checked(answer: Vec<Value>, tested: Option<&BTreeSet<String>>) -> Checked {
+    let (_project, sources) = small_project();
+    let answer =
+        json!({ "differences": answer, "read_paths": [], "not_checked": [], "more": false });
+    let findings = read_findings(&answer).expect("the shape");
+    let known = Known { sources: &sources, features: &features() };
+    let earlier = BTreeSet::from(["dc0-1".to_string()]);
+    check_findings(findings.differences, &known, &earlier, tested)
+}
+
+// DRF-FR-OCRO, DRF-FR-OOVH, DRF-FR-ZHQV, DRF-FR-LZMS, DRF-FR-YBXV, DRF-FR-XTBT,
+// DRF-FR-WIDF: a difference holds where
+// each name, quote, and edit does. A wrong one is counted, with its problem.
+#[test]
+fn a_difference_holds_only_with_its_quotes_and_edits() {
+    let held = checked(vec![good()], None);
+    assert_eq!((held.good.len(), held.wrong), (1, 0), "{:?}", held.problems);
+    assert_eq!(held.good[0].sides[0].line, Some(3), "the application finds the line");
+
+    for (name, at, value, problem) in [
+        ("a quote that is not there", "/sides/1/quote", json!("It merges."), "does not hold"),
+        ("a file that is not there", "/sides/1/path", json!("specs/no.md"), "there is no file"),
+        ("a path outside", "/sides/1/path", json!("../../etc/hosts"), "there is no file"),
+        ("a path with no quote", "/sides/2", json!({ "level": "code", "path": CODE }), "no quote"),
+        ("a quote with no path", "/sides/2", json!({ "level": "code", "quote": "x" }), "no path"),
+        ("the wrong level", "/sides/1/level", json!("hld"), "no HLD file"),
+        ("an HLD file as code", "/sides/0/level", json!("code"), "is an HLD file"),
+        (
+            "one side",
+            "/sides",
+            json!([{ "level": "hld", "path": HLD, "quote": OLD_TEXT }]),
+            "2 to 6",
+        ),
+        ("no quote at all", "/sides", json!([{ "level": "hld" }, { "level": "code" }]), "no side"),
+        ("an unknown feature", "/feature_ids", json!(["RUN-9"]), "`RUN-9`"),
+        ("a blank statement", "/statement", json!(" "), "blank"),
+        ("an answer with no effect", "/answers/design/work", json!(""), "no edit and no work"),
+        (
+            "an edit that does not match",
+            "/answers/built/edits/0/old",
+            json!("gone"),
+            "byte for byte",
+        ),
+        ("an edit of the code", "/answers/built/edits/0/path", json!(CODE), "no HLD file"),
+    ] {
+        let mut wrong = good();
+        *wrong.pointer_mut(at).unwrap_or_else(|| panic!("{name}: {at}")) = value;
+        let found = checked(vec![wrong, good()], None);
+        assert_eq!((found.good.len(), found.wrong), (1, 1), "{name}");
+        assert!(found.problems[0].contains(problem), "{name}: {}", found.problems[0]);
+    }
+
+    let with = |key: &str, id: &str| {
+        let mut out = good();
+        out[key] = json!(id);
+        out
+    };
+    // DRF-FR-WIDF: a known difference is not a second one.
+    let known = checked(vec![with("same_as", "dc0-1"), with("same_as", "dc0-9")], None);
+    assert_eq!((known.good.len(), known.same, known.wrong), (0, 1, 1));
+
+    // DRF-FR-YGBV: a confirm turn answers the tested ones alone, each one once.
+    let tested = BTreeSet::from(["1".to_string(), "2".to_string()]);
+    let confirmed =
+        checked(vec![with("id", "2"), with("id", "2"), with("id", "3"), good()], Some(&tested));
+    assert_eq!((confirmed.good.len(), confirmed.wrong), (1, 3));
+    assert_eq!(confirmed.good[0].id.as_deref(), Some("2"));
+}
+
+// DRF-FR-TYFD: a project below the root of its repository. The agent stands at
+// the root of the checkout, so its paths differ from those of the project.
+#[test]
+fn the_paths_of_a_project_in_a_folder_are_translated() {
+    let project = Project::new();
+    project.commit(0, &[("app/src/run.rs", Some("fn end() {}\n")), ("other.rs", Some("x\n"))]);
+    let repo = project.repo();
+    let commit = repo.head().unwrap().target().unwrap();
+    let hld = BTreeMap::from([(HLD.to_string(), "Text\n".to_string())]);
+    let sources = Sources::new(repo, commit, Path::new("app"), hld);
+    assert_eq!(sources.agent_path(CODE), "app/src/run.rs");
+    assert_eq!(sources.project_path("app/src/run.rs").as_deref(), Some(CODE));
+    assert_eq!(sources.project_path("other.rs"), None, "outside the project");
+    assert!(sources.exists(CODE) && sources.text(CODE).is_some() && sources.exists(HLD));
+}
+
+// DRF-FR-WIDF: the agent is told each difference that is not settled. A kept one
+// whose quote no longer stands in its file is left out, so it comes back.
+#[test]
+fn the_unsettled_differences_of_earlier_checks_are_known() {
+    use super::model::{Cause, DifferenceState as S, DriftFile, StoredCheck};
+    let (_project, sources) = small_project();
+    let mut file = DriftFile::default();
+    file.checks.push(StoredCheck {
+        id: "dc0".into(),
+        request: "Q".into(),
+        cause: Cause::Agent,
+        continues: None,
+        run_id: "g0".into(),
+        created_at: String::new(),
+        commit: None,
+        scoped: true,
+        parts: Vec::new(),
+        differences: Vec::new(),
+        end: None,
+        started_at: None,
+        ended_at: None,
+    });
+    for (id, state, quote) in [
+        ("open", S::Open, NEW_TEXT),
+        ("kept", S::Kept, NEW_TEXT),
+        ("kept, and changed", S::Kept, "Another text."),
+        ("to plan", S::ToPlan, NEW_TEXT),
+        ("planned", S::Planned, NEW_TEXT),
+        ("decided", S::Decided, NEW_TEXT),
+    ] {
+        let found = checked(vec![good()], None).good.remove(0);
+        let mut found = found.into_difference();
+        (found.id, found.state) = (id.to_string(), state);
+        found.sides[1].quote = Some(quote.to_string());
+        file.checks[0].differences.push(found);
+    }
+    let known: Vec<String> =
+        super::input::earlier(&file, &sources).into_iter().map(|entry| entry.id).collect();
+    assert_eq!(known, ["open", "kept", "to plan"]);
+}

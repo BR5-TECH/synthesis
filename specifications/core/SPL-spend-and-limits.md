@@ -30,7 +30,7 @@ The backend that records what the Factory spends and stops new work at the limit
 - `"set factory limit (scope, limit)"` → `set_factory_limit(scope, limit)` → `Spend`. Invoked by `../ui/FRT-factory-run-tab.md` and `../ui/PRL-project-line.md`.
 
 ### In-process
-- `record_spend(record)`: SPL-FR-VTQE and SPL-FR-QAOP. Called by `GRD-graduation.md` after each turn of a Factory run and by `FDS-factory-discussions.md` after each discussion turn.
+- `record_spend(record)`: SPL-FR-VTQE, SPL-FR-CGTX, and SPL-FR-QAOP. Called by `GRD-graduation.md` after each turn of a Factory run and of a drift run, and by `FDS-factory-discussions.md` after each discussion turn.
 
 ### Events
 - `"factory spend changed"` — payload `{ scopes: Scope[] }` (SPL-FR-FAEL).

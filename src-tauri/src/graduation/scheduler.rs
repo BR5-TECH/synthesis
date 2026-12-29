@@ -87,6 +87,10 @@ pub(super) fn dispatch_with<R: tauri::Runtime>(
     let mut passed_over: BTreeSet<String> = BTreeSet::new();
     let mut said_full = false;
     for run in queue::dispatch_candidates(&queue) {
+        // GRD-FR-LFVP: a drift run starts after the Factory (`dispatch_drift`).
+        if run.is_drift() {
+            continue;
+        }
         let in_use = state.slots_in_use(&holders);
         if !run.holds_slot() && !limit.permits(in_use) {
             if !said_full {
@@ -134,6 +138,93 @@ pub(super) fn dispatch_with<R: tauri::Runtime>(
         // way no later member of it may start in this pass (GRD-FR-BNTC).
         passed_over.insert(key);
     }
+}
+
+/// GRD-FR-LFVP, GRD-FR-GVUS: whether a run that is no drift run waits for a
+/// project slot alone. A direct run held for its branch is not eligible
+/// (GRD-FR-XRDY), and a run that no executor can take waits for no slot.
+fn other_run_waits<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &GraduationState,
+    queue: &GraduationQueue,
+) -> bool {
+    let has_room = executors::room(app);
+    queue::dispatch_candidates(queue).into_iter().any(|run| {
+        let key = run.queue_key();
+        let held = |target| direct::dispatch_hold(target).is_some();
+        !run.is_drift()
+            && !run.holds_slot()
+            && state.holder_of(&key).is_none()
+            && !run.direct_target.as_ref().is_some_and(held)
+            && has_room(&key)
+    })
+}
+
+/// GRD-FR-LFVP: start the oldest queued drift run, where a slot is free and no
+/// other run waits for it. The pass of the Factory calls this after it started
+/// what is due, so an item of the Factory comes first.
+pub fn dispatch_drift<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    dispatch_drift_with(app, |run_id, key| driver::spawn(app, run_id, key));
+}
+
+/// [`dispatch_drift`], with the act of starting one run supplied.
+pub(super) fn dispatch_drift_with<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    mut start: impl FnMut(&str, &str) -> bool,
+) {
+    // The index alone says whether a drift run waits, so most passes open no
+    // run record.
+    let waits = |entry: &QueueIndexEntry| entry.drift && entry.state == GraduationRunState::Queued;
+    let (Ok(fs), Ok(base)) = (store::store_fs(app), store::store_base(app)) else {
+        return;
+    };
+    if !store::read_queue_index(&fs, &base, &queue::project_key(app)).runs.iter().any(waits)
+        || super::remote_run::waits_for_credentials(app)
+    {
+        return;
+    }
+    let Some(state) = app.try_project_store::<GraduationState>() else {
+        return;
+    };
+    let _pass = state.dispatch_guard();
+    let Some(queue) = queue::project_queue(app) else {
+        return;
+    };
+    let candidates = queue::dispatch_candidates(&queue);
+    let Some(run) = candidates.into_iter().find(|run| run.is_drift()) else {
+        return;
+    };
+    let key = run.queue_key();
+    let in_use = state.slots_in_use(&queue::slot_holders(&queue));
+    if state.holder_of(&key).is_some()
+        || !concurrency_limit(app).permits(in_use)
+        || other_run_waits(app, &state, &queue)
+    {
+        return;
+    }
+    if start(&run.id, &key) {
+        logging::log_info(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "graduation started a queued drift run",
+            log_fields! { "run_id" => run.id.clone(), "in_use" => in_use as i64 },
+        );
+    }
+}
+
+/// GRD-FR-GVUS: whether another run or an item of the Factory waits for the slot
+/// of a drift run that works now.
+pub(crate) fn drift_slot_is_wanted<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    let (Some(state), Some(queue)) =
+        (app.try_project_store::<GraduationState>(), queue::project_queue(app))
+    else {
+        return false;
+    };
+    let in_use = state.slots_in_use(&queue::slot_holders(&queue));
+    concurrency_limit(app).is_full(in_use)
+        && (other_run_waits(app, &state, &queue)
+            || crate::factory::orchestrator::start::an_item_waits_for_a_slot(app))
 }
 
 /// GRD-FR-GRHC: the project's capacity.

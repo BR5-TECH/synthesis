@@ -622,6 +622,9 @@ pub struct GraduationRun {
     /// PR summary run alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr_summary: Option<PrSummaryData>,
+    /// GRD-FR-VVZH: the check of a drift run. Present on a drift run alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drift: Option<DriftData>,
     /// GRD-FR-LKGC, GRD-FR-KZBS: the phase and the change of a propose run
     /// and of an OpenSpec change run (`OCR-openspec-change-runs.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -664,7 +667,7 @@ fn yes() -> bool {
 /// GRD-FR-BNTC / GRD-FR-CCHK: whether a run in `state` holds its queue.
 ///
 /// A `queued` run holds it when it was dispatched before. `failure_frees` is a
-/// PR summary run or a merge run (GRD-FR-PUFC): a `failed` one holds nothing, so
+/// PR summary run, a merge run (GRD-FR-PUFC), or a drift run (GRD-FR-DWAQ): a `failed` one holds nothing, so
 /// a new one can start at once.
 pub fn holds_queue_in(state: GraduationRunState, dispatched: bool, failure_frees: bool) -> bool {
     if failure_frees && state == GraduationRunState::Failed {
@@ -811,6 +814,7 @@ impl GraduationRun {
             failure: None,
             merge: None,
             pr_summary: None,
+            drift: None,
             openspec: None,
             run_summary: None,
             behaviors: Vec::new(),
@@ -829,19 +833,25 @@ impl GraduationRun {
     /// A `queued` run holds it when it was dispatched before and waits to be
     /// dispatched again, which is what Continue and an answer leave it as.
     ///
-    /// GRD-FR-CCHK, GRD-FR-PUFC: a `failed` PR summary run or merge run holds
-    /// neither its queue nor a project slot.
+    /// GRD-FR-CCHK, GRD-FR-PUFC, GRD-FR-DWAQ: a `failed` PR summary run, merge
+    /// run, or drift run holds neither its queue nor a project slot.
     pub fn holds_queue(&self) -> bool {
-        holds_queue_in(self.state, self.dispatched, self.is_pr_summary() || self.is_merge())
+        holds_queue_in(self.state, self.dispatched, self.failure_frees())
     }
 
     /// GRD-FR-KKKN: whether this run is holding a project slot right now.
     ///
     /// AWK-FR-FTYA, AWK-FR-YBNV: a run that waits to start an attempt, and a
-    /// run that rests on assisted work, hold none.
+    /// run that rests on assisted work, hold none. GRD-FR-GVUS: nor does a queued
+    /// drift run.
     pub fn holds_slot(&self) -> bool {
-        !self.is_assist_slot_free()
-            && holds_slot_in(self.state, self.dispatched, self.is_pr_summary() || self.is_merge())
+        !self.is_slot_free() && holds_slot_in(self.state, self.dispatched, self.failure_frees())
+    }
+
+    /// AWK-FR-FTYA, AWK-FR-YBNV, GRD-FR-GVUS: whether this run holds no project
+    /// slot in a state that holds one.
+    pub fn is_slot_free(&self) -> bool {
+        self.is_assist_slot_free() || self.is_drift_slot_free()
     }
 
     /// AWK-FR-FTYA, AWK-FR-YBNV: whether assisted work keeps this run without a
@@ -883,8 +893,12 @@ impl GraduationRun {
     /// GRD-FR-ZVNO: the key of the queue this run waits in and the lock it
     /// takes: the stream's id where it has a stream, else its worktree's.
     ///
-    /// GRD-FR-HMDW: a PR summary run waits in the queue `pr:<head>`.
+    /// GRD-FR-HMDW: a PR summary run waits in the queue `pr:<head>`, and
+    /// GRD-FR-VVZH: a drift run in the queue `drift`.
     pub fn queue_key(&self) -> String {
+        if self.is_drift() {
+            return DRIFT_QUEUE_KEY.to_string();
+        }
         match self.pr_summary.as_ref() {
             Some(data) => pr_queue_key(&data.head),
             None => queue_key_of(&self.stream_id, self.direct_target.as_ref()),

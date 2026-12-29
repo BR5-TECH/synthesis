@@ -174,6 +174,9 @@ fn the_other_instructions_carry_no_milestone_block() {
     for source in [
         include_str!("../../../../resources/prompts/graduation/rebase.md"),
         include_str!("../../../../resources/prompts/graduation/pr-summary.md"),
+        include_str!("../../../../resources/prompts/graduation/drift-scope.md"),
+        include_str!("../../../../resources/prompts/graduation/drift-compare.md"),
+        include_str!("../../../../resources/prompts/graduation/drift-confirm.md"),
         include_str!("../../../../resources/prompts/graduation/refusals.md"),
     ] {
         assert!(!instruction(source).contains("## Milestones"));

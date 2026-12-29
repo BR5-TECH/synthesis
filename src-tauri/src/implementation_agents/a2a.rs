@@ -173,6 +173,11 @@ impl<R: tauri::Runtime> ImplementationAgent for A2aAgent<R> {
         super::connected::check_start(&self.app, &self.project_key, role, &self.backend_id, step)
     }
 
+    /// EAA-FR-OCTN.
+    fn reads_pushed_code(&self) -> bool {
+        true
+    }
+
     fn run_turn(&self, turn: AgentTurn) -> TurnFuture<'_> {
         Box::pin(async move {
             let started = Instant::now();

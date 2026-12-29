@@ -13,7 +13,7 @@ Remote execution is a new place to run the turns of an implementation run, not a
 2. **REX-FR-STOR** The pool of executors and the image way are in the project-local store (per `EXP-executor-pool.md` EXP-FR-STOR), and not in the committed store.
 3. **REX-FR-LOCL** A run whose execution target is `local` runs its turns as it did without this feature.
 4. **REX-FR-REFU** `save_executor_pool` refuses a pool that holds a provider for a dev container project with `devcontainer_unsupported`, and for Codex in `login_folder` mode with `codex_login_folder`. A launch on a provider refuses the same two cases.
-5. **REX-FR-KIND** The target applies to each CLI turn of an implementation run. A protocol backend keeps its own transport. A `semantic_rebase` turn and a PR summary run run on this machine.
+5. **REX-FR-KIND** The target applies to each CLI turn of an implementation run. A protocol backend keeps its own transport. A `semantic_rebase` turn, a PR summary run, and a drift run run on this machine.
 6. **REX-FR-ENTR** A remote turn goes through `execute_agent_cli` with the same request, vendor arguments, task document, and result envelope as a local Docker turn. Microsandbox, Docker-in-Docker, and build folder settings do not apply.
 
 ### Machine preparation

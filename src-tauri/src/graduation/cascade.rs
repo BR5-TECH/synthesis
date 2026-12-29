@@ -7,12 +7,16 @@ use super::*;
 /// Read from the run order's index alone. A run counts when it comes later in
 /// the order than `run`, belongs to the same queue, and waits in `queued`
 /// without ever having been dispatched. A run ahead of `run`, and a run that
-/// has ended, are history and stay.
+/// has ended, are history and stay. A drift check does not build on the one before
+/// it, so no run counts behind a drift run.
 pub(super) fn queued_behind(
     fs: &fsa::FsAccess,
     base: &StoreBase,
     run: &GraduationRun,
 ) -> Vec<QueueIndexEntry> {
+    if run.is_drift() {
+        return Vec::new();
+    }
     let index = store::read_queue_index(fs, base, &run.project_key);
     let key = run.queue_key();
     let Some(position) = index.runs.iter().position(|entry| entry.run_id == run.id) else {
@@ -72,14 +76,6 @@ pub(super) fn remove_runs<R: tauri::Runtime>(
                     );
                 }
             }
-        }
-        // DRF-FR-VBVF: the check of a removed drift run ends with it.
-        if let Some(data) = record.and_then(|run| run.drift.as_ref()) {
-            crate::factory::drift::run_side::on_run_changed(
-                app,
-                &data.check_id,
-                GraduationRunState::Discarded,
-            );
         }
         logs::release(app, &entry.run_id);
         if let Err(reason) = store::remove_run_home(&fs, &base, &entry.run_id) {

@@ -255,6 +255,35 @@ fn a_discard_removes_the_runs_behind_a_direct_run_on_an_ordinary_worktree() {
     assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);
 }
 
+// GRD-FR-QCZF, GRD-FR-DWAQ: the discard of a drift run removes no other check,
+// whether the run rests or failed, and the next check then starts.
+#[test]
+fn the_discard_of_a_drift_run_keeps_the_checks_behind_it() {
+    for state in [GraduationRunState::Interrupted, GraduationRunState::Failed] {
+        let fx = quiet_fixture();
+        let [held, behind] = ["dc1", "dc2"].map(|check| {
+            let mut run = crate::graduation::new_drift_run(&fx.app, check, "Is it true?").unwrap();
+            crate::graduation::enqueue_drift_run(&fx.app, &mut run).unwrap();
+            run
+        });
+        rest(&fx, &held, state);
+        crate::graduation::discard_graduation_run(
+            fx.app.clone(),
+            held.id.clone(),
+            None,
+            Default::default(),
+        )
+        .expect("discarded");
+        assert_eq!(fx.reload(&behind.id).state, GraduationRunState::Queued, "{state:?}");
+        let mut started = Vec::new();
+        crate::graduation::scheduler::dispatch_drift_with(&fx.app, |run_id, _| {
+            started.push(run_id.to_string());
+            true
+        });
+        assert_eq!(started, [behind.id], "{state:?}");
+    }
+}
+
 // GRD-FR-QCZF: the discard of a run that never held its queue removes nothing
 // else, and a run that is `queued` after a Continue does hold it.
 #[test]

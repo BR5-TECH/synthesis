@@ -190,7 +190,7 @@ portable!(
     json!({
         "type": "object",
         "properties": {
-            "request": { "type": "string", "maxLength": drift::model::MAX_REQUEST, "description": "What to compare, in plain words, with each thing that the author wants to leave out and what the author suspects. The coding agent sees only this text and the project, and not this conversation." },
+            "request": { "type": "string", "maxLength": drift::model::MAX_REQUEST, "description": "What to compare, in plain words, and what the author suspects. End with \"Leave out …\" for each thing that the author excluded: what this text does not exclude is checked. The coding agent sees only this text and the project, and not this conversation." },
             "continues": { "type": "string", "description": "The id of an earlier check whose parts are left. The new check goes on with them. Leave `request` out then, unless the author wants something else of them." },
         },
     })

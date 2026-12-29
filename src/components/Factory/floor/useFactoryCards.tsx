@@ -122,7 +122,7 @@ export function useFactoryCards({
               {PROPOSED_LINE}
             </p>
           )}
-          {pause && <PauseRow by={pausedBy(comment)} paused={factory?.paused ?? null} decidedAt={decidedAt} onResumed={refreshState} />}
+          {pause && <PauseRow by={pausedBy(comment)} paused={factory ? (factory.paused ?? null) : undefined} decidedAt={decidedAt} onResumed={refreshState} />}
         </>
       );
     },

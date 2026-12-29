@@ -165,11 +165,11 @@ fn marks_of(
     let listed = |t: &&Topic| in_floor(Some(&t.discussion_id)) || t.state == TopicState::Decided;
     for topic in inputs.topics.iter().filter(listed) {
         let key = topic_key(&topic.id);
+        if let Some(slot) = slots.get_mut(&(key.clone(), day_of(&topic.started_at))) {
+            slot.started = place(Some(&topic.discussion_id), Some(&topic.first_comment_id));
+        }
+        // CTL-FR-IXTQ: the decisions of a topic that is not open give the instant.
         if !topic.is_open() && decided.contains(&key) {
-            // CTL-FR-IXTQ: its decisions give the instant.
-            if let Some(slot) = slots.get_mut(&(key, day_of(&topic.started_at))) {
-                slot.started = place(Some(&topic.discussion_id), Some(&topic.first_comment_id));
-            }
             continue;
         }
         let at = (key, day_of(&topic.last_at));

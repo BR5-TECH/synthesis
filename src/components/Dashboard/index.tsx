@@ -278,7 +278,7 @@ export function Dashboard({
     [threadId, discussions],
   );
   /** DPR-FR-WVMJ: a message to the agent in the discussion that holds the shown proposal. */
-  const sayIn = useSayIn(agent, discussions.agents);
+  const sayIn = useSayIn(agent, discussions.agents, threadId, ask);
   const shownSide = view.side;
   const host = useCardHost({
     conversation,
@@ -290,7 +290,7 @@ export function Dashboard({
     onShow: show,
     onLimit: askLimit,
     onDiscuss: quote,
-    onSay: (text, discussionId) => (discussionId === threadId ? ask(text) : void sayIn(discussionId, text)),
+    onSay: sayIn,
     shownProposal:
       shownSide?.kind === "proposal" ? shownSide.proposalId : shownSide?.kind === "follow_up" ? `${shownSide.runId} ${shownSide.followUpId}` : null,
   });
@@ -695,10 +695,13 @@ export function Dashboard({
             onMark={(mark) => {
               if (mark.commentId) return void goTo(mark.commentId);
               if (mark.discussionId) return onRevealDiscussion?.(mark.discussionId);
+              if (!mark.entryId) return;
               const known = conversation.entries.find((e) => e.id === mark.entryId);
               if (known) return openEntry(known);
               // The conversation holds the entries of its own part alone.
-              void api.listDecisions(mark.at, mark.at).then(
+              // An open topic can have a later instant than its newest decision.
+              const at = mark.decisions?.[mark.decisions.length - 1]?.at ?? mark.at;
+              void api.listDecisions(at, at).then(
                 (list) => {
                   const entry = list.find((e) => e.id === mark.entryId);
                   if (entry) openEntry(entry);
@@ -816,7 +819,7 @@ export function Dashboard({
               plan={plan}
               agent={agent}
               onDecided={host.onChanged}
-              onSay={(text) => (side.discussionId === threadId ? (ask(text), Promise.resolve(true)) : sayIn(side.discussionId, text))}
+              onSay={(text) => sayIn(text, side.discussionId)}
               onDiscuss={side.discussionId === threadId ? discussPart : null}
               onOpen={(item) => showItem(item.itemId)}
             />

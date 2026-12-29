@@ -20,8 +20,8 @@ export function PauseRow({
 }: {
   /** Who paused, in words. */
   by: string;
-  /** The pause of the Factory state now. Null where new runs run again. */
-  paused: FactoryPause | null;
+  /** The pause of the Factory state now. Null where new runs run again, and undefined until the state is read. */
+  paused: FactoryPause | null | undefined;
   /** DCC-FR-JRZT: where the author decides. */
   decidedAt?: DecisionContext;
   onResumed: () => void;
@@ -53,14 +53,16 @@ export function PauseRow({
       <span className="fac-floor__pause-dot" aria-hidden="true" />
       <span className="fac-floor__pause-word">paused</span>
       <span className="fac-floor__pause-by">by {by}</span>
-      <button
-        type="button"
-        className="btn btn--sm"
-        disabled={busy}
-        onClick={() => void resume()}
-      >
-        Resume new runs
-      </button>
+      {paused && (
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={busy}
+          onClick={() => void resume()}
+        >
+          Resume new runs
+        </button>
+      )}
     </div>
   );
 }

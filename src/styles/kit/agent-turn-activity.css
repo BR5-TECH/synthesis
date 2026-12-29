@@ -78,14 +78,14 @@
   flex-basis: 100%;
 }
 
-/* CTA-FR-ZBIB / CTA-FR-QMWO: an activity row at the discussion foot. */
-.comment--activity,
 /* CTA-FR-PLDV: the count of the tools on the author line. */
 .tool-count { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); white-space: nowrap; cursor: pointer; }
 .tool-count:hover, .tool-count[aria-expanded="true"] { color: var(--fg-1); text-decoration: underline; text-underline-offset: 3px; }
 .tool-count__list { padding-bottom: var(--sp-2); }
 .tool-count:focus-visible { outline: none; border-radius: var(--r-xs); box-shadow: var(--shadow-focus); }
 
+/* CTA-FR-ZBIB / CTA-FR-QMWO: an activity row at the discussion foot. */
+.comment--activity,
 .dds-activity {
   color: var(--fg-3);
   font-size: var(--fs-ui-sm, 12px);

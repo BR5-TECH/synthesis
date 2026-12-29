@@ -12,6 +12,7 @@ use super::labels::same_title;
 use super::topics::Topic;
 use crate::agent_conversations::OwnedRoots;
 use crate::flow_validation::model::{FlowDocument, Item, Kind};
+use crate::logging::{log_debug, Domain, BUFFER};
 
 /// The start of the key of a group that is a topic.
 pub(super) const TOPIC_KEY: &str = "topic:";
@@ -70,9 +71,18 @@ impl OnlyTasks {
         if !entries.iter().any(needs) {
             return Self::default();
         }
-        crate::delivery::source::local_plan_document(app, &roots.worktree)
-            .map(|document| Self::of(&document))
-            .unwrap_or_default()
+        let Some(document) = crate::delivery::source::local_plan_document(app, &roots.worktree)
+        else {
+            log_debug(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "decisions grouped with no plan",
+                crate::log_fields! { "entries" => entries.len() },
+            );
+            return Self::default();
+        };
+        Self::of(&document)
     }
 }
 

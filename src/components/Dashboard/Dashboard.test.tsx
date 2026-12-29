@@ -103,19 +103,20 @@ describe("the conversation", () => {
     expect(screen.queryByTestId("rest")).toBeNull();
   });
 
-  it("DSH-FR-SFTB, DSH-FR-KPEZ: a decision of another surface is one quiet line, and its name opens in the side", async () => {
+  it("DSH-FR-SFTB, DSH-FR-BNTE, DSH-FR-KPEZ: a decision of another surface is one quiet line, and its name opens in the side", async () => {
     backend.comments = [said("me", "What is next?", 30), said("gerald", "Card form is next.", 4)];
     backend.entries = [
       { id: "e1", at: ago(10), kind: "merge", outcome: "done", subject: { kind: "item", ref: "t2", name: "Card form" }, words: "You merged Card form" },
     ];
     renderPage();
     const line = await screen.findByTestId("decision-line");
-    expect(line).toHaveTextContent("You merged Card form");
+    expect(line).toHaveTextContent(/^You merged Card form\d\d:\d\d$/);
+    expect(line.querySelector("[aria-expanded]")).toBeNull();
     await press("Card form", line);
     expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "change_request");
   });
 
-  it("DSH-FR-SFTB, DSH-FR-QWVA, DSH-FR-HKZM, DSH-FR-YDRX: the decisions between two messages are one closed line, which opens them by topic", async () => {
+  it("DSH-FR-SFTB, DSH-FR-QWVA, DSH-FR-HKZM: the decisions between two messages are one closed line, which opens them by topic", async () => {
     backend.comments = [said("me", "What is next?", 60), said("gerald", "Card form is next.", 4)];
     const merged = (id: string, minutes: number, name: string, inboxId: string | null) =>
       ({ id, at: ago(minutes), kind: "merge", outcome: "done", subject: { kind: "item", ref: id, name }, words: `You merged ${name}`, group: { key: name, title: name }, discussionId: inboxId && THREAD_ID, inboxId }) as DecisionEntry;
@@ -123,7 +124,7 @@ describe("the conversation", () => {
     backend.entries = [merged("t1", 30, "Card vault", null), merged("t2", 10, "Card form", "merge:r2")];
     renderPage();
     const row = await screen.findByTestId("decision-row");
-    const line = within(row).getByRole("button", { name: /^2 decisions on 2 topics/ });
+    const line = within(row).getByRole("button", { name: /^2 decisions on 2 topics\s*\d\d:\d\d – \d\d:\d\d$/ });
     expect(row).not.toHaveTextContent("Card vault");
     expect(screen.queryByTestId("decided-card")).toBeNull();
     await userEvent.click(line);
@@ -134,18 +135,20 @@ describe("the conversation", () => {
   });
 
   it("CTA-FR-PLDV, DSH-FR-JIHZ: the count of the tools stands beside the time, and the default agent shows no role", async () => {
-    const calls = [{ tool: "read_file", state: "done", keyInput: "docs/HLD.md" }, { tool: "search", state: "done", keyInput: null }] as never;
+    const calls = [{ tool: "read_file", state: "done", keyInput: "docs/HLD.md" }, { tool: "search", state: "done", keyInput: null }];
     const agent = (handle: string) => ({ kind: "agent" as const, agentId: handle, handle, title: "Software Architect" });
     backend.comments = [
-      { ...said("gerald", "Card form is next.", 5), author: agent("Gerald"), toolCalls: calls },
-      { ...said("gerald", "I agree.", 4), author: agent("Helga") },
+      { ...said("gerald", "Card form is next.", 5), author: agent("Gerald"), toolCalls: calls as never },
+      { ...said("gerald", "It waits for you.", 5), author: agent("Gerald"), toolCalls: calls.slice(0, 1) as never },
+      { ...said("gerald", "I agree.", 4), author: agent("Helga"), toolCalls: calls.slice(0, 1) as never },
     ];
     renderPage();
-    const count = await screen.findByRole("button", { name: "2 tools" });
+    const count = await screen.findByRole("button", { name: "3 tools" });
     const [own, other] = screen.getAllByTestId("dds-message");
     expect(own).toContainElement(count);
     expect(own).not.toHaveTextContent("Software Architect");
     expect(other).toHaveTextContent("Software Architect");
+    expect(within(other).getByRole("button", { name: "1 tool" })).toBeInTheDocument();
     expect(screen.queryByTestId("saved-activity-row")).toBeNull();
     await userEvent.click(count);
     expect(within(own).getByTestId("tool-call-list")).toHaveTextContent("docs/HLD.md");
@@ -605,7 +608,9 @@ describe("the side", () => {
     const changed = [{ kind: "mapPlanProposal", proposalId: "pp-1", update: { changed: 1, added: 0, withdrawn: 0 } }] as never;
     backend.comments = [...backend.comments, said("gerald", "Changed.", -1, { attachments: changed })];
     backend.emit("discussion-changed", backend.thread());
-    expect(await screen.findByTestId("proposal-card-earlier")).toHaveTextContent("Model lists");
+    await press("Model lists", await screen.findByTestId("proposal-card-earlier"));
+    expect(await screen.findByTestId("proposal-page")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("side-close"));
     expect(screen.getAllByTestId("proposal-card")).toHaveLength(1);
     backend.inbox = [inboxItem("i1", "go", { title: "Model lists", go: { scope: { kind: "package", discussionId: THREAD_ID, proposalId: "pp-1", rowKey: "f" }, approves: [], starts: [], withoutTask: 1 } as never })];
     backend.emit("factory-inbox-changed");
@@ -656,7 +661,10 @@ describe("the side", () => {
     await press("Reject", card);
     await waitFor(() => expect(backend.calls("reject_map_plan_row")).toMatchObject([{ discussionId: "other", proposalId: "pp-2", rowKey: "t" }]));
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: "other", body: "@Gerald It exists." }]));
-    expect(await screen.findByTestId("proposal-card-decided")).toHaveTextContent("Rejected");
+    const decided = await screen.findByTestId("proposal-card-decided");
+    expect(decided).toHaveTextContent("Rejected Task coverage check");
+    await press("Task coverage check", decided);
+    expect(await screen.findByTestId("proposal-page")).toHaveTextContent("Check the tasks.");
   });
 
   it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {
@@ -888,7 +896,7 @@ describe("what the agent did while the author was away", () => {
     expect(screen.queryByTestId("unanswered")).toBeNull();
   });
 
-  it("MMU-FR-EFSO, DSH-FR-IMDF: a dream is one row at its time, with its changes, their reasons, and Undo", async () => {
+  it("MMU-FR-EFSO, DSH-FR-IMDF, DSH-FR-SFTB: a dream is one row at its time, with its changes, their reasons, and Undo", async () => {
     const change = (id: string, over: object) => ({
       id, owner: "o1", scope: "project", at: ago(5), change: "added", entryId: `e-${id}`, title: `Title ${id}`, cause: "dream",
       turnId: null, dreamId: "n1", reason: `Reason ${id}.`, kind: "fact", merged: false, undoable: true, undone: false, ...over,
@@ -901,6 +909,8 @@ describe("what the agent did while the author was away", () => {
     ];
     const dream = { id: "n1", startedAt: ago(6), endedAt: ago(5), outcome: "done", calls: 3, inputTokens: 10, changes };
     backend.comments = [said("me", "Before.", 9), said("gerald", "After.", 1)];
+    // A dream between two decisions does not divide their row.
+    backend.entries = [8, 3].map((at) => ({ id: `d${at}`, at: ago(at), kind: "merge", outcome: "done", subject: { kind: "item", ref: "t1", name: "Tokenize" }, words: "You merged Tokenize" }));
     backend.answers = {
       ...gerald,
       list_agent_dreams: () => [dream],
@@ -911,6 +921,7 @@ describe("what the agent did while the author was away", () => {
     };
     renderPage();
     const row = await screen.findByTestId("dream");
+    expect(await screen.findByTestId("decision-row")).toHaveTextContent("2 decisions: Tokenize");
     expect(row).toHaveTextContent("Gerald went over the memory: 1 added, 1 merged, 1 new practice");
     expect(row.compareDocumentPosition(screen.getByText("After."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await userEvent.click(within(row).getByRole("button", { expanded: false }));

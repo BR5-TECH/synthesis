@@ -426,14 +426,14 @@ describe("a card that waits for nobody", () => {
     expect(screen.getByTestId("decided-card")).toHaveTextContent("Answered Tokenize: 60 days");
   });
 
-  it("DCC-FR-XMTY: an item that left with no decision is closed, and one that is not read yet says so", () => {
-    const { rerender } = render(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={{ ...host, inbox: null }} />);
-    expect(screen.getByTestId("quiet-line")).toHaveTextContent("Reading Tokenize…");
-    rerender(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={host} />);
-    expect(screen.getByTestId("card-closed")).toHaveTextContent("Closed Tokenize. It does not wait for you any more.");
-  });
-
+  const loose = inboxItem("i", "go", { title: "Node version", proposalRef: { kind: "plan", id: "p1", discussionId: "other" } });
   it.each<[string, InboxItem, () => Partial<CardHost>, RegExp]>([
+    ["an inbox that is not read yet", inboxItem("i", "merge", { title: "Tokenize" }), () => ({ inbox: null }), /^Reading Tokenize…$/],
+    ["an item that left with no decision", inboxItem("i", "merge", { title: "Tokenize" }), () => ({ inbox: [] }), /^Closed Tokenize\. It does not wait for you any more\.$/],
+    ["a plan proposal that is gone", loose, () => {
+      backend.answers.list_map_plan_proposals = [];
+      return {};
+    }, /^Closed the proposal\. The agent took it back\.$/],
     ["rows of a proposal that names no discussion", inboxItem("i", "go", { title: "Node version" }), () => ({}), /Node version waits in the discussion/],
     ["a queue proposal that is gone", inboxItem("i", "queue_proposal", { title: "Order", proposalRef: { kind: "queue", id: "q" } }), () => ({}), /^Closed Order/],
     ["a queue that is not read yet", inboxItem("i", "queue_proposal", { title: "Order" }), () => ({ state: null }), /^Reading Order…/],
@@ -450,6 +450,15 @@ describe("a card that waits for nobody", () => {
     const { container } = show(shown, extra());
     await waitFor(() => expect(container).toHaveTextContent(words));
     expect(container.querySelector(".dash-card, .dds-question, button:disabled")).toBeNull();
+  });
+
+  it("DCC-FR-KEUL: Try again reads a proposal that could not be read, and its card stands", async () => {
+    backend.answers.list_map_plan_proposals = refuse("io_failed");
+    show(loose);
+    expect(await screen.findByText(/could not be read/)).toBeInTheDocument();
+    backend.answers.list_map_plan_proposals = [proposal([createRow("f", "Node version", {}, { body: "Use one." })], { id: "p1", discussionId: "other" })];
+    await press("Try again");
+    expect(await screen.findByTestId("proposal-card")).toHaveTextContent("Node version");
   });
 
   it("DCC-FR-XMTY: a decision of another surface folds the card, but not an older one or one about other work", () => {

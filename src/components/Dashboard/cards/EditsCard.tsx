@@ -167,7 +167,7 @@ export function EditsCard({
     return <QuietLine>Reading the edits in {files}…</QuietLine>;
   }
   if (proposals.length === 0) {
-    return <QuietLine testId="card-closed">The edits in {files} are no longer there.</QuietLine>;
+    return <QuietLine testId="card-closed">Closed the edits in {files}. They are no longer there.</QuietLine>;
   }
 
   const each = async (act: (input: EditDecisionInput, ids: string[]) => Promise<unknown>) => {

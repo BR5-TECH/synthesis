@@ -286,15 +286,17 @@ describe("the column of the Factory Floor", () => {
   it("FFL-FR-LGYS: a start proposal follows the Factory state, and offers no start while no item is ready", async () => {
     state.items = [item("t2", "task", { status: "ready" })];
     thread.comments.push({ id: "c3", author: AGENT, body: "It can go.", quotes: [], attachments: [{ kind: "runStartProposal", itemIds: ["t2"] }], createdAt: AT } as never);
+    thread.comments.push({ id: "c4", author: AGENT, body: "These too.", quotes: [], attachments: [{ kind: "runStartProposal", itemIds: ["t2", "t5"] }], createdAt: AT } as never);
     renderFloor();
-    const box = await screen.findByTestId("run-start-card");
+    const [box] = await screen.findAllByTestId("run-start-card");
     const review = within(box).getByRole("button", { name: "Review start…" });
     await waitFor(() => expect(review).toBeEnabled());
     expect(box).toHaveAccessibleName(/^Start proposal: Start (?!1 )\S/);
     state.items = [];
     emit("factory-changed", { revision: "rev-2" });
     // With nothing to start there is no card and no act that does nothing.
-    await waitFor(() => expect(screen.getByTestId("run-start-card")).toHaveTextContent(/^Start .+: it is not ready now\s*Discuss$/));
+    await waitFor(() => expect(screen.getAllByTestId("run-start-card")[0]).toHaveTextContent(/^Start .+: it is not ready now\s*Discuss$/));
+    expect(screen.getAllByTestId("run-start-card")[1]).toHaveTextContent(/^Start 2 tasks: none of them is ready now\s*Discuss$/);
     expect(screen.queryByRole("button", { name: "Review start…" })).toBeNull();
   });
 
@@ -303,9 +305,8 @@ describe("the column of the Factory Floor", () => {
     const row = await screen.findByTestId("floor-pause-row");
     expect(row).toHaveTextContent("paused");
     expect(row).toHaveTextContent("by foreman");
-    const resume = within(row).getByRole("button", { name: "Resume new runs" });
-    await waitFor(() => expect(resume).toBeEnabled());
-    await userEvent.click(resume);
+    expect(row).not.toHaveTextContent("They run again");
+    await userEvent.click(await within(row).findByRole("button", { name: "Resume new runs" }));
     await waitFor(() => expect(calls("resume_factory")).toHaveLength(1));
     state.paused = null;
     emit("factory-changed", { revision: "rev-2" });

@@ -63,7 +63,7 @@ export function PlanProposalCard({
         </QuietLine>
       );
     }
-    return <QuietLine testId="proposal-card-note">{proposal === undefined ? "Reading the proposal…" : "The agent took this proposal back."}</QuietLine>;
+    return <QuietLine testId="proposal-card-note">{proposal === undefined ? "Reading the proposal…" : "Closed the proposal. The agent took it back."}</QuietLine>;
   }
   const head = headOf(proposal, review.kindOf);
   const name = <Name onOpen={() => show()}>{head.name}</Name>;

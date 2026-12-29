@@ -1,6 +1,7 @@
 /**
  * DPR-FR-WVMJ, DPR-FR-ZGNI: a message of the author in the discussion that holds
- * a proposal. It answers whether the message went.
+ * a proposal. `here` posts it where that is the conversation that shows. It
+ * answers whether the message went.
  */
 import { useCallback } from "react";
 
@@ -10,9 +11,13 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryRefusal } from "../../../state/factoryToasts";
 import type { ProjectAgent } from "../../../types";
 
-export function useSayIn(agent: string, agents: readonly ProjectAgent[]) {
+export function useSayIn(agent: string, agents: readonly ProjectAgent[], shownId: string | null, here: (text: string) => void) {
   return useCallback(
-    async (discussionId: string, text: string): Promise<boolean> => {
+    async (text: string, discussionId: string): Promise<boolean> => {
+      if (discussionId === shownId) {
+        here(text);
+        return true;
+      }
       try {
         // The surface starts the turn of an agent that a message names.
         await postReply({}, discussionId, `@${agent} ${text}`, [], [], agents);
@@ -23,6 +28,6 @@ export function useSayIn(agent: string, agents: readonly ProjectAgent[]) {
         return false;
       }
     },
-    [agent, agents],
+    [agent, agents, shownId, here],
   );
 }

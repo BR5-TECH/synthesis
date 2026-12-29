@@ -43,7 +43,7 @@ export interface CardHost {
   /** DPR-FR-BPCL: the proposal or the follow-up that the side shows, by its id. */
   shownProposal?: string | null;
   /** DPR-FR-RVEH, DPR-FR-ZGNI: post a message of the author in the discussion that holds the proposal. */
-  onSay: (text: string, discussionId: string) => void;
+  onSay: (text: string, discussionId: string) => unknown;
   /** DCC-FR-LLJC: open the dialog of the limit. */
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;

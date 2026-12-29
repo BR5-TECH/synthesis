@@ -80,7 +80,7 @@ export function CompactConversation({
     },
     [id, discussions],
   );
-  const sayIn = useSayIn(agent, discussions.agents);
+  const sayIn = useSayIn(agent, discussions.agents, id, say);
   const host = useCardHost({
     conversation,
     data,
@@ -90,7 +90,7 @@ export function CompactConversation({
     onShow,
     onLimit: setLimitAt,
     onDiscuss: quote,
-    onSay: (text, discussionId) => (discussionId === id ? say(text) : void sayIn(discussionId, text)),
+    onSay: sayIn,
     onDecided: useCallback(() => {
       if (id) focusDiscussion(id, "composer");
     }, [id]),

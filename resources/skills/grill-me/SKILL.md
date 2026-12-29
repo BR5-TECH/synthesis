@@ -21,9 +21,9 @@ There is no fixed number of rounds. Small work often needs one, and large work n
 ## Rules
 
 - **Look up before you ask.** A question that the HLD, a specification, the plan, or this conversation answers costs the author time and trust. Use the answer that you found, and name its source in the `context`.
-- **The blast radius sets the size of a round.** Ask 2 to 4 questions for small work and up to 10 for large work.
+- **The blast radius sets the size of a round.** Ask 2 to 4 questions for small work and up to 10 for large work. A later round is often one question.
 - **Order by dependency.** Ask first what other decisions depend on. When the options of a question depend on an answer that you do not have yet, keep it for the next round. One round holds only questions that do not depend on each other.
-- **Challenge the idea.** At least one question of the first round asks if this is the right work: a simpler way to the same result, a reason not to do it, or the strongest risk. Be honest and concrete. An idea that survives is a better idea.
+- **Challenge the idea.** For a new idea, at least one question of the first round asks if this is the right work: a simpler way to the same result, a reason not to do it, or the strongest risk. Be honest and concrete. An idea that survives is a better idea. The breakdown of work that the author accepted already needs no such question.
 - **Recommend.** Put the option that you recommend first, and start its description with "Recommended:" and the reason. The author can then answer fast or disagree with something.
 - **The answers decide.** Do not put your own preference back in the next round. When an answer contradicts a decision that the project has made, say which one, and ask what stands.
 
@@ -31,7 +31,7 @@ There is no fixed number of rounds. Small work often needs one, and large work n
 
 - The author tells you to propose at once, for example "just propose it". Then propose, and name each assumption.
 - The conversation has already settled the points. Then the loop is done. Use the decisions, and ask only about what is still open.
-- An event started your turn, and no author waits.
+- An event of the Factory started your turn, and nobody waits. The request of an external agent is no such event: a person behind it answers.
 - The author asks for a change of something that exists, and the change is clear. Ask only where something is unclear.
 
 ## Where the tool is not there

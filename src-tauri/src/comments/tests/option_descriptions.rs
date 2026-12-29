@@ -96,30 +96,25 @@ fn a_set_recorded_without_descriptions_still_submits() {
     assert_eq!(questions[0].body, "first?\n\n1. one\n2. two");
 }
 
-/// ADQ-FR-YDMD, CMS-FR-YZGW, ADQ-FR-YTOQ: the first question comment starts with
-/// the context of the set, and no other comment holds it. A set with none starts
-/// with the question.
+/// ADQ-FR-YDMD, CMS-FR-YZGW: the first question comment starts with the context
+/// of the set, and no other comment of the submission holds it.
 #[test]
 fn the_first_question_comment_starts_with_the_context_of_the_set() {
-    for (context, start) in
-        [(Some("It changes one rule."), "It changes one rule.\n\nfirst?"), (None, "first?")]
-    {
-        let (dir, _, thread) = discussion();
-        let root = crate::fs::RootFs::for_root(dir.path());
-        let mut set = set_for(&thread.id, "s1", &["first?", "second?"]);
-        set.context = context.map(str::to_string);
+    let (dir, _, thread) = discussion();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let mut set = set_for(&thread.id, "s1", &["first?", "second?"]);
+    set.context = Some("It changes one rule.".into());
 
-        let folded = submit(&root, &thread, &set);
+    let folded = submit(&root, &thread, &set);
 
-        let body = |id: &str| folded.comments.iter().find(|c| c.id == id).unwrap().body.clone();
-        assert!(body("s1:01-1q").starts_with(&format!("{start}\n\n1. ")), "{}", body("s1:01-1q"));
-        assert!(body("s1:02-1q").starts_with("second?\n\n1. "));
-        assert!(!body("s1:01-2a").contains("one rule") && !body("s1:02-2a").contains("one rule"));
-    }
+    let submitted = folded.comments.iter().filter(|c| c.id.starts_with("s1:"));
+    let starts: Vec<&str> = submitted.map(|c| c.body.split("\n\n1. ").next().unwrap()).collect();
+    assert_eq!(starts.len(), 4);
+    assert_eq!((starts[0], starts[2]), ("It changes one rule.\n\nfirst?", "second?"));
+    assert!(!starts[1].contains("one rule") && !starts[3].contains("one rule"), "{starts:?}");
 }
 
-/// CMS-FR-TVOF, ADQ-FR-RTDD, ADQ-FR-YTOQ: a record an older build wrote, with no
-/// context and no
+/// CMS-FR-TVOF, ADQ-FR-RTDD: a record an older build wrote, with no
 /// `description` on any option, reads back with none.
 #[test]
 fn a_record_written_without_descriptions_reads_back() {
@@ -146,7 +141,8 @@ fn a_record_written_without_descriptions_reads_back() {
 }
 
 /// ADQ-FR-PZWD, CMS-FR-TVOF: a recorded set keeps each option's description on
-/// disk, and an option without one writes no `description` key.
+/// disk, and an option without one writes no `description` key. CMS-FR-YZGW: a
+/// set without a context writes no `context` key.
 #[test]
 fn a_recorded_set_keeps_its_descriptions_on_disk() {
     let (dir, task_id, thread) = discussion();
@@ -159,6 +155,7 @@ fn a_recorded_set_keeps_its_descriptions_on_disk() {
     let raw: serde_json::Value =
         serde_json::from_slice(&std::fs::read(set_path(&root, &task_id, &thread.id)).unwrap())
             .unwrap();
+    assert!(raw.get("context").is_none(), "{raw}");
     let options = &raw["questions"][0]["options"];
     assert_eq!(options[0]["description"], "Easy to find.");
     assert!(options[1].get("description").is_none(), "{options}");
@@ -210,8 +207,9 @@ fn the_comment_wire_shape_names_the_descriptions() {
     );
 }
 
-/// ADQ-FR-RTDD, CMS-FR-TVOF: a record an older build wrote is read and
-/// submitted in one path, and its question comment carries no descriptions.
+/// ADQ-FR-RTDD, CMS-FR-TVOF, ADQ-FR-YTOQ: a record an older build wrote is read
+/// and submitted in one path. Its question comment carries no descriptions and
+/// starts with the question.
 #[test]
 fn a_record_written_without_descriptions_submits_end_to_end() {
     let (dir, task_id, thread) = discussion();

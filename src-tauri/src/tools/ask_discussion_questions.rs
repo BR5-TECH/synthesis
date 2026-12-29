@@ -439,7 +439,7 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
         if let Some(context) = set.context.take() {
             // ADQ-FR-EXXW: a tag that the model wrote here never reaches the author.
             let taken = comments::take_topic_tag(&context);
-            set.context = Some(taken.body).filter(|text| !text.trim().is_empty());
+            set.context = Some(taken.body.trim().to_string()).filter(|text| !text.is_empty());
             if read == comments::TopicRead::None {
                 read = taken.read;
             }

@@ -507,11 +507,16 @@ fn the_context_of_a_set_is_optional_and_bounded() {
             Ok(Some("It touches **two** rules.")),
         ),
         (
-            "a topic tag",
+            "a topic tag first",
             serde_json::json!(
-                "It touches one rule.<topic>{\"title\":\"Refunds\",\"state\":\"open\"}</topic>"
+                "<topic>{\"title\":\"Refunds\",\"state\":\"open\"}</topic> It touches one rule."
             ),
             Ok(Some("It touches one rule.")),
+        ),
+        (
+            "a topic tag alone",
+            serde_json::json!("<topic>{\"title\":\"Refunds\",\"state\":\"open\"}</topic>"),
+            Ok(None),
         ),
         ("at its limit", serde_json::json!(at_limit), Ok(Some(at_limit.as_str()))),
         ("blank", serde_json::json!(" \n\t"), Ok(None)),

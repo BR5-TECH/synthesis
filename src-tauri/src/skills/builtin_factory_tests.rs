@@ -382,22 +382,51 @@ fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
 #[test]
 fn the_question_skill_holds_the_loop_and_its_rules() {
     let text = skill("grill-me");
+    let limit = format!("up to {} for large work", ask_discussion_questions::MAX_QUESTIONS);
     for part in [
         "1. **Find the blast radius.**",
         "2. **Ask one round.**",
         "3. **Check the blast radius again.**",
         "4. **Give the result.**",
-        "Say in its `context` what the request touches",
-        "Ask first what other decisions depend on.",
-        "At least one question of the first round asks if this is the right work",
-        "Put the option that you recommend first",
-        "There is no fixed number of rounds.",
-        "the work touches more now, two answers disagree, an answer opens the next decision",
-        "Say in the `context` what changed and why you ask again.",
-        "Where the author only asked you to question an idea, give the list of the decisions",
+        "`context` what the request touches",
+        "what other decisions depend on",
+        "if this is the right work",
+        "recommend first",
+        "no fixed number of rounds",
+        "touches more now",
+        "answers disagree",
+        "opens the next decision",
+        "why you ask again",
+        "only asked you to question an idea",
+        "external agent is no such event",
+        limit.as_str(),
     ] {
         assert!(text.contains(part), "{part}");
     }
+}
+
+// DSL-FR-HDVC, ADQ-FR-ZBQH, ADQ-FR-LGKM: the tool accepts the questions of the
+// examples, so a model that copies one gets no refusal.
+#[test]
+fn the_tool_accepts_the_example_questions_of_the_question_skill() {
+    let text = reference("grill-me", "references/questions.md");
+    let asked: Vec<ask_discussion_questions::AskedQuestion> = text
+        .lines()
+        .filter_map(|line| line.split_once("** Options: "))
+        .map(|(question, rest)| {
+            let options = rest.split_once('.').expect("the end of the options").0;
+            let options = options.split("; ").map(|label| ask_discussion_questions::AskedOption {
+                label: label.to_string(),
+                description: "d".to_string(),
+            });
+            ask_discussion_questions::AskedQuestion {
+                question: question.to_string(),
+                options: options.collect(),
+            }
+        })
+        .collect();
+    let read = ask_discussion_questions::normalize(&asked).expect("valid examples");
+    assert!(read.len() > 1, "{read:?}");
 }
 
 // DSL-FR-PLRM, DSL-FR-GWZT, HLI-FR-RAUK: a requirement states what is built,
@@ -436,7 +465,7 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
     let names: BTreeSet<&str> = skills.iter().map(|s| s.name.as_str()).collect();
     // The surface skill alone: the base prompt names a few of them too.
     let surface = |name| crate::skills::builtin::surface_skill_body(name).expect("a surface skill");
-    let texts: [(&str, &str, &[&str]); 10] = [
+    let texts: [(&str, &str, &[&str]); 15] = [
         ("surface-artifact", surface("artifact"), &["hld-design", "gap-analysis"]),
         (
             "surface-factory-planning",
@@ -485,6 +514,15 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
             "surface-factory-intake",
             surface("factory-intake"),
             &["feature-decomposition", "task-planning", "grill-me"],
+        ),
+        ("surface-task", surface("task"), &["grill-me"]),
+        ("hld-design/SKILL.md", skill("hld-design"), &["grill-me"]),
+        ("task-planning/SKILL.md", skill("task-planning"), &["grill-me"]),
+        ("roadmap/SKILL.md", skill("roadmap"), &["grill-me"]),
+        (
+            "roadmap/references/intent.md",
+            reference("roadmap", "references/intent.md"),
+            &["grill-me"],
         ),
     ];
     for (file, text, named) in texts {
@@ -556,7 +594,7 @@ fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
         ("make a gap analysis of the HLD against the specifications", "gap-analysis"),
         ("what is missing from the implementation compared to the design", "gap-analysis"),
         ("grill me on this idea", "grill-me"),
-        ("question my idea and find the blast radius of the request", "grill-me"),
+        ("challenge this idea before we plan it", "grill-me"),
     ] {
         let ranked = search_skills(&indexer, query, 5, &SkillFilter::empty());
         let names: Vec<&str> = ranked.iter().map(|r| r.skill.name.as_str()).collect();

@@ -55,6 +55,6 @@ Context:
 
 > An export that continues after a quit is larger than the rest of this work. It contradicts the specification **Quit**, which ends all work of a project. Settled: the wait is the problem, and the status bar shows the result.
 
-1. **Is an export after a quit worth its own feature?** Options: background export now, and after a quit later; both now; continue the export at the next start.
+1. **Is an export after a quit worth its own feature?** Options: export now, after a quit later; both now; continue the export at the next start.
 
 The options of this question were not known in the first round. That is why it was not asked there.

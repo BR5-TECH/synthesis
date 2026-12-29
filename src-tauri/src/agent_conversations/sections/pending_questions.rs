@@ -30,7 +30,8 @@ pub(in crate::agent_conversations) fn render_pending_questions(
         handle_of(&set.asked_by)
     );
     if let Some(context) = &set.context {
-        text.push_str(&format!("  context — {}\n", context.trim()));
+        // Its later lines stand deeper than a question, so none reads as one.
+        text.push_str(&format!("  context — {}\n", context.trim().replace('\n', "\n    ")));
     }
     for question in &set.questions {
         text.push_str(&format!("  question {} — {}\n", question.position, question.text.trim()));

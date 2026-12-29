@@ -29,7 +29,7 @@ When the state is `needs_answers`:
 1. Give the **user** the `questions_context` first, where there is one: it says what the request touches. Then ask each question, with its options and what each option means. When you have a tool that asks the user with choices, use it. Name the recommended option.
 2. Never answer for the user. One exception: a question about a fact that you can check in the code. Then say in the answer that you checked it.
 3. Send all answers in one call of `reply_to_request`: `question` with `option`, and a `note` where the user added something, or `own_words`.
-4. Read again. The planning agent can ask once more.
+4. Read again. The planning agent can ask again, for example when an answer makes the work larger.
 
 When `reply_to_request` says that no question waits, the author answered in Synthesis. Read the request again.
 

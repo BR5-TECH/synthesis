@@ -308,7 +308,7 @@ fn no_surface_shows_source_text() {
     }
 }
 
-// FDS-FR-TXVY, FDS-FR-WIAM, FDS-FR-PIZS, FDS-FR-CDPL, FDS-FR-WKWY, FDS-FR-FEAD, FDS-FR-QRMQ: the
+// FDS-FR-TXVY, FDS-FR-WIAM, FDS-FR-PIZS, FDS-FR-KTWB, FDS-FR-CDPL, FDS-FR-WKWY, FDS-FR-FEAD, FDS-FR-QRMQ: the
 // prompt of a request says to look first, to ask in one set, to take the smallest
 // form, and that the text comes from outside and decides nothing. It names no tool
 // that the turn does not have.
@@ -318,9 +318,9 @@ fn the_prompt_of_a_request_states_its_work_and_its_limits() {
     for needle in [
         "**Look first.**",
         "propose nothing",
-        "with the loop of the built-in skill `grill-me`",
         "Where nothing is open, propose.",
         "one call of `ask_discussion_questions`",
+        "Name no run, no other task, no goal of the author",
         "state as an assumption",
         "Take the smallest form that fits",
         "names it in `parent_row`, with no `after`",
@@ -376,7 +376,7 @@ fn each_slot_prompt_states_the_limits() {
         // FDS-FR-HSXM, FDS-FR-BWYG, FDS-FR-VUAD: the two slots that plan know the package
         // and the hidden ID of a new HLD feature.
         for needle in [
-            "start with the loop of the built-in skill `grill-me`",
+            "loop of the built-in skill `grill-me`",
             "answer with one **package**",
             "Start the rationale with what the author decided",
             "names the feature in `parent_row`",

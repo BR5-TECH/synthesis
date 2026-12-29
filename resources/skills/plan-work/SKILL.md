@@ -25,7 +25,7 @@ A new feature, a new task, a new defect, and a new OpenSpec change start with qu
 
 The rationale of the proposal starts with what the author decided. Then it says what the work touches and names each assumption.
 
-Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, or when an event started the turn. An edit of an item that exists needs a question only where something is unclear.
+Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, or when an event of the Factory started the turn. An edit of an item that exists needs a question only where something is unclear.
 
 ## The HLD
 

@@ -1,0 +1,312 @@
+/** The page of a drift check (`DRV-drift-review.md`), on a core with fixed answers. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
+const handlers = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>());
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    handlers.set(name, handler);
+    return () => void handlers.delete(name);
+  }),
+}));
+
+import { flushLogs, resetLogBufferForTest } from "../../logging";
+import { resetDriftChecksForTest } from "../../state/driftChecks";
+import { currentMainBranchWrite, resetMainBranchWriteForTest, settleMainBranchWrite } from "../../state/mainBranchWrite";
+import { readMessageSubject, setMessageSubject } from "../../state/messageSubject";
+import { checkOf, differenceOf, driftCore, partOf } from "../../test/drift";
+import { mainGuard, scriptedReads } from "../../test/mainBranchWriteFixtures";
+import type { DriftCheck, DriftDifference } from "../../types";
+import { DriftPage } from "./DriftPage";
+
+let core: ReturnType<typeof driftCore>;
+const onShowFile = vi.fn();
+const onShowCheck = vi.fn();
+const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
+const answers = () => calls("decide_drift").map((c) => c.answers);
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const press = (name: string | RegExp) => userEvent.click(button(name));
+const title = (name: string | RegExp) => screen.findByRole("heading", { name });
+const old = (id: string, over: Partial<DriftDifference> = {}) => differenceOf(id, "old_text", over);
+const miss = (id: string, over: Partial<DriftDifference> = {}) => differenceOf(id, "missing_work", over);
+const call = (id: string, over: Partial<DriftDifference> = {}) => differenceOf(id, "your_call", over);
+
+beforeEach(() => {
+  resetLogBufferForTest();
+  resetDriftChecksForTest();
+  resetMainBranchWriteForTest();
+  setMessageSubject(null);
+  handlers.clear();
+  onShowFile.mockClear();
+  onShowCheck.mockClear();
+  invokeMock.mockReset();
+  invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+    if (cmd === "append_log_records") return Promise.resolve();
+    const answer = core.answer(cmd, args);
+    return answer === undefined ? Promise.reject(new Error(`unexpected ${cmd}`)) : Promise.resolve(answer);
+  });
+});
+afterEach(cleanup);
+
+async function show(check: DriftCheck, sent?: number) {
+  core = driftCore(check);
+  const page = (n: number | undefined) => <DriftPage checkId="dc1" agent="Gerald" sent={n} onShowFile={onShowFile} onShowCheck={onShowCheck} />;
+  const { rerender } = render(page(sent));
+  await screen.findByRole("heading");
+  return (n: number) => rerender(page(n));
+}
+
+describe("Old text", () => {
+  it("DRV-FR-ZACW, DRV-FR-ZDSK, DRV-FR-SHCD, DRV-FR-VWEJ, DRF-FR-ODFD: one act confirms the 10 rows that show, and the next ones take the focus", async () => {
+    await show(checkOf([...Array.from({ length: 11 }, (_, i) => old(`o${i + 1}`)), miss("m")]));
+    expect(await title("You decided 11 things later than the HLD")).toBeInTheDocument();
+    expect(screen.getByText(/The first 10 show here\./)).toBeInTheDocument();
+    const rows = screen.getAllByTestId("drift-row");
+    expect(rows).toHaveLength(10);
+    // The first row is open with its marked words, and each other one is closed.
+    expect(rows[0]).toHaveTextContent("You decided this in Pull requests.");
+    expect(rows[0].querySelector("[data-mode=edit] del")).not.toBeNull();
+    expect(rows[0].querySelector("[data-mode=edit] ins")).not.toBeNull();
+    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(1);
+
+    await press("Update the HLD in 10 places");
+    expect(answers()).toEqual([Array.from({ length: 10 }, (_, i) => ({ id: `o${i + 1}`, answer: "built", basis: `basis o${i + 1}` }))]);
+    const next = await title("You decided 1 thing later than the HLD");
+    await waitFor(() => expect(next).toHaveFocus());
+    expect(screen.getAllByTestId("drift-row")).toHaveLength(1);
+
+    // DRV-FR-APTU.
+    expect(screen.getByText(/The HLD is updated in 10 places\./)).toBeInTheDocument();
+    await press("Undo");
+    expect(calls("undo_drift")).toEqual([{ checkId: "dc1", ids: Array.from({ length: 10 }, (_, i) => `o${i + 1}`) }]);
+    expect(await title("You decided 11 things later than the HLD")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-QITE: This is not right moves the row out of the act, and it stands there until the act", async () => {
+    await show(checkOf([old("a"), old("b")]));
+    await press("This is not right");
+    expect(calls("question_drift")).toEqual([{ checkId: "dc1", id: "a" }]);
+    expect(await screen.findByText("Moved to Your call")).toBeInTheDocument();
+    await press("Update the HLD in 1 place");
+    expect(answers()).toEqual([[{ id: "b", answer: "built", basis: "basis b" }]]);
+    expect(await title("Question a?")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-QITE: where each row moved, Continue goes on and answers nothing", async () => {
+    await show(checkOf([old("a"), miss("m")]));
+    await press("This is not right");
+    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+    expect(answers()).toEqual([]);
+  });
+
+  it("DRF-FR-FGMR, MBW-FR-RMCO: edits on a main branch ask first, and Cancel sends nothing", async () => {
+    scriptedReads(mainGuard());
+    await show(checkOf([old("a")]));
+    await press("Update the HLD in 1 place");
+    await waitFor(() => expect(currentMainBranchWrite()).not.toBeNull());
+    settleMainBranchWrite(false);
+    await waitFor(() => expect(button("Update the HLD in 1 place")).toBeEnabled());
+    expect(answers()).toEqual([]);
+  });
+});
+
+describe("Missing work", () => {
+  it("DRV-FR-GNRR, DRV-FR-UKJH, DRF-FR-JBVR: the recommended choice is selected, and Continue sends the choice of each row", async () => {
+    await show(checkOf([miss("m"), miss("n", { recommended: { answer: "built", reason: "Nobody asked for it." } }), miss("p", { recommended: null }), call("c")]));
+    const choice = (id: string) => within(screen.getByRole("radiogroup", { name: `Statement ${id}.` }));
+    expect(choice("m").getByRole("radio", { name: "Build" })).toBeChecked();
+    expect(choice("n").getByRole("radio", { name: "Drop" })).toBeChecked();
+    expect(choice("p").getByRole("radio", { name: "Later" })).toBeChecked();
+    expect(screen.getByText("Nobody asked for it.")).toBeInTheDocument();
+    expect(screen.getByText("1 to build, 1 to drop from the HLD, 1 for later")).toBeInTheDocument();
+    // The arrows change the choice, and the focus goes with it.
+    choice("m").getByRole("radio", { name: "Build" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(choice("m").getByRole("radio", { name: "Drop" })).toBeChecked();
+    expect(choice("m").getByRole("radio", { name: "Drop" })).toHaveFocus();
+
+    await press("Continue");
+    expect(answers()).toEqual([[
+      { id: "m", answer: "built", basis: "basis m" },
+      { id: "n", answer: "built", basis: "basis n" },
+      { id: "p", answer: "later", basis: "basis p" },
+    ]]);
+    // What is left for later is not asked again, and its step has no mark.
+    expect(await title("Question c?")).toBeInTheDocument();
+    expect(button(/Missing work, 1 open/)).toBeInTheDocument();
+    // DRV-FR-PFOO: the author opens the step again.
+    await press(/Missing work/);
+    expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-ZLVO: the statement opens what each level says, with a link for each place", async () => {
+    await show(checkOf([miss("m")]));
+    expect(screen.queryByTestId("drift-says")).toBeNull();
+    await press("Statement m.");
+    const says = screen.getByTestId("drift-says");
+    expect(says).toHaveTextContent("HLDThe author merges by hand.FA-1 in HLD.md, line 12SpecificationSays nothing about it.Codeopen_pull_request();finish.rs, line 8");
+  });
+});
+
+describe("Your call", () => {
+  it("DRV-FR-JBEV, DRV-FR-ZRJK, DRV-FR-ZLVO: one question with its two answers, the reason of the agent, and the quotes behind one click", async () => {
+    await show(checkOf([call("a", { recommended: { answer: "built", reason: "It is safe." } }), call("b")]));
+    expect(await title("Question a?")).toBeInTheDocument();
+    expect(screen.getByText("Question 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("I lean to “Drop it”. It is safe.")).toBeInTheDocument();
+    expect(screen.queryByTestId("drift-says")).toBeNull();
+    await press("Show what each one says");
+    expect(screen.getByTestId("drift-says")).toBeInTheDocument();
+    await press(/^Build it/);
+    expect(answers()).toEqual([[{ id: "a", answer: "design", basis: "basis a" }]]);
+    const next = await title("Question b?");
+    await waitFor(() => expect(next).toHaveFocus());
+    expect(screen.getByText("Question 2 of 2")).toBeInTheDocument();
+    expect(screen.queryByText(/I lean to/)).toBeNull();
+    // DRV-FR-APTU: Undo asks the same question again.
+    await press("Undo");
+    expect(await title("Question a?")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-BCEY, DRV-FR-APTU: Decide later goes on, and Both can stay takes a reason that can be empty", async () => {
+    await show(checkOf([call("a"), call("b"), call("c")]));
+    await press("Decide later");
+    await title("Question b?");
+    await press("Undo");
+    // The difference is open in the core, so nothing is taken back there.
+    await title("Question a?");
+    expect(calls("undo_drift")).toEqual([]);
+    await press("Both can stay…");
+    await userEvent.keyboard("{Escape}");
+    expect(button("Both can stay…")).toHaveFocus();
+    await press("Both can stay…");
+    await userEvent.type(screen.getByRole("textbox"), "Two teams");
+    await press("Keep both");
+    await title("Question b?");
+    await press("Both can stay…");
+    await press("Keep both");
+    await title("Question c?");
+    expect(answers().slice(1)).toEqual([[{ id: "a", answer: "keep", basis: "basis a", reason: "Two teams" }], [{ id: "b", answer: "keep", basis: "basis b" }]]);
+  });
+});
+
+describe("the end", () => {
+  it("DRV-FR-ZFRP: the page plans the work on its own one time, and offers it again where no proposal came", async () => {
+    await show(checkOf([call("a")]));
+    await press(/^Build it/);
+    expect(await title("Gerald plans the work")).toBeInTheDocument();
+    expect(calls("plan_drift_work")).toEqual([{ checkId: "dc1" }]);
+    // DRF-FR-CWCD: the turn ended with no proposal.
+    core.change("a", { state: "to_plan" });
+    handlers.get("drift-changed")?.({ payload: { checkId: "dc1", running: false, open: 0 } });
+    expect(await title("The work has no plan yet")).toBeInTheDocument();
+    expect(calls("plan_drift_work")).toHaveLength(1);
+    await press("Plan the work");
+    await title("Gerald plans the work");
+    expect(calls("plan_drift_work")).toHaveLength(2);
+  });
+
+  it("DRV-FR-VPAJ: with a difference for later, the last step offers the plan and starts none", async () => {
+    await show(checkOf([miss("m"), miss("n", { recommended: null })]));
+    await press("Continue");
+    expect(await title("You left 1 for later")).toBeInTheDocument();
+    expect(calls("plan_drift_work")).toEqual([]);
+    await press("Plan the work");
+    await waitFor(() => expect(calls("plan_drift_work")).toHaveLength(1));
+  });
+
+  it("DRV-FR-CFBP, DRV-FR-ZFRP: while the check works, the page shows what is found and plans nothing", async () => {
+    await show(checkOf([call("a")], { state: "running" }, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
+    expect(screen.getByText("Comparing Trust now, part 2 of 2")).toBeInTheDocument();
+    await press(/^Build it/);
+    expect(await title("Nothing waits for you now")).toBeInTheDocument();
+    expect(calls("plan_drift_work")).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Check the next part" })).toBeNull();
+  });
+
+  it("DRV-FR-TJEM: Check the next part continues this check and opens the new one, and a second click starts no other", async () => {
+    await show(checkOf([old("a", { state: "decided" })], {}, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
+    expect(await title("The HLD is true again for what was checked")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 parts is checked, and 1 is left.")).toBeInTheDocument();
+    await press("Check the next part");
+    await waitFor(() => expect(onShowCheck).toHaveBeenCalledWith("dc2"));
+    expect(calls("start_drift_check")).toEqual([{ request: null, continues: "dc1" }]);
+    await press("Check the next part");
+    await waitFor(() => expect(onShowCheck).toHaveBeenCalledTimes(2));
+    expect(calls("start_drift_check")).toHaveLength(1);
+  });
+});
+
+describe("the other states", () => {
+  it("DRV-FR-KMMA, DRV-FR-WSFY: a refused row stays open with its reason and its way out, and the others go on", async () => {
+    await show(checkOf([old("a"), old("b"), miss("m")], {}, [partOf("Trust", { state: "not_checked", cause: "launch_failed" })]));
+    expect(screen.getByText("Trust is not checked, because the agent turn could not start.")).toBeInTheDocument();
+    core.refuse = { b: { code: "proposal_pending", message: "" } };
+    await press("Update the HLD in 2 places");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Other edits of this file wait for you");
+    expect(screen.getAllByTestId("drift-row")).toHaveLength(1);
+    expect(button(/^Statement b\./)).toHaveAttribute("aria-expanded", "true");
+    await press("Open the edits");
+    expect(onShowFile).toHaveBeenCalledWith("docs/HLD.md");
+    await press("Update the HLD in 1 place");
+    expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-KMMA: a difference that changed shows its new text, and the next answer names its new basis", async () => {
+    await show(checkOf([call("a")]));
+    core.refuse = { a: { code: "difference_changed", message: "" } };
+    core.change("a", { statement: "The new statement.", basis: "new" });
+    await press(/^Drop it/);
+    expect(await screen.findByText("The new statement.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("This text changed after you read it.");
+    await press(/^Drop it/);
+    await waitFor(() => expect(answers()[1]).toEqual([{ id: "a", answer: "built", basis: "new" }]));
+  });
+
+  it("DRV-FR-KMMA: an act that fails as a whole keeps the question and says why", async () => {
+    await show(checkOf([call("a")]));
+    invokeMock.mockImplementationOnce(() => Promise.reject({ code: "io", message: "The disk is full." }));
+    await press("Decide later");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The disk is full.");
+    expect(await title("Question a?")).toBeInTheDocument();
+  });
+
+  it("DRV-FR-ZKWM: the open difference is the subject beside the composer, also after a message, and never over a choice of the author", async () => {
+    const rerender = await show(checkOf([old("a"), old("b")]), 0);
+    expect(readMessageSubject()).toMatchObject({ label: "Statement a.", quote: { from: "The difference a of the drift check dc1" } });
+    await press(/^Statement b\./);
+    expect(readMessageSubject()?.label).toBe("Statement b.");
+    // The message went with its subject.
+    setMessageSubject(null);
+    rerender(1);
+    await waitFor(() => expect(readMessageSubject()?.label).toBe("Statement b."));
+    const own = { label: "HLD.md" };
+    setMessageSubject(own);
+    await press(/^Statement a\./);
+    expect(readMessageSubject()).toBe(own);
+    cleanup();
+    expect(readMessageSubject()).toBe(own);
+  });
+
+  it("DRV-FR-ZKWM: in its tab, the page sets no subject", async () => {
+    await show(checkOf([old("a")]));
+    expect(readMessageSubject()).toBeNull();
+  });
+
+  it("DRV-FR-NKHV: an act logs its counts and its outcome, with no text", async () => {
+    await show(checkOf([call("a")]));
+    await press("Both can stay…");
+    await userEvent.type(screen.getByRole("textbox"), "A secret reason");
+    await press("Keep both");
+    await title("The HLD is true again for what was checked");
+    await flushLogs();
+    const logged = JSON.stringify(calls("append_log_records"));
+    expect(logged).toContain('"keep":1');
+    expect(logged).toContain('"applied":1');
+    expect(logged).not.toMatch(/secret|Statement|Question a|merges by hand/);
+  });
+});

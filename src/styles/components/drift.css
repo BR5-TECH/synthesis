@@ -11,7 +11,7 @@
 /* The three steps */
 .drift-steps { flex: none; display: flex; gap: 6px; margin: 0; padding: 0 var(--drift-gap); list-style: none; }
 .drift-steps li { flex: 1 1 0; min-width: 0; }
-.drift-steps button { width: 100%; display: flex; align-items: center; gap: 6px; padding: 2px 0 9px; border: 0; border-bottom: 2px solid var(--border-2); background: none; font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); text-align: left; white-space: nowrap; cursor: pointer; }
+.drift-steps button { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 6px; padding: 2px 0 9px; border: 0; border-bottom: 2px solid var(--border-2); background: none; font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-3); text-align: left; white-space: nowrap; cursor: pointer; }
 .drift-steps button:hover { color: var(--fg-1); }
 .drift-steps button[data-done] { border-color: var(--accent); color: var(--fg-2); }
 .drift-steps button[aria-current] { border-color: var(--accent); color: var(--fg-1); font-weight: 600; }
@@ -37,7 +37,7 @@
 .drift-rows > li { border-bottom: 1px solid var(--border-1); }
 
 /* Old text */
-.drift-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 14px; gap: 2px 14px; align-items: center; padding: 12px 0; border: 0; background: none; font: inherit; color: var(--fg-1); text-align: left; cursor: pointer; }
+.drift-row { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 14px; gap: 2px 14px; align-items: center; padding: 12px 0; border: 0; background: none; font: inherit; color: var(--fg-1); text-align: left; cursor: pointer; }
 .drift-row b { font-size: var(--fs-ui-title); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
 .drift-row small { grid-column: 1; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow-wrap: anywhere; }
 .drift-row svg { grid-row: 1 / 3; grid-column: 2; color: var(--fg-3); transition: transform 120ms; }
@@ -72,7 +72,7 @@
 
 /* Your call */
 .drift-answers { display: grid; gap: 10px; }
-.drift-answer { display: block; width: 100%; padding: 14px 16px 15px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: none; font: inherit; color: var(--fg-1); text-align: left; cursor: pointer; }
+.drift-answer { box-sizing: border-box; display: block; width: 100%; padding: 14px 16px 15px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: none; font: inherit; color: var(--fg-1); text-align: left; cursor: pointer; }
 .drift-answer:hover { border-color: var(--accent); }
 .drift-answer:active { background: var(--accent-soft); }
 .drift-answer:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }

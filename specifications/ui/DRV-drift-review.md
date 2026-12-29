@@ -25,14 +25,14 @@ Where the author decides about the differences of a drift check (per `../core/DR
 ### Your call
 10. **DRV-FR-JBEV** This step shows one difference at a time: its position, its question as the title, its statement, and its two answers, each one with its label and what follows from it. Activating an answer decides the difference and shows the next one.
 11. **DRV-FR-ZRJK** A recommendation stands under the answers as one sentence of the agent with its reason. No answer is selected at first.
-12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the specification, and the code, each one with a link that opens its place. It is closed at first. An open row of the other steps has the same link.
+12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the specification, and the code, each one with a link that opens its place. It is closed at first. An open row of `Old text` has the same link. In `Missing work`, activating the statement of a row opens its quotes.
 13. **DRV-FR-BCEY** The foot holds **Decide later** and **Both can stay…**, which asks for a reason that can stay empty and answers `keep`.
 
 ### The end
-14. **DRV-FR-ZFRP** When no difference of the check is open, and work is to plan, the page invokes `"plan drift work (check_id)"` on its own. The proposal of the agent then opens in its place (per `DPR-dashboard-proposal-review.md`). With no work to plan, the page says that the HLD is true again for what was checked.
+14. **DRV-FR-ZFRP** When the run of the check ended, no difference is open, and work is to plan, the page invokes `"plan drift work (check_id)"` on its own. The proposal of the agent then opens in its place (per `DPR-dashboard-proposal-review.md`). The tab says that the proposal comes in the conversation of the Dashboard. Where the turn of the agent ends with no proposal, the page says so and offers **Plan the work**. With no work to plan, the page says that the HLD is true again for what was checked.
 15. **DRV-FR-VPAJ** Where differences are left for later and work is to plan, the foot of the last step offers **Plan the work**.
-16. **DRV-FR-TJEM** Where parts are left, the end of the page and the folded card offer **Check the next part**, which invokes `"start drift check (request, continues)"` with this check. One line says how many parts are checked and how many are left.
-17. **DRV-FR-APTU** After each act, one line says what was done and holds **Undo**, which invokes `"undo drift (check_id, ids)"` for that act.
+16. **DRV-FR-TJEM** Where parts are left, the end of the page and the folded card offer **Check the next part**, which invokes `"start drift check (request, continues)"` with this check and opens the page of the new one. Where a check continues this one already, it opens that check. One line says how many parts are checked and how many are left.
+17. **DRV-FR-APTU** After each act, one line says what was done and holds **Undo**, which invokes `"undo drift (check_id, ids)"` for that act. A difference that the author left for later is open in the core, so its **Undo** invokes nothing.
 
 ### Other states
 18. **DRV-FR-CFBP** While the check runs, the page shows the differences that are found already, and one line with the part that the agent compares now. The act of a step waits for no other part.

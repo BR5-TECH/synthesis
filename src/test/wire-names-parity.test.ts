@@ -87,6 +87,11 @@ const TYPES: Array<[string, string, string, string]> = [
   ["ConflictSuggestion", "conflicts", "Suggestion", "synthesis_store/conflicts/ledger.rs"],
   ["ConflictUnit", "conflicts", "Unit", "synthesis_store/conflicts/tree.rs"],
   ["ConflictPlanEntry", "conflicts", "PlanEntry", "synthesis_store/conflicts/desk.rs"],
+  ["DriftCheck", "drift", "DriftCheck", "factory/drift/model.rs"],
+  ["DriftCheckSummary", "drift", "DriftCheckSummary", "factory/drift/model.rs"],
+  ["DriftDifference", "drift", "Difference", "factory/drift/model.rs"],
+  ["DriftPart", "drift", "Part", "factory/drift/model.rs"],
+  ["DriftChangedPayload", "drift", "DriftChanged", "factory/drift/model.rs"],
   ["SynthesisSyncState", "synthesisStatus", "SyncState", "synthesis_store/status.rs"],
 ];
 

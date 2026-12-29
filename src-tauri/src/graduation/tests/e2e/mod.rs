@@ -31,6 +31,7 @@ mod codex_journeys;
 mod codex_steering;
 mod corrections;
 mod dispatch_assert;
+mod drift_journey;
 mod escalations;
 mod holds;
 mod hooks;

@@ -64,8 +64,13 @@ impl Fixture {
 /// start. The queue starts nothing by itself.
 fn project() -> Fixture {
     let fx = Fixture::new();
-    fx.app.manage(crate::graduation::driver::drive::SpawnTripwire::default());
     fx.allow_execution();
+    project_on(fx)
+}
+
+/// The same project in `fx`, whose machine has an agent already.
+pub(super) fn project_on(fx: Fixture) -> Fixture {
+    fx.app.manage(crate::graduation::driver::drive::SpawnTripwire::default());
     let hld = format!("### Runs\n\n- **RUN-1 End.** {OLD_TEXT}\n- **RUN-2 Wait.** It waits.\n");
     fx.commit_project(&[(HLD, &hld), ("specifications/run.md", "# Run\n"), ("src/run.rs", "x\n")]);
     fx.commit_project(&[(
@@ -90,7 +95,7 @@ fn scope(titles: &[&str]) -> Turn {
     answer(json!({ "parts": parts }))
 }
 
-fn difference(statement: &str) -> Value {
+pub(super) fn difference(statement: &str) -> Value {
     json!({
         "question": "Does a run merge?", "statement": statement,
         "feature_ids": ["RUN-1"], "kind": "old_text",
@@ -106,7 +111,7 @@ fn difference(statement: &str) -> Value {
     })
 }
 
-fn findings(differences: Vec<Value>) -> Value {
+pub(super) fn findings(differences: Vec<Value>) -> Value {
     json!({ "differences": differences, "read_paths": ["specifications/run.md"],
         "not_checked": [], "more": false })
 }

@@ -30,15 +30,15 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 17. **DPR-FR-FHLS** `Escape` closes the page. The focus goes to the first part when a row of the card opened it, and stays where it was when the page opened on its own.
 
 ### The decision
-18. **DPR-FR-ESGD** The foot of the page stays in view. It holds one sentence that says what the primary act does, in counts of what it adds, approves, and starts, and the acts: the primary one, **Add to the plan only** where the proposal holds a package, and **Reject…**.
-19. **DPR-FR-YBQI** For a proposal with a package, the primary act is **Go**. For each package in the order of the work it invokes `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` with what `"preview factory go (scope, order)"` answered, and then accepts each other row that waits.
+18. **DPR-FR-ESGD** The foot of the page stays in view. It holds one sentence that says what the primary act does, in counts of what it adds, approves, and starts, and the acts: the primary one, **Add to the plan only** where the primary act is **Go**, and **Reject…**.
+19. **DPR-FR-YBQI** For a proposal with a package, or with a new task of a feature of the plan, the primary act is **Go**. For each package in the order of the work it invokes `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` with what `"preview factory go (scope, order)"` answered. Then it accepts each other row that waits, and adds and approves their new tasks with `"go feature tasks (feature_id, task_ids, approve)"`.
 20. **DPR-FR-PNJU** Where a preview names an overlap, the primary act is **Go…**, which opens the window of `BTD-batch-decision.md`.
 21. **DPR-FR-TLXD** Before each later package, the act reads the preview again, and stops where a part that the author saw is different now.
-22. **DPR-FR-MCWG** **Add to the plan only** accepts each row that waits, and then adds the tasks of each new feature with `"create feature tasks (feature_id, plan_revision, order, approve)"` and no approval. Nothing starts.
-23. **DPR-FR-AZKO** For a proposal with no package, the primary act is **Accept**, which accepts each row that waits. Where a row changes an approved item, it is **Accept and approve**, which approves the item again, and **Accept only** stands beside it.
+22. **DPR-FR-MCWG** **Add to the plan only** accepts each row that waits, and then adds the new tasks of each feature with `"go feature tasks (feature_id, task_ids, approve)"` and no approval. Nothing starts.
+23. **DPR-FR-AZKO** For each other proposal, the primary act is **Accept**, which accepts each row that waits. Where a row changes an approved item, it is **Accept and approve**, which approves the item again, and **Accept only** stands beside it.
 24. **DPR-FR-RVEH** **Reject…** asks what is wrong, in one field that can stay empty. **Reject** rejects each row that waits. A text goes into the conversation as a message of the author, so the agent answers it.
 25. **DPR-FR-DQSY** An act is single-flight on the card and the page together. A refusal, and an act that stops, keeps the page open, says what is done and what is not, and offers **Try again**, which continues.
-26. **DPR-FR-LWFN** A decided page is read-only. Each part shows its state now, such as `in the plan`, `an agent works on it`, or `merged`, with the way to it. A task that is not in the plan has **Add to the plan** and **Go…** in the foot.
+26. **DPR-FR-LWFN** A decided page is read-only. Each part shows its state now, such as `in the plan`, `an agent works on it`, or `merged`, with the way to it. While a task of the proposal is not in the plan, the foot offers **Go** and **Add to the plan only** for it.
 ### A follow-up of a run
 27. **DPR-FR-OZTN** A follow-up in the state `proposed` (per `../core/RNF-run-notes-and-follow-ups.md`) has a page in the side with one part: its title, the run that proposed it, the reason, its full text, and after which task it starts. It has **Discuss** and no **Edit**.
 28. **DPR-FR-LKQE** The foot says what **Go** does, for example `Go adds the task to the plan, approves it, and starts it after <task> merges.` The acts are **Go**, **Add to the plan only**, and **Dismiss**, with the decisions `go`, `plan`, and `dismiss`.
@@ -74,7 +74,7 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 - **Delegated to backend (abstract)**:
   - `"list map plan proposals (discussion id)"`, the decisions on one row, and the event `"map plan proposals changed"` — owned by `../core/MPR-map-plan-proposals.md`.
   - `"decide follow up (run_id, follow_up_id, decision)"` and the event `"graduation run changed"` — owned by `../core/RNF-run-notes-and-follow-ups.md`.
-  - `"preview factory go (scope, order)"`, `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"create feature tasks (feature_id, plan_revision, order, approve)"`, `"approve factory item (item_id, plan_revision)"`, `"get factory state"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"preview factory go (scope, order)"`, `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"go feature tasks (feature_id, task_ids, approve)"`, `"approve factory item (item_id, plan_revision)"`, `"get factory state"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
 
 ## Non-functional requirements
 - The page reads its text from the proposal alone, so it shows when GitHub does not answer.

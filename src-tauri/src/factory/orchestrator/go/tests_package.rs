@@ -18,7 +18,7 @@ use crate::map_plan::{
 };
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
-fn row(key: &str, fields: RowFields) -> MapPlanRow {
+pub(crate) fn row(key: &str, fields: RowFields) -> MapPlanRow {
     MapPlanRow {
         key: key.into(),
         fields,
@@ -30,7 +30,7 @@ fn row(key: &str, fields: RowFields) -> MapPlanRow {
     }
 }
 
-fn change(key: &str, name: &str, after: &[&str]) -> MapPlanRow {
+pub(crate) fn change(key: &str, name: &str, after: &[&str]) -> MapPlanRow {
     change_of("f", key, name, after)
 }
 
@@ -47,7 +47,7 @@ fn change_of(feature: &str, key: &str, name: &str, after: &[&str]) -> MapPlanRow
     )
 }
 
-fn feature(title: &str) -> RowFields {
+pub(crate) fn feature(title: &str) -> RowFields {
     RowFields::CreateIssue(CreateIssueFields {
         title: title.into(),
         body: Some("Given an alert.".into()),
@@ -162,7 +162,7 @@ fn propose(h: &Harness) -> GoScope {
 }
 
 /// A proposal with these rows, and the scope of its package `f`.
-fn propose_rows(h: &Harness, rows: Vec<MapPlanRow>) -> GoScope {
+pub(crate) fn propose_rows(h: &Harness, rows: Vec<MapPlanRow>) -> GoScope {
     let app = h.handle();
     h.app.manage(crate::map_plan::DispatchSeam(Arc::new(|_| Ok(()))));
     let store = app.state::<crate::project::ProjectState>().require_store().unwrap();
@@ -357,6 +357,7 @@ fn a_go_asks_for_one_answer() {
             discussion_id: Some(talk.id.clone()),
             comment_id: Some(talk.comments[0].id.clone()),
             inbox_id: Some("go:f".into()),
+            reason: None,
         };
         let place = if on_card { place } else { Place::default() };
         let author = crate::factory::decided::Author {

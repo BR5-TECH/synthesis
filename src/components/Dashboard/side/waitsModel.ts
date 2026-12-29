@@ -137,6 +137,28 @@ export function goFacts(item: InboxItem): string[] {
   ].filter((part): part is string => part !== null);
 }
 
+/** INB-FR-LYFU: what a rejection of the item does. */
+export function rejectWords(item: InboxItem): string {
+  const { archives = 0, shelves = 0 } = item.reject ?? {};
+  const tasks = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
+  if (archives + shelves > 0) {
+    const done = [archives > 0 ? `archives ${tasks(archives)}` : null, shelves > 0 ? `puts ${tasks(shelves)} on the shelf` : null];
+    return `This ${done.filter(Boolean).join(" and ")}. You can bring ${archives + shelves === 1 ? "it" : "them"} back.`;
+  }
+  switch (item.kind) {
+    case "hld_hunk":
+      return "This rejects the edits. The document stays as it is.";
+    case "queue_proposal":
+      return "The order of the work stays as it is.";
+    case "focus_proposal":
+      return "The goal stays as it is.";
+    case "follow_up":
+      return "This dismisses the follow-up. No task is made.";
+    default:
+      return "This rejects the proposed work. Nothing of it goes into the plan.";
+  }
+}
+
 /** INB-FR-YOZS: the recommended answer in words. */
 export const recommendedWords = ({ answer, reason }: InboxRecommendation): string => `Recommended: ${answer} · ${reason}`;
 

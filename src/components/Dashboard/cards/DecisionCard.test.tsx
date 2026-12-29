@@ -325,6 +325,20 @@ describe("the card of a Go", () => {
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
   });
 
+  it("DCC-FR-SEEQ: Reject asks why on the card, and sends the reason with the place of the card", async () => {
+    backend.answers.preview_factory_go = preview();
+    backend.answers.reject_inbox_item = null;
+    show({ ...go, reject: { archives: 1, shelves: 0, basis: "b1" } });
+    await screen.findByTestId("card-go");
+    await press("Reject…");
+    expect(screen.getByTestId("reject-form")).toHaveTextContent("This archives 1 task.");
+    expect(screen.queryByRole("button", { name: "Go" })).toBeNull();
+    await press("Already done");
+    await press("Reject");
+    expect(backend.calls("reject_inbox_item")).toEqual([{ id: "i5", basis: "b1", decidedAt: { ...DECIDED_AT, inboxId: "i5", reason: "Already done." } }]);
+    await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
+  });
+
   it("DCC-FR-OGOR, FOR-FR-DITV: the card of a defect that has no item yet names it, with no way to open it", async () => {
     const scope = { kind: "package" as const, discussionId: "rq-1", proposalId: "p1", rowKey: "f", edits: [] };
     backend.answers.preview_factory_go = preview({ scope, makes: "defect", seen: [{ id: "f", fingerprint: "1" }], approves: ["f"], startsNow: ["f"] });
@@ -419,6 +433,16 @@ describe("a card that waits for nobody", () => {
     await userEvent.click(line);
     expect(line).toHaveAttribute("aria-expanded", "true");
     expect(within(card).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("DCC-FR-PBFN: a rejected card shows the reason of the author with the words", async () => {
+    const rejected: DecisionEntry = { ...entry, kind: "go", outcome: "refused", words: "You rejected work of Tokenize", reason: "Already done." };
+    render(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={{ ...host, entries: [rejected] }} />);
+    const card = screen.getByTestId("decided-card");
+    expect(card).toHaveTextContent("Rejected");
+    expect(card).not.toHaveTextContent("Already done.");
+    await userEvent.click(within(card).getByRole("button"));
+    expect(within(card).getByText("Already done.")).toBeInTheDocument();
   });
 
   it("DCC-FR-XMTY: an item that left with no decision is closed, and one that is not read yet says so", () => {

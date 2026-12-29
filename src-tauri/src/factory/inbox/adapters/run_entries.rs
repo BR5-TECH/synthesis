@@ -3,14 +3,14 @@
 //! that made them (RNF-FR-BTXR), so every run of the item counts, and not
 //! only its latest run: each run in start order, a discarded run included.
 
-use crate::factory::inbox::model::{InboxKind, ProposalRef};
+use crate::factory::inbox::model::{InboxKind, ProposalRef, Rejected};
 use crate::factory::orchestrator::model::FactoryItem;
 use crate::graduation::{
     AgentNote, AgentNoteLevel, AgentNoteState, FollowUp, FollowUpState, GraduationRun,
 };
 
 use super::runs::run_item;
-use super::{recommend, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
+use super::{recommend, reject, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
 
 /// The notes and the follow-ups of one run record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -102,6 +102,7 @@ pub fn follow_ups(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
             let entry = (f.id.as_str(), "follow_up", f.title.clone(), f.at.as_str());
             let mut found = entry_item(inputs, InboxKind::FollowUp, item, &run_id, entry);
             found.recommendation = recommended(inputs, f);
+            found.reject = reject(Rejected::Proposal, &format!("{} {}", f.revision, f.title));
             out.push(found);
         }
     }

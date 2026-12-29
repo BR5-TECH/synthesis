@@ -859,7 +859,7 @@ export function Dashboard({
             />
           )}
           {side.kind === "waits" && (
-            <WaitsList inbox={data.inbox.state} plan={plan} keep={keepInbox} component={view.component} onOpen={openCard} now={now} />
+            <WaitsList inbox={data.inbox.state} plan={plan} keep={keepInbox} component={view.component} onOpen={openCard} at={decidedAt} onChanged={host.onChanged} now={now} />
           )}
           {side.kind === "milestone" &&
             (milestone ? (

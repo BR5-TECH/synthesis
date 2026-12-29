@@ -154,6 +154,30 @@ pub struct Recommendation {
     pub basis: String,
 }
 
+/// DIB-FR-XORQ: what a rejection of the item does.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Rejection {
+    /// The count of the tasks that it archives.
+    pub archives: usize,
+    /// The count of the plan items that it puts on the shelf.
+    pub shelves: usize,
+    /// What the author saw, as a hash.
+    pub basis: String,
+    #[serde(skip)]
+    pub of: Rejected,
+}
+
+/// DIB-FR-TIMG, DIB-FR-AHJO: what a rejection takes away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rejected {
+    /// The proposal that `proposal_ref` names.
+    Proposal,
+    /// The rows of the plan proposal, by their keys.
+    Rows(Vec<String>),
+    /// Work of the plan.
+    Work { archive: Vec<String>, shelve: Vec<String> },
+}
+
 /// DIB contract surface: the source of a proposal item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ProposalRef {
@@ -221,6 +245,19 @@ pub struct InboxItem {
     /// DIB-FR-ZAAZ, DIB-FR-DWWK.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recommendation: Option<Recommendation>,
+    /// DIB-FR-XORQ: `None` where the author can not reject the item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reject: Option<Rejection>,
+}
+
+/// The rows of a plan proposal that wait and that one item is about.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WaitingRows {
+    pub keys: Vec<String>,
+    /// The rows with their fields, as a text.
+    pub basis: String,
+    /// DIB-FR-NPYY: why the work of each row is over, where it is.
+    pub over: Option<String>,
 }
 
 /// DIB-FR-OSKZ: a package of a plan proposal that holds a waiting row.
@@ -233,6 +270,7 @@ pub struct PackageFact {
     /// The count of its tasks that are not in the plan.
     pub changes: usize,
     pub makes: Option<PackageKind>,
+    pub waiting: WaitingRows,
 }
 
 /// DIB-FR-OSKZ, DIB-FR-UJNE: a plan proposal of `MPR-map-plan-proposals.md`
@@ -244,7 +282,7 @@ pub struct PlanProposalFact {
     pub created_at: String,
     pub packages: Vec<PackageFact>,
     /// The title of the first waiting row outside each package, where one is.
-    pub loose: Option<String>,
+    pub loose: Option<(String, WaitingRows)>,
     /// DIB-FR-LREH: the name of the source of the request that it answers.
     pub from: Option<String>,
 }
@@ -283,6 +321,8 @@ pub struct InboxInputs<'a> {
     pub unpublished: &'a [UnpublishedTask],
     /// DIB-FR-FSBB: the instant of each task, by its id.
     pub task_instants: &'a HashMap<String, String>,
+    /// DIB-FR-HNCP: the ids of the archived tasks.
+    pub archived_tasks: &'a [String],
     /// DIB-FR-ZAAZ: the titles of the open plan items and of the active tasks.
     pub open_titles: &'a [String],
     /// The instant of the call, for an item that has no instant of its own.

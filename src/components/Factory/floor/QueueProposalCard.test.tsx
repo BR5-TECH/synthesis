@@ -81,6 +81,8 @@ describe("the plan revision of a decision", () => {
     const view = render(card("rev-1"));
     view.rerender(card("rev-2"));
     expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Reject…" }));
+    expect(calls("decide_queue_proposal")).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "reject", planRevision: "rev-2" }]));
   });

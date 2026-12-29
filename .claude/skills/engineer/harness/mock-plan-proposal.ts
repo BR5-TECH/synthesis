@@ -199,7 +199,7 @@ const goProposal = () => structuredClone({ id: "pp-go", discussionId: GO_TALK, s
 export const goChangeInbox = (): any[] =>
   goChange === null || goRow.state !== "waiting"
     ? []
-    : [{ id: "go:plan:pp-go", kind: "go", group: "approvals", title: "Make the documentation check run", itemId: null, itemIds: [], featureIds: [], runId: null, proposalRef: { kind: "plan", id: "pp-go", discussionId: GO_TALK }, askedBy: null, waitingCount: 0, liveUntil: null, since: at }];
+    : [{ id: "go:plan:pp-go", kind: "go", group: "approvals", title: "Make the documentation check run", itemId: null, itemIds: [], featureIds: [], runId: null, proposalRef: { kind: "plan", id: "pp-go", discussionId: GO_TALK }, askedBy: null, waitingCount: 0, liveUntil: null, since: at, reject: { archives: 0, shelves: 0, basis: "go" } }];
 
 /** The commands of `?goChange`, or NOT_HANDLED. `thread` makes the discussion of the window. */
 export function goChangeInvoke(cmd: string, a: Record<string, any>): unknown {
@@ -221,7 +221,7 @@ export function goChangeInvoke(cmd: string, a: Record<string, any>): unknown {
   if (cmd === "read_discussion") return talk();
   if (cmd === "list_map_plan_proposals") return [goProposal()];
   if (cmd === "accept_map_plan_row") accept(goRow);
-  else if (cmd === "reject_map_plan_row") goRow.state = "rejected";
+  else if (cmd === "reject_map_plan_row" || cmd === "reject_map_plan_rows") goRow.state = "rejected";
   else return NOT_HANDLED;
   const bus = (window as any).__fireBusEvent;
   queueMicrotask(() => bus?.("map-plan-proposals-changed", { discussionId: GO_TALK }));

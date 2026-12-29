@@ -211,6 +211,7 @@ export function DecidedCard({
     details ?? (
       <>
         {entry.words}
+        {entry.reason && <q className="dash-done__reason">{entry.reason}</q>}
         {onOpen && entry.subject.ref !== null && (
           <>
             {" "}

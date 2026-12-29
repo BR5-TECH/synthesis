@@ -10,7 +10,7 @@ import { orderedTaskRows, openPackageGo, packageScope } from "../../../state/map
 import * as acts from "../../../state/mapPlan/proposalActs";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryState, GoPreview, MapPlanProposal } from "../../../types";
-import type { DecisionContext } from "../../../types/conversation";
+import { withReason, type DecisionContext } from "../../../types/conversation";
 import { goFeatures, goRows, seenOf } from "../../Factory/tabs/goModel";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { useMapPlan } from "../../MapPlanProposal";
@@ -146,7 +146,7 @@ export function useProposalReview({
     accept,
     reject: (reason) => {
       const text = reason.trim();
-      return held ? after(acts.rejectAll(store, held, () => text !== "" && onSay(text))) : Promise.resolve(false);
+      return held ? after(acts.rejectAll(store, held, withReason(at, text), () => text !== "" && onSay(text))) : Promise.resolve(false);
     },
     leaveOut: (rowKey) => held && void acts.decideRows(store, held, leaveOutKeys(held, rowKey), "reject"),
     takeBack: (rowKey) => held && void acts.decideRows(store, held, takeBackKeys(held, rowKey), "reopen"),

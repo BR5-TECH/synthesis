@@ -4,11 +4,13 @@
 
 use super::edits::RowEdits;
 use super::errors::error;
-use super::model::{MapPlanError, MapPlanProposal, RowState};
+use super::model::{MapPlanError, MapPlanProposal, MapPlanRow, RowFields, RowState};
 use super::recording::open_store;
 use super::{deciding, rules, store};
+use crate::conversation::decisions::counted;
 use crate::conversation::{
-    record_author_decision, Decided, DecisionContext, DecisionKind, DecisionSubject, SubjectKind,
+    record_author_decision, Decided, DecisionContext, DecisionKind, DecisionSubject, Place,
+    SubjectKind,
 };
 use crate::project_scope::context::JoinLogged as _;
 
@@ -68,6 +70,52 @@ pub(crate) fn record_row_decision<R: tauri::Runtime>(
         .refused_if(row.state == RowState::Rejected)
         .asked_in(&proposal.discussion_id, &proposal.comment_id);
     record_author_decision(app, decided);
+}
+
+/// CTL-FR-YXNG: the one entry of an act that rejected the rows `keys`. A new
+/// feature or task names it before a new milestone does.
+pub(crate) fn record_rows_rejected<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    proposal: &MapPlanProposal,
+    keys: &[String],
+    place: Place,
+) {
+    let rows = || {
+        let rejected = |row: &&MapPlanRow| row.state == RowState::Rejected;
+        proposal.rows.iter().filter(rejected).filter(|row| keys.contains(&row.key))
+    };
+    let is_milestone = |row: &&MapPlanRow| matches!(row.fields, RowFields::CreateMilestone(_));
+    let Some(first) = rows().min_by_key(is_milestone) else { return };
+    let more = match rows().count() - 1 {
+        0 => String::new(),
+        n => format!(", with {}", counted(n, "more part")),
+    };
+    let name = first.title().to_string();
+    let words = format!("You did not take {name} into the plan{more}");
+    let subject = DecisionSubject { kind: SubjectKind::Item, reference: None, name };
+    let decided = Decided::new(DecisionKind::Plan, subject, words, place)
+        .refused_if(true)
+        .asked_in(&proposal.discussion_id, &proposal.comment_id);
+    record_author_decision(app, decided);
+}
+
+/// `"reject map plan rows (discussion id, proposal id, row keys)"` (MPR-FR-TZNY).
+#[project_scope_macros::project_scoped]
+#[tauri::command]
+pub async fn reject_map_plan_rows(
+    app: crate::runtime::AppHandle,
+    discussion_id: String,
+    proposal_id: String,
+    row_keys: Vec<String>,
+    decided_at: Option<DecisionContext>,
+) -> Result<MapPlanProposal, MapPlanError> {
+    run_off_thread(move || {
+        let (proposal, rejected) =
+            deciding::reject_rows(&app, &discussion_id, &proposal_id, &row_keys)?;
+        record_rows_rejected(&app, &proposal, &rejected, decided_at.into());
+        Ok(proposal)
+    })
+    .await
 }
 
 /// `"accept map plan row (discussion id, proposal id, row key)"`. The body can

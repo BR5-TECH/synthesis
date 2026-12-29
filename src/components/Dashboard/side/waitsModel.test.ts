@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { hldIndex, inboxItem } from "../../../test/factoryFixtures";
 import type { InboxGo, InboxItem, MergeState } from "../../../types";
-import { conflictFacts, conflictTitle, goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, requestFacts, sections } from "./waitsModel";
+import { conflictFacts, conflictTitle, goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, rejectWords, requestFacts, sections } from "./waitsModel";
 
 describe("waitsModel", () => {
   it("INB-FR-OGRH: groups in order, an empty group left out, the order inside a group kept", () => {
@@ -114,5 +114,18 @@ describe("waitsModel", () => {
     expect(keepSelection([a], "a", [])).toBeNull();
     expect(keepSelection([a], null, [a])).toBeNull();
     expect(keepSelection([a], "z", [a])).toBeNull();
+  });
+
+  it.each([
+    ["go", 1, 0, "This archives 1 task. You can bring it back."],
+    ["go", 2, 1, "This archives 2 tasks and puts 1 task on the shelf. You can bring them back."],
+    ["go", 0, 1, "This puts 1 task on the shelf. You can bring it back."],
+    ["go", 0, 0, "This rejects the proposed work. Nothing of it goes into the plan."],
+    ["hld_hunk", 0, 0, "This rejects the edits. The document stays as it is."],
+    ["queue_proposal", 0, 0, "The order of the work stays as it is."],
+    ["focus_proposal", 0, 0, "The goal stays as it is."],
+    ["follow_up", 0, 0, "This dismisses the follow-up. No task is made."],
+  ] as const)("INB-FR-LYFU: the rejection of a %s that archives %i and shelves %i", (kind, archives, shelves, words) => {
+    expect(rejectWords(inboxItem("x", kind, { reject: { archives, shelves, basis: "b" } }))).toBe(words);
   });
 });

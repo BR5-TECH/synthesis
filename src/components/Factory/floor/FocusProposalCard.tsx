@@ -6,7 +6,8 @@ import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FocusProposal } from "../../../types/factoryBrief";
-import type { DecisionContext } from "../../../types/conversation";
+import { withReason, type DecisionContext } from "../../../types/conversation";
+import { RejectReason } from "../../RejectReason";
 import { TypeChip } from "../../TaskDiscussion/stream/TypeChip";
 
 export function FocusProposalCard({ proposal, label, decidedAt, onDecided }: {
@@ -17,10 +18,11 @@ export function FocusProposalCard({ proposal, label, decidedAt, onDecided }: {
   onDecided: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const decide = async (decision: "accept" | "reject") => {
+  const [rejecting, setRejecting] = useState(false);
+  const decide = async (decision: "accept" | "reject", reason = "") => {
     setBusy(true);
     try {
-      await api.decideFocusProposal(proposal.id, decision, decidedAt);
+      await api.decideFocusProposal(proposal.id, decision, withReason(decidedAt, reason));
       logInfo(["frontend"], "focus proposal decided", { decision });
       showFactoryDone(decision === "accept" ? "Goal changed" : "Goal kept");
       onDecided();
@@ -38,14 +40,23 @@ export function FocusProposalCard({ proposal, label, decidedAt, onDecided }: {
       </div>
       <p className="fac-focus__text">{proposal.text}</p>
       {proposal.itemIds.length > 0 && <p className="fac-qp__facts">{proposal.itemIds.map(label).join(", ")}</p>}
-      <div className="fac-qp__actions">
-        <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("accept")}>
-          Accept
-        </button>
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void decide("reject")}>
-          Reject
-        </button>
-      </div>
+      {rejecting ? (
+        <RejectReason
+          effect="The goal stays as it is."
+          busy={busy}
+          onReject={(reason) => void decide("reject", reason)}
+          onCancel={() => setRejecting(false)}
+        />
+      ) : (
+        <div className="fac-qp__actions">
+          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("accept")}>
+            Accept
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setRejecting(true)}>
+            Reject…
+          </button>
+        </div>
+      )}
     </div>
   );
 }

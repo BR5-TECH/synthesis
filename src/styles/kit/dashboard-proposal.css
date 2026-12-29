@@ -30,7 +30,7 @@
 .dash-proposal__foot > p { margin: 0 0 var(--sp-2); line-height: var(--lh-normal); color: var(--fg-2); }
 .dash-proposal__foot > p b { font-weight: var(--fw-semi); color: var(--fg-1); }
 .dash-proposal__acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5); }
-.dash-proposal__reject { flex: 1; min-width: 0; }
+.dash-proposal__reject, .dash-proposal__acts > .reject-reason { flex: 1; min-width: 0; }
 .dash-proposal__reject .input { display: block; box-sizing: border-box; width: 100%; height: auto; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-2-5); font: inherit; resize: vertical; }
 .dash-proposal__reject p { margin: 0 0 var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-3); }
 

@@ -37,7 +37,7 @@ fn accept(
     accept_impl(&h.handle(), &BUFFER, fx, &chosen).unwrap()
 }
 
-fn codes(items: &[AcceptedItem]) -> Vec<&str> {
+pub(super) fn codes(items: &[AcceptedItem]) -> Vec<&str> {
     items
         .iter()
         .map(|i| match (&i.result, &i.error) {
@@ -48,7 +48,7 @@ fn codes(items: &[AcceptedItem]) -> Vec<&str> {
         .collect()
 }
 
-fn propose_hld_change(h: &Harness) -> String {
+pub(super) fn propose_hld_change(h: &Harness) -> String {
     let app = h.handle();
     h.write("docs/HLD.md", HLD);
     let target = DiscussionTarget::Factory { surface: FactorySurface::Reconcile, subject: None };

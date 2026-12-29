@@ -143,7 +143,8 @@ describe("the conversation", () => {
       return backend.state;
     };
     renderPage();
-    await press("Reject", await screen.findByTestId("queue-proposal-qp1"));
+    await press("Reject…", await screen.findByTestId("queue-proposal-qp1"));
+    await press("Reject", screen.getByTestId("queue-proposal-qp1"));
     await waitFor(() => expect(backend.calls("decide_queue_proposal")).toMatchObject([{ proposalId: "qp1", decidedAt: { discussionId: THREAD_ID, commentId: comment } }]));
     backend.emit("conversation-timeline-changed");
     expect(await screen.findByTestId("decided-card")).toBeInTheDocument();

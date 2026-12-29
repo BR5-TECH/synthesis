@@ -229,7 +229,7 @@ describe("the column of the Factory Floor", () => {
     expect(box).toHaveTextContent("PRP");
     expect(box).toHaveTextContent("Add edge");
     expect(box).toHaveTextContent("priority unchanged");
-    for (const name of ["Accept", "Reject", "Discuss"]) expect(within(box).getByRole("button", { name })).toBeInTheDocument();
+    for (const name of ["Accept", "Reject…", "Discuss"]) expect(within(box).getByRole("button", { name })).toBeInTheDocument();
     // The card stands below the comment that carries it.
     expect(box.closest("[data-comment-id]")).toHaveAttribute("data-comment-id", "c2");
   });
@@ -247,12 +247,14 @@ describe("the column of the Factory Floor", () => {
     expect(visibleToasts().map((t) => t.title)).toContain("Proposal accepted");
   });
 
-  it("FFL-FR-ZZHR: Reject writes nothing to the plan; a stale plan shows on the card and keeps it", async () => {
+  it("FFL-FR-ZZHR, DCC-FR-FMRI: Reject takes a reason and writes nothing to the plan; a stale plan shows on the card and keeps it", async () => {
     decideError = { code: "stale_plan", message: "The plan changed." };
     renderFloor();
     const box = await card();
+    await userEvent.click(within(box).getByRole("button", { name: "Reject…" }));
+    await userEvent.type(within(box).getByRole("textbox", { name: "Why?" }), "T2 is urgent.");
     await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "reject", planRevision: "rev-1", decidedAt: DECIDED_AT }]));
+    await waitFor(() => expect(calls("decide_queue_proposal")).toEqual([{ proposalId: "qp1", decision: "reject", planRevision: "rev-1", decidedAt: { ...DECIDED_AT, reason: "T2 is urgent." } }]));
     expect(await within(box).findByRole("alert")).toHaveTextContent("The plan changed");
     expect(calls("apply_queue_change")).toEqual([]);
     expect(screen.getByTestId("queue-proposal-qp1")).toBeInTheDocument();

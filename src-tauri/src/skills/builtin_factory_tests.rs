@@ -397,7 +397,7 @@ fn the_question_skill_holds_the_loop_and_its_rules() {
         "answers disagree",
         "opens the next decision",
         "why you ask again",
-        "only asked you to question an idea",
+        "The result is a comment, and no proposal.",
         "external agent is no such event",
         "\"You decide this\" settles the question",
         limit.as_str(),

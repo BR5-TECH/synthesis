@@ -30,6 +30,12 @@ A verified provider that is the only one is active at once. The tab of the activ
 With **Model** on **Provider default** and no other agent, Gerald has no model and cannot answer. Select one here, or in **Settings**, **Agents and tools**, **Gerald**.
 </Aside>
 
+## Get the new models of a provider
+
+Each time Synthesis starts, it reads the model list of each verified provider again. It does this in the background. A model that the provider added is then in the **Model** list, and you do not select **Verify**.
+
+If the provider does not answer, the list and your choices stay as they were. If the new list does not have the model or the reasoning that you selected, that choice goes back to the default. Select another one.
+
 ## Search the web
 
 With **OpenRouter** or **Anthropic**, an agent can search the web in a discussion. You turn on nothing: ask for something outside the project, and the agent searches when it needs to. The answer names the pages. With **OpenAI** and **Custom**, there is no web search.
@@ -114,6 +120,7 @@ Synthesis keeps each key in the keyring of your operating system and shows only 
 | --- | --- |
 | The list of agents says "provider not configured" or "provider not verified" | Verify a provider, and then select **Use this integration** |
 | The list of agents says "model unavailable" | Select a model that the active provider offers |
+| A new model of the provider is not in the **Model** list | Select **Verify** on the tab of the provider, or restart Synthesis |
 | `Not verified — verify this endpoint before use.` | You changed the address or the key. Select **Verify** |
 | `The stored key can no longer be read.` | Enter the key again and select **Verify** |
 | **Custom** refuses the address | Remove `/v1` from its end |

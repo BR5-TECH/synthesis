@@ -7,13 +7,13 @@
 # context. The image is built through the project image build (PSS-FR-26), as
 # the project's own image for Claude Code. It is not a shipped vendor image.
 
-FROM rust:1.95-slim-trixie AS mock
+FROM rust:1.101-slim-trixie AS mock
 WORKDIR /build
 COPY agentic-cli-mock/Cargo.toml agentic-cli-mock/Cargo.lock ./
 COPY agentic-cli-mock/src ./src
 RUN cargo build --release --locked
 
-FROM rust:1.95-slim-trixie
+FROM rust:1.101-slim-trixie
 
 # The headless browser of the browser check, at a path every user can read.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright

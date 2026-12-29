@@ -626,6 +626,9 @@ impl Hub {
         }
         use crate::graduation::remote_run::{credentials_arrived, ContinuesByItself};
         let Some(app) = self.app().cloned() else { return };
+        // AAP-FR-EHSG: here and not at the start of the process, because a locked
+        // service can read no key.
+        crate::ai_api::start_model_refresh(&app);
         // Before a run starts: the agent of an earlier service can still write in
         // the same working copy.
         let found = self.containers.has_left();

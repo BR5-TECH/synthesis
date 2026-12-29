@@ -145,8 +145,11 @@ pub fn clear_integration_impl(
     provider: &str,
 ) -> Result<Vec<AiApiIntegration>, String> {
     provider_descriptor(provider).ok_or(ERR_UNKNOWN_PROVIDER)?;
-    let _guard = ai.write_lock.lock().map_err(|e| format!("ai api registry poisoned: {e}"))?;
+    let mut revisions =
+        ai.write_lock.lock().map_err(|e| format!("ai api registry poisoned: {e}"))?;
     ai.secrets.delete(provider).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
+    // AAP-FR-VRPI: a refresh that runs now gives way to this Clear.
+    *revisions.entry(provider.to_string()).or_default() += 1;
     let (mut records, active) = store.load_ai_api_registry()?;
     records.retain(|r| r.provider != provider);
     let active = match active {
@@ -156,4 +159,40 @@ pub fn clear_integration_impl(
     store.save_ai_api_registry(records.clone(), active.clone())?;
     let present = provider_presence(&*ai.secrets, &records);
     Ok(integrations_from(&records, active.as_deref(), &present))
+}
+
+/// The selections that a new model list took away.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClearedSelections {
+    pub model: Option<String>,
+    pub reasoning: Option<ReasoningChoice>,
+}
+
+/// Put a new model list into a record. A verification and the refresh at start
+/// both apply it (AAP-FR-EDJX).
+pub(super) fn adopt_models(
+    record: &mut AiApiRecord,
+    provider: &str,
+    models: Vec<ModelOption>,
+    models_origin: ModelsOrigin,
+) -> ClearedSelections {
+    let mut cleared = ClearedSelections::default();
+    // AAP-FR-12: a selection the new list no longer offers falls back to the
+    // provider's own default rather than requesting a model that endpoint does
+    // not serve.
+    if record.selected_model.as_ref().is_some_and(|id| !models.iter().any(|m| &m.id == id)) {
+        cleared.model = record.selected_model.take();
+    }
+    // AAP-FR-29: and the reasoning choice is checked against the new
+    // descriptors, so a level the model has stopped offering — or that fell
+    // away with the model itself just above — does not survive as a depth the
+    // endpoint would refuse.
+    if record.selected_reasoning.as_ref().is_some_and(|choice| {
+        !reasoning_survives(provider, &models, record.selected_model.as_deref(), choice)
+    }) {
+        cleared.reasoning = record.selected_reasoning.take();
+    }
+    record.models = models;
+    record.models_origin = models_origin;
+    cleared
 }

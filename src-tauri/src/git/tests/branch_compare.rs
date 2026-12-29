@@ -34,10 +34,8 @@ fn forked() -> (Fixture, Oid) {
     let root = repo.find_commit(fork).unwrap();
     repo.branch("main", &root, true).unwrap();
     switch(&repo, "main");
-    for other in ["master"] {
-        if let Ok(mut branch) = repo.find_branch(other, BranchType::Local) {
-            branch.delete().unwrap();
-        }
+    if let Ok(mut branch) = repo.find_branch("master", BranchType::Local) {
+        branch.delete().unwrap();
     }
     cut(&repo, "feature", "main");
     switch(&repo, "feature");

@@ -204,6 +204,12 @@ export const AGENT_LIVE_TEXT = "agent-live-text";
 export const MODEL_DOWNGRADE_DETECTED = "model-downgrade-detected";
 /** AGR-FR-ZRJD: an agent of either scope was created, edited, or deleted. */
 export const AGENTS_CHANGED = "agents-changed";
+
+/**
+ * AAP-FR-JOQC: the refresh at application start changed a stored model list or
+ * selection. The payload is empty.
+ */
+export const AI_API_MODELS_CHANGED = "ai-api-models-changed";
 /** LGC-FR-17: records were appended to the session buffer, or it was cleared. */
 export const LOG_RECORDS_APPENDED = "log-records-appended";
 /** NTD-FR-09: the author activated a notification this run posted. */
@@ -579,6 +585,10 @@ export const onModelDowngradeDetected = (
  */
 export const onAgentsChanged = (handler: () => void): Promise<UnlistenFn> =>
   alsoAfterResync(listenHere<null>(AGENTS_CHANGED, () => handler()), handler);
+
+/** AAP-FR-JOQC: subscribe to [`AI_API_MODELS_CHANGED`]. */
+export const onAiApiModelsChanged = (handler: () => void): Promise<UnlistenFn> =>
+  alsoAfterResync(listenHere<null>(AI_API_MODELS_CHANGED, () => handler()), handler);
 
 /**
  * CMS-FR-51: a thread this application appended to, carrying the whole folded

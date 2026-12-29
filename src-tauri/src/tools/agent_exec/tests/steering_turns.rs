@@ -11,7 +11,6 @@ use tokio::sync::watch;
 
 use super::a2a_fake::{self, A2aScript, Reply};
 use super::acp_fake::*;
-use super::support::*;
 use super::*;
 use crate::agent_protocols::Transport;
 use crate::git_exchange::test_support::{self as git};

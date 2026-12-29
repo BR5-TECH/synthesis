@@ -193,7 +193,7 @@ fn a_clients_record_holds_its_own_refusal_and_gives_it_once() {
 // ---------------------------------------------------------------------------
 
 pub(crate) fn serve(leaf: &Leaf) -> SocketAddr {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(super::crypto_provider());
     let chain = vec![rustls::pki_types::CertificateDer::from(leaf.der.clone())];
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
         leaf.key.clone(),

@@ -253,7 +253,7 @@ const NATIVE_SOURCES: [(&str, &str); 2] = [
 /// poll is not merely enough — a `Pending` here is a failure of that
 /// requirement, which is what this asserts.
 pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
+    let mut future = std::pin::pin!(future);
     let waker = std::task::Waker::noop();
     let mut cx = std::task::Context::from_waker(waker);
     match future.as_mut().poll(&mut cx) {

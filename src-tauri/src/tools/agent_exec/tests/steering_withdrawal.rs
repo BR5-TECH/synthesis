@@ -8,7 +8,6 @@ use serde_json::json;
 use super::a2a_fake::{self, Reply};
 use super::acp_fake::*;
 use super::steering_turns::{completed, with_inbox, FakeInbox};
-use super::support::*;
 use super::*;
 use crate::agent_protocols::Transport;
 use crate::git_exchange::test_support::{self as git};

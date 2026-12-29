@@ -89,7 +89,7 @@ pub fn change_status<R: tauri::Runtime>(
         return Ok(ProofStatus::default());
     };
     runs.retain(|run| run.proof.task_id.as_deref() == Some(task_id.as_str()));
-    let stored = crate::tasks::proof::read_stored_proof_record(&root, &task_id).filter(&names);
+    let stored = crate::tasks::proof::read_stored_proof_record(&root, &task_id).filter(names);
     let status = settle(app, &runs, stored.as_ref(), || {
         fetched().iter().any(|(id, record)| *id == task_id && names(record))
     });

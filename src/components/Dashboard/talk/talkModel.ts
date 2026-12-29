@@ -10,6 +10,7 @@ import type { MaintainerAction } from "../../../types/maintainer";
 import type { Comment, FactoryState, InboxItem } from "../../../types";
 import type { DecisionEntry, DueReminder } from "../../../types/conversation";
 import { isQuiet } from "../../../state/newMessages";
+import { clockOf, resultOf } from "../cards/CardParts";
 
 /** DSH-FR-HELS. */
 export const PAUSE_MS = 4 * 60 * 60 * 1000;
@@ -290,7 +291,7 @@ export function planUpdateRequest(brief: FactoryBrief): string {
 // ---- the decisions between the messages ----------------------------------------------
 
 /**
- * DSH-FR-SFTB: the entries that show as a line of their own. The card of a
+ * DSH-FR-SFTB: the entries that a decision row shows. The card of a
  * comment that is held here shows its decision itself, and the answers to a
  * question set of this conversation are messages of it.
  */
@@ -316,6 +317,62 @@ export function placeEntries<E extends { at: string }>(
     else before.set(next.id, [...(before.get(next.id) ?? []), entry]);
   }
   return { before, tail };
+}
+
+/** DSH-FR-HKZM: one line of the open row: equal neighbours are one line with their count. */
+export interface DecisionLine {
+  at: string;
+  text: string;
+  count: number;
+}
+
+export interface DecisionGroup {
+  key: string;
+  title: string;
+  /** The newest decision that has a thing to open. */
+  opens: DecisionEntry | null;
+  lines: DecisionLine[];
+}
+
+/** What a decision did, with no name: `Merged`, or `Go given: 2 items approved`. */
+function deedOf(entry: DecisionEntry): string {
+  const { words, subject } = entry;
+  const at = entry.kind === "answer" || subject.name === "" ? -1 : words.indexOf(subject.name);
+  if (at < 0) return words;
+  const rest = words.slice(at + subject.name.length);
+  return `${entry.kind === "discard" ? "Run discarded" : resultOf(entry)}${rest.startsWith(":") ? rest : ""}`;
+}
+
+/** DSH-FR-HKZM: the entries of one row by their group, in the order of the first entry of each. */
+export function decisionGroups(entries: readonly DecisionEntry[]): DecisionGroup[] {
+  const groups = new Map<string, DecisionGroup>();
+  for (const entry of entries) {
+    const { key, title } = entry.group ?? { key: `${entry.subject.kind}:${entry.subject.name}`, title: entry.subject.name };
+    const group = groups.get(key) ?? { key, title, opens: null, lines: [] };
+    groups.set(key, group);
+    if (entry.subject.ref !== null) group.opens = entry;
+    const text = deedOf(entry);
+    const last = group.lines[group.lines.length - 1];
+    if (last?.text === text) last.count += 1;
+    else group.lines.push({ at: entry.at, text, count: 1 });
+  }
+  return [...groups.values()];
+}
+
+/** `4 runs discarded`, or `Started again, 2 times`. */
+export const lineWords = ({ text, count }: DecisionLine): string =>
+  count === 1 ? text : text === "Run discarded" ? `${count} runs discarded` : `${text}, ${count} times`;
+
+/** DSH-FR-QWVA: `15 decisions on 3 topics`, or `4 decisions: Card vault`. */
+export function decisionSummary(entries: readonly DecisionEntry[], groups: readonly DecisionGroup[]): string {
+  const count = `${entries.length} decisions`;
+  return groups.length === 1 ? `${count}: ${groups[0].title}` : `${count} on ${groups.length} topics`;
+}
+
+/** The time of a decision. In a row of several days it has its day too. */
+export function decisionTimes(entries: readonly DecisionEntry[], now: Date): (iso: string) => string {
+  const days = new Set(entries.map((e) => dayWords(e.at, now)));
+  return (iso) => (days.size > 1 ? `${dayWords(iso, now)} ${clockOf(iso)}` : clockOf(iso));
 }
 
 /** DSH-FR-VJQK: the paths of the documents that the agent made while it answered, in order. */

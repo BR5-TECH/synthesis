@@ -69,6 +69,8 @@ export interface DecisionEntry {
   commentId?: string | null;
   topicId?: string | null;
   undoes?: string | null;
+  /** CTL-FR-GRPW: the subject that it belongs to. A host of an earlier build gives none. */
+  group?: { key: string; title: string };
 }
 
 /** CTL-FR-FCTC: where the author decided. The argument `decidedAt` of each decision command. */
@@ -90,6 +92,8 @@ export interface TimelineMark {
   commentId: string | null;
   entryId: string | null;
   topicId: string | null;
+  /** CTL-FR-IXTQ: its decisions, the oldest first. A host of an earlier build gives none. */
+  decisions?: { entryId: string; at: string; words: string; commentId: string | null }[];
   /** The discussion of a topic that was decided in another place. */
   discussionId?: string | null;
 }

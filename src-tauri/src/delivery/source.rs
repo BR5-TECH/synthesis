@@ -170,6 +170,18 @@ pub fn resolve_local(root: &RootFs) -> Result<(DeliverySettings, Resolved), Deli
     Ok((settings, resolved))
 }
 
+/// The plan of the delivery source as this machine holds it: the Flow file, or the
+/// read cache of a GitHub plan. It makes no request.
+pub(crate) fn local_plan_document<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &RootFs,
+) -> Option<crate::flow_validation::model::FlowDocument> {
+    match resolve_local(root) {
+        Ok((_, Resolved::File { flow_id })) => publish::read_valid_flow(root, &flow_id).ok(),
+        _ => crate::delivery::github::cached_delivery_plan(app, root).map(|plan| plan.document),
+    }
+}
+
 /// DSR-FR-CPYM: the settings with each Type name trimmed, or
 /// `invalid_delivery_settings`. No Type is checked against GitHub. Pure.
 pub fn validate_settings(settings: &DeliverySettings) -> Result<DeliverySettings, DeliveryError> {

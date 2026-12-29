@@ -1,12 +1,11 @@
 /**
  * The line of marks at the left of the Dashboard conversation
- * (`TLN-dashboard-timeline.md`): the days, the decisions, the open questions,
- * and the talks. It has no words at rest, and shows them on hover and on focus.
+ * (`TLN-dashboard-timeline.md`): the days, and one mark for each topic of a day. It has no words at rest, and shows them on hover and on focus.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { TimelineDay, TimelineMark } from "../../../types/conversation";
-import { dateWords, marksOf, rowAt, timelineRows, type TimelineRow } from "./timelineModel";
+import { dateWords, deedsOf, marksOf, rowAt, timelineRows, type TimelineRow } from "./timelineModel";
 
 const KIND_WORDS: Record<TimelineMark["kind"], string> = {
   decided: "Decided",
@@ -25,20 +24,35 @@ const localDay = (iso: string): string => {
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 };
 
+/** TLN-FR-MWFH: the most decisions, and the most marks of a day, that the details show. */
+const SHOWN = 8;
+
 function Details({ row, today }: { row: TimelineRow; today: string }) {
   if (row.kind === "mark") {
+    const { title, detail, at } = row.mark;
+    const deeds = deedsOf(row.mark);
+    const more = deeds.length - SHOWN;
     return (
       <>
-        <div className="dash-tip__title">{row.mark.title}</div>
-        {row.mark.detail && <div className="dash-tip__fact">{row.mark.detail}</div>}
-        <div className="dash-tip__when">
-          {dateWords(row.day.date, today)}, {timeOf(row.mark.at)}
-        </div>
+        <div className="dash-tip__title">{title}</div>
+        {detail && <div className="dash-tip__fact">{detail}</div>}
+        {more > 0 && <div className="dash-tip__fact">{more} before</div>}
+        {deeds.slice(-SHOWN).map((deed) => (
+          <div key={deed.at + deed.words} className="dash-tip__fact dash-tip__deed">
+            <time dateTime={deed.at}>{timeOf(deed.at)}</time>
+            <span>{deed.words}</span>
+          </div>
+        ))}
+        {deeds.length === 0 && (
+          <div className="dash-tip__when">
+            {dateWords(row.day.date, today)}, {timeOf(at)}
+          </div>
+        )}
       </>
     );
   }
   const marks = marksOf(row);
-  const shown = marks.slice(0, 8);
+  const shown = marks.slice(0, SHOWN);
   return (
     <>
       <div className="dash-tip__title">
@@ -119,7 +133,7 @@ export function Timeline({
   const searching = search !== null && search.open && search.query.trim() !== "";
   const foundDays = new Set((search?.times ?? []).map(localDay));
   const lit = (row: TimelineRow) =>
-    marksOf(row).some((m) => m.commentId !== null && search?.commentIds.has(m.commentId)) ||
+    marksOf(row).some((m) => [m, ...(m.decisions ?? [])].some((at) => at.commentId !== null && search?.commentIds.has(at.commentId))) ||
     (row.kind === "day" ? foundDays.has(row.day.date) : row.kind !== "mark" && row.days.some((d) => foundDays.has(d.date)));
 
   const activate = (row: TimelineRow) => {
@@ -155,7 +169,7 @@ export function Timeline({
 
   return (
     <div ref={box} className="dash-timeline">
-    <nav ref={root} className="dash-timeline__rows" onScroll={() => setNear(null)} aria-label="Days and decisions" data-testid="timeline" onKeyDown={onKeyDown}>
+    <nav ref={root} className="dash-timeline__rows" onScroll={() => setNear(null)} aria-label="Days and topics" data-testid="timeline" onKeyDown={onKeyDown}>
       {rows.map((row) => {
         const name =
           row.kind === "mark"

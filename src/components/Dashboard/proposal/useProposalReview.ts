@@ -37,6 +37,8 @@ export interface ProposalReview {
   /** Undefined until the first read, and null where the discussion does not hold it. */
   proposal: MapPlanProposal | null | undefined;
   unavailable: boolean;
+  /** DCC-FR-KEUL: read the proposals of the discussion again. */
+  readAgain: () => void;
   /** The proposal as the agent sent it. */
   held: MapPlanProposal | null;
   kindOf: KindOfType;
@@ -133,6 +135,7 @@ export function useProposalReview({
   return {
     proposal: list === null || list === undefined ? undefined : proposal,
     unavailable: snap.unavailable.has(discussionId),
+    readAgain: () => void store.read(discussionId),
     held,
     kindOf: host?.kindOfType ?? noKind,
     act,

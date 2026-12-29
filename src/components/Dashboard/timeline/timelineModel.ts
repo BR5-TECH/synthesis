@@ -126,6 +126,22 @@ export function marksOf(row: TimelineRow): TimelineMark[] {
   }
 }
 
+/**
+ * TLN-FR-MWFH: the decisions of a mark under its title: `You merged it`. Equal
+ * neighbours are one line. One decision about the project is the title already.
+ */
+export function deedsOf({ title, decisions = [] }: TimelineMark): { at: string; words: string }[] {
+  if (decisions.length === 1 && decisions[0].words === title) return [];
+  const lines: { at: string; words: string; count: number }[] = [];
+  for (const decision of decisions) {
+    const words = decision.words.replace(title, "it");
+    const last = lines[lines.length - 1];
+    if (last?.words === words) last.count += 1;
+    else lines.push({ at: decision.at, words, count: 1 });
+  }
+  return lines.map(({ at, words, count }) => ({ at, words: count === 1 ? words : `${words}, ${count} times` }));
+}
+
 /** TLN-FR-GSLE: the key of the row that the instant `at` belongs to, or null with none before it. */
 export function rowAt(rows: readonly TimelineRow[], at: string | null): string | null {
   if (rows.length === 0) return null;

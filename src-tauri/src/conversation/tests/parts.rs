@@ -1,9 +1,10 @@
 use super::*;
 use crate::conversation::commands::{load_timeline_impl, read_page_impl};
 use crate::conversation::decisions::DecisionEntry;
+use crate::conversation::groups::{group_of, OnlyTasks};
 use crate::conversation::pages::{page, part_of};
 use crate::conversation::timeline::{days, MarkKind, TimelineInputs, STARTED};
-use crate::conversation::{DecisionKind, DecisionOutcome, DecisionSubject};
+use crate::conversation::{DecisionKind, DecisionOutcome, DecisionSubject, SubjectKind};
 
 /// A conversation of `count` comments, one in each minute.
 fn long(count: usize) -> Discussion {
@@ -61,10 +62,10 @@ fn only_the_dashboard_conversation_is_served_in_part() {
     assert_eq!(part_of(&discussion).comments.len(), 130);
 }
 
-// CTL-FR-XVQH, CTL-FR-WHEW, CTL-FR-AOVV, CTL-FR-FJVM, CTL-FR-AXKT: the marks of
-// each kind, on their days.
+// CTL-FR-XVQH, CTL-FR-WHEW, CTL-FR-MSRB, CTL-FR-IXTQ, CTL-FR-AOVV, CTL-FR-FJVM,
+// CTL-FR-AXKT: one mark for each group of a day, of each kind.
 #[test]
-fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
+fn the_timeline_has_one_mark_for_each_group_of_a_day() {
     let mut discussion = long(3);
     for (comment, at) in discussion.comments.iter_mut().zip(["01", "02", "04"]) {
         comment.created_at = format!("2026-01-{at}T09:00:00Z");
@@ -87,7 +88,13 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
     let elsewhere =
         Topic { discussion_id: "other".into(), ..topic("e", TopicState::Open, "02", "c1") };
     let topics = [
-        topic("a", TopicState::Decided, "01", "c0"),
+        // Decided on two days: it has no mark on the day of its last comment, and a
+        // decision with no comment goes to where the talk started on its day.
+        Topic {
+            started_at: "2026-01-02T08:00:00Z".into(),
+            first_comment_id: "c1".into(),
+            ..topic("a", TopicState::Decided, "04", "c2")
+        },
         topic("b", TopicState::Open, "02", "c1"),
         topic("c", TopicState::Dropped, "02", "gone"),
         elsewhere,
@@ -110,6 +117,9 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
     };
     let entries = [
         DecisionEntry { topic_id: Some("a".into()), ..entry("d1", "01", Some("c0"), None) },
+        DecisionEntry { topic_id: Some("a".into()), ..entry("d6", "01", None, None) },
+        DecisionEntry { topic_id: Some("a".into()), ..entry("d7", "02", None, None) },
+        DecisionEntry { topic_id: Some("b".into()), ..entry("d8", "02", Some("c1"), None) },
         entry("d2", "03", Some("gone"), None),
         entry("d3", "03", None, None),
         entry("d4", "04", None, Some("d3")),
@@ -124,13 +134,17 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
         older_conversation: false,
         topics: &topics,
         entries: &entries,
+        only_tasks: &OnlyTasks::default(),
     };
     let date = |at: &str| at[..10].to_string();
     let lines = |inputs: &TimelineInputs<'_>| -> Vec<String> {
         let days = days(inputs, &date);
         let mark = |m: &crate::conversation::timeline::Mark| {
             let place = m.comment_id.as_deref().or(m.discussion_id.as_deref()).unwrap_or("-");
-            format!("{:?} {} [{}] {place}", m.kind, m.title, m.detail)
+            let decisions: Vec<&str> = m.decisions.iter().map(|d| d.entry_id.as_str()).collect();
+            assert_eq!(m.entry_id.as_deref(), decisions.last().copied());
+            let ids = decisions.join("+");
+            format!("{:?} {} [{}] {place} {ids}", m.kind, m.title, m.detail).trim_end().to_string()
         };
         days.iter()
             .map(|d| {
@@ -144,14 +158,14 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
     assert_eq!(
         all,
         [
-            "2026-01-01 c0: Talk The project started [] c0, Decided Words d1 [Topic a] c0",
-            "2026-01-02 c1: Open Topic b [A date] c1, Talk Topic c [] -",
-            "2026-01-03 -: Decided Topic f [] other, Decided Words d2 [] -",
+            "2026-01-01 c0: Talk The project started [] c0, Decided Topic a [] c0 d1+d6",
+            "2026-01-02 c1: Talk Topic c [] -, Decided Topic a [] c1 d7, Open Topic b [A date] c1 d8",
+            "2026-01-03 -: Decided Topic f [] other, Decided Words d2 [] - d2",
             "2026-01-04 c2: ",
         ]
     );
     inputs.older_conversation = true;
-    assert_eq!(lines(&inputs)[0], "2026-01-01 c0: Decided Words d1 [Topic a] c0");
+    assert_eq!(lines(&inputs)[0], "2026-01-01 c0: Decided Topic a [] c0 d1+d6");
     // DSH-FR-CCGI, TLN-FR-ZLQH: the opening line of the application is no message.
     let mut new = long(1);
     new.comments[0].author = Participant::synthesis();
@@ -162,8 +176,160 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
         older_conversation: false,
         topics: &[],
         entries: &[],
+        only_tasks: &OnlyTasks::default(),
     };
     assert!(days(&inputs, &date).is_empty());
+}
+
+// CTL-FR-GRPW, CTL-FR-NUFE, CTL-FR-CYOA: the subject that a decision belongs to.
+#[test]
+fn a_decision_belongs_to_its_topic_or_to_its_work() {
+    let plan: crate::flow_validation::model::FlowDocument =
+        serde_json::from_value(serde_json::json!({ "version": 1, "edges": [], "items": [
+            { "id": "f1", "kind": "feature", "name": "Model lists" },
+            { "id": "t1", "kind": "task", "name": "Refresh the lists", "parentId": "f1" },
+            { "id": "f2", "kind": "feature", "name": "Refunds" },
+            { "id": "t2", "kind": "task", "name": "In parts", "parentId": "f2" },
+            { "id": "t3", "kind": "task", "name": "In full", "parentId": "f2" },
+        ]}))
+        .unwrap();
+    let topic = |id: &str, title: &str| Topic {
+        id: id.into(),
+        title: title.into(),
+        state: TopicState::Open,
+        discussion_id: "d".into(),
+        place: None,
+        started_at: String::new(),
+        last_at: String::new(),
+        first_comment_id: String::new(),
+        last_comment_id: String::new(),
+        waits_for: None,
+        outcome: None,
+        raised: Vec::new(),
+        target: DiscussionTarget::floor(),
+    };
+    let topics = [topic("a", "Card vault"), topic("b", "Another subject")];
+    let of_task = [topic("a", "refresh the lists")];
+    let none = OnlyTasks::default();
+    let tasks = OnlyTasks::of(&plan);
+    use SubjectKind::{File, Item, Run};
+    for (name, kind, reference, subject, own, topics, tasks, expected) in [
+        (
+            "its own topic",
+            Item,
+            "x",
+            "Card vault",
+            Some("b"),
+            &topics[..],
+            &tasks,
+            "topic:b Another subject",
+        ),
+        (
+            "a topic that is gone",
+            Run,
+            "g1",
+            "Vault",
+            Some("z"),
+            &topics,
+            &tasks,
+            "work:vault Vault",
+        ),
+        (
+            "the topic with its title",
+            Run,
+            "g1",
+            "card vault",
+            None,
+            &topics,
+            &tasks,
+            "topic:a Card vault",
+        ),
+        ("a run", Run, "g1", "In parts", None, &topics, &tasks, "work:in parts In parts"),
+        (
+            "another run of the task",
+            Run,
+            "g2",
+            "In parts",
+            None,
+            &topics,
+            &tasks,
+            "work:in parts In parts",
+        ),
+        ("the task", Item, "t2", "In parts", None, &topics, &tasks, "work:in parts In parts"),
+        (
+            "a feature with one task",
+            Item,
+            "f1",
+            "Model lists",
+            None,
+            &topics,
+            &tasks,
+            "work:refresh the lists Refresh the lists",
+        ),
+        (
+            "the topic of that task",
+            Item,
+            "f1",
+            "Model lists",
+            None,
+            &of_task,
+            &tasks,
+            "topic:a refresh the lists",
+        ),
+        (
+            "a feature with two tasks",
+            Item,
+            "f2",
+            "Refunds",
+            None,
+            &topics,
+            &tasks,
+            "work:refunds Refunds",
+        ),
+        (
+            "no plan to read",
+            Item,
+            "f1",
+            "Model lists",
+            None,
+            &topics,
+            &none,
+            "work:model lists Model lists",
+        ),
+        (
+            "a feature that had no id",
+            Item,
+            "",
+            "model lists",
+            None,
+            &topics,
+            &tasks,
+            "work:refresh the lists Refresh the lists",
+        ),
+        ("a file", File, "docs/a.md", "a.md", None, &topics, &tasks, "file:docs/a.md a.md"),
+    ] {
+        let reference = Some(reference.to_string()).filter(|id| !id.is_empty());
+        let entry = DecisionEntry {
+            id: "e".into(),
+            at: String::new(),
+            kind: DecisionKind::Merge,
+            outcome: DecisionOutcome::Done,
+            subject: DecisionSubject { kind, reference, name: subject.into() },
+            words: "Words".into(),
+            by: None,
+            inbox_id: None,
+            discussion_id: None,
+            comment_id: None,
+            topic_id: own.map(str::to_string),
+            undoes: None,
+        };
+        let group = group_of(&entry, topics, tasks);
+        assert_eq!(format!("{} {}", group.key, group.title), expected, "{name}");
+        // The project as a whole is no subject that two decisions share.
+        let project =
+            DecisionEntry { subject: DecisionSubject::project(), topic_id: None, ..entry };
+        assert_eq!(group_of(&project, topics, tasks).key, "entry:e");
+    }
 }
 
 // CTL-FR-XVQH: the command reads the conversation, the topics, and the record of

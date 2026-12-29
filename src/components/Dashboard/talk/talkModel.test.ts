@@ -11,9 +11,13 @@ import {
   cutAfterPause,
   cutValue,
   dayWords,
+  decisionGroups,
+  decisionSummary,
+  decisionTimes,
   firstShown,
   headingOf,
   keepSame,
+  lineWords,
   looseEntries,
   mergeEarlier,
   mergeLater,
@@ -182,6 +186,40 @@ describe("the decisions between the messages", () => {
       entry("answers-there", { kind: "answer", discussionId: "d2" }),
     ];
     expect(looseEntries(entries, [comment("a")], "d1").map((e) => e.id)).toEqual(["other", "card-not-held", "answers-there"]);
+  });
+
+  const decided = (at: string, kind: DecisionEntry["kind"], words: string, group = "Card form", extra: Partial<DecisionEntry> = {}) =>
+    ({ id: at, at: `2026-12-26T${at}:00`, kind, outcome: "done", subject: { kind: "item", ref: "t1", name: "Card form" }, words, group: { key: group, title: group }, ...extra }) as DecisionEntry;
+  const project = { kind: "project" as const, ref: null, name: "the project" };
+
+  it("DSH-FR-HKZM, DSH-FR-QWVA: a row divides its decisions by their group, and equal neighbours are one line", () => {
+    const run = { subject: { kind: "run" as const, ref: "r1", name: "Card form" } };
+    const entries = [
+      decided("10:00", "go", "You gave the go for Card form: 2 items approved"),
+      decided("10:01", "limit", "You set the limit", "You set the limit", { subject: project }),
+      decided("10:02", "discard", "You discarded the run of Card form", "Card form", run),
+      decided("10:03", "discard", "You discarded the run of Card form", "Card form", run),
+      decided("10:04", "answer", "You answered: Card form first", "Card form", run),
+      decided("10:05", "plan", "You did not take Card form into the plan", "Card form", { outcome: "refused", subject: { ...project, kind: "item", name: "Card form" } }),
+    ];
+    const groups = decisionGroups(entries);
+    expect(groups.map((g) => [g.title, g.opens?.id ?? null, ...g.lines.map(lineWords)])).toEqual([
+      ["Card form", "10:04", "Go given: 2 items approved", "2 runs discarded", "You answered: Card form first", "Rejected"],
+      ["You set the limit", null, "You set the limit"],
+    ]);
+    expect(decisionSummary(entries, groups)).toBe("6 decisions on 2 topics");
+    const one = [entries[0], entries[2]];
+    expect(decisionSummary(one, decisionGroups(one))).toBe("2 decisions: Card form");
+    // A host of an earlier build gives no group, so the name of the subject is one.
+    expect(decisionGroups(one.map((e) => ({ ...e, group: undefined }))).map((g) => g.title)).toEqual(["Card form", "Card form"]);
+  });
+
+  it("DSH-FR-QWVA: the times name the day only where the row has several", () => {
+    const now = new Date("2026-12-26T12:00:00");
+    const today = decided("10:00", "merge", "x");
+    expect(decisionTimes([today], now)(today.at)).toBe("10:00");
+    const before = { ...today, at: "2026-12-25T09:30:00" };
+    expect([before, today].map((e) => decisionTimes([before, today], now)(e.at))).toEqual(["Yesterday 09:30", "Today 10:00"]);
   });
 
   it("DSH-FR-SFTB: a decision stands at its time", () => {

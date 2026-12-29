@@ -23,7 +23,7 @@ pub struct Labelled<'a> {
     pub at: &'a str,
 }
 
-fn same_title(a: &str, b: &str) -> bool {
+pub(super) fn same_title(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 

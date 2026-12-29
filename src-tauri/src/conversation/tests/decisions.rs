@@ -138,6 +138,13 @@ fn entries_are_cut_listed_between_two_instants_and_never_fail_a_decision() {
     ] {
         assert_eq!(between(all.clone(), from, to).len(), count, "{name}");
     }
+    // CTL-FR-GRPW: the surface gets each entry with its group beside its own fields.
+    let listed = list_decisions_impl(&w.h.handle(), "2026", None).unwrap();
+    let wire = serde_json::to_value(&listed[0]).unwrap();
+    assert_eq!(
+        (&wire["words"], &wire["group"]["title"]),
+        (&entry.words.into(), &entry.subject.name.into())
+    );
 
     let app = w.h.handle();
     w.h.close();

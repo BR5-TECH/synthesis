@@ -144,7 +144,7 @@ describe("the card of edits", () => {
       { proposalId: `p-${HLD}`, hunkIds: ["h1", "h2"], decidedAt: AT },
       { proposalId: `p-${API}`, hunkIds: ["h1"], decidedAt: AT },
     ]);
-    expect(await screen.findByTestId("card-edits-decided")).toHaveTextContent("Accepted3 edits in 2 documents");
+    expect(await screen.findByTestId("card-edits-decided")).toHaveTextContent("Accepted 3 edits in HLD.md, API.md");
     expect(dispatched.mock.calls.map(([told]) => told.path)).toEqual([API]);
   });
 

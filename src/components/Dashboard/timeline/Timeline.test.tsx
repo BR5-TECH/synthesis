@@ -66,6 +66,16 @@ describe("the timeline", () => {
     expect(document.body).toHaveFocus();
   });
 
+  it("TLN-FR-MWFH, TLN-FR-QTYX: a mark of a topic shows its newest eight decisions, and the search finds the message of each one", async () => {
+    const decisions = Array.from({ length: 10 }, (_, n) => ({ entryId: `e${n}`, at: `2026-12-24T10:0${n}:00`, words: `You answered: ${n}`, commentId: n === 0 ? "c7" : null }));
+    show({ open: true, query: "vault", commentIds: new Set(["c7"]), times: [] }, [{ date: "2026-12-24", marks: [{ ...mark("decided", "Card vault", null), decisions }] }]);
+    await userEvent.hover(button(/Card vault/));
+    const details = screen.getByRole("tooltip");
+    expect(details).toHaveTextContent(/^Card vault2 before10:02You answered: 2/);
+    expect(details).toHaveTextContent(/10:09You answered: 9$/);
+    expect(button(/Card vault/).closest("[data-dim]")).toBeNull();
+  });
+
   it("TLN-FR-QTYX: a day whose found message has no mark keeps its colour", () => {
     show({ open: true, query: "vault", commentIds: new Set(["c99"]), times: ["2026-12-26T09:00:00"] });
     const lit = [...screen.getByTestId("timeline").querySelectorAll(":scope > div:not([data-dim]) button")].map((b) => b.getAttribute("aria-label"));

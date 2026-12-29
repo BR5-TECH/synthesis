@@ -1,14 +1,12 @@
 /**
  * The form of a decision card (`DCC-decision-cards.md` DCC-FR-NGIZ,
- * DCC-FR-PBFN, DCC-FR-EICT, DCC-FR-XMTY): the open card with its facts and its
- * acts, and the one line that it folds to.
+ * DCC-FR-JOVB, DCC-FR-PBFN, DCC-FR-EICT, DCC-FR-XMTY): the open card with its
+ * facts and its acts, and the quiet line in its place when no act is left.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import type { DecisionEntry } from "../../../types/conversation";
 import { Icon } from "../../icons";
-
-export type CardTone = "ok" | "danger" | "quiet";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -96,61 +94,40 @@ export function OpenCard({
   );
 }
 
-/** DCC-FR-PBFN: the line of a card that is decided, or that waits for nobody any more. */
-export function FoldedCard({
-  word,
-  tone,
-  text,
-  strong,
-  at,
-  action,
-  details,
-  testId = "decided-card",
-}: {
-  word: string;
-  tone: CardTone;
-  text: string;
-  /** The answer, in bold. */
-  strong?: string | null;
-  at?: string | null;
+/** A name that opens its thing, or the plain name where there is nothing to open. */
+export function Name({ onOpen, children }: { onOpen?: (() => void) | null; children: ReactNode }) {
+  return onOpen ? (
+    <button type="button" className="dash-link" onClick={onOpen}>
+      {children}
+    </button>
+  ) : (
+    <>{children}</>
+  );
+}
+
+/** DSH-FR-YDRX, DCC-FR-JOVB: what is no message and no open decision. It has no box. */
+export function QuietLine({ children, action, at, testId = "quiet-line" }: {
+  children: ReactNode;
   /** One act that is still possible, such as **Undo**. */
   action?: ReactNode;
-  /** What shows again when the author activates the line. */
-  details?: ReactNode;
+  at?: string | null;
   testId?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const body = (
-    <>
-      <span className="dash-done__word" data-tone={tone}>
-        {word}
-      </span>
-      <span className="dash-done__text">
-        {text}
-        {strong && (
-          <>
-            {" "}
-            <b>{strong}</b>
-          </>
-        )}
-      </span>
-    </>
-  );
   return (
-    <div className="dash-done" data-testid={testId}>
-      <div className="dash-done__line">
-        {details ? (
-          <button type="button" className="dash-done__open" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            {body}
-          </button>
-        ) : (
-          <span className="dash-done__open">{body}</span>
-        )}
-        {action}
-        {at && <time dateTime={at}>{clockOf(at)}</time>}
-      </div>
-      {open && <div className="dash-done__more">{details}</div>}
+    <div className="dash-quiet" data-testid={testId}>
+      <span className="dash-quiet__text">{children}</span>
+      {action}
+      {at && <time dateTime={at}>{clockOf(at)}</time>}
     </div>
+  );
+}
+
+/** DCC-FR-XMTY: an item that waits for nobody any more. */
+export function ClosedLine({ name, reason, onOpen }: { name: string; reason: string; onOpen?: () => void }) {
+  return (
+    <QuietLine testId="card-closed">
+      Closed <Name onOpen={onOpen}>{name}</Name>. {reason}
+    </QuietLine>
   );
 }
 
@@ -173,53 +150,31 @@ const DONE_WORDS: Record<DecisionEntry["kind"], string> = {
   topic: "Decided",
 };
 
-/** DCC-FR-PBFN: the result of a decision in one word, with its tone. */
-export function resultOf(entry: Pick<DecisionEntry, "kind" | "outcome" | "subject">): { word: string; tone: CardTone } {
-  if (entry.outcome === "undone") return { word: "Taken back", tone: "quiet" };
-  if (entry.outcome === "refused") return { word: entry.kind === "follow_up" ? "Dismissed" : "Rejected", tone: "quiet" };
+/** DCC-FR-PBFN: the result of a decision in one word. */
+export function resultOf({ kind, outcome }: Pick<DecisionEntry, "kind" | "outcome">): string {
+  if (outcome === "undone") return "Taken back";
+  if (outcome === "refused") return kind === "follow_up" ? "Dismissed" : "Rejected";
+  return DONE_WORDS[kind];
+}
+
+const answerOf = (entry: DecisionEntry): string | null => (entry.kind === "answer" ? (/^You answered: (.*)$/.exec(entry.words)?.[1] ?? null) : null);
+
+/** DCC-FR-PBFN: a decided card. Its name opens the subject, where the facts are. */
+export function DecidedCard({ entry, onOpen }: { entry: DecisionEntry; onOpen?: (entry: DecisionEntry) => void }) {
+  const { subject } = entry;
+  const answer = answerOf(entry);
   // A decision about the whole project has no name, so its words say what it was.
-  if (entry.subject.kind === "project" && entry.kind !== "answer") return { word: "Decided", tone: "ok" };
-  if (entry.kind === "send_back" || entry.kind === "discard") return { word: DONE_WORDS[entry.kind], tone: "quiet" };
-  return { word: DONE_WORDS[entry.kind], tone: "ok" };
-}
-
-/** The words of an entry with no `You …:` at their start, because the result word says it. */
-export function subjectWords(entry: DecisionEntry): { text: string; strong: string | null } {
-  if (entry.kind === "answer") {
-    const answer = /^You answered: (.*)$/.exec(entry.words)?.[1] ?? null;
-    return { text: entry.subject.kind === "project" ? "" : entry.subject.name, strong: answer };
-  }
-  if (entry.subject.kind === "project") return { text: entry.words, strong: null };
-  return { text: entry.subject.name, strong: null };
-}
-
-export function DecidedCard({
-  entry,
-  action,
-  details,
-  onOpen,
-}: {
-  entry: DecisionEntry;
-  action?: ReactNode;
-  details?: ReactNode;
-  /** DCC-FR-PBFN: open the subject, where its facts are. */
-  onOpen?: (entry: DecisionEntry) => void;
-}) {
-  const { word, tone } = resultOf(entry);
-  const { text, strong } = subjectWords(entry);
-  return <FoldedCard word={word} tone={tone} text={text} strong={strong} at={entry.at} action={action} details={
-    details ?? (
-      <>
-        {entry.words}
-        {onOpen && entry.subject.ref !== null && (
-          <>
-            {" "}
-            <button type="button" className="dash-link" onClick={() => onOpen(entry)}>
-              Open {entry.subject.name}
-            </button>
-          </>
-        )}
-      </>
-    )
-  } />;
+  const isProject = subject.kind === "project";
+  return (
+    <QuietLine at={entry.at} testId="decided-card">
+      {isProject ? (
+        entry.words
+      ) : (
+        <>
+          {resultOf(entry)} <Name onOpen={onOpen && subject.ref !== null ? () => onOpen(entry) : null}>{subject.name}</Name>
+          {answer && `: ${answer}`}
+        </>
+      )}
+    </QuietLine>
+  );
 }

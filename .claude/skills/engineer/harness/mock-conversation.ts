@@ -18,11 +18,13 @@
  *   Its dream shows with `localStorage["harness.memory"] = "1"`.
  * - `?talkLive` writes the answer of the next message piece by piece. A number is the
  *   time between two pieces in ms, `?talkLive=300`.
+ * - `?talkRecord` ends it with many decisions between two messages (see `mock-record.ts`).
  * - `?talkFails` refuses to open the conversation one time.
  */
 import { planComments, talksPlan } from "./mock-plan-proposal";
 import { diagramComments } from "./mock-diagrams";
 import { reportComments } from "./mock-report";
+import { recordComments, recordDecisions, recordTopics, talksRecord } from "./mock-record";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { intakeDecisions } from "./mock-intake";
 
@@ -72,10 +74,11 @@ const topics: any[] = [
     outcome: null,
     raised: [{ at: before(DAY), reason: "Card form started" }],
   },
+  ...recordTopics,
   { id: "tp-shops", title: "Fraud rules of other shops", state: "no_decision", discussionId: "factory-floor-1", place: null, waitsFor: null, outcome: null, raised: [] },
 ];
 
-const last = talksPlan || flag("talkNow") || flag("talkEdits") || flag("talkAsk") ? 6 * MIN : 17 * 60 * MIN;
+const last = talksPlan || flag("talkNow") || flag("talkEdits") || flag("talkAsk") || talksRecord ? 6 * MIN : 17 * 60 * MIN;
 
 function seed(): any[] {
   if (flag("talkEmpty")) return [say(SYNTHESIS, "This is the discussion of the project.", before(MIN))];
@@ -108,11 +111,11 @@ function seed(): any[] {
     ),
     say(SYNTHESIS, "An event of the Factory started this turn. The author did not write, and does not wait for an answer.\n\n- The run of Velocity check made no step for 15 minutes.", before(2 * DAY)),
     say(GERALD, "<spoken>I restarted it.</spoken>\n\nI restarted Velocity check. Its test server did not end.", before(2 * DAY - MIN)),
-    say(ME, "Refunds must also work in parts, and up to 60 days after the payment. What does that change?", before(last + 9 * MIN)),
+    say(ME, "Refunds must also work in parts, and up to 60 days after the payment. What does that change?", before(last + 9 * MIN + (talksRecord ? 300 * MIN : 0))),
     say(
       GERALD,
       "<spoken>It changes the API and the payout schedule.</spoken>\n\nIt changes two things: the refund API must accept an amount, and payouts must keep back a part for 60 days.",
-      before(last + 8 * MIN),
+      before(last + 8 * MIN + (talksRecord ? 300 * MIN : 0)),
       { topicId: "tp-refunds" },
     ),
     ...(flag("talkNow")
@@ -170,6 +173,7 @@ function seed(): any[] {
           }),
         ]
       : []),
+    ...recordComments(say, ME, GERALD),
     ...planComments(say, ME, GERALD),
     ...(flag("diagrams") ? diagramComments("factory-floor-1", GERALD, before(last)) : []),
     ...(flag("report") ? reportComments("factory-floor-1", GERALD, before(last)) : []),
@@ -233,6 +237,7 @@ const decisions: any[] = flag("talkEmpty")
       { id: "de-3", at: before(8 * DAY - 30 * MIN), kind: "go", outcome: "done", subject: { kind: "milestone", ref: "m1", name: "Beta" }, words: "You gave the Go for Beta" },
       { id: "de-4", at: before(4 * DAY), kind: "merge", outcome: "done", subject: { kind: "item", ref: "t3", name: "Card vault" }, words: "You merged Card vault" },
       { id: "de-5", at: before(2 * DAY + 40 * MIN), kind: "merge", outcome: "done", subject: { kind: "item", ref: "x2", name: "Card fingerprint" }, words: "You merged Card fingerprint" },
+      ...recordDecisions,
     ];
 
 const localDate = (iso: string) => {
@@ -240,24 +245,45 @@ const localDate = (iso: string) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+/** CTL-FR-GRPW: the group that the core gives. */
+const groupOf = (d: any) => d.group ?? (d.subject.kind === "project" ? { key: `entry:${d.id}`, title: d.words } : { key: `work:${d.subject.name}`, title: d.subject.name });
+
+/** CTL-FR-WHEW: one mark for each group of a day. */
 function timeline() {
-  const marks: any[] = decisions
-    .filter((d) => d.outcome !== "undone")
-    .map((d) => ({ kind: "decided", title: d.words, detail: "", at: d.at, commentId: d.commentId ?? null, entryId: d.id, topicId: d.topicId ?? null }));
+  const slots = new Map<string, any>();
+  const slot = (key: string, at: string, title: string) => {
+    const id = `${localDate(at)} ${key}`;
+    if (!slots.has(id)) slots.set(id, { kind: "talk", title, detail: "", at, commentId: null, entryId: null, topicId: key.startsWith("topic:") ? key.slice(6) : null, decisions: [] });
+    const mark = slots.get(id);
+    if (at > mark.at) mark.at = at;
+    return mark;
+  };
+  const decided = new Set<string>();
+  for (const d of decisions.filter((d) => d.outcome !== "undone")) {
+    const { key, title } = groupOf(d);
+    decided.add(key);
+    const mark = slot(key, d.at, title);
+    mark.kind = "decided";
+    mark.entryId = d.id;
+    mark.commentId = d.commentId ?? mark.commentId;
+    mark.decisions.push({ entryId: d.id, at: d.at, words: d.words, commentId: d.commentId ?? null });
+  }
   for (const topic of topics) {
     const own = comments().filter((c) => c.topicId === topic.id);
-    const at = own[own.length - 1];
-    if (!at) continue;
-    marks.push({
-      kind: topic.state === "open" ? "open" : topic.state === "decided" ? "decided" : "talk",
-      title: topic.title,
-      detail: topic.state === "open" ? (topic.waitsFor ?? "Open. A decision is expected") : (topic.outcome ?? "No decision needed"),
-      at: at.createdAt,
-      commentId: at.id,
-      entryId: null,
-      topicId: topic.id,
-    });
+    const end = own[own.length - 1];
+    if (!end) continue;
+    const key = `topic:${topic.id}`;
+    if (topic.state !== "open" && decided.has(key)) {
+      const mark = slots.get(`${localDate(own[0].createdAt)} ${key}`);
+      if (mark) mark.commentId ??= own[0].id;
+      continue;
+    }
+    const mark = slot(key, end.createdAt, topic.title);
+    mark.kind = topic.state === "open" ? "open" : topic.state === "decided" ? "decided" : "talk";
+    mark.detail = topic.state === "open" ? (topic.waitsFor ?? "Open. A decision is expected") : (topic.outcome ?? "No decision needed");
+    mark.commentId = end.id;
   }
+  const marks = [...slots.values()];
   const days = new Map<string, any[]>();
   for (const c of comments()) if (!days.has(localDate(c.createdAt))) days.set(localDate(c.createdAt), []);
   for (const m of marks) days.set(localDate(m.at), [...(days.get(localDate(m.at)) ?? []), m]);
@@ -416,7 +442,7 @@ export function conversationInvoke(cmd: string, a: Record<string, any>): unknown
     case "load_conversation_timeline":
       return timeline();
     case "list_decisions":
-      return structuredClone([...decisions, ...intakeDecisions()].filter((d) => d.at >= String(a.from) && (!a.to || d.at <= a.to)));
+      return structuredClone([...decisions, ...intakeDecisions()].filter((d) => d.at >= String(a.from) && (!a.to || d.at <= a.to)).map((d) => ({ ...d, group: groupOf(d) })));
     case "list_due_reminders":
       return flag("talkEmpty") ? [] : [{ noteId: "n-1", text: "Ask legal about the refund window", entity: null, at: before(2 * 60 * MIN) }];
     case "get_run_change_facts":

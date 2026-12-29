@@ -36,7 +36,7 @@ import { conflictOf, listOf } from "../../test/conflicts";
 import { ago, dashboardBackend, NOW, refuse, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
 import { factoryState, inboxItem } from "../../test/factoryFixtures";
 import { createRow, proposal, taskRow } from "../../test/mapPlanFixtures";
-import type { Topic } from "../../types/conversation";
+import type { DecisionEntry, Topic } from "../../types/conversation";
 import { Dashboard } from "./index";
 
 let backend: DashboardBackend;
@@ -113,6 +113,42 @@ describe("the conversation", () => {
     expect(line).toHaveTextContent("You merged Card form");
     await press("Card form", line);
     expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "change_request");
+  });
+
+  it("DSH-FR-SFTB, DSH-FR-QWVA, DSH-FR-HKZM, DSH-FR-YDRX: the decisions between two messages are one closed line, which opens them by topic", async () => {
+    backend.comments = [said("me", "What is next?", 60), said("gerald", "Card form is next.", 4)];
+    const merged = (id: string, minutes: number, name: string, inboxId: string | null) =>
+      ({ id, at: ago(minutes), kind: "merge", outcome: "done", subject: { kind: "item", ref: id, name }, words: `You merged ${name}`, group: { key: name, title: name }, discussionId: inboxId && THREAD_ID, inboxId }) as DecisionEntry;
+    // A decision on a card that the author opened here is one of them.
+    backend.entries = [merged("t1", 30, "Card vault", null), merged("t2", 10, "Card form", "merge:r2")];
+    renderPage();
+    const row = await screen.findByTestId("decision-row");
+    const line = within(row).getByRole("button", { name: /^2 decisions on 2 topics/ });
+    expect(row).not.toHaveTextContent("Card vault");
+    expect(screen.queryByTestId("decided-card")).toBeNull();
+    await userEvent.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "true");
+    expect(within(row).getByRole("region", { name: "Card vault" })).toHaveTextContent(/Merged$/);
+    await press("Card form", row);
+    expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "change_request");
+  });
+
+  it("CTA-FR-PLDV, DSH-FR-JIHZ: the count of the tools stands beside the time, and the default agent shows no role", async () => {
+    const calls = [{ tool: "read_file", state: "done", keyInput: "docs/HLD.md" }, { tool: "search", state: "done", keyInput: null }] as never;
+    const agent = (handle: string) => ({ kind: "agent" as const, agentId: handle, handle, title: "Software Architect" });
+    backend.comments = [
+      { ...said("gerald", "Card form is next.", 5), author: agent("Gerald"), toolCalls: calls },
+      { ...said("gerald", "I agree.", 4), author: agent("Helga") },
+    ];
+    renderPage();
+    const count = await screen.findByRole("button", { name: "2 tools" });
+    const [own, other] = screen.getAllByTestId("dds-message");
+    expect(own).toContainElement(count);
+    expect(own).not.toHaveTextContent("Software Architect");
+    expect(other).toHaveTextContent("Software Architect");
+    expect(screen.queryByTestId("saved-activity-row")).toBeNull();
+    await userEvent.click(count);
+    expect(within(own).getByTestId("tool-call-list")).toHaveTextContent("docs/HLD.md");
   });
 
   it("DSH-FR-GTYY, DSH-FR-CBGK, DCC-FR-BFIX: an event that started a turn is a quiet line, and a thin line stands between two days", async () => {
@@ -345,7 +381,7 @@ describe("the parts at rest", () => {
     await press("Resume new runs", await open());
     backend.emit("conversation-timeline-changed");
     await waitFor(() => expect(screen.queryByTestId("current-card")).toBeNull());
-    expect(screen.getAllByTestId("decided-card")).toHaveLength(1);
+    expect(screen.getByTestId("decision-line")).toHaveTextContent("You resumed new runs");
   });
 
   it("DSH-FR-JVXV, DSH-FR-JNMK, DSH-FR-YTLV, DSH-FR-JWNA: an open topic continues, opens its thread, or is dropped", async () => {
@@ -596,6 +632,31 @@ describe("the side", () => {
     await press("Send", screen.getByTestId("proposal-page"));
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: "other", body: '@Gerald About "Node version": Use 26.' }]));
     await waitFor(() => expect(backend.calls("dispatch_agent_turn")).toMatchObject([{ nickname: "Gerald", triggerCommentId: said_.id }]));
+  });
+
+  it("DCC-FR-QUUO, DPR-FR-ZGNI, DCC-FR-JOVB: the agent brings a proposal of another discussion, and the author decides it on its card", async () => {
+    const row = { ...taskRow("t", "Task coverage check", "Check the tasks."), fields: { name: "Task coverage check", body: "Check the tasks.", item: { id: "f1", name: "Docs", kind: "feature" } } } as never;
+    const held = { ...proposal([row], { id: "pp-2", discussionId: "other" }), owner: { target: { kind: "artifact", artifactId: "docs/HLD.md" } } };
+    backend.answers.list_map_plan_proposals = [held];
+    backend.inbox = [inboxItem("go:plan:pp-2", "go", { title: "Task coverage check", proposalRef: { kind: "plan", id: "pp-2", discussionId: "other" } })];
+    const attachments = [{ kind: "decisionCards", items: [{ inboxId: "go:plan:pp-2", title: "Task coverage check" }] }] as never;
+    backend.comments = [said("me", "Is it still relevant?", 5), said("gerald", "Reject it.", 4, { attachments })];
+    renderPage();
+    const card = await screen.findByTestId("proposal-card");
+    expect(card).toHaveTextContent("FromThe discussion of HLD.md");
+    expect(within(card).getByRole("button", { name: "Read it all" })).toBeEnabled();
+    backend.answers.reject_map_plan_row = () => {
+      const rejected = { ...held, rows: [{ ...(row as object), state: "rejected" }] };
+      backend.answers.list_map_plan_proposals = [rejected];
+      return rejected;
+    };
+    backend.answers.add_comment = { ...backend.thread(), id: "other", comments: [said("me", "@Gerald It exists.", 0)] };
+    await userEvent.click(await within(card).findByRole("button", { name: "Reject…" }));
+    await userEvent.type(within(card).getByRole("textbox"), "It exists.");
+    await press("Reject", card);
+    await waitFor(() => expect(backend.calls("reject_map_plan_row")).toMatchObject([{ discussionId: "other", proposalId: "pp-2", rowKey: "t" }]));
+    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: "other", body: "@Gerald It exists." }]));
+    expect(await screen.findByTestId("proposal-card-decided")).toHaveTextContent("Rejected");
   });
 
   it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {

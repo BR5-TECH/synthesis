@@ -41,6 +41,13 @@ export function PauseRow({
       setBusy(false);
     }
   };
+  if (paused === null) {
+    return (
+      <p className="fac-floor__line" role="status" data-testid="floor-pause-row">
+        New runs were paused by {by}. They run again.
+      </p>
+    );
+  }
   return (
     <div className="fac-floor__pause" role="status" data-testid="floor-pause-row">
       <span className="fac-floor__pause-dot" aria-hidden="true" />
@@ -49,8 +56,7 @@ export function PauseRow({
       <button
         type="button"
         className="btn btn--sm"
-        disabled={busy || paused === null}
-        title={paused === null ? "New runs are not paused now." : undefined}
+        disabled={busy}
         onClick={() => void resume()}
       >
         Resume new runs

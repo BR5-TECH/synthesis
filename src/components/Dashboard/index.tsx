@@ -15,13 +15,11 @@ import { listenProject } from "../../projectEvents";
 import { logDebug, logInfo, logWarn } from "../../logging";
 import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
 import { noteConversationRead, useDashboardView, type SideThing } from "../../state/dashboardView";
-import { postReply } from "../../hooks/useConversationSession";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
-import { showFactoryRefusal } from "../../state/factoryToasts";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
 import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
@@ -69,6 +67,7 @@ import {
 import { TIMELINE_CHANGED, useConversation } from "./talk/useConversation";
 import { Unanswered } from "./talk/Unanswered";
 import { useDropTopic } from "./talk/useDropTopic";
+import { useSayIn } from "./talk/useSayIn";
 import { Timeline } from "./timeline/Timeline";
 import { selectionOf } from "./tabSubject";
 import { useCardHost } from "./useCardHost";
@@ -279,20 +278,7 @@ export function Dashboard({
     [threadId, discussions],
   );
   /** DPR-FR-WVMJ: a message to the agent in the discussion that holds the shown proposal. */
-  const sayIn = useCallback(
-    async (discussionId: string, text: string): Promise<boolean> => {
-      try {
-        // The surface starts the turn of an agent that a message names.
-        await postReply({}, discussionId, `@${agent} ${text}`, [], [], discussions.agents);
-        return true;
-      } catch (e) {
-        logWarn(["frontend"], "a message about a proposal was not sent", { code: factoryErrorCode(e) });
-        showFactoryRefusal("Message not sent", e);
-        return false;
-      }
-    },
-    [agent, discussions.agents],
-  );
+  const sayIn = useSayIn(agent, discussions.agents);
   const shownSide = view.side;
   const host = useCardHost({
     conversation,
@@ -304,7 +290,7 @@ export function Dashboard({
     onShow: show,
     onLimit: askLimit,
     onDiscuss: quote,
-    onSay: ask,
+    onSay: (text, discussionId) => (discussionId === threadId ? ask(text) : void sayIn(discussionId, text)),
     shownProposal:
       shownSide?.kind === "proposal" ? shownSide.proposalId : shownSide?.kind === "follow_up" ? `${shownSide.runId} ${shownSide.followUpId}` : null,
   });

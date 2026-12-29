@@ -293,9 +293,9 @@ describe("the column of the Factory Floor", () => {
     expect(box).toHaveAccessibleName(/^Start proposal: Start (?!1 )\S/);
     state.items = [];
     emit("factory-changed", { revision: "rev-2" });
-    expect(await within(box).findByText("No item of this proposal is ready.")).toBeInTheDocument();
-    expect(box).toHaveTextContent("not in the plan");
-    expect(review).toBeDisabled();
+    // With nothing to start there is no card and no act that does nothing.
+    await waitFor(() => expect(screen.getByTestId("run-start-card")).toHaveTextContent(/^Start .+: it is not ready now\s*Discuss$/));
+    expect(screen.queryByRole("button", { name: "Review start…" })).toBeNull();
   });
 
   it("FFL-FR-OWSW: an agent comment that reports a pause renders the paused row, and Resume new runs resumes", async () => {
@@ -307,6 +307,10 @@ describe("the column of the Factory Floor", () => {
     await waitFor(() => expect(resume).toBeEnabled());
     await userEvent.click(resume);
     await waitFor(() => expect(calls("resume_factory")).toHaveLength(1));
+    state.paused = null;
+    emit("factory-changed", { revision: "rev-2" });
+    await waitFor(() => expect(screen.getByTestId("floor-pause-row")).toHaveTextContent("New runs were paused by foreman. They run again."));
+    expect(screen.queryByRole("button", { name: "Resume new runs" })).toBeNull();
   });
 
   it("FFL-FR-SBBE: the column offers no control that approves, starts, merges, or raises a limit", async () => {

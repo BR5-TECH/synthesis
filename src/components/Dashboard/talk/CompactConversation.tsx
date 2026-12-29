@@ -19,6 +19,7 @@ import { SpendDialog } from "../line/SpendDialog";
 import { useCardHost } from "../useCardHost";
 import { useDashboardData, useOpenTopics } from "../useDashboardData";
 import { useDropTopic } from "./useDropTopic";
+import { useSayIn } from "./useSayIn";
 import { ConversationView } from "./ConversationView";
 import { useConversation } from "./useConversation";
 
@@ -79,6 +80,7 @@ export function CompactConversation({
     },
     [id, discussions],
   );
+  const sayIn = useSayIn(agent, discussions.agents);
   const host = useCardHost({
     conversation,
     data,
@@ -88,7 +90,7 @@ export function CompactConversation({
     onShow,
     onLimit: setLimitAt,
     onDiscuss: quote,
-    onSay: say,
+    onSay: (text, discussionId) => (discussionId === id ? say(text) : void sayIn(discussionId, text)),
     onDecided: useCallback(() => {
       if (id) focusDiscussion(id, "composer");
     }, [id]),

@@ -13,6 +13,7 @@
 .fac-floor__proposed { margin: var(--sp-1) 0 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 
 /* FFL-FR-OWSW: the pause state row. */
+.fac-floor__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); margin: var(--sp-2) 0 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .fac-floor__pause { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--fs-ui-sm); }
 .fac-floor__pause-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
 .fac-floor__pause-word { font-weight: 600; color: var(--warn); }

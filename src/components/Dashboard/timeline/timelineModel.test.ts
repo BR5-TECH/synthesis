@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TimelineDay } from "../../../types/conversation";
-import { dateWords, heightOf, marksOf, rowAt, timelineRows, type TimelineRow } from "./timelineModel";
+import { dateWords, deedsOf, heightOf, marksOf, rowAt, timelineRows, type TimelineRow } from "./timelineModel";
 
 const day = (date: string, marks = 1): TimelineDay => ({
   date,
@@ -53,6 +53,15 @@ describe("the rows that show", () => {
     expect(at("2026-01-01T10:00:00")).toBe("2026-12-10");
     expect(rowAt([], null)).toBeNull();
   });
+
+  const deeds = (title: string, ...words: string[]) =>
+    deedsOf({ ...day(TODAY).marks[0], title, decisions: words.map((w, n) => ({ entryId: `e${n}`, at: `${TODAY}T10:0${n}:00`, words: w, commentId: null })) }).map((d) => d.words);
+  it.each([
+    ["the title is not said again", deeds("Card form", "You gave the go for Card form: 2 items approved", "You merged Card form"), ["You gave the go for it: 2 items approved", "You merged it"]],
+    ["equal neighbours are one line", deeds("Card form", "You discarded the run of Card form", "You discarded the run of Card form", "You merged Card form"), ["You discarded the run of it, 2 times", "You merged it"]],
+    ["one decision about the project is the title", deeds("You resumed new runs", "You resumed new runs"), []],
+    ["a topic with no decision", deedsOf(day(TODAY).marks[0]), []],
+  ])("TLN-FR-MWFH: %s", (_, lines, expected) => expect(lines).toEqual(expected));
 
   it("TLN-FR-MWFH: a day in words, with its year where that is not this one", () => {
     expect([dateWords(TODAY, TODAY), dateWords("2025-11-03", TODAY)]).toEqual(["Saturday 26 December", "Monday 3 November 2025"]);

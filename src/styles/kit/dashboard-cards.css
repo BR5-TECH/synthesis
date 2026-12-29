@@ -25,19 +25,6 @@
 .dash-card__error { margin: 0; padding: 0 14px 10px; font-size: var(--fs-ui-sm); color: var(--danger); }
 .dash-card:has(> .dash-card__error:last-child) .dash-card__body { padding-bottom: 6px; }
 
-.dash-done { border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-canvas); }
-.dash-done__line { display: flex; align-items: baseline; gap: 10px; padding: 9px 14px; }
-.dash-done__open { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; font: inherit; color: var(--fg-1); text-align: left; }
-button.dash-done__open { cursor: pointer; }
-button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); border-radius: 3px; }
-.dash-done__word { flex: none; color: var(--fg-3); }
-.dash-done__word[data-tone="ok"] { color: var(--ok-text); }
-.dash-done__word[data-tone="danger"] { color: var(--danger); }
-.dash-done__text { min-width: 0; overflow-wrap: anywhere; }
-.dash-done__text b { font-weight: 600; }
-.dash-done time { flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
-.dash-done__more { padding: 0 14px 10px; font-size: var(--fs-ui-sm); color: var(--fg-2); }
-
 .dash-edits { margin: 8px -14px 0; padding: 0; list-style: none; }
 .dash-card .dash-card__body:has(.dash-edits) { padding-bottom: 0; }
 .dash-edits button { box-sizing: border-box; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 7px 14px; border: 0; border-top: 1px solid var(--border-1); background: none; font: inherit; color: var(--fg-1); text-align: left; cursor: pointer; }

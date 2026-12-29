@@ -8,14 +8,15 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 
 ## Functional requirements
 ### The card
-1. **DPR-FR-QMTA** A comment that carries a plan proposal renders one card below its body in the Dashboard conversation. The newest comment of a proposal holds the card. An earlier comment of the same proposal shows one line that opens the page.
+1. **DPR-FR-QMTA** A comment that carries a plan proposal renders one card below its body in the Dashboard conversation. The newest comment of a proposal holds the card. An earlier comment of the same proposal shows one quiet line (per `DSH-dashboard.md` DSH-FR-YDRX), whose name opens the page.
 2. **DPR-FR-HWSE** The title names the work: `New feature: <name>`, `New defect: <name>`, `New milestone: <name>`, `New task: <name>`, or `Change of <what>: <name>` where the proposal is about one thing, else `Plan proposal`. Under it stands the value line of the feature, or the first paragraph of its text.
 3. **DPR-FR-ZKRB** The card shows the facts **You decided** and **Touches** where the proposal carries them (per `../core/MPR-map-plan-proposals.md` MPR-FR-XWDC).
 4. **DPR-FR-UVNO** The card lists the parts of the proposal in the order of the work: the tasks of one feature, or the features of a milestone with the count of their tasks. Each row states what it waits for, and `left out`, `changed`, or its result.
 5. **DPR-FR-JXFI** Activating the title or a row opens the page in the side at that part. The complete card is no button.
 6. **DPR-FR-BPCL** While the page of the proposal does not show, the card holds **Read it all** and the acts of the page (DPR-FR-ESGD). While the page shows, one line in their place says that the author decides at the right.
    - *Why:* the same primary action two times on one screen makes the author ask if they differ.
-7. **DPR-FR-OTYM** A card with no row that waits folds to one line: the result in one word, the name, what was approved, added, and started in words, and the time. Activating it opens the page. A proposal with a failed row, or with a task that is not in the plan, keeps its card open and says so.
+7. **DPR-FR-OTYM** A card with no row that waits becomes one quiet line: the result in one word, the name, what was approved, added, and started in words, and the time. The name opens the page. A proposal with a failed row, or with a task that is not in the plan, keeps its card open and says so.
+7. **DPR-FR-ZGNI** The card also shows a proposal of another discussion, where the agent brings its item (per `DCC-decision-cards.md` DCC-FR-QUUO). It then has the fact **From** with the place of the proposal. The reason of **Reject…** goes to the discussion of the proposal, as on its page (DPR-FR-WVMJ).
 
 ### The page
 8. **DPR-FR-VDGK** The page is the kind **proposal** of the side (per `DSD-dashboard-side.md` DSD-FR-CBFB). Its header shows the name of the work and its counts. It has no tab.

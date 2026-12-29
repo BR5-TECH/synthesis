@@ -14,11 +14,16 @@ The home of a project, and the first tab that opens. Its page is one conversatio
 5. **DSH-FR-HRTU** The page holds the project line on top, the timeline at the left edge, the conversation, and the side at the right while it is open. The conversation never changes its side, and it keeps its column when the side opens.
 6. **DSH-FR-GRDL** The conversation uses the messages, the question sets, the attachments, the context indicator, the tail following, and the composer of `DDS-task-discussion.md`. It has no header, no list of threads, and no resolve action.
 6. **DSH-FR-WQTB** While a question set of the agent waits, the composer stays below it, so the author can write about something else, and the set stays. In voice mode, the voice control of `VOM-voice-mode.md` VOM-FR-VGLT stands there in place of the composer, because a spoken message answers the set. It also holds the Voice button of VOM-FR-JBJI, which leaves voice mode and gives the composer back.
-7. **DSH-FR-JIHZ** An answer of the default agent shows its mark and its nickname. No text of the page names a role slot, and none shows what the turn reads.
+7. **DSH-FR-JIHZ** An answer of the default agent shows its mark and its nickname, and not its role. The count of its saved tool calls, such as `9 tools`, stands after the time and opens the tool list under the message (per `CTA-comment-agent-turns.md` CTA-FR-RFQB). No text of the page names a role slot, and none shows what the turn reads.
 7. **DSH-FR-QTTA** While the agent works, the composer says `You can write now. Gerald reads it before the next step.`
 8. **DSH-FR-NSQF** The composer reads `Message` and the nickname of the agent. It holds **Attach** at the left, and the microphone and **Send** at the right, in this order, in one row under the text, and no other control. The voice area of `VOM-voice-mode.md` works in the same field.
 9. **DSH-FR-ODRO** A selection in the side (per `DSD-dashboard-side.md`) stands in the composer as a **subject chip** with its name, which the author can remove. The next message carries it as its selection or its quote, and shows its name above its text.
-10. **DSH-FR-SFTB** Between the messages, the conversation shows each entry of `"list decisions (from, to)"` that was not made on a card of this conversation as one quiet line at its time, such as `You merged Card vault`. The name in it opens its place.
+10. **DSH-FR-SFTB** Between two messages, the conversation shows the entries of `"list decisions (from, to)"` as one **decision row**. An entry whose card a comment of this conversation holds is not in it, because that card shows it (per `DCC-decision-cards.md` DCC-FR-PBFN). A row of a dream does not divide a decision row.
+10. **DSH-FR-QWVA** A decision row with several entries is one closed line: a chevron, `15 decisions on 3 topics`, and the times of the first and the last one. Where all of them have one group, it reads the count and the title of the group. The complete line is one button.
+10. **DSH-FR-HKZM** Activating the line shows its entries in place, divided by their **group** (per `../core/CTL-conversation-timeline.md` CTL-FR-GRPW), in the order of the first entry of each. The title of a group opens its work. Under it stands one line for each entry with its time and its words. Equal neighbours are one line with their count, such as `4 runs discarded`.
+10. **DSH-FR-BNTE** A decision row with one entry shows the words of the entry and its time, and no chevron. The name in it opens its place.
+10. **DSH-FR-YDRX** Each row that is no message and no open card is a **quiet row**: small text in `--fg-3`, with no border and no ground. The space between two quiet rows is smaller than the space between two messages.
+    - *Why:* the talk and the open decisions must have the most weight on the page.
 10. **DSH-FR-IMDF** Each dream that changed something (per `MMU-memory-ui.md` MMU-FR-EFSO) stands between the messages at the time when it ended.
 11. **DSH-FR-GTYY** A comment that starts an event turn (per `../core/MNT-maintainer.md` MNT-FR-RXLH) shows as one quiet line with its text, and not as a message of a person.
 12. **DSH-FR-CBGK** A thin line with the date in words stands between two messages of different days.
@@ -100,7 +105,7 @@ While talking, with the side open:
 │        └─────────────────────────────────────────┘ │                     │
 └────────────────────────────────────────────────────┴─────────────────────┘
 ```
-- Layout notes: the whole page has one ground, `--bg-canvas`, and one uniform white space. No border stands between the timeline and the conversation. The side has one 1px `--border-1` line at its leading edge. Plain talk has no box: a message of the author has the 2px accent rule at its leading edge, an answer has none, and only cards have a border.
+- Layout notes: the whole page has one ground, `--bg-canvas`, and one uniform white space. No border stands between the timeline and the conversation. The side has one 1px `--border-1` line at its leading edge. Plain talk has no box: a message of the author has the 2px accent rule at its leading edge, an answer has none, and only an open card has a border.
 
 ## UI contract boundary
 - **Owned by the UI**: the layout, the cut with its kept state, the choice of the rows of the changes, the first text, the subject chip, the parts that are read, focus, and the scroll position.

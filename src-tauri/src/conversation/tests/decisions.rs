@@ -174,4 +174,8 @@ fn a_decision_names_the_person_who_made_it() {
         let entry = decide(&w, DecisionKind::Approve, "You approved T1", Place::default());
         assert_eq!(entry.by.as_ref().map(|by| by.id.as_str()), id, "{name}");
     }
+    // ACI-FR-KLEG: no record of the log says who it was.
+    let logs = crate::logging::BUFFER.query(&Default::default(), None, 5_000).unwrap().records;
+    assert!(logs.iter().any(|record| record.message == "decision of the author recorded"));
+    assert!(!serde_json::to_string(&logs).unwrap().contains("github.com/7"));
 }

@@ -34,8 +34,16 @@ const entry = (id: string, over: Partial<MemoryEntry> = {}): RecalledEntry => ({
     updatedAt: "2026-12-20T10:00:00Z",
     confirmedAt: "2026-12-20T10:00:00Z",
     usedAt: "2026-12-20T10:00:00Z",
+    tags: [],
+    checkAt: null,
+    people: [],
+    writer: null,
+    checks: [],
+    imported: null,
     ...over,
   },
+  trust: "none",
+  checkDue: false,
   needsCheck: [],
 });
 
@@ -156,12 +164,14 @@ describe("the memory sections", () => {
     expect(lastCall("save_agent_memory_entry")).toEqual({
       owner: MEMORY_OWNER, scope: "project",
       id: null,
-      draft: { kind: "decision", title: "Key", body: "It is secret", expiresAt: null },
+      draft: { kind: "decision", title: "Key", body: "It is secret", expiresAt: null, tags: [], checkAt: null },
     });
   });
 
   it("MMU-FR-NIAJ: an entry is edited in place and pinned", async () => {
-    stored = [entry("a")];
+    // What the form does not show stays as it is.
+    const kept = { tags: ["export"], checkAt: "2027-01-31T00:00:00Z" };
+    stored = [entry("a", kept)];
     openProject();
     await userEvent.click(await screen.findByRole("button", { name: "Pin Title a" }));
     await waitFor(() =>
@@ -176,7 +186,7 @@ describe("the memory sections", () => {
         {
           owner: MEMORY_OWNER, scope: "project",
           id: "a",
-          draft: { kind: "decision", title: "Title a", body: "Body a more", expiresAt: null },
+          draft: { kind: "decision", title: "Title a", body: "Body a more", expiresAt: null, ...kept },
         },
       ]),
     );

@@ -4,6 +4,7 @@
  * (`CTL-conversation-timeline.md`).
  */
 import type { Comment, Discussion } from "./comments";
+import type { Actor } from "./memory";
 
 /** TPL-FR-FOUI. */
 export type TopicState = "open" | "decided" | "no_decision" | "dropped";
@@ -61,6 +62,8 @@ export interface DecisionEntry {
   subject: DecisionSubject;
   /** CTL-FR-WDIJ: one line, made by the core. */
   words: string;
+  /** Who decided. An entry of an earlier build has nobody. */
+  by?: Actor | null;
   inboxId?: string | null;
   discussionId?: string | null;
   commentId?: string | null;

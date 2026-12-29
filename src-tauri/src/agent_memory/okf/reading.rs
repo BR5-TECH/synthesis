@@ -82,7 +82,7 @@ fn name_of(path: &str) -> String {
 }
 
 /// OKF-FR-LMYH: an empty value is no value.
-fn text<'a>(map: &'a Mapping, key: impl Into<Value>) -> Option<&'a str> {
+fn text(map: &Mapping, key: impl Into<Value>) -> Option<&str> {
     map.get(key.into())?.as_str().map(str::trim).filter(|text| !text.is_empty())
 }
 

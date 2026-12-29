@@ -176,7 +176,8 @@ fn a_file_with_no_writers_gets_them_from_its_events() {
     let own = me();
     conn.execute("UPDATE default_owner SET identity = ?1", [own.as_str()]).unwrap();
     // The entry, the causes of its events, its confirmation, the writer, and its checks.
-    let rows: [(&str, &[&str], &str, Option<&str>, usize); 5] = [
+    type Row<'a> = (&'a str, &'a [&'a str], &'a str, Option<&'a str>, usize);
+    let rows: [Row; 5] = [
         ("no-event", &[], made, Some("Gerald"), 0),
         ("agent", &["agent"], later, Some("Gerald"), 1),
         ("author", &["agent", "author"], made, None, 0),

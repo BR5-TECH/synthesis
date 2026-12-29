@@ -98,7 +98,9 @@ fn from_zip(bytes: Vec<u8>) -> Result<Files, BundleError> {
     for at in 0..archive.len() {
         let mut entry = archive.by_index(at).map_err(|_| BundleError::Unreadable)?;
         let path = safe_path(&entry.name().map_err(|_| BundleError::Unreadable)?)?;
-        if entry.is_dir() || entry.is_symlink() || !is_wanted(&path) {
+        // A folder ends with `/`, so it is no wanted file. The content of a link is a path.
+        let is_link = entry.unix_mode().is_some_and(|mode| mode & 0o170_000 == 0o120_000);
+        if is_link || !is_wanted(&path) {
             continue;
         }
         let mut bytes = Vec::new();

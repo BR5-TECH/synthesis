@@ -127,6 +127,8 @@ function EntryForm({
     title: entry?.title ?? "",
     body: entry?.body ?? "",
     expiresAt: entry?.expiresAt?.slice(0, 10) ?? null,
+    tags: entry?.tags ?? [],
+    checkAt: entry?.checkAt ?? null,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

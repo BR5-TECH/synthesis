@@ -276,6 +276,19 @@ fn each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill() {
     assert_eq!(named, used.into_iter().collect::<Vec<_>>());
 }
 
+/// DRM-FR-IUSB: a dream keeps each entry checkable.
+#[test]
+fn the_prompt_of_a_dream_asks_for_sources_and_dates() {
+    let dream = crate::agent_conversations::dreaming::DREAM_PROMPT_TEMPLATE;
+    for needle in [
+        "Name the source of a fact in `sources`",
+        "Give `check_at` only where the material gives a date",
+        "Confirm an entry only after you looked at that",
+    ] {
+        assert!(dream.contains(needle), "{needle}");
+    }
+}
+
 /// CVL-FR-YXLR, LWK-FR-AXAM: the part for an agent with a memory.
 #[test]
 fn the_memory_part_says_what_memory_is_worth() {

@@ -7,6 +7,9 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listenProject } from "../projectEvents";
 import type {
   AgentDream,
+  ImportConcept,
+  ImportPreview,
+  ImportResult,
   MemoryChanged,
   MemoryDraft,
   MemoryEntry,
@@ -72,6 +75,54 @@ export const saveAgentMemoryEntry = async (
 export const pinAgentMemoryEntry = async (scope: MemoryScope, id: string, pinned: boolean) =>
   invoke<MemoryEntry>("pin_agent_memory_entry", { owner: await memoryOwner(), scope, id, pinned });
 
+/** MEM-FR-UNID: the person read the entry, and it is true. */
+export const confirmAgentMemoryEntry = async (scope: MemoryScope, id: string) =>
+  invoke<MemoryEntry>("confirm_agent_memory_entry", { owner: await memoryOwner(), scope, id });
+
+/** OKF-FR-VLFU. */
+export const exportAgentMemory = async (
+  scope: MemoryScope,
+  includeInactive: boolean,
+  destination: string,
+) =>
+  invoke<{ path: string; count: number }>("export_agent_memory", {
+    owner: await memoryOwner(),
+    scope,
+    includeInactive,
+    destination,
+  });
+
+/** OKF-FR-QFAG: it changes nothing. */
+export const previewAgentMemoryImport = async (scope: MemoryScope, path: string) =>
+  invoke<ImportPreview>("preview_agent_memory_import", {
+    owner: await memoryOwner(),
+    scope,
+    path,
+  });
+
+/** OKF-FR-FKNG: each concept goes back with the outcome that the person saw. */
+export const importAgentMemory = async (
+  scope: MemoryScope,
+  path: string,
+  digest: string,
+  selected: Pick<ImportConcept, "path" | "outcome">[],
+) =>
+  invoke<ImportResult>("import_agent_memory", {
+    owner: await memoryOwner(),
+    scope,
+    path,
+    digest,
+    selected: selected.map(({ path, outcome }) => ({ path, outcome })),
+  });
+
+/** OKF-FR-MZKB. */
+export const undoAgentMemoryImport = async (scope: MemoryScope, importId: string) =>
+  invoke<{ undone: number; stayed: number }>("undo_agent_memory_import", {
+    owner: await memoryOwner(),
+    scope,
+    importId,
+  });
+
 /** MMU-FR-TMNT: the agent uses the entry no more. It stays with the forgotten ones. */
 export const retireAgentMemoryEntry = async (scope: MemoryScope, id: string) =>
   invoke<MemoryEntry>("retire_agent_memory_entry", { owner: await memoryOwner(), scope, id });
@@ -112,6 +163,13 @@ const REASONS: Record<string, string> = {
   memory_unavailable: "The memory file can not be read. The Logs panel says why.",
   undo_not_possible: "This can not be undone any more, because the entry changed later.",
   no_project_open: "No project is open.",
+  bundle_unreadable: "This is no file or folder that can be imported.",
+  bundle_empty: "There is no entry in it.",
+  bundle_unsafe: "A path in this file goes out of it, so nothing was read.",
+  bundle_too_large: "It is too large. A file can hold 1,000 entries and 32 MB.",
+  bundle_changed: "The file changed after you looked at it. Open it again.",
+  invalid_destination: "Choose a place for the file.",
+  write_failed: "The file can not be written there.",
 };
 
 /** The refusals of MEM, as the author reads them. */

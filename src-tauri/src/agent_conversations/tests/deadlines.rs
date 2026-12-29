@@ -537,19 +537,16 @@ fn an_input_carrying_a_picture_splits_at_the_same_boundary() {
     ];
     let wire = openrouter_request_over("cache-multimodal-test-model", material, true);
     let parts = wire_input_parts(&wire);
-    assert_eq!(parts.len(), 2, "the head and the tail: {parts:?}");
-    assert_eq!(parts[0].1.as_deref(), Some("ephemeral"), "the head carries the mark",);
-    assert_eq!(parts[1].1.as_deref(), Some("ephemeral"), "and so does the durable part");
-    assert!(
-        parts[0].0.contains("Before.") && parts[0].0.contains("After."),
-        "the head is the material, prose either side of its picture: {:?}",
-        parts[0].0,
-    );
-    assert!(
-        !parts[0].0.contains("What was said."),
-        "the head stops before what the conversation grows",
-    );
-    assert!(parts[1].0.contains("What was said."), "and the tail carries it: {:?}", parts[1].0,);
+    // The picture is a part of its own, with no text, between the two texts.
+    let texts: Vec<&str> = parts.iter().map(|part| part.0.as_str()).collect();
+    assert_eq!(texts.len(), 4, "{parts:?}");
+    assert!(texts[0].contains("Before.") && texts[1].is_empty(), "{parts:?}");
+    assert!(texts[2].starts_with("After.") && texts[2].ends_with("</artifact>"), "{parts:?}");
+    assert!(texts[3].contains("What was said."), "{parts:?}");
+    // The marks stand at the end of the head and of the durable part alone.
+    let marked: Vec<bool> = parts.iter().map(|part| part.1.is_some()).collect();
+    assert_eq!(marked, [false, false, true, true], "{parts:?}");
+    assert!(wire.to_string().contains("\"image_url\""), "the picture reaches the provider");
 }
 
 #[test]
@@ -563,7 +560,10 @@ fn a_head_of_prose_splits_the_same_when_a_later_section_carries_a_picture() {
     material[1].parts = vec![InputPart::Text("What was said.\n".into()), image_part("b")];
     let wire = openrouter_request_over("cache-late-picture-test-model", material, true);
     let parts = wire_input_parts(&wire);
-    assert_eq!(parts.len(), 2, "the head is still split off: {parts:?}");
+    // The head, the prose before the picture, the picture, and the end of the section.
+    assert_eq!(parts.len(), 4, "the head is still split off: {parts:?}");
+    assert!(parts[1].0.contains("What was said.") && parts[1].1.is_none(), "{parts:?}");
+    assert_eq!(parts[3].1.as_deref(), Some("ephemeral"), "{parts:?}");
     assert_eq!(parts[0].1.as_deref(), Some("ephemeral"));
     assert!(parts[0].0.contains("The material."));
     assert!(!parts[0].0.contains("What was said."));

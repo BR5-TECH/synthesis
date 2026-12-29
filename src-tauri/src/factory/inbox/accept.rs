@@ -89,6 +89,10 @@ where
             .map(|_| ())
             .map_err(|e| FactoryError::passed_on(&e))
         }
+        // DIB-FR-NPYY: the work of the proposal is over.
+        InboxKind::Go if answer == RecommendedAnswer::Dismiss => {
+            super::reject::reject_work(app, buffer, effects, item, None, &mut Default::default())
+        }
         // DIB-FR-DWWK: each other kind needs a decision of its own.
         _ => Err(not_recommended()),
     }

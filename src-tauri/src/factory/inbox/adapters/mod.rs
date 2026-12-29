@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use super::model::{
     ConflictEntry, GoEntry, InboxInputs, InboxKind, ProposalRef, Recommendation, RecommendedAnswer,
-    RequestEntry, WaitingConflicts,
+    Rejected, Rejection, RequestEntry, WaitingConflicts,
 };
 use crate::factory::intake::model::WaitingRequest;
 use crate::factory::merge_rule::model::MergeState;
@@ -118,6 +118,7 @@ pub struct InboundItem {
     pub go: Option<GoEntry>,
     pub merge: Option<MergeState>,
     pub recommendation: Option<Recommendation>,
+    pub reject: Option<Rejection>,
 }
 
 impl InboundItem {
@@ -145,6 +146,7 @@ impl InboundItem {
             go: None,
             merge: None,
             recommendation: None,
+            reject: None,
         }
     }
 }
@@ -173,6 +175,16 @@ fn recommend(answer: RecommendedAnswer, reason: &str, about: &str) -> Option<Rec
 /// DIB-FR-ZAAZ: `accept`, because an agent proposes the item.
 fn accept(reason: &str, about: &str) -> Option<Recommendation> {
     recommend(RecommendedAnswer::Accept, reason, about)
+}
+
+/// DIB-FR-XORQ: a rejection that does `of`. `about` is what the author decides on.
+fn reject(of: Rejected, about: &str) -> Option<Rejection> {
+    let (archives, shelves) = match &of {
+        Rejected::Work { archive, shelve } => (archive.len(), shelve.len()),
+        Rejected::Proposal | Rejected::Rows(_) => (0, 0),
+    };
+    let basis = crate::fs::sha256_bytes(format!("{of:?}\n{about}").as_bytes());
+    Some(Rejection { archives, shelves, basis, of })
 }
 
 /// The name of a plan item, or an empty text.

@@ -18,6 +18,8 @@ use crate::logging::{log_info, log_warn, Domain, BUFFER};
 const LOG: &str = "decisions.jsonl";
 /// CTL-FR-WDIJ: the longest answer in the words of an entry.
 pub const MAX_ANSWER_CHARS: usize = 120;
+/// CTL-FR-YLZL: the longest reason of an entry.
+const MAX_REASON_CHARS: usize = 1_000;
 
 /// CTL-FR-JIAA.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +121,9 @@ pub struct DecisionEntry {
     pub outcome: DecisionOutcome,
     pub subject: DecisionSubject,
     pub words: String,
+    /// CTL-FR-YLZL: why the author refused, in their own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// CTL-FR-TTEN: who decided. An entry of an earlier build has nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<Actor>,
@@ -138,19 +143,25 @@ pub struct DecisionEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionContext {
-    pub discussion_id: String,
+    #[serde(default)]
+    pub discussion_id: Option<String>,
     #[serde(default)]
     pub comment_id: Option<String>,
     #[serde(default)]
     pub inbox_id: Option<String>,
+    /// CTL-FR-YLZL.
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
-/// Where the author decided. Empty for a decision on another surface.
+/// Where the author decided, and why. Empty for a decision on another surface.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Place {
     pub discussion_id: Option<String>,
     pub comment_id: Option<String>,
     pub inbox_id: Option<String>,
+    /// CTL-FR-YLZL: the reason of a refusal. Another decision keeps none.
+    pub reason: Option<String>,
 }
 
 impl Place {
@@ -163,7 +174,7 @@ impl Place {
         Place {
             discussion_id: Some(discussion_id.to_string()),
             comment_id: Some(comment_id.to_string()),
-            inbox_id: None,
+            ..Place::default()
         }
     }
 }
@@ -171,9 +182,10 @@ impl Place {
 impl From<Option<DecisionContext>> for Place {
     fn from(context: Option<DecisionContext>) -> Self {
         context.map_or_else(Place::default, |c| Place {
-            discussion_id: Some(c.discussion_id),
+            discussion_id: c.discussion_id,
             comment_id: c.comment_id,
             inbox_id: c.inbox_id,
+            reason: c.reason,
         })
     }
 }
@@ -230,6 +242,21 @@ pub fn answer_words(answers: &[&str]) -> String {
 /// `1 edit`, `4 edits`.
 pub fn counted(count: usize, one: &str) -> String {
     format!("{count} {one}{}", if count == 1 { "" } else { "s" })
+}
+
+/// CTL-FR-YLZL: the reason that an entry keeps.
+fn reason_of(outcome: DecisionOutcome, given: Option<&str>) -> Option<String> {
+    let text = given.map(str::trim).filter(|text| !text.is_empty())?;
+    let refused = outcome == DecisionOutcome::Refused;
+    refused.then(|| text.chars().take(MAX_REASON_CHARS).collect())
+}
+
+impl DecisionEntry {
+    /// The reason as one line, for a text that an agent reads.
+    pub fn reason_line(&self) -> Option<String> {
+        let reason = self.reason.as_ref()?;
+        Some(reason.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
 }
 
 /// CTL-FR-YFYC: each entry, the oldest first. A line that can not be read is
@@ -331,6 +358,7 @@ fn write_entry<R: Runtime>(
         outcome,
         subject,
         words,
+        reason: reason_of(outcome, place.reason.as_deref()),
         by: crate::actors::present_person(app),
         inbox_id: place.inbox_id,
         discussion_id: place.discussion_id,
@@ -396,4 +424,26 @@ fn settle_topic<R: Runtime>(
     });
     notices::pay(app, &discussion.id);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // CTL-FR-YLZL.
+    #[test]
+    fn an_entry_keeps_the_reason_of_a_refusal_alone() {
+        use DecisionOutcome::{Done, Refused, Undone};
+        let (long, cut) = ("é".repeat(1_200), "é".repeat(MAX_REASON_CHARS));
+        for (name, outcome, given, kept) in [
+            ("space around it", Refused, Some("  Done\nalready. "), Some("Done\nalready.")),
+            ("only space", Refused, Some(" \n "), None),
+            ("none", Refused, None, None),
+            ("too long", Refused, Some(long.as_str()), Some(cut.as_str())),
+            ("done", Done, Some("Good."), None),
+            ("undone", Undone, Some("Good."), None),
+        ] {
+            assert_eq!(reason_of(outcome, given).as_deref(), kept, "{name}");
+        }
+    }
 }

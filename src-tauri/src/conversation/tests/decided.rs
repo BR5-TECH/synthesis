@@ -194,6 +194,7 @@ fn a_decision_on_a_card_of_the_agent_asks_for_one_answer() {
         outcome,
         subject: crate::conversation::DecisionSubject::project(),
         words: "You merged Card vault".into(),
+        reason: None,
         by: None,
         inbox_id: inbox.map(str::to_string),
         discussion_id: Some(w.id.clone()),
@@ -239,6 +240,7 @@ fn the_record_of_a_decision_asks_for_the_answer() {
             discussion_id: Some(w.id.clone()),
             comment_id: comment.map(str::to_string),
             inbox_id: Some("merge:r1".into()),
+            reason: None,
         };
         let words = "You merged Card vault";
         let decided = Decided::new(DecisionKind::Merge, DecisionSubject::project(), words, place);

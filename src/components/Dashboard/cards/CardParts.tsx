@@ -177,6 +177,7 @@ export function DecidedCard({ entry, onOpen }: { entry: DecisionEntry; onOpen?: 
           {answer && `: ${answer}`}
         </>
       )}
+      {entry.reason && `: ${entry.reason}`}
     </QuietLine>
   );
 }

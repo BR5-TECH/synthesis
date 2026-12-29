@@ -15,9 +15,10 @@ import { requestTabView } from "../../../state/factoryTabRequests";
 import { factoryTabId, runEntryRequestId } from "../../../state/factoryTabs";
 import { followUpEntryId } from "../../../state/graduation/runEntries";
 import type { FactoryState, GoPreview, GraduationRun, InboxItem, Spend, SpendScope } from "../../../types";
-import type { DecisionContext } from "../../../types/conversation";
+import { withReason, type DecisionContext } from "../../../types/conversation";
 import { useCountdownClock } from "../../../hooks/useCountdownClock";
 import { OverflowMenu } from "../../OverflowMenu";
+import { RejectReason } from "../../RejectReason";
 import { RunEscalationForm } from "../../GraduationRuns/escalation";
 import { afterDiscard, failureHeadline, waitersOf } from "../../Factory/tabs/frtModel";
 import { goFeatures, goRows, goStarts, seenOf, summaryLine } from "../../Factory/tabs/goModel";
@@ -26,7 +27,7 @@ import { mergeReasonWords, mergeRefusalWords } from "../../Factory/tabs/mgdModel
 import { SendBackForm } from "../../Factory/tabs/SendBackForm";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { spendAmount } from "../../Factory/factoryModel";
-import { agentWaitsFact } from "../side/waitsModel";
+import { agentWaitsFact, rejectWords } from "../side/waitsModel";
 import { ClosedLine, OpenCard, QuietLine, type Fact } from "./CardParts";
 import { FollowUpActs, startWords } from "../proposal/FollowUpActs";
 import { useFollowUp } from "../proposal/useFollowUp";
@@ -242,6 +243,7 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
   const spend = useFactoryLoad("card_go_spend", loadSpend, { enabled: milestone !== null, key: milestone ?? "", events: ["factory"] });
   const capacity = useFactoryLoad("card_capacity", api.getGraduationCapacity, { enabled: true, events: ["factory"] });
   const { busy, error, decide } = useDecision(onDecided);
+  const [rejecting, setRejecting] = useState(false);
   const now = preview.data;
   const features = useMemo(() => (now ? goFeatures(now, plan) : new Set<string>()), [now, plan]);
   if (!scope || !now) return <Reading title={`Go: ${item.title}?`} error={preview.error} onRetry={preview.refresh} onClose={onClose} />;
@@ -269,23 +271,38 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
       error={error}
       onClose={onClose}
       testId="card-go"
-      note={choose ? "Look at each row in the window" : "New items still need your approval"}
+      note={rejecting ? undefined : choose ? "Look at each row in the window" : "New items still need your approval"}
       actions={
-        <>
-          {!choose && (
-            <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("go", give)}>
-              {busy ? "Working…" : "Go"}
+        // DCC-FR-SEEQ.
+        rejecting && item.reject ? (
+          <RejectReason
+            effect={rejectWords(item)}
+            busy={busy}
+            onReject={(reason) => void decide("reject", () => api.rejectInboxItem(item.id, item.reject?.basis ?? "", withReason(at, reason)))}
+            onCancel={() => setRejecting(false)}
+          />
+        ) : (
+          <>
+            {!choose && (
+              <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => void decide("go", give)}>
+                {busy ? "Working…" : "Go"}
+              </button>
+            )}
+            <button
+              type="button"
+              className={choose ? "btn btn--primary btn--sm" : "btn btn--ghost btn--sm"}
+              disabled={busy}
+              onClick={() => openGo({ scope, name: item.title })}
+            >
+              Choose…
             </button>
-          )}
-          <button
-            type="button"
-            className={choose ? "btn btn--primary btn--sm" : "btn btn--ghost btn--sm"}
-            disabled={busy}
-            onClick={() => openGo({ scope, name: item.title })}
-          >
-            Choose…
-          </button>
-        </>
+            {item.reject && (
+              <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setRejecting(true)}>
+                Reject…
+              </button>
+            )}
+          </>
+        )
       }
     >
       <p className="dash-card__text">

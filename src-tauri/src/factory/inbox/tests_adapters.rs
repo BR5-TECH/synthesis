@@ -453,16 +453,16 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
 fn the_plan_proposals_read_tells_a_fault_from_an_empty_source() {
     let h = crate::delivery::github::tests::fake::Harness::new();
     let root = h.root();
-    assert_eq!(super::reads::proposals_in(&root, None), Ok(Vec::new()));
+    assert_eq!(super::reads::proposals_in(&root, None, &|_| None), Ok(Vec::new()));
     let dir = crate::comments::map_proposals_dir(&root).unwrap();
     let rel = dir.strip_prefix(root.path()).unwrap().to_string_lossy().into_owned();
     h.make_dir(&rel);
     h.write(&format!("{rel}/bad.json"), "{");
-    assert_eq!(super::reads::proposals_in(&root, None), Ok(Vec::new()));
+    assert_eq!(super::reads::proposals_in(&root, None, &|_| None), Ok(Vec::new()));
     let h = crate::delivery::github::tests::fake::Harness::new();
     let root = h.root();
     let dir = crate::comments::map_proposals_dir(&root).unwrap();
     let rel = dir.strip_prefix(root.path()).unwrap().to_string_lossy().into_owned();
     h.write(&rel, "not a folder");
-    assert_eq!(super::reads::proposals_in(&root, None), Err("not_a_directory"));
+    assert_eq!(super::reads::proposals_in(&root, None, &|_| None), Err("not_a_directory"));
 }

@@ -314,6 +314,10 @@ fn a_dream_goes_over_what_is_new_one_time() {
     let decided = Decided::new(DecisionKind::Answer, DecisionSubject::project(), words, place);
     decisions::record_author_decision(w.h.app.handle(), decided).unwrap();
     let decision = decisions::read(&w.h.root()).pop().unwrap().id;
+    // DRM-FR-NJGD.
+    let why = Place { reason: Some("We have\nit already.".into()), ..Place::default() };
+    let refused = Decided::new(DecisionKind::Plan, DecisionSubject::project(), "You said no", why);
+    decisions::record_author_decision(w.h.app.handle(), refused.refused_if(true)).unwrap();
     let home = crate::factory::orchestrator::store::home(w.h.app.handle()).unwrap();
     crate::factory::maintainer::update(&home, |state| {
         state.actions.push(helped());
@@ -383,6 +387,7 @@ fn a_dream_goes_over_what_is_new_one_time() {
         &format!("- decision {decision}, by Me, "),
         "- outcome ma-1",
         words,
+        "You said no. The author said why: \"We have it already.\"",
     ] {
         assert!(all.contains(part), "{part}: {all}");
     }

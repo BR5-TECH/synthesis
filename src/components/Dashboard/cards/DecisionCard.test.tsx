@@ -326,6 +326,20 @@ describe("the card of a Go", () => {
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
   });
 
+  it("DCC-FR-SEEQ: Reject asks why on the card, and sends the reason with the place of the card", async () => {
+    backend.answers.preview_factory_go = preview();
+    backend.answers.reject_inbox_item = null;
+    show({ ...go, reject: { archives: 1, shelves: 0, basis: "b1" } });
+    await screen.findByTestId("card-go");
+    await press("Reject…");
+    expect(screen.getByTestId("reject-form")).toHaveTextContent("This archives 1 task.");
+    expect(screen.queryByRole("button", { name: "Go" })).toBeNull();
+    await press("Already done");
+    await press("Reject");
+    expect(backend.calls("reject_inbox_item")).toEqual([{ id: "i5", basis: "b1", decidedAt: { ...DECIDED_AT, inboxId: "i5", reason: "Already done." } }]);
+    await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
+  });
+
   it("DCC-FR-QUUO, DCC-FR-OGOR, DCC-FR-UOJW: a package of another discussion has the card of its proposal, which names who asked for the work", async () => {
     const scope = { kind: "package" as const, discussionId: "rq-1", proposalId: "p1", rowKey: "f", edits: [] };
     backend.answers.list_map_plan_proposals = [proposal([createRow("f", "Alerts come twice", {}, { body: "One alert." })], { id: "p1", discussionId: "rq-1" })];
@@ -424,6 +438,9 @@ describe("a card that waits for nobody", () => {
     cleanup();
     decided({ ...entry, kind: "answer", words: "You answered: 60 days" });
     expect(screen.getByTestId("decided-card")).toHaveTextContent("Answered Tokenize: 60 days");
+    cleanup();
+    decided({ ...entry, kind: "go", outcome: "refused", words: "You rejected work of Tokenize", reason: "Already done." });
+    expect(screen.getByTestId("decided-card")).toHaveTextContent("Rejected Tokenize: Already done.");
   });
 
   const loose = inboxItem("i", "go", { title: "Node version", proposalRef: { kind: "plan", id: "p1", discussionId: "other" } });

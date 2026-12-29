@@ -182,7 +182,8 @@ describe("the conversation", () => {
       return backend.state;
     };
     renderPage();
-    await press("Reject", await screen.findByTestId("queue-proposal-qp1"));
+    await press("Reject…", await screen.findByTestId("queue-proposal-qp1"));
+    await press("Reject", screen.getByTestId("queue-proposal-qp1"));
     await waitFor(() => expect(backend.calls("decide_queue_proposal")).toMatchObject([{ proposalId: "qp1", decidedAt: { discussionId: THREAD_ID, commentId: comment } }]));
     backend.emit("conversation-timeline-changed");
     expect(await screen.findByTestId("decided-card")).toBeInTheDocument();
@@ -650,7 +651,7 @@ describe("the side", () => {
     const card = await screen.findByTestId("proposal-card");
     expect(card).toHaveTextContent("FromThe discussion of HLD.md");
     expect(within(card).getByRole("button", { name: "Read it all" })).toBeEnabled();
-    backend.answers.reject_map_plan_row = () => {
+    backend.answers.reject_map_plan_rows = () => {
       const rejected = { ...held, rows: [{ ...(row as object), state: "rejected" }] };
       backend.answers.list_map_plan_proposals = [rejected];
       return rejected;
@@ -659,7 +660,7 @@ describe("the side", () => {
     await userEvent.click(await within(card).findByRole("button", { name: "Reject…" }));
     await userEvent.type(within(card).getByRole("textbox"), "It exists.");
     await press("Reject", card);
-    await waitFor(() => expect(backend.calls("reject_map_plan_row")).toMatchObject([{ discussionId: "other", proposalId: "pp-2", rowKey: "t" }]));
+    await waitFor(() => expect(backend.calls("reject_map_plan_rows")).toMatchObject([{ discussionId: "other", proposalId: "pp-2", rowKeys: ["t"] }]));
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: "other", body: "@Gerald It exists." }]));
     const decided = await screen.findByTestId("proposal-card-decided");
     expect(decided).toHaveTextContent("Rejected Task coverage check");

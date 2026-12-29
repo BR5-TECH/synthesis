@@ -86,6 +86,12 @@ impl<R: Runtime> Author<'_, R> {
         record_author_decision(self.app, Decided::new(kind, subject, words, self.place.clone()));
     }
 
+    /// A decision against what an agent proposed, or against work of the plan.
+    pub(super) fn record_refused(&self, kind: Kind, subject: DecisionSubject, words: String) {
+        let decided = Decided::new(kind, subject, words, self.place.clone()).refused_if(true);
+        record_author_decision(self.app, decided);
+    }
+
     fn state(&self) -> Option<StateFile> {
         home(self.app).and_then(|home| load(&home)).ok()
     }
@@ -504,6 +510,11 @@ where
             // The acceptance of the edits writes its own entry, because one that
             // stopped in the middle is refused here and still accepted some.
             InboxKind::HldHunk => return,
+            // DIB-FR-LQZG.
+            InboxKind::Go => {
+                let done = super::inbox::reject::Done::all_of(item);
+                return self.record_work_rejected(item, &done, place);
+            }
             InboxKind::FollowUp => {
                 let run_id = item.run_id.as_deref().unwrap_or_default();
                 let of = (run_id, reference.id.as_str());

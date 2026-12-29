@@ -252,6 +252,13 @@ fn an_item_carries_only_the_contract_fields() {
             _ if item.recommendation.is_some() => expected.push("recommendation"),
             _ => {}
         }
+        // DIB-FR-XORQ.
+        use InboxKind::{FocusProposal, FollowUp, Go, HldHunk, QueueProposal};
+        if matches!(item.kind, Go | HldHunk | QueueProposal | FocusProposal | FollowUp) {
+            expected.push("reject");
+            let reject = wire["reject"].as_object().unwrap();
+            assert!(reject.keys().eq(["archives", "shelves", "basis"]), "{reject:?}");
+        }
         expected.sort_unstable();
         let mut keys: Vec<&str> = wire.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();

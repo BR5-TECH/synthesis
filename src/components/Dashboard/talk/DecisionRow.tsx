@@ -24,6 +24,7 @@ function OneDecision({ entry, time, onOpen }: { entry: DecisionEntry; time: stri
           {words.slice(at + subject.name.length)}
         </>
       )}
+      {entry.reason && `: ${entry.reason}`}
     </QuietLine>
   );
 }

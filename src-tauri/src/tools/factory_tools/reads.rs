@@ -168,7 +168,10 @@ fn read_inbox<R: Runtime>(
 ) -> Result<InboxOutput, FactoryToolRefusal> {
     crate::factory::settings::project_root(app).map_err(|_| FactoryToolRefusal::no_project())?;
     crate::factory::inbox::ops::list_impl(app, &BUFFER, &LiveEffects)
-        .map(|items| InboxOutput { items })
+        // Only the author rejects an item (DIB-FR-GBVX), so the agent reads nothing of it.
+        .map(|items| InboxOutput {
+            items: items.into_iter().map(|i| InboxItem { reject: None, ..i }).collect(),
+        })
         .map_err(|e| FactoryToolRefusal::failed(&e))
 }
 

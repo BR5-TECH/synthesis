@@ -259,8 +259,10 @@ fn of_decisions(
         let outcome = serde_json::to_value(d.outcome).unwrap_or_default();
         // DRM-FR-MIRN.
         let by = d.by.clone().map(|by| by.shown_as(present.as_ref()).name);
+        // DRM-FR-NJGD.
+        let reason = d.reason_line().map(|why| format!(". The author said why: \"{why}\""));
         format!(
-            "- decision {}, by {}, {}, {}, about {}: {}{}",
+            "- decision {}, by {}, {}, {}, about {}: {}{}{}",
             d.id,
             by.as_deref().unwrap_or("a person who is not recorded"),
             d.at,
@@ -268,6 +270,7 @@ fn of_decisions(
             d.subject.name,
             d.words,
             place.unwrap_or_default(),
+            reason.unwrap_or_default(),
         )
     };
     let mut lines = Vec::new();

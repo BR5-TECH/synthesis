@@ -19,7 +19,7 @@ import Shot from "../../../components/Shot.astro";
 
 </Steps>
 
-In the list, <kbd>J</kbd> and <kbd>K</kbd> move between the rows, and <kbd>A</kbd> opens one.
+In the list, <kbd>J</kbd> and <kbd>K</kbd> move between the rows, <kbd>A</kbd> opens one, and <kbd>R</kbd> [rejects](#reject-what-you-do-not-want) one.
 
 | Row | What it needs from you |
 | --- | --- |
@@ -34,7 +34,29 @@ In the list, <kbd>J</kbd> and <kbd>K</kbd> move between the rows, and <kbd>A</kb
 | `conflict` | A choice [between two versions](/synthesis/work/two-versions/) of the same thing. It opens beside the conversation, and not as a card |
 | `merge` | A merge, or a reason to send the work back |
 
-For edits, order, and goals, Synthesis recommends an answer. It also recommends to dismiss a follow-up that is in the plan already. When two or more rows have one, **Accept … recommendations…** lists them, and you accept the ones that you select. Each other row needs its own decision.
+For edits, order, and goals, Synthesis recommends an answer. It also recommends to dismiss a follow-up that is in the plan already, and proposed work whose feature is done. When two or more rows have one, **Accept … recommendations…** lists them, and you accept the ones that you select. Each other row needs its own decision.
+
+### Reject what you do not want
+
+<Steps>
+
+1. Select **Reject…** on the row, or on the card of a Go. A question, a failed run, a conflict, and a merge have other actions.
+
+2. Say why, if you want. **Already done**, **Not needed**, **Not now**, and **Wrong approach** put these words into the field for you.
+
+3. Read what the rejection does, and select **Reject**.
+
+</Steps>
+
+The reason is optional. It is worth a few words: [Gerald learns from it](/synthesis/extend/memory/#how-gerald-learns-by-himself), and proposes work that fits better.
+
+| What you reject | What happens |
+| --- | --- |
+| Work that an agent proposed | Nothing of it goes into the plan |
+| Tasks that are not in the plan | They go to the archive of the **Tasks** panel. You can restore them |
+| Tasks of the plan | They go on the shelf, with your reason as the note. The feature stays, and a run that works continues |
+| Edits, a new order, or a new goal | The document, the order, or the goal stays as it is |
+| A follow-up | No task is made |
 
 ### Decide a follow-up
 
@@ -44,7 +66,7 @@ During a run, an agent can find work that is not part of its task. It does not d
 | --- | --- |
 | **Go** | Adds the follow-up to the same feature as a task, approves it, and starts it after the task that it comes from is merged. If that task is merged already, it can start at once |
 | **Add to the plan only** | Adds it with the same order, and does not approve it |
-| **Dismiss** | Nothing is made |
+| **Dismiss…** | Asks why, and makes nothing. The reason is optional |
 
 A run of a task that belongs to no feature has **Create task** in place of the first two. The new task is then outside the plan.
 

@@ -15,11 +15,11 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 6. **FFL-FR-KFHW** The column header names the agent that answers by its nickname. The agent is the one that `roles` of `"get factory state"` names for the slot of the target. The header names no role.
 7. **FFL-FR-ECZA** The header carries a tab pair where the surface has a second view of the same discussion, such as **Discussion** and **Coverage** in the roadmap proposal. The second view belongs to the host surface's spec.
 9. **FFL-FR-FKUE** The selection of the author in the host surface is the subject of the next message. It stands as a chip in the composer, on the terms of `DSH-dashboard.md` DSH-FR-ODRO. The column shows no list of what the turn reads.
-9. **FFL-FR-NFED** The comment that a focus proposal names shows one card with the title `Set the goal`, the proposed text, **Accept**, and **Reject**, which invoke `"decide focus proposal (proposal_id, decision)"`.
+9. **FFL-FR-NFED** The comment that a focus proposal names shows one card with the title `Set the goal`, the proposed text, **Accept**, and **Reject…**, which invoke `"decide focus proposal (proposal_id, decision)"`. **Reject…** asks for the reason first (per `DCC-decision-cards.md` DCC-FR-FMRI).
 10. **FFL-FR-GOPF** A message that the author posts goes to the agent of the role slot through the comment and turn operations that the discussion column uses, with the selection of the host surface as the context of the turn.
-11. **FFL-FR-KHTZ** An agent comment that carries a **queue proposal** renders one proposal card below its body: the `proposal` chip, a title that names the change, one line of the edges, the priority, and the areas, and **Accept**, **Reject**, and **Discuss**.
+11. **FFL-FR-KHTZ** An agent comment that carries a **queue proposal** renders one proposal card below its body: the `proposal` chip, a title that names the change, one line of the edges, the priority, and the areas, and **Accept**, **Reject…**, and **Discuss**.
 12. **FFL-FR-AQVJ** **Accept** on a queue proposal card invokes `"preview queue change (change)"` and shows the effect on the order and the new overlaps in the card. **Confirm** then accepts the proposal through `"decide queue proposal (proposal_id, decision, plan_revision)"`, which applies all its steps.
-13. **FFL-FR-ZZHR** **Reject** rejects the proposal through `"decide queue proposal (proposal_id, decision, plan_revision)"` and writes nothing to the plan. A refusal with `stale_plan` shows on the card and keeps the proposal. **Discuss** focuses the reply composer with a quote of the card's title.
+13. **FFL-FR-ZZHR** **Reject…** asks for the reason (per `DCC-decision-cards.md` DCC-FR-FMRI), and then rejects the proposal through `"decide queue proposal (proposal_id, decision, plan_revision)"` and writes nothing to the plan. A refusal with `stale_plan` shows on the card and keeps the proposal. **Discuss** focuses the reply composer with a quote of the card's title.
 14. **FFL-FR-UJEJ** A comment that carries a plan proposal row for a new feature, task, or defect (FFL-FR-PAJG) carries the line "Accept adds it as proposed. It still needs approval before a run." once, under its rows. The Dashboard conversation shows no such line, because its card says what each act does (per `DPR-dashboard-proposal-review.md`).
 15. **FFL-FR-PAJG** An agent comment that carries a plan proposal of `../tools/PPT-propose-plan-changes-tool.md` renders its summary row and review on the terms of `MPV-map-proposal-review.md`, and in the Dashboard conversation its card on the terms of `DPR-dashboard-proposal-review.md`.
 16. **FFL-FR-OWSW** An agent comment that reports a pause of new runs renders one state row: a dot in the `--warn` tone, the word `paused`, who paused, and **Resume new runs**, which invokes `"resume factory"`. After new runs run again, the row is one line with no action, which says who paused and that they run again.
@@ -44,7 +44,7 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 │ It belongs to M2. …                          │
 │ ┌ PRP Add D-4 to M2 ───────────────────────┐ │
 │ │ defect · edge FA-7 T2 → D-4              │ │
-│ │ [Accept] [Reject] [Discuss]              │ │
+│ │ [Accept] [Reject…] [Discuss]             │ │
 │ │ Accept adds it as proposed. It still     │ │
 │ │ needs approval before a run.             │ │
 │ └──────────────────────────────────────────┘ │

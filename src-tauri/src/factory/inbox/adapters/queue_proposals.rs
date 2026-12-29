@@ -1,8 +1,8 @@
 //! DIB-FR-HEOW: the adapter `queue_proposals`. Its source is the queue
 //! proposals of agents in the Factory state.
 
-use super::{accept, name_of, AdapterInputs, InboundItem};
-use crate::factory::inbox::model::{InboxKind, ProposalRef};
+use super::{accept, name_of, reject, AdapterInputs, InboundItem};
+use crate::factory::inbox::model::{InboxKind, ProposalRef, Rejected};
 use crate::factory::orchestrator::model::QueueStep;
 use crate::flow_validation::model::FlowDocument;
 
@@ -29,6 +29,7 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
             entry.item_ids = ids;
             entry.recommendation =
                 accept(&change_words(base.document, &q.change), &format!("{:?}", q.change));
+            entry.reject = reject(Rejected::Proposal, &format!("{:?}", q.change));
             entry
         })
         .collect()

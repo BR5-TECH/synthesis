@@ -199,10 +199,13 @@ fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     assert_eq!(wire["items"][1]["kind"], "queue_proposal");
     assert_eq!(wire["items"][1]["group"], "approvals");
     assert_eq!(wire["items"][1]["proposalRef"]["id"], proposal.as_str());
-    // The same list as the desktop operation, in the same order.
+    // The same list as the desktop operation, in the same order, less what only the
+    // author can do (DIB-FR-GBVX).
+    assert!(out.items.iter().all(|i| i.reject.is_none()));
     let desktop = crate::factory::inbox::ops::list_impl(&app, &BUFFER, &LiveEffects).unwrap();
     let ours: Vec<_> = out.items.iter().map(fields).collect();
-    let theirs: Vec<_> = desktop.iter().map(fields).collect();
+    let theirs: Vec<_> =
+        desktop.into_iter().map(|item| fields(&InboxItem { reject: None, ..item })).collect();
     assert_eq!(ours, theirs);
 }
 

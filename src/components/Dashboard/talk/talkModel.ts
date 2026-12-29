@@ -334,8 +334,13 @@ export interface DecisionGroup {
   lines: DecisionLine[];
 }
 
-/** What a decision did, with no name: `Merged`, or `Go given: 2 items approved`. */
+/** What a decision did, with no name: `Merged`, `Go given: 2 items approved`, or `Rejected: Already done.` */
 function deedOf(entry: DecisionEntry): string {
+  const deed = deedWords(entry);
+  return entry.reason ? `${deed}: ${entry.reason}` : deed;
+}
+
+function deedWords(entry: DecisionEntry): string {
   const { words, subject } = entry;
   const at = entry.kind === "answer" || subject.name === "" ? -1 : words.indexOf(subject.name);
   if (at < 0) return words;

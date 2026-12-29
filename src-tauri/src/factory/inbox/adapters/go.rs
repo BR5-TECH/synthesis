@@ -10,8 +10,10 @@ use crate::factory::orchestrator::model::{
 };
 use crate::flow_validation::model::{Hierarchy, Kind};
 
-use super::{name_of, AdapterInputs, InboundItem};
-use crate::factory::inbox::model::{GoEntry, InboxInputs, InboxKind, ProposalRef};
+use super::{name_of, recommend, reject, AdapterInputs, InboundItem};
+use crate::factory::inbox::model::{
+    GoEntry, InboxInputs, InboxKind, ProposalRef, RecommendedAnswer, Rejected, WaitingRows,
+};
 
 /// DIB-FR-HNCP: work that is on the shelf, done, or dropped waits for no Go.
 fn is_open(item: &FactoryItem) -> bool {
@@ -71,7 +73,14 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
         out.extend(entry(base, Some(feature), &under, &tasks));
     }
     // DIB-FR-UJNE: what has no feature is its own item.
-    for (item, _) in leaves.iter().filter(|(item, of)| of.is_none() && is_open(item)) {
+    // DIB-FR-HNCP.
+    let archived = |item: &FactoryItem| {
+        item.kind == FactoryItemKind::Adhoc
+            && matches!(&item.task_text, Some(TaskText::Task { task_id })
+                if base.archived_tasks.contains(task_id))
+    };
+    let alone = |item: &FactoryItem| is_open(item) && !archived(item);
+    for (item, _) in leaves.iter().filter(|(item, of)| of.is_none() && alone(item)) {
         out.extend(entry(base, None, &[item], &[]));
     }
     out
@@ -119,8 +128,33 @@ fn entry(
         without_task: tasks.len(),
         makes: None,
     });
+    out.reject = reject(work_of(&named, tasks), &id);
     out.item_id = Some(id);
     Some(out)
+}
+
+/// DIB-FR-AHJO: what a rejection of work of the plan takes away. The feature
+/// itself stays.
+fn work_of(named: &[&FactoryItem], tasks: &[&str]) -> Rejected {
+    let mut archive: Vec<String> = tasks.iter().map(|id| id.to_string()).collect();
+    let mut shelve: Vec<String> = Vec::new();
+    for item in named.iter().filter(|i| i.kind != FactoryItemKind::Feature) {
+        let (to, id) = match (&item.kind, &item.task_text) {
+            (FactoryItemKind::Adhoc, Some(TaskText::Task { task_id })) => (&mut archive, task_id),
+            _ => (&mut shelve, &item.item_id),
+        };
+        if !to.contains(id) {
+            to.push(id.clone());
+        }
+    }
+    Rejected::Work { archive, shelve }
+}
+
+/// DIB-FR-XORQ, DIB-FR-NPYY: the answers that the rows of a proposal give.
+fn decide_rows(item: &mut InboundItem, waiting: &WaitingRows) {
+    item.reject = reject(Rejected::Rows(waiting.keys.clone()), &waiting.basis);
+    let over = |why: &String| recommend(RecommendedAnswer::Dismiss, why, &waiting.basis);
+    item.recommendation = waiting.over.as_ref().and_then(over);
 }
 
 /// DIB-FR-OSKZ, DIB-FR-UJNE: one item for each package of a plan proposal, and
@@ -158,9 +192,10 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
                 },
                 makes: package.makes,
             });
+            decide_rows(&mut item, &package.waiting);
             out.push(item);
         }
-        if let Some(title) = &p.loose {
+        if let Some((title, waiting)) = &p.loose {
             let mut item = InboundItem::new(
                 InboxKind::Go,
                 Some(format!("plan:{}", p.id)),
@@ -169,6 +204,7 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
             );
             item.proposal_ref = reference;
             item.from = p.from.clone();
+            decide_rows(&mut item, waiting);
             out.push(item);
         }
     }

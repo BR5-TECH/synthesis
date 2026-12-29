@@ -2,18 +2,23 @@
  * What waits for the author (`INB-decision-inbox.md`): one list of the items of
  * `list_factory_inbox` in their order, under three group headings. It stands in
  * the side of the Dashboard. A row opens the card of its decision in the
- * conversation. The one decision that the list takes itself is the set of
- * recommendations (INB-FR-REIS).
+ * conversation. The list itself takes the set of
+ * recommendations and a rejection with its reason (INB-FR-REIS).
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import * as api from "../../../api";
 import { useCountdownClock } from "../../../hooks/useCountdownClock";
 import { inEditableRegion, isTextControl, targetElement } from "../../../editableTarget";
 import { logDebug } from "../../../logging";
+import { factoryErrorCode } from "../../../state/factoryErrors";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { InboxItem } from "../../../types";
+import { withReason, type DecisionContext } from "../../../types/conversation";
 import { WidgetNotice, type WidgetState } from "../../dashboardWidget";
 import { ageOf } from "../../Factory/factoryModel";
+import { RejectReason } from "../../RejectReason";
+import { useDecision } from "../cards/useDecision";
 import {
   GROUP_CUT,
   KIND_LOOK,
@@ -27,6 +32,7 @@ import {
   mergeFacts,
   recommended,
   recommendedWords,
+  rejectWords,
   requestFacts,
   sections,
   type RecommendedItem,
@@ -42,6 +48,10 @@ interface Props {
   component: string | null;
   /** INB-FR-MMGR: open the card of an item. */
   onOpen: (item: InboxItem) => void;
+  /** Where the author decides, for the decision record. */
+  at?: DecisionContext;
+  /** INB-FR-REOX: read the list again. */
+  onChanged: () => void;
   now: Date;
 }
 
@@ -74,7 +84,43 @@ function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string 
     .join(" · ");
 }
 
-export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) {
+/** INB-FR-CUIJ, INB-FR-REOX: the reject form of one row. */
+function RowReject({ item, at, onChanged, onClose }: { item: InboxItem; at?: DecisionContext; onChanged: () => void; onClose: () => void }) {
+  // The author decides on what stood there when the form opened. After a refusal that
+  // says that it changed, the author reads the new row, which can come later.
+  const now = item.reject?.basis ?? "";
+  const [seen, setSeen] = useState(now);
+  const [readsAgain, setReadsAgain] = useState(false);
+  const { busy, error, decide, setError } = useDecision(() => undefined);
+  const reject = async (reason: string) => {
+    const act = () =>
+      api.rejectInboxItem(item.id, seen, withReason({ ...at, inboxId: item.id }, reason)).catch((e: unknown) => {
+        if (factoryErrorCode(e) === "item_changed") setReadsAgain(true);
+        throw e;
+      });
+    const done = await decide("reject", act);
+    onChanged();
+    if (done) onClose();
+  };
+  if (readsAgain && now !== seen) {
+    setSeen(now);
+    setReadsAgain(false);
+  }
+  return (
+    <RejectReason
+      effect={rejectWords(item)}
+      busy={busy}
+      error={error}
+      onReject={(reason) => void reject(reason)}
+      onCancel={() => {
+        setError(null);
+        onClose();
+      }}
+    />
+  );
+}
+
+export function WaitsList({ inbox, plan, keep, component, onOpen, at, onChanged, now }: Props) {
   const items = useMemo(
     () => (inbox.data ?? []).filter(keep),
     [inbox.data, keep],
@@ -89,6 +135,17 @@ export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) 
   const [offered, setOffered] = useState<RecommendedItem[] | null>(null);
   const acceptRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  /** INB-FR-QAGA: the row whose reject form is open. */
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const startReject = (item: InboxItem) => {
+    if (!item.reject) return;
+    setSelected(item.id);
+    setRejecting(item.id);
+  };
+  const endReject = () => {
+    setRejecting(null);
+    listRef.current?.focus();
+  };
   /** INB-FR-EHLV: the header action can go with the last recommendation. The list then takes the focus. */
   const closeOffers = () => {
     setOffered(null);
@@ -133,26 +190,28 @@ export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) 
     onOpen(item);
   };
 
-  // INB-FR-NGPZ: J, K, A, and Enter while the inbox has focus. The keys do
+  // INB-FR-NGPZ, INB-FR-QAGA: J, K, A, R, and Enter while the inbox has focus. The keys do
   // nothing while a text field has focus.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target instanceof HTMLButtonElement && e.target === acceptRef.current) return;
+    if (e.target instanceof Element && e.target.closest(".reject-reason")) return;
     if (inTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
-    if (key !== "j" && key !== "k" && key !== "a" && e.key !== "Enter") return;
+    if (key !== "j" && key !== "k" && key !== "a" && key !== "r" && e.key !== "Enter") return;
     if (visible.length === 0) return;
-    const at = visible.findIndex((item) => item.id === selected);
+    const index = visible.findIndex((item) => item.id === selected);
     if (key === "j" || key === "k") {
       e.preventDefault();
-      const next = key === "j" ? Math.min(at + 1, visible.length - 1) : Math.max(at - 1, 0);
-      setSelected(visible[at < 0 ? 0 : next].id);
+      const next = key === "j" ? Math.min(index + 1, visible.length - 1) : Math.max(index - 1, 0);
+      setSelected(visible[index < 0 ? 0 : next].id);
       return;
     }
-    if (at < 0) return;
+    if (index < 0) return;
     // Enter on a focused button of a row activates that button alone.
     if (e.key === "Enter" && e.target instanceof HTMLButtonElement) return;
     e.preventDefault();
-    open(visible[at]);
+    if (key === "r") startReject(visible[index]);
+    else open(visible[index]);
   };
 
   const count = items.length;
@@ -221,52 +280,71 @@ export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) 
                     // INB-FR-FBQS: a run question whose agent waits counts the minutes left.
                     const waits = agentWaitsFact(item, waitClock);
                     return (
-                      <div
-                        key={item.id}
-                        id={optionId(item.id)}
-                        role="option"
-                        className="dash-row fac-inbox__row"
-                        data-testid={`inbox-row-${item.id}`}
-                        data-selected={item.id === selected ? "true" : undefined}
-                        aria-selected={item.id === selected}
-                        onClick={() => {
-                          setSelected(item.id);
-                          open(item);
-                        }}
-                      >
-                        <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
-                        <span className="fac-inbox__text">
-                          <span className="dash-row__name">{item.kind === "conflict" ? conflictTitle(item) : item.title}</span>
-                          {(meta || waits) && (
-                            <span className="fac-inbox__meta">
-                              {meta}
-                              {/* INB-FR-FBQS. */}
-                              {waits && (
-                                <span className="fac-inbox__meta-wait">
-                                  {meta ? ` · ${waits}` : waits}
-                                </span>
-                              )}
-                            </span>
-                          )}
-                          {/* INB-FR-YOZS. */}
-                          {item.recommendation && (
-                            <span className="fac-inbox__recommended">{recommendedWords(item.recommendation)}</span>
-                          )}
-                        </span>
-                        {/* The row itself is the option that the keys activate, so its button takes no tab stop. */}
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          tabIndex={-1}
-                          onClick={(e) => {
-                            e.stopPropagation();
+                      <Fragment key={item.id}>
+                        <div
+                          id={optionId(item.id)}
+                          role="option"
+                          className="dash-row fac-inbox__row"
+                          data-testid={`inbox-row-${item.id}`}
+                          data-selected={item.id === selected ? "true" : undefined}
+                          aria-selected={item.id === selected}
+                          onClick={() => {
                             setSelected(item.id);
                             open(item);
                           }}
                         >
-                          {actionOf(item)}
-                        </button>
-                      </div>
+                          <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
+                          <span className="fac-inbox__text">
+                            <span className="dash-row__name">{item.kind === "conflict" ? conflictTitle(item) : item.title}</span>
+                            {(meta || waits) && (
+                              <span className="fac-inbox__meta">
+                                {meta}
+                                {/* INB-FR-FBQS. */}
+                                {waits && (
+                                  <span className="fac-inbox__meta-wait">
+                                    {meta ? ` · ${waits}` : waits}
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                            {/* INB-FR-YOZS. */}
+                            {item.recommendation && (
+                              <span className="fac-inbox__recommended">{recommendedWords(item.recommendation)}</span>
+                            )}
+                          </span>
+                          {/* The row itself is the option that the keys activate, so its buttons take no tab stop. */}
+                          {item.reject && (
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--sm fac-inbox__reject"
+                              tabIndex={-1}
+                              aria-expanded={rejecting === item.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (rejecting === item.id) endReject();
+                                else startReject(item);
+                              }}
+                            >
+                              Reject…
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            tabIndex={-1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelected(item.id);
+                              open(item);
+                            }}
+                          >
+                            {actionOf(item)}
+                          </button>
+                        </div>
+                        {rejecting === item.id && item.reject && (
+                          <RowReject item={item} at={at} onChanged={onChanged} onClose={endReject} />
+                        )}
+                      </Fragment>
                     );
                   })}
                   {!open_ && (
@@ -290,7 +368,7 @@ export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) 
       {count > 0 && (
         <p className="fac-keys dash-waits__keys" aria-hidden="true">
           <kbd className="kbd">J</kbd>
-          <kbd className="kbd">K</kbd> move · <kbd className="kbd">A</kbd> open
+          <kbd className="kbd">K</kbd> move · <kbd className="kbd">A</kbd> open · <kbd className="kbd">R</kbd> reject
         </p>
       )}
     </section>

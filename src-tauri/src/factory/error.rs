@@ -29,6 +29,10 @@ pub const ERR_SCOPE_CHANGED: &str = "scope_changed";
 pub const ERR_GO_IN_PROGRESS: &str = "go_in_progress";
 /// FOR-FR-LPUN: a task waits for one that the Go leaves out.
 pub const ERR_WAITS_FOR_LEFT_OUT: &str = "waits_for_left_out";
+/// DIB-FR-YYFM: the list holds no such item that the author can reject.
+pub const ERR_ITEM_GONE: &str = "item_gone";
+/// DIB-FR-YYFM: the item is not as the author saw it.
+pub const ERR_ITEM_CHANGED: &str = "item_changed";
 /// DIB-FR-EEKX.
 pub const ERR_NOT_RECOMMENDED: &str = "not_recommended";
 /// FMR-FR-QHIS.

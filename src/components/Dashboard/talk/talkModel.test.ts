@@ -200,11 +200,11 @@ describe("the decisions between the messages", () => {
       decided("10:02", "discard", "You discarded the run of Card form", "Card form", run),
       decided("10:03", "discard", "You discarded the run of Card form", "Card form", run),
       decided("10:04", "answer", "You answered: Card form first", "Card form", run),
-      decided("10:05", "plan", "You did not take Card form into the plan", "Card form", { outcome: "refused", subject: { ...project, kind: "item", name: "Card form" } }),
+      decided("10:05", "plan", "You did not take Card form into the plan", "Card form", { outcome: "refused", reason: "Not now.", subject: { ...project, kind: "item", name: "Card form" } }),
     ];
     const groups = decisionGroups(entries);
     expect(groups.map((g) => [g.title, g.opens?.id ?? null, ...g.lines.map(lineWords)])).toEqual([
-      ["Card form", "10:04", "Go given: 2 items approved", "2 runs discarded", "You answered: Card form first", "Rejected"],
+      ["Card form", "10:04", "Go given: 2 items approved", "2 runs discarded", "You answered: Card form first", "Rejected: Not now."],
       ["You set the limit", null, "You set the limit"],
     ]);
     expect(decisionSummary(entries, groups)).toBe("6 decisions on 2 topics");

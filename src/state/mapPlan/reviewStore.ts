@@ -14,6 +14,7 @@ import { onMapPlanProposalsChanged } from "../../events";
 import { logInfo, logWarn } from "../../logging";
 import { showToast } from "../toasts";
 import type { GithubPlanIssueDetail, MapPlanProposal, MapPlanRow, PlanCatalog, RowEdits } from "../../types";
+import type { DecisionContext } from "../../types/conversation";
 import {
   acceptEdits,
   editableFields,
@@ -514,6 +515,29 @@ export class MapPlanReviewStore {
       return false;
     } finally {
       this.setBusy(id, false);
+    }
+  };
+
+  /**
+   * DPR-FR-RVEH: reject each row that waits, as one act with one reason. It throws the
+   * refusal of the core.
+   */
+  rejectWaiting = async (discussionId: string, proposalId: string, at?: DecisionContext): Promise<void> => {
+    const rows = this.proposalOf(discussionId, proposalId)?.rows.filter((r) => r.state === "waiting") ?? [];
+    if (rows.length === 0) return;
+    const ids = rows.map((r) => rowId(proposalId, r.key));
+    ids.forEach((id) => this.setBusy(id, true));
+    try {
+      const answered = await api.rejectMapPlanRows(discussionId, proposalId, rows.map((r) => r.key), at);
+      ids.forEach((id) => this.dropDraft(id));
+      this.replace(answered);
+      logInfo(["frontend"], "map plan rows rejected", { rows: rows.length });
+    } catch (e) {
+      logWarn(["frontend"], "map plan rows not rejected", { rows: rows.length, code: refusalCode(e) });
+      void this.read(discussionId);
+      throw e;
+    } finally {
+      ids.forEach((id) => this.setBusy(id, false));
     }
   };
 

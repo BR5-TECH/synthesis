@@ -95,6 +95,7 @@ export function goRows(state: Item): Item[] {
       itemIds: [f.itemId, ...approves, ...starts],
       featureIds: f.hld,
       go: { scope: { kind: "feature", itemId: f.itemId }, approves, starts, withoutTask },
+      reject: { archives: withoutTask, shelves: new Set([...approves, ...starts].filter((id) => id !== f.itemId)).size, basis: `go:${f.itemId}` },
       since: minutesAgo(60),
     });
   }
@@ -124,12 +125,14 @@ export function recommendedRows(): Item[] {
     {
       ...base("hld_hunk:pp-hld-1", "hld_hunk", "flows/payments-hld.md"),
       proposalRef: { kind: "prompt", id: "pp-hld-1" },
+      reject: { archives: 0, shelves: 0, basis: "hunk" },
       recommendation: accept("The merged work keeps the token for each merchant, and the HLD does not say where."),
     },
     {
       ...base("queue_proposal:qp-1", "queue_proposal", "3-D Secure challenge"),
       askedBy: "@planner",
       proposalRef: { kind: "queue", id: "qp-1" },
+      reject: { archives: 0, shelves: 0, basis: "queue" },
       recommendation: accept("3-D Secure challenge waits for Card form."),
     },
   ];
@@ -183,6 +186,9 @@ export function goInvoke(cmd: string, a: Item, hooks: GoHooks): unknown {
     }
     case "assign_hld_feature_id":
       return { id: "PAY-7" };
+    case "reject_inbox_item":
+      // The wrapper of `mock-core.ts` records the decision and takes the row away.
+      return null;
     case "accept_inbox_recommendations":
       return a.items.map(({ id }: Item) => {
         if (refuses) {

@@ -20,7 +20,7 @@ import type { DecisionContext } from "../../../types/conversation";
 import { useCountdownClock } from "../../../hooks/useCountdownClock";
 import { OverflowMenu } from "../../OverflowMenu";
 import { RunEscalationForm } from "../../GraduationRuns/escalation";
-import { failureHeadline, waitersOf } from "../../Factory/tabs/frtModel";
+import { afterDiscard, failureHeadline, waitersOf } from "../../Factory/tabs/frtModel";
 import { goFeatures, goRows, goStarts, seenOf, summaryLine } from "../../Factory/tabs/goModel";
 import { freeSlots } from "../../Factory/tabs/btdModel";
 import { mergeReasonWords, mergeRefusalWords } from "../../Factory/tabs/mgdModel";
@@ -397,7 +397,7 @@ export function FailedCard({ item, at, state, plan, onShow, onDecided, onClose }
       }
     >
       <p className="dash-card__text">
-        {asking === "discard" ? "The task branch goes, and the work of this run with it." : failureHeadline(run.data, waiting)}
+        {asking === "discard" ? `The run ends. Its commits stay on the task branch. ${afterDiscard(run.data)}` : failureHeadline(run.data, waiting)}
       </p>
     </OpenCard>
   );

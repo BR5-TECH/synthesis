@@ -656,6 +656,36 @@ fn auto_start_takes_ready_items_at_next_gate_alone() {
     assert!(fx.view().auto_start.is_empty(), "the pause");
 }
 
+// FOR-FR-GCCA, FOR-FR-HLXI: at `next_gate`, an item with a `discarded` run and
+// no run that counts stays `ready` and does not start by itself. An accepted
+// start of the author does.
+#[test]
+fn an_item_with_only_discarded_runs_waits_for_the_author() {
+    let cases: [(&[S], ItemStatus, bool); 4] = [
+        (&[], ItemStatus::Ready, false),
+        (&[S::Discarded], ItemStatus::Ready, true),
+        (&[S::Discarded, S::Working], ItemStatus::Running, false),
+        (&[S::Completed, S::Discarded], ItemStatus::AwaitingMerge, false),
+    ];
+    for (states, status, waits) in cases {
+        let mut fx = Fx::ready();
+        fx.level = AutonomyLevel::NextGate;
+        for (at, state) in states.iter().enumerate() {
+            fx.run("t1", &format!("r{at}"), *state);
+        }
+        let view = fx.view();
+        let item = view.item("t1").unwrap();
+        assert_eq!((item.status, item.waits_after_discard), (status, waits), "{states:?}");
+        let starts = status == ItemStatus::Ready && !waits;
+        assert_eq!(view.auto_start.contains(&"t1".to_string()), starts, "{states:?}");
+        assert_eq!(item.waits_for_slot, starts, "{states:?}");
+        if waits {
+            fx.store.accept_start("t1");
+            assert!(fx.view().auto_start.contains(&"t1".to_string()), "{states:?}");
+        }
+    }
+}
+
 // FOR-FR-HWEL style guard: the item carries its HLD citation, own or of its
 // feature, and is off the HLD where it cites none.
 #[test]

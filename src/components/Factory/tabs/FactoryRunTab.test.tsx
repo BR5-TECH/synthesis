@@ -235,6 +235,7 @@ describe("the main column", () => {
     expect(calls("pause_graduation_run")).toEqual([{ runId: "r2" }]);
     await userEvent.click(within(head).getByRole("button", { name: "Discard" }));
     expect(calls("discard_graduation_run")).toHaveLength(0);
+    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The task then waits until you start it again.");
     await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Discard run" }));
     expect(calls("discard_graduation_run")).toEqual([{ runId: "r2" }]);
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run discarded", { runId: "r2", outcome: "discarded" }));

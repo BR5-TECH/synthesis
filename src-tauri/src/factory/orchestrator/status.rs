@@ -100,7 +100,8 @@ pub struct StatusView {
     pub order: Vec<String>,
     /// FOR-FR-KOML, FOR-FR-FJZW: the `ready` items at the level `next_gate`, and
     /// the accepted starts, in queue order. The orchestrator starts them while a
-    /// slot is free. Empty while paused.
+    /// slot is free. An item that waits after a discard is in it only as an
+    /// accepted start (FOR-FR-GCCA). Empty while paused.
     pub auto_start: Vec<String>,
     /// FOR-FR-RGWB: the items whose hold of the author ended, in queue order.
     pub holds_ended: Vec<String>,
@@ -228,6 +229,16 @@ pub fn latest_run<'a>(
     record.runs.iter().rev().find_map(|id| {
         runs.get(id).filter(|r| r.state != GraduationRunState::Discarded).map(|r| (id.clone(), r))
     })
+}
+
+/// FOR-FR-GCCA: whether the item waits after a discard: its record names a
+/// `discarded` run and no run that counts.
+fn waits_after_discard(inputs: &StatusInputs<'_>, item_id: &str) -> bool {
+    let discarded = |id: &String| {
+        inputs.runs.get(id).is_some_and(|run| run.state == GraduationRunState::Discarded)
+    };
+    inputs.store.task(item_id).is_some_and(|record| record.runs.iter().any(discarded))
+        && latest_run(inputs.store, item_id, inputs.runs).is_none()
 }
 
 /// FOR-FR-YIZH: the latest run of a task, a defect, or an ad-hoc item, on the
@@ -365,6 +376,7 @@ fn adhoc_item(
         held_by: held_by(inputs, &adhoc.id, status),
         waits_for_slot: false,
         start_accepted: inputs.store.start_accepted(&adhoc.id),
+        waits_after_discard: waits_after_discard(inputs, &adhoc.id),
         hld: Vec::new(),
         off_hld: true,
         delivered_outside: false,
@@ -596,6 +608,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 held_by: held_by(inputs, id, statuses[id]),
                 waits_for_slot: false,
                 start_accepted: inputs.store.start_accepted(id),
+                waits_after_discard: waits_after_discard(inputs, id),
                 off_hld: hld.is_empty(),
                 delivered_outside: outside.contains(id),
                 hld,
@@ -624,12 +637,11 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     // FOR-FR-TXHL, FOR-FR-SJGA: the queue order holds the ad-hoc items.
     let adhoc_ids: Vec<String> = inputs.store.adhoc.iter().map(|a| a.id.clone()).collect();
     let order = queue_order_with(doc, &adhoc_ids);
+    // FOR-FR-GCCA: an item that waits after a discard is none of them.
     let ready_at_gate = |id: &String| {
-        items.iter().any(|i| {
-            i.item_id == *id
-                && i.status == ItemStatus::Ready
-                && (i.level == AutonomyLevel::NextGate || i.start_accepted)
-        })
+        items
+            .iter()
+            .any(|i| i.item_id == *id && i.status == ItemStatus::Ready && i.starts_by_itself())
     };
     // FOR-FR-KOML: nothing starts while paused or at the cost gate.
     let auto_start: Vec<String> = if inputs.paused {

@@ -9,7 +9,6 @@ use crate::factory::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus,
 };
 use crate::flow_validation::model::{Hierarchy, Kind};
-use crate::project_settings::factory_settings::AutonomyLevel;
 
 use super::{name_of, AdapterInputs, InboundItem};
 use crate::factory::inbox::model::{GoEntry, InboxInputs, InboxKind, ProposalRef};
@@ -23,13 +22,6 @@ fn is_open(item: &FactoryItem) -> bool {
 /// A task that waits for the approval of the author.
 fn to_approve(item: &FactoryItem) -> bool {
     item.task_text.is_some() && item.approval != ApprovalState::Approved
-}
-
-/// An item that only the author starts.
-fn to_start(item: &FactoryItem) -> bool {
-    item.status == ItemStatus::Ready
-        && item.level != AutonomyLevel::NextGate
-        && !item.start_accepted
 }
 
 /// DIB-FR-FSBB: the newest instant of the approvals and of the tasks,
@@ -94,7 +86,8 @@ fn entry(
     tasks: &[&str],
 ) -> Option<InboundItem> {
     let mut approves: Vec<&FactoryItem> = under.iter().copied().filter(|i| to_approve(i)).collect();
-    let starts: Vec<&FactoryItem> = under.iter().copied().filter(|i| to_start(i)).collect();
+    let starts: Vec<&FactoryItem> =
+        under.iter().copied().filter(|i| i.needs_author_start()).collect();
     if approves.is_empty() && starts.is_empty() && tasks.is_empty() {
         return None;
     }

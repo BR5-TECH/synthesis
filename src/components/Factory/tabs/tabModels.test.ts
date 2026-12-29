@@ -35,6 +35,7 @@ import {
   unpublishedRowId,
 } from "./featureTasksModel";
 import {
+  afterDiscard,
   budgetSpent,
   costGateLine,
   failureHeadline,
@@ -334,6 +335,11 @@ describe("the run tab model", () => {
     const headline = failureHeadline(spent, ["FA-7 T3", "D-4"]);
     expect(headline).toContain("did not end inside the pass budget");
     expect(headline).toContain("Nothing is merged. 2 tasks wait: FA-7 T3, D-4. Other runs continue.");
+  });
+
+  it("FRT-FR-AYNV, DCC-FR-QYYU: after a discard a task waits for the author, and a correction for its merge", () => {
+    expect(afterDiscard(makeRun("r", "working"))).toBe("The task then waits until you start it again.");
+    expect(afterDiscard(makeRun("r", "working", { sentBackFromRunId: "r1" }))).toBe("The task then waits for its merge again.");
   });
 
   it("FRT-FR-HQHM: the cost gate names the scope, the spend, the limit, and the runs in flight", () => {

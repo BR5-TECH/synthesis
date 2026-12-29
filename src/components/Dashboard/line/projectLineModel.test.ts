@@ -44,6 +44,8 @@ describe("the mark of an item", () => {
     ["no text", { status: "not_approved", taskText: null }, "none", "no text yet"],
     ["ready, with no level that starts it", { status: "ready" }, "you", "start it"],
     ["ready, with a level that starts it", { status: "ready", level: "next_gate" }, "waits", "starts soon"],
+    ["ready after a discard", { status: "ready", level: "next_gate", waitsAfterDiscard: true }, "you", "start it"],
+    ["ready after a discard and a Go", { status: "ready", level: "next_gate", waitsAfterDiscard: true, startAccepted: true }, "waits", "starts soon"],
     ["ready, with no free slot", { status: "ready", waitsForSlot: true }, "waits", "waits for a free slot"],
     ["held", { status: "held", heldFor: ["t1"] }, "waits", "after Tokenize"],
     ["on the shelf", { status: "shelved" }, "waits", "on the shelf"],

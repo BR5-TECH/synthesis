@@ -40,7 +40,7 @@ fn decide(
     id: &str,
     decision: FollowUpDecision,
 ) -> Result<String, String> {
-    let run = decide_follow_up_with(&h.handle(), fx, "run-1", id, decision)?;
+    let run = decide_follow_up_with(&h.handle(), fx, "run-1", id, decision, None)?;
     Ok(run.follow_ups.iter().find(|f| f.id == id).unwrap().task_id.clone().unwrap())
 }
 

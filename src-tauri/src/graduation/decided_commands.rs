@@ -57,9 +57,10 @@ pub fn decide_follow_up<R: tauri::Runtime>(
     run_id: String,
     follow_up_id: String,
     decision: FollowUpDecision,
+    revision: Option<u32>,
     decided_at: Option<DecisionContext>,
 ) -> Result<GraduationRun, String> {
-    let run = decide_follow_up_in_process(&app, &run_id, &follow_up_id, decision)?;
+    let run = decide_follow_up_in_process(&app, &run_id, &follow_up_id, decision, revision)?;
     record_follow_up_decision(&app, (&run_id, &follow_up_id), decision, decided_at.into());
     Ok(run)
 }

@@ -71,7 +71,7 @@ fn entry_item(
     let mut out = run_item(inputs, kind, item, run_id.to_string(), at.to_string());
     out.source = Some(format!("{run_id}:{entry_id}"));
     out.title = title;
-    out.proposal_ref = Some(ProposalRef { kind: ref_kind, id: entry_id.to_string() });
+    out.proposal_ref = Some(ProposalRef::new(ref_kind, entry_id));
     out
 }
 

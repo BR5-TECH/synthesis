@@ -139,7 +139,11 @@ pub use record::*;
 pub use run_activity::{run_activity, RunActivity};
 #[cfg(test)]
 pub(crate) use run_activity::{ActivityRow, LastStep};
-pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
+pub(crate) use run_notes::revise_follow_up;
+pub use run_notes::{
+    record_agent_note, record_follow_up, FollowUpInput, ERR_FOLLOW_UP_DECIDED, ERR_RUN_NOT_FOUND,
+    ERR_UNKNOWN_FOLLOW_UP,
+};
 pub use run_notes_commands::*;
 #[cfg(test)]
 pub(crate) use run_notes_commands::{decide_follow_up_with, record_task};

@@ -72,7 +72,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 
 > `read_factory_spend`: Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.
 
-> `read_run_facts`: Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.
+> `read_run_facts`: Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, the changed paths with their line counts, and the follow-ups that it proposed. It gives no source code and no diff.
 
 > `propose_queue_change`: Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.
 

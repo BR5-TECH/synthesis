@@ -90,7 +90,11 @@ pub struct FollowUp {
     pub id: String,
     pub kind: FollowUpKind,
     pub title: String,
+    /// PFU-FR-TZKA: the task text.
     pub description: String,
+    /// RNF-FR-KEUO: how many times an agent changed the text.
+    #[serde(default)]
+    pub revision: u32,
     pub reason: String,
     pub turn_kind: String,
     pub pass: u32,

@@ -359,6 +359,8 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         tools.push(erase_tool(ftl::MessageRunTool::new(app.clone(), cause)));
         tools.push(erase_tool(ftl::RestartRunTurnTool::new(app.clone(), cause)));
         tools.push(erase_tool(ftl::HoldItemTool::new(app.clone(), cause)));
+        // FTL-FR-NQVI.
+        tools.push(erase_tool(ftl::ReviseFollowUpTool::new(app.clone())));
     }
     // FTL-FR-CWDG: the decision cards go to the Dashboard conversation alone.
     if surface == Some(comments::FactorySurface::Floor) {

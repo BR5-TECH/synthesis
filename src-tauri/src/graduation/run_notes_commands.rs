@@ -50,8 +50,9 @@ pub(crate) fn decide_follow_up_in_process<R: tauri::Runtime>(
     run_id: &str,
     follow_up_id: &str,
     decision: FollowUpDecision,
+    revision: Option<u32>,
 ) -> Result<GraduationRun, String> {
-    decide_follow_up_with(app, &LiveEffects, run_id, follow_up_id, decision)
+    decide_follow_up_with(app, &LiveEffects, run_id, follow_up_id, decision, revision)
 }
 
 /// The same, with the seam of the Factory.
@@ -61,6 +62,7 @@ pub(crate) fn decide_follow_up_with<R: tauri::Runtime>(
     run_id: &str,
     follow_up_id: &str,
     decision: FollowUpDecision,
+    revision: Option<u32>,
 ) -> Result<GraduationRun, String> {
     let settle = |accept: bool| {
         run_notes::decide_follow_up_impl(
@@ -68,6 +70,7 @@ pub(crate) fn decide_follow_up_with<R: tauri::Runtime>(
             run_id,
             follow_up_id,
             accept,
+            revision,
             |f| create_entry_task(app, effects, run_id, &f.title, &f.description, None),
             |accepted| discard_entry_task(app, &accepted.task_id),
         )

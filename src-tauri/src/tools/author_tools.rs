@@ -26,6 +26,7 @@ use crate::logging::{self, Domain, Unpublished, BUFFER};
 use crate::tools::escalate_to_user::{
     self, EscalateToUserArgs, ProposedResponseArgs, QuestionArgs,
 };
+use crate::tools::follow_up_text::{self, checked_text, FollowUpParts};
 use crate::tools::milestone_tool::MilestoneTools;
 use crate::tools::pull_request_tools::PullRequestTools;
 
@@ -60,7 +61,7 @@ pub const FOLLOW_UP_TOOL: &str = "propose_follow_up";
 pub const NOTIFY_DESCRIPTION: &str = "Tell the author something they must know that is not a question: for example a defect you found outside your task, a test you skipped and why, or a risk in code next to your change. Use the level warning for what the author must act on, and info for the rest. The call does not wait and changes nothing about the run. Do not use it to report progress: the milestone list does that. To ask the author something, use escalate_to_user.";
 
 /// PFU contract surface: the description of `propose_follow_up`.
-pub const FOLLOW_UP_DESCRIPTION: &str = "Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new task, or dismisses it. The call does not wait and changes nothing about the run.";
+pub const FOLLOW_UP_DESCRIPTION: &str = "Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Your call becomes the text of the new task, so write it for an author and for an agent who did not see your run. Name one result in `deliverable`, for example the file, the screen, or the behavior that changes. Where two solutions are possible, select one, and name the other one in `context`. Say in `reason` why it is not part of this task. The author accepts the proposal as a new task, or dismisses it. The call does not wait and changes nothing about the run.";
 
 /// NAT-FR-WOXR: the refusal past the note limit of a turn.
 pub const NOTE_LIMIT_TEXT: &str =
@@ -72,7 +73,6 @@ pub const FOLLOW_UP_LIMIT_TEXT: &str =
 /// NAT-FR-BXPS, PFU-FR-LYAB: the text limits, in characters.
 pub const NOTE_TEXT_LIMIT: usize = 2000;
 pub const FOLLOW_UP_TITLE_LIMIT: usize = 120;
-pub const FOLLOW_UP_DESCRIPTION_LIMIT: usize = 4000;
 pub const FOLLOW_UP_REASON_LIMIT: usize = 1000;
 /// RNF-FR-TJVW: the limits of one turn.
 pub const NOTES_PER_TURN: usize = 20;
@@ -267,8 +267,15 @@ struct NotifyArgs {
 struct RawFollowUpArgs {
     kind: String,
     title: String,
-    description: String,
     reason: String,
+    deliverable: String,
+    context: String,
+    requirements: Vec<String>,
+    acceptance_checks: Vec<String>,
+    #[serde(default)]
+    out_of_scope: Vec<String>,
+    #[serde(default)]
+    references: Vec<String>,
 }
 
 /// PFU-FR-LYAB: the kind of a follow-up.
@@ -283,30 +290,9 @@ pub enum FollowUpKindArg {
 pub struct FollowUpArgs {
     pub kind: FollowUpKindArg,
     pub title: String,
+    /// PFU-FR-TZKA: the task text.
     pub description: String,
     pub reason: String,
-}
-
-/// NAT-FR-BXPS, PFU-FR-LYAB, PFU-FR-HCVO: a text trimmed, not blank, within
-/// `limit` characters, and with no control character but a line break or a
-/// tab where `lines` allows them. A CRLF line break reads as one line break.
-/// `Err` names the field and the rule.
-fn checked_text(field: &str, text: &str, limit: usize, lines: bool) -> Result<String, String> {
-    let joined = if lines { text.replace("\r\n", "\n") } else { text.to_string() };
-    let text = joined.trim();
-    if text.is_empty() {
-        return Err(format!("The field `{field}` is blank. Write what it must say."));
-    }
-    if text.chars().count() > limit {
-        return Err(format!(
-            "The field `{field}` is longer than {limit} characters, which is its limit. Say it more briefly."
-        ));
-    }
-    if text.chars().any(|c| c.is_control() && !(lines && (c == '\n' || c == '\t'))) {
-        let allowed = if lines { " other than a line break or a tab" } else { "" };
-        return Err(format!("The field `{field}` holds a control character{allowed}. Remove it."));
-    }
-    Ok(text.to_string())
 }
 
 /// NAT-FR-BXPS / NAT-FR-CZYN: the level and the text of a call, or the refusal.
@@ -325,22 +311,25 @@ pub fn read_note(arguments: Value) -> Result<(NoteLevel, String), String> {
 /// PFU-FR-LYAB / PFU-FR-CEAH: the checked follow-up of a call, or the refusal.
 pub fn read_follow_up(arguments: Value) -> Result<FollowUpArgs, String> {
     let args: RawFollowUpArgs = serde_json::from_value(arguments).map_err(|error| {
-        format!("The propose_follow_up arguments could not be read: {error}. Give `kind` (task or defect), `title`, `description`, and `reason`, and no other field.")
+        format!("The propose_follow_up arguments could not be read: {error}. Give `kind` (task or defect), `title`, `deliverable`, `context`, `requirements`, `acceptance_checks`, and `reason`, optional `out_of_scope` and `references`, and no other field.")
     })?;
     let kind = match args.kind.as_str() {
         "task" => FollowUpKindArg::Task,
         "defect" => FollowUpKindArg::Defect,
         _ => return Err("The field `kind` must be `task` or `defect`.".to_string()),
     };
+    let parts = FollowUpParts {
+        deliverable: args.deliverable,
+        context: args.context,
+        requirements: args.requirements,
+        acceptance_checks: args.acceptance_checks,
+        out_of_scope: args.out_of_scope,
+        references: args.references,
+    };
     Ok(FollowUpArgs {
         kind,
         title: checked_text("title", &args.title, FOLLOW_UP_TITLE_LIMIT, false)?,
-        description: checked_text(
-            "description",
-            &args.description,
-            FOLLOW_UP_DESCRIPTION_LIMIT,
-            true,
-        )?,
+        description: parts.task_text()?,
         reason: checked_text("reason", &args.reason, FOLLOW_UP_REASON_LIMIT, true)?,
     })
 }
@@ -627,13 +616,12 @@ impl ServedTools for LaunchTools {
                 "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["kind", "title", "description", "reason"],
-                    "properties": {
+                    "required": ["kind", "title", "deliverable", "context", "requirements", "acceptance_checks", "reason"],
+                    "properties": follow_up_text::with_parts(json!({
                         "kind": { "type": "string", "enum": ["task", "defect"] },
                         "title": { "type": "string", "maxLength": FOLLOW_UP_TITLE_LIMIT },
-                        "description": { "type": "string", "maxLength": FOLLOW_UP_DESCRIPTION_LIMIT },
                         "reason": { "type": "string", "maxLength": FOLLOW_UP_REASON_LIMIT }
-                    }
+                    }))
                 },
             }));
             definitions.push(json!({

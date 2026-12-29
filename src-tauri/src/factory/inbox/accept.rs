@@ -82,9 +82,15 @@ where
                 RecommendedAnswer::Accept => FollowUpDecision::Accept,
                 RecommendedAnswer::Dismiss => FollowUpDecision::Dismiss,
             };
-            crate::graduation::decide_follow_up_in_process(app, run_id, &reference.id, decision)
-                .map(|_| ())
-                .map_err(|e| FactoryError::passed_on(&e))
+            crate::graduation::decide_follow_up_in_process(
+                app,
+                run_id,
+                &reference.id,
+                decision,
+                None,
+            )
+            .map(|_| ())
+            .map_err(|e| FactoryError::passed_on(&e))
         }
         // DIB-FR-DWWK: each other kind needs a decision of its own.
         _ => Err(not_recommended()),

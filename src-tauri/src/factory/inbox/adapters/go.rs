@@ -135,7 +135,10 @@ fn entry(
 fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
     let mut out = Vec::new();
     for p in base.plan_proposals {
-        let reference = Some(ProposalRef { kind: "plan", id: p.id.clone() });
+        let reference = Some(ProposalRef {
+            discussion_id: Some(p.discussion_id.clone()),
+            ..ProposalRef::new("plan", &p.id)
+        });
         for package in &p.packages {
             let mut item = InboundItem::new(
                 InboxKind::Go,

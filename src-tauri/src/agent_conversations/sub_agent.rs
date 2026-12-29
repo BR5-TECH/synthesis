@@ -64,7 +64,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 32] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 31] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 32] = [
     crate::tools::memory_tools::REMEMBER,
     crate::tools::memory_tools::CONFIRM,
     crate::tools::memory_tools::FORGET,
@@ -93,6 +93,7 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 31] = [
     crate::tools::factory_tools::MESSAGE_RUN,
     crate::tools::factory_tools::RESTART_RUN_TURN,
     crate::tools::factory_tools::HOLD_ITEM,
+    crate::tools::factory_tools::REVISE_FOLLOW_UP,
     crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     "ask_advisors",
     super::delegate_tool::DELEGATE_TOOL_NAME,

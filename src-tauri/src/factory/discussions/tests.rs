@@ -398,7 +398,7 @@ fn each_slot_prompt_states_the_limits() {
             "offer the update of them with one question",
             "with the edits themselves, and not with a description of them",
             "`show_decisions` shows",
-            "the author dismisses the follow-up",
+            "replace its text with `revise_follow_up`",
         ] {
             assert_eq!(prompt.contains(needle), slot == FactorySlot::Floor, "{slot:?} {needle}");
         }

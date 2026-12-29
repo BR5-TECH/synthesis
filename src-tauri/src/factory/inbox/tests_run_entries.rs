@@ -23,6 +23,7 @@ pub(super) fn follow_up(id: &str, state: FState, at: &str) -> FollowUp {
         kind: FollowUpKind::Task,
         title: format!("Follow-up {id}"),
         description: "A private description".into(),
+        revision: 0,
         reason: "A private reason".into(),
         turn_kind: "work".into(),
         pass: 1,

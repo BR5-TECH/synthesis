@@ -4,6 +4,9 @@
  * `?talkPlan` ends the conversation with a new feature and two tasks.
  * `?talkPlan=large` has a new milestone with three features, `=change` a
  * change of an approved task, and `=stops` a Go that stops at the second task.
+ * `=ticket` takes the ticket #290 with one new task, and waits in the inbox too.
+ * `=ticketLong` does so with long texts and more changed fields. `&goOverlap`
+ * gives its preview an overlap, so its Go opens the Go window.
  * `window.__changePlan()` changes the text of one task, as the agent does.
  */
 
@@ -14,6 +17,8 @@ const ID = "pp-plan";
 const mode = new URLSearchParams(location.search).get("talkPlan");
 export const talksPlan = mode !== null;
 let stops = mode === "stops";
+const takesTicket = mode === "ticket" || mode === "ticketLong";
+const overlaps = new URLSearchParams(location.search).has("goOverlap");
 
 const row = (key: string, kind: string, fields: any) => ({ key, kind, fields, state: "waiting", blockedBy: null, error: null, result: null });
 
@@ -59,7 +64,32 @@ const feature = (key: string, title: string, over: any = {}) =>
 const task = (key: string, name: string, parentRow: string, who: string, after: string[] = []) =>
   row(key, "new_draft", { name, body: TASK(who), parentRow, after: after.map((r) => ({ row: r })) });
 
+/** MPR-FR-XTPU: a defect that takes the ticket #290, with its one task. */
+const ticketRows = (title: string, body: string, was: any, over: any = {}) => [
+  row("f", "create_issue", {
+    title,
+    body,
+    type: "Bug",
+    labels: [],
+    ticket: { number: 290, url: "https://github.com/acme/widgets/issues/290", type: "Bug", labels: [], milestone: null, parent: null, hld: [], updatedAt: at, inPlan: false, ...was },
+    ...over,
+  }),
+  task("t1", "End the export when the disk is full", "f", "AI"),
+];
+const at = new Date(Date.now() - 4 * 60_000).toISOString();
+const TICKET_WAS = "The export hangs when the disk is full.\n\nI must stop the application to go on.\n";
+const TICKET_NOW = "The export hangs when the disk is full, and shows no message.\n\nI must stop the application to go on.\n\n## Acceptance checks\n\n- The export ends with an error that names the full disk.\n- The application stays usable.\n";
+const LONG_PATH = "/Users/demo/Library/Application-Support/acme/exports/2026-12-30T10-15-00.000Z/comments-export-with-a-very-long-name-and-no-space-at-all.partial.json";
+const long = (text: string) => `${text}\n\n## Steps\n\n${Array.from({ length: 24 }, (_, i) => `${i + 1}. Export the comments of the project number ${i + 1} to a disk that has less space than the export needs, and wait for the end.`).join("\n")}\n\n\`\`\`\nError: ENOSPC: no space left on device, write '${LONG_PATH}'\n\`\`\`\n\nThe file is ${LONG_PATH}\n\n| Disk | Free space | Result of the export |\n| --- | --- | --- |\n| Internal | 12 MB | hangs with no message |\n`;
+
 const SETS: Record<string, any[]> = {
+  ticket: ticketRows("Export ends with an error when the disk is full", TICKET_NOW, { title: "Export hangs", body: TICKET_WAS }),
+  ticketLong: ticketRows(
+    "Export of the comments of a project with many documents ends with a clear error when the disk is full or the folder is read-only",
+    long(TICKET_NOW),
+    { title: `Export hangs forever and nothing helps, see ${LONG_PATH}`, body: long(TICKET_WAS), labels: ["export"] },
+    { labels: ["export", "needs-triage-by-the-platform-team"], priority: "High", hld: ["PAY-1", "PAY-2"], milestone: { number: 1, title: "Beta" } },
+  ),
   "": [
     feature("f", "Model lists stay current"),
     task("t1", "Refresh the model lists of AI providers", "f", "AI"),
@@ -88,7 +118,6 @@ const SETS: Record<string, any[]> = {
   ],
 };
 const rows: any[] = SETS[mode ?? ""] ?? SETS[""];
-const at = new Date(Date.now() - 4 * 60_000).toISOString();
 const text: Record<string, string[]> = {
   "": ["Refresh at application start. Keep the old list when it fails. Do the voice providers too.", "4 specifications. No open task, and no run."],
   large: ["A web page and no native app. The relay keeps no message. At most 3 phones.", "6 specifications, and 1 open task: Reconnect after sleep."],
@@ -108,7 +137,7 @@ export function planComments(say: (author: unknown, body: string, at: string, ov
 
 const proposal = () => {
   const [decided, touches] = text[mode ?? ""] ?? (mode === "change" ? [] : text[""]);
-  return structuredClone({ id: ID, discussionId: THREAD, source: "file", commentId: "plan-1", createdAt: at, decided, touches, rows });
+  return structuredClone({ id: ID, discussionId: THREAD, source: takesTicket ? "github" : "file", commentId: "plan-1", createdAt: at, decided, touches, rows });
 };
 const changed = () => queueMicrotask(() => (window as any).__fireBusEvent?.("map-plan-proposals-changed", { discussionId: THREAD }));
 (window as any).__changePlan = () => {
@@ -117,7 +146,8 @@ const changed = () => queueMicrotask(() => (window as any).__fireBusEvent?.("map
   changed();
 };
 
-const accept = (r: any) => {
+const accept = (r: any, edits?: any) => {
+  Object.assign(r.fields, edits);
   r.state = "accepted";
   r.result = r.kind === "new_draft" ? { draftId: `made-${r.key}` } : { issueNumber: r.fields.number ?? `made-${r.key}` };
 };
@@ -126,6 +156,24 @@ const accept = (r: any) => {
 export function planProposalInvoke(cmd: string, a: Record<string, any>): unknown {
   if (!talksPlan) return NOT_HANDLED;
   const scope = a.scope;
+  if (cmd === "preview_factory_go" && scope?.proposalId === ID && takesTicket) {
+    // FOR-FR-DITV: a defect with one task is one row, with the key of the defect.
+    return {
+      makes: "defect",
+      ticket: 290,
+      scope,
+      planRevision: "r1",
+      seen: [{ id: "f", fingerprint: JSON.stringify([rows, scope.edits]) }],
+      approves: ["f"],
+      creates: [],
+      startsNow: ["f"],
+      waits: [],
+      leftOut: [],
+      overlaps: overlaps ? [{ items: ["f", "t3"], paths: ["specifications/ui/LIB-library.md"] }] : [],
+      mergeRule: "ask",
+      levelBefore: "step",
+    };
+  }
   if (cmd === "preview_factory_go" && scope?.proposalId === ID) {
     const own = rows.filter((r) => r.state !== "rejected" && (r.key === scope.rowKey || r.fields.parentRow === scope.rowKey));
     const tasks = own.filter((r) => r.kind === "new_draft");
@@ -148,7 +196,7 @@ export function planProposalInvoke(cmd: string, a: Record<string, any>): unknown
     const ids = a.seen.map((s: any) => s.id);
     for (const r of rows) {
       if (stops && r.key === "t2") continue;
-      if (r.state === "waiting" && (ids.includes(r.key) || r.kind === "create_milestone")) accept(r);
+      if (r.state === "waiting" && (ids.includes(r.key) || (takesTicket && r.kind === "new_draft") || r.kind === "create_milestone")) accept(r, scope.edits?.find((e: any) => e.rowKey === r.key)?.edits);
     }
     changed();
     const stopped = stops;
@@ -166,13 +214,37 @@ export function planProposalInvoke(cmd: string, a: Record<string, any>): unknown
   if (cmd === "list_map_plan_proposals") return [proposal()];
   const r = rows.find((x) => x.key === a.rowKey);
   if (!r) return NOT_HANDLED;
-  if (cmd === "accept_map_plan_row" || cmd === "retry_map_plan_row") accept(r);
+  if (cmd === "accept_map_plan_row" || cmd === "retry_map_plan_row") accept(r, a.edits);
   else if (cmd === "reject_map_plan_row") r.state = "rejected";
   else if (cmd === "reopen_map_plan_row") r.state = "waiting";
   else return NOT_HANDLED;
   changed();
   return proposal();
 }
+
+/** INB-FR-PJWW: the row of the ticket in **Waits for you**. */
+export const ticketInbox = (): any[] =>
+  !takesTicket || rows[0].state !== "waiting"
+    ? []
+    : [
+        {
+          id: `go:plan:${ID}`,
+          kind: "go",
+          group: "approvals",
+          title: rows[0].fields.title,
+          itemId: null,
+          itemIds: [],
+          featureIds: [],
+          runId: null,
+          proposalRef: { kind: "plan", id: ID, discussionId: THREAD },
+          askedBy: null,
+          waitingCount: 0,
+          liveUntil: null,
+          since: at,
+          go: { scope: { kind: "package", discussionId: THREAD, proposalId: ID, rowKey: "f" }, approves: ["f"], starts: [], withoutTask: 0, makes: "defect", ticket: 290 },
+          reject: { archives: 0, shelves: 0, basis: "go" },
+        },
+      ];
 
 /*
  * `?goChange` has a change of the task `d-1` that waits in the discussion of the

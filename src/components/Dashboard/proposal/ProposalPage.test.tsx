@@ -208,6 +208,8 @@ describe("a ticket", () => {
     show(TICKET);
     await press("Keep the ticket as it is");
     expect(await screen.findByText(/Ticket #290 stays as it is on GitHub/)).toBeInTheDocument();
+    // The act that takes it back is the same button, so the focus stays in the page.
+    expect(screen.getByRole("button", { name: "Take the change" })).toHaveFocus();
     expect(part("f").querySelector("del")).toBeNull();
     expect(part("t1")).toHaveTextContent("End it in each case.");
     await press("Take the change");
@@ -216,6 +218,19 @@ describe("a ticket", () => {
     await press("Go");
     await waitFor(() => expect(backend.calls("go_factory")).toHaveLength(1));
     expect(backend.calls("go_factory")[0].scope).toMatchObject({ rowKey: "f", edits: [{ rowKey: "f", edits: { title: "Export hangs", body: "It hangs." } }] });
+  });
+
+  it("DPR-FR-YFJU: an open editor shows the text that the act sets, and leaving it changes nothing", async () => {
+    show(TICKET);
+    await press("Edit The export must end");
+    await press("Keep the ticket as it is");
+    const field = () => within(part("f")).getByRole("textbox", { name: /^Text of/ });
+    expect(field()).toHaveValue("It hangs.");
+    await userEvent.click(field());
+    await userEvent.tab();
+    expect(part("f")).toHaveTextContent("Ticket #290 stays as it is on GitHub.");
+    await press("Take the change");
+    expect(field()).toHaveValue("It must end.");
   });
 
   it("DPR-FR-EMTW: a ticket that nothing changes shows its text with no mark and no line", async () => {

@@ -56,18 +56,14 @@ function TicketLink({ ticket }: { ticket: TicketRef }) {
 }
 
 /** DPR-FR-AWMC, DPR-FR-YFJU: what the decision changes in the ticket on GitHub, and the act that keeps it. */
-function TicketNote({ line, ticket, onKeep, onTake }: { line: TicketLine; ticket: TicketRef; onKeep: (() => void) | null; onTake: (() => void) | null }) {
+function TicketNote({ line, ticket, keeps, onKeep }: { line: TicketLine; ticket: TicketRef; keeps: boolean; onKeep: ((keep: boolean) => void) | null }) {
   return (
     <p className="dash-part__note" role="status">
       {line.changes === null ? `Ticket #${ticket.number} stays as it is on GitHub.` : `This also changes ${line.changes} of ticket #${ticket.number} on GitHub.`}{" "}
+      {/* One button for both acts, so the focus stays on it. */}
       {onKeep && (
-        <button type="button" className="dash-link" onClick={onKeep}>
-          Keep the ticket as it is
-        </button>
-      )}
-      {onTake && (
-        <button type="button" className="dash-link" onClick={onTake}>
-          Take the change
+        <button type="button" className="dash-link" onClick={() => onKeep(!keeps)}>
+          {keeps ? "Take the change" : "Keep the ticket as it is"}
         </button>
       )}
     </p>
@@ -137,6 +133,8 @@ export function ProposalPart({
 }) {
   const { store } = useMapPlan();
   const [editing, setEditing] = useState(false);
+  // A text that an act sets, and not the author in the field, opens the field anew.
+  const [textTurn, setTextTurn] = useState(0);
   const { row } = part;
   const waits = row.state === "waiting";
   const out = row.state === "rejected" && proposal.rows.some((r) => r.state === "waiting");
@@ -159,6 +157,7 @@ export function ProposalPart({
   const setTicketText = (keep: boolean) => {
     const at = [proposal.discussionId, proposal.id, row.key] as const;
     if (!ticket) return;
+    setTextTurn((n) => n + 1);
     if (keep) {
       store.setEdit(...at, "title", { title: ticket.title });
       store.setEdit(...at, "body", { body: ticket.body });
@@ -225,8 +224,8 @@ export function ProposalPart({
         <TicketNote
           line={ticketNote}
           ticket={ticket}
-          onKeep={editable && ticketNote.canKeep && !keeps ? () => setTicketText(true) : null}
-          onTake={editable && ticketNote.canKeep && keeps ? () => setTicketText(false) : null}
+          keeps={keeps}
+          onKeep={editable && ticketNote.canKeep ? setTicketText : null}
         />
       )}
       {editing && editable ? (
@@ -246,7 +245,7 @@ export function ProposalPart({
         >
           <HeadingEdit row={row} />
           {row.kind !== "new_draft" && <EditableFields row={row} />}
-          {changes || row.kind === "create_milestone" ? <BodyDiffView row={row} /> : <TextEditor key={textOf(agentRow)} row={row} text={text} label={rowTitle(row)} />}
+          {changes || row.kind === "create_milestone" ? <BodyDiffView row={row} /> : <TextEditor key={`${textTurn} ${textOf(agentRow)}`} row={row} text={text} label={rowTitle(row)} />}
         </EditContext.Provider>
       ) : (
         <>

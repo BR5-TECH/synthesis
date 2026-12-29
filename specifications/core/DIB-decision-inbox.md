@@ -62,7 +62,7 @@ InboxItem {
   item_ids,          // the items it names, or empty
   feature_ids,       // HLD feature ids that those items cite
   run_id,            // or null
-  proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up", id } | null (DIB-FR-PGHP)
+  proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up", id, discussion_id? } | null (DIB-FR-PGHP); discussion_id for a plan proposal alone
   from,              // the name of the source of a request, or null (DIB-FR-HYGC, DIB-FR-LREH)
   request,           // { id, discussion_id, questions: integer } for a request question, else absent
   asked_by,          // agent id or agent profile name, or null

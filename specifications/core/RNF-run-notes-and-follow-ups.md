@@ -25,6 +25,9 @@ A run agent finds things while it works that the author must know, but that are 
 10. **RNF-FR-MBVE** The record of RNF-FR-GWOJ gives the task an order: it waits for the item of the run that proposed it, unless that item is `merged` or `dropped`. The record and its order are one write. The task of a note (RNF-FR-VCXB) gets the same order.
     - *Why:* A follow-up builds on the work that found it, and the two runs change the same files.
 11. **RNF-FR-ALUP** A task that cannot be created refuses the accept with the typed error of the task storage, and the follow-up stays `proposed`. A task that the Factory cannot record keeps the `accepted` state, and logs one `WARN` record.
+11. **RNF-FR-KEUO** `revise_follow_up(run_id, follow_up_id, title, description)` replaces the title and the text of a follow-up in the state `proposed`, adds 1 to its `revision`, and returns the run. A follow-up in another state is refused with `follow_up_decided`. Only an agent that the author talks to calls it (per `../tools/FTL-factory-tools.md` FTL-FR-NQVI).
+    - *Why:* the author can ask for a change of a follow-up before the decision. Nothing is accepted yet, so the change needs no decision of its own.
+11. **RNF-FR-PXHC** A call of `decide_follow_up` can name the `revision` that the author read. Where the follow-up has another one, the call is refused with `follow_up_changed`, and changes nothing.
 12. **RNF-FR-BTXR** The three commands are accepted in every run state, a terminal state included, because a note and a follow-up outlive the run that made them.
 13. **RNF-FR-ZODV** Each command and each appended note or follow-up logs one record with the run id, the id of the note or follow-up, the level or the kind, and the outcome. No record holds a text, a title, a description, or a reason.
 14. **RNF-FR-OEPU** Each change emits `"graduation run changed"` for the run, so the run surface and the decision inbox read it again (per `DIB-decision-inbox.md` DIB-FR-YWOK).
@@ -34,11 +37,12 @@ A run agent finds things while it works that the author must know, but that are 
 ### Tauri commands
 - `"acknowledge agent note"` → `acknowledge_agent_note(run_id, note_id)` → `GraduationRun`, or `unknown_note`, `run_not_found` (RNF-FR-SNBO).
 - `"create note task"` → `create_note_task(run_id, note_id)` → `GraduationRun`, or `unknown_note`, `note_has_task`, `run_not_found`, and the typed errors of the task storage (RNF-FR-QDWK, RNF-FR-VCXB).
-- `"decide follow up"` → `decide_follow_up(run_id, follow_up_id, decision)` → `GraduationRun`, or `unknown_follow_up`, `follow_up_decided`, `run_not_found`, `no_feature`, and the typed errors of the task storage and of `FOR-factory-orchestrator.md` (RNF-FR-DWOT, RNF-FR-ALUP, RNF-FR-CZLT).
+- `"decide follow up"` → `decide_follow_up(run_id, follow_up_id, decision, revision?)` → `GraduationRun`, or `unknown_follow_up`, `follow_up_decided`, `follow_up_changed`, `run_not_found`, `no_feature`, and the typed errors of the task storage and of `FOR-factory-orchestrator.md` (RNF-FR-DWOT, RNF-FR-ALUP, RNF-FR-CZLT).
 
 ### Internal (Rust API)
 - `record_agent_note(run_id, level, text, turn_kind, pass)` → `AgentNote`, called by `../tools/NAT-notify-author-tool.md` through the author desk.
 - `record_follow_up(run_id, kind, title, description, reason, turn_kind, pass)` → `FollowUp`, called by `../tools/PFU-propose-follow-up-tool.md` through the author desk.
+- `revise_follow_up(run_id, follow_up_id, title, description)` → `GraduationRun`, or `unknown_follow_up`, `follow_up_decided`, `run_not_found`. Called by `../tools/FTL-factory-tools.md` alone (RNF-FR-KEUO).
 
 ```
 AgentNote {
@@ -58,7 +62,8 @@ FollowUp {
   id,                       // "f1", "f2", … (RNF-FR-HNES)
   kind,                     // "task" | "defect"
   title,                    // at most 120 characters
-  description,              // at most 4000 characters
+  description,              // the task text that PFU-FR-TZKA makes
+  revision,                 // integer, 0 at first (RNF-FR-KEUO)
   reason,                   // at most 1000 characters
   turn_kind,
   pass,

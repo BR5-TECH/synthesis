@@ -60,7 +60,7 @@ export function FollowUpPage({
   const from = review.origin ? itemName(plan, factory, review.origin.itemId) : (review.run?.input.draftName ?? "the run");
   const state = entry.state === "dismissed" ? "dismissed" : review.item ? STATUS_WORDS[review.item.status] : review.unfinished ? "not in the plan yet" : "task created";
   return (
-    <div className="dash-proposal" data-testid="follow-up-page">
+    <div className="dash-proposal" data-takes-focus data-testid="follow-up-page">
       {review.state.error && (
         <p className="dash-proposal__line" data-tone="bad" role="alert">
           {review.state.error}

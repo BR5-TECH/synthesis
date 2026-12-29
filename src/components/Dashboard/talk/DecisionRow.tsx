@@ -10,11 +10,11 @@ import { Name, QuietLine } from "../cards/CardParts";
 import { decisionGroups, decisionSummary, decisionTimes, lineWords } from "./talkModel";
 
 /** DSH-FR-BNTE: the words of one decision, with its name as the link. */
-function OneDecision({ entry, onOpen }: { entry: DecisionEntry; onOpen: (entry: DecisionEntry) => void }) {
+function OneDecision({ entry, time, onOpen }: { entry: DecisionEntry; time: string; onOpen: (entry: DecisionEntry) => void }) {
   const { words, subject } = entry;
   const at = subject.ref === null ? -1 : words.indexOf(subject.name);
   return (
-    <QuietLine at={entry.at} testId="decision-line">
+    <QuietLine at={entry.at} time={time} testId="decision-line">
       {at < 0 ? (
         words
       ) : (
@@ -28,16 +28,18 @@ function OneDecision({ entry, onOpen }: { entry: DecisionEntry; onOpen: (entry: 
   );
 }
 
-export function DecisionRow({ entries, now, onOpen }: {
+export function DecisionRow({ entries, now, under, onOpen }: {
   /** The decisions, the oldest first. There is at least one. */
   entries: readonly DecisionEntry[];
   now: Date;
+  /** The instant of the message that gives the line of the day above the row. */
+  under: string | null;
   onOpen: (entry: DecisionEntry) => void;
 }) {
   const [open, setOpen] = useState(false);
   const groups = useMemo(() => decisionGroups(entries), [entries]);
-  if (entries.length === 1) return <OneDecision entry={entries[0]} onOpen={onOpen} />;
-  const timeOf = decisionTimes(entries, now);
+  const timeOf = decisionTimes(entries, now, under);
+  if (entries.length === 1) return <OneDecision entry={entries[0]} time={timeOf(entries[0].at)} onOpen={onOpen} />;
   const [from, to] = [timeOf(entries[0].at), timeOf(entries[entries.length - 1].at)];
   return (
     <div className="dash-decisions" data-testid="decision-row">

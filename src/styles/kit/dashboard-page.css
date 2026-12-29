@@ -15,6 +15,9 @@
 .dash-more:hover { color: var(--fg-1); }
 .dash-page :is(.dash-link, .dash-more):focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); border-radius: 3px; }
 
+/* The quiet text is small and stands everywhere here, so it needs 4.5:1 in the dark theme too. */
+[data-theme="dark"] :is(.dash-page, .dash-talk) { --fg-3: color-mix(in srgb, var(--fg-2) 75%, var(--bg-canvas)); }
+
 /* ---- the conversation: one column of 720px beside the marks. In a narrow page the marks keep their place and the free space at the right goes. ---- */
 .dash-talk { --talk-start: max(80px, (100% - 720px) / 2); --talk-end: max(24px, (100% - 720px) / 2); }
 .dash-talk > .comment-card--stream { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; }
@@ -43,6 +46,7 @@
 .dash-quiet time { margin-left: auto; flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); }
 :is(.dash-quiet, .dash-decisions, .fac-floor__line) .dash-link { color: var(--fg-2); text-decoration-color: var(--border-3); }
 :is(.dash-quiet, .dash-decisions, .fac-floor__line) .dash-link:hover { color: var(--accent-text); text-decoration-color: currentColor; }
+.dash-quiet + .dash-card__error { margin-top: var(--sp-0-5); padding: 0; }
 .dash-quiets { display: grid; gap: var(--sp-1); }
 .dash-talk .dds-stream__column > :is(.dds-event, .dash-quiets) + :is(.dds-event, .dash-quiets) { margin-top: calc(var(--sp-2-5) * -1); }
 
@@ -162,7 +166,8 @@
 .dash-tip { position: absolute; z-index: var(--z-overlay); width: 280px; padding: 10px 14px 11px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--bg-elevated); box-shadow: var(--shadow-3); text-align: left; pointer-events: none; }
 .dash-tip:has([role="menu"]) { pointer-events: auto; padding: 4px; width: auto; min-width: 180px; }
 
-.dash-tip--aside { left: 56px; transform: translateY(-50%); }
+.dash-tip--aside { left: 56px; max-height: 100%; overflow: hidden; transform: translateY(-50%); overflow-wrap: anywhere; }
+.dash-tip--aside :is(.dash-tip__title, .dash-tip__deed > span, .dash-tip__fact:not(.dash-tip__deed)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .dash-tip__title { font-weight: 600; line-height: 1.4; color: var(--fg-1); }
 .dash-tip__fact { font-size: var(--fs-ui-sm); color: var(--fg-2); }
 .dash-tip__deed { display: flex; align-items: baseline; gap: var(--sp-2); }

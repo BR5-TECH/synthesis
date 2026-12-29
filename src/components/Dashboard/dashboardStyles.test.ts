@@ -30,6 +30,8 @@ describe("the layout of the Dashboard", () => {
       for (const prop of ["background", "border"]) expect(value(row, prop), row).toBeNull();
     }
     expect(value(".dash-quiets", "gap")).toBe("var(--sp-1)");
+    // The token has 4.15:1 on the canvas of the dark theme.
+    expect(css).toMatch(/\[data-theme="dark"\] :is\(\.dash-page, \.dash-talk\) \{ --fg-3: /);
   });
 
   it("DSH-FR-HRTU: nothing in the page makes the tab around it scroll", () => {

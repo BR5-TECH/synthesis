@@ -52,6 +52,13 @@ describe("the rows that show", () => {
     expect(at("2026-12-15T10:00:00")).toBe("2026-12-10-1");
     expect(at("2026-01-01T10:00:00")).toBe("2026-12-10");
     expect(rowAt([], null)).toBeNull();
+    // A mark stands at its newest decision, so an earlier message finds it by its topic.
+    const topics = { ...day(TODAY, 2) };
+    topics.marks = topics.marks.map((m, n) => ({ ...m, topicId: `t${n}` }));
+    const own = timelineRows([topics], TODAY, 1000, null);
+    expect(rowAt(own, `${TODAY}T10:30:00`, "t1")).toBe(`${TODAY}-1`);
+    expect(rowAt(own, `${TODAY}T10:30:00`, "gone")).toBe(`${TODAY}-0`);
+    expect(rowAt(own, "2026-12-25T10:30:00", "t1")).toBe(TODAY);
   });
 
   const deeds = (title: string, ...words: string[]) =>

@@ -77,8 +77,10 @@ export function PlanProposalCard({
   const shown = host.shownProposal === proposalId;
   if (isDecided(proposal, review.act) && !review.state.stopped) {
     const result = resultOf(proposal, host.state);
+    const names = new Set(proposal.rows.map(rowTitle));
+    const decidedAt = host.entries.filter((e) => (e.kind === "go" || e.kind === "plan") && names.has(e.subject.name) && e.at >= proposal.createdAt).pop()?.at;
     return (
-      <QuietLine testId="proposal-card-decided">
+      <QuietLine at={decidedAt} testId="proposal-card-decided">
         {result.word} {name}
         {result.text && `, ${result.text}`}
       </QuietLine>

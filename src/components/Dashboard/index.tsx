@@ -146,6 +146,12 @@ export function Dashboard({
   const cut = useMemo(() => readCut(view.cutAt), [view.cutAt]);
   const visibleFrom = firstShown(comments, cut);
   const last = comments[comments.length - 1] ?? null;
+  // TPL-FR-FACI: a message of the author has the topic of the answer that follows it.
+  const readTopic = useMemo(() => {
+    const at = readAt === null ? -1 : comments.findIndex((c) => c.createdAt === readAt);
+    if (at < 0) return null;
+    return (comments[at].author.kind === "human" ? comments.slice(at + 1).find((c) => c.author.kind !== "human") : comments[at])?.topicId ?? null;
+  }, [comments, readAt]);
 
   /** DSH-FR-NLRW: what was new when the page showed, or its window got the focus. */
   const [arrived, setArrived] = useState<NewMessages | null>(null);
@@ -612,8 +618,9 @@ export function Dashboard({
     closeSide();
   }, [isGone, fileGone, closeSide]);
   useEffect(() => {
-    if (side) setGone(null);
-  }, [side]);
+    // A thing that is gone closes the side in the same step, and its sentence stays.
+    if (side && !isGone) setGone(null);
+  }, [side, isGone]);
   const openTab = () => {
     if (!side) return;
     if (side.kind === "document") {
@@ -691,6 +698,7 @@ export function Dashboard({
             days={timeline.state.data ?? []}
             today={localDate(now)}
             readAt={readAt}
+            readTopic={readTopic}
             search={search}
             onMark={(mark) => {
               if (mark.commentId) return void goTo(mark.commentId);
@@ -785,6 +793,10 @@ export function Dashboard({
             closedAfter.current = last?.id ?? null;
             logDebug(["frontend"], "dashboard side closed", { kind: side.kind });
             view.closeSide();
+            // DSH-FR-JCWB: the control that opened the side can be gone, such as **Read it all**.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body) focusComposer();
+            });
           }}
           agent={agent}
           onAsk={(text) => askAbout({ label: sideName, selection: selectionOf(side), quote: { text, from: sideName } })}

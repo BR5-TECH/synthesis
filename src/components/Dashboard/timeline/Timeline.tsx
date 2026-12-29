@@ -81,6 +81,7 @@ export function Timeline({
   days,
   today,
   readAt,
+  readTopic = null,
   search,
   onMark,
   onDay,
@@ -90,6 +91,8 @@ export function Timeline({
   today: string;
   /** TLN-FR-GSLE: the instant of the message in the middle of the view, or null at the end. */
   readAt: string | null;
+  /** The topic of that message, where it has one. */
+  readTopic?: string | null;
   /** TLN-FR-QTYX. */
   search: TimelineSearch | null;
   onMark: (mark: TimelineMark) => void;
@@ -117,7 +120,7 @@ export function Timeline({
   }, [empty]);
 
   const rows = useMemo(() => timelineRows(days, today, height, opened), [days, today, height, opened]);
-  const here = rowAt(rows, readAt);
+  const here = rowAt(rows, readAt, readTopic);
 
   // The ring stays in view where the line scrolls on its own (TLN-FR-GDGO).
   // Its own offset is set: `scrollIntoView` would move the page too.
@@ -127,6 +130,15 @@ export function Timeline({
     if (!list || !row || list.scrollHeight <= list.clientHeight) return;
     list.scrollTop = row.offsetTop - list.clientHeight + row.offsetHeight + 12;
   }, [here, rows]);
+
+  const tip = useRef<HTMLDivElement>(null);
+  // TLN-FR-MWFH: the details of the first and of the last mark stay in the page.
+  useLayoutEffect(() => {
+    const [el, frame] = [tip.current, box.current];
+    if (!el || !frame || !near) return;
+    const half = el.offsetHeight / 2;
+    el.style.top = `${Math.max(half, Math.min(near.top, frame.clientHeight - half))}px`;
+  });
 
   if (empty) return null;
 
@@ -215,7 +227,7 @@ export function Timeline({
       })}
     </nav>
       {open && near && (
-        <div className="dash-tip dash-tip--aside" role="tooltip" style={{ top: near.top }}>
+        <div ref={tip} className="dash-tip dash-tip--aside" role="tooltip" style={{ top: near.top }}>
           <Details row={open} today={today} />
         </div>
       )}

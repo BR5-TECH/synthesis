@@ -214,12 +214,14 @@ describe("the decisions between the messages", () => {
     expect(decisionGroups(one.map((e) => ({ ...e, group: undefined }))).map((g) => g.title)).toEqual(["Card form", "Card form"]);
   });
 
-  it("DSH-FR-QWVA: the times name the day only where the row has several", () => {
+  it("DSH-FR-QWVA: the times name the day where the row has several, or stands under another one", () => {
     const now = new Date("2026-12-26T12:00:00");
     const today = decided("10:00", "merge", "x");
-    expect(decisionTimes([today], now)(today.at)).toBe("10:00");
+    expect(decisionTimes([today], now, null)(today.at)).toBe("10:00");
+    // Under the line of another day, the time of the row alone would lie.
+    expect(decisionTimes([today], now, "2026-12-25T09:00:00")(today.at)).toBe("Today 10:00");
     const before = { ...today, at: "2026-12-25T09:30:00" };
-    expect([before, today].map((e) => decisionTimes([before, today], now)(e.at))).toEqual(["Yesterday 09:30", "Today 10:00"]);
+    expect([before, today].map((e) => decisionTimes([before, today], now, null)(e.at))).toEqual(["Yesterday 09:30", "Today 10:00"]);
   });
 
   it("DSH-FR-SFTB: a decision stands at its time", () => {

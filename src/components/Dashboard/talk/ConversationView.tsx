@@ -134,13 +134,13 @@ export function ConversationView({
     return placeEntries(placeable, shown);
   }, [entries, dreams, comments, shown, cutTime, threadId, thread?.earlierComments]);
   /** DSH-FR-SFTB, DSH-FR-YDRX: what stands at one place: its decisions as one row, and then its dreams. */
-  const rowsNode = (rows: readonly Row[]) => {
+  const rowsNode = (rows: readonly Row[], under: string | null) => {
     const decided = rows.flatMap((row) => ("entry" in row ? [row.entry] : []));
     const dreamt = rows.flatMap((row) => ("dream" in row ? [row.dream] : []));
     if (rows.length === 0) return null;
     return (
       <div className="dash-quiets">
-        {decided.length > 0 && <DecisionRow key={decided[0].id} entries={decided} now={now ?? new Date()} onOpen={onOpenEntry} />}
+        {decided.length > 0 && <DecisionRow key={decided[0].id} entries={decided} now={now ?? new Date()} under={under} onOpen={onOpenEntry} />}
         {dreamt.map((dream) => (
           <DreamRow key={dream.id} dream={dream} agent={agent} onUndone={readDreams} />
         ))}
@@ -270,7 +270,7 @@ export function ConversationView({
     if (before.length === 0 && !isNew) return null;
     return (
       <>
-        {rowsNode(before)}
+        {rowsNode(before, comments.find((c) => c.id === commentId)?.createdAt ?? null)}
         {isNew && <NewLine count={fresh.count} />}
       </>
     );
@@ -296,7 +296,7 @@ export function ConversationView({
             messagesTail={
               <>
                 {firstShownId === null && head}
-                {rowsNode(placed.tail)}
+                {rowsNode(placed.tail, comments[comments.length - 1]?.createdAt ?? null)}
                 {current && (
                   <div className="dash-cards" data-testid="current-card">
                     <DecisionCard

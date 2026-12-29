@@ -106,18 +106,20 @@ export function Name({ onOpen, children }: { onOpen?: (() => void) | null; child
 }
 
 /** DSH-FR-YDRX, DCC-FR-JOVB: what is no message and no open decision. It has no box. */
-export function QuietLine({ children, action, at, testId = "quiet-line" }: {
+export function QuietLine({ children, action, at, time, testId = "quiet-line" }: {
   children: ReactNode;
   /** One act that is still possible, such as **Undo**. */
   action?: ReactNode;
   at?: string | null;
+  /** The words of `at`, where the clock alone does not say it. */
+  time?: string;
   testId?: string;
 }) {
   return (
     <div className="dash-quiet" data-testid={testId}>
       <span className="dash-quiet__text">{children}</span>
       {action}
-      {at && <time dateTime={at}>{clockOf(at)}</time>}
+      {at && <time dateTime={at}>{time ?? clockOf(at)}</time>}
     </div>
   );
 }

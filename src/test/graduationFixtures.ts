@@ -20,6 +20,7 @@ import type {
   GraduationLogRowPage,
   GraduationLogStream,
   GraduationMergeData,
+  DriftRunData,
   PrSummaryData,
   GraduationQueue,
   GraduationRun,
@@ -402,6 +403,27 @@ export function makePrSummaryRun(
       inputs: [],
       result: null,
       ...prSummary,
+    },
+  };
+}
+
+/** GRD-FR-VVZH: one drift run, whole. Its title is `drift.name`. */
+export function makeDriftRun(
+  id: string,
+  state: GraduationRunState = "working",
+  over: Omit<RunOverrides, "drift" | "prSummary"> & { drift?: Partial<DriftRunData> } = {},
+): GraduationRun {
+  const { drift, ...rest } = over;
+  const run: GraduationRun = { ...makePrSummaryRun(id, state, rest), prSummary: null };
+  return {
+    ...run,
+    drift: {
+      name: "Is the end of a run still true?",
+      checkId: "dc1",
+      commit: "e".repeat(40),
+      part: 1,
+      parts: 2,
+      ...drift,
     },
   };
 }

@@ -303,7 +303,7 @@ describe("GraduationStageClis with protocol backends", () => {
     expect(groups("pr-maintenance")).toEqual(["Local CLIs"]);
     // A drift check uses the review binding of a backend.
     expect(groups("drift-check")).toEqual(["Local CLIs", "Protocol backends"]);
-    expect(optionTexts("drift-check").at(-1)).toBe(optionTexts("review").at(-1));
+    expect(optionTexts("drift-check")).toEqual(optionTexts("review"));
     const local = select("work").querySelector('optgroup[label="Local CLIs"]');
     expect(Array.from(local?.querySelectorAll("option") ?? []).map((o) => o.textContent)).toEqual([
       "Claude Code",

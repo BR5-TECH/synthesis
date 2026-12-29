@@ -9,17 +9,18 @@
 
 import type { GraduationQueue, GraduationRun } from "../../types/graduation";
 import { isMergeRun, runTitle } from "./merge";
+import { isDriftRun, isTasklessRun } from "./drift";
 import { isPrSummaryRun } from "./prSummary";
 import { holdsQueue, isAgentWork, runQueueKey } from "./runState";
 
 /**
  * GRD-FR-BNTC: whether this run holds its queue, at rest or at work.
  *
- * GRD-FR-CCHK, GRD-FR-PUFC: a `failed` PR summary run or merge run holds its
- * queue no more.
+ * GRD-FR-CCHK, GRD-FR-PUFC, GRD-FR-DWAQ: a `failed` PR summary run, merge run,
+ * or drift run holds its queue no more.
  */
 export function holdsItsQueue(run: GraduationRun): boolean {
-  if (run.state === "failed" && (run.prSummary || run.merge)) return false;
+  if (run.state === "failed" && (isTasklessRun(run) || run.merge)) return false;
   return holdsQueue(run.state) || (run.state === "queued" && Boolean(run.dispatched));
 }
 
@@ -48,6 +49,7 @@ export function runsRemovedByDiscard(
 export function discardStatement(run: GraduationRun): string {
   if (run.state === "queued") return "The run does not start.";
   if (isPrSummaryRun(run)) return "The run ends with no result.";
+  if (isDriftRun(run)) return "The check ends. The differences that it found stay.";
   if (isMergeRun(run)) return "The run ends, and its branch stays as it is.";
   const ends = isAgentWork(run.state)
     ? "The turn that works now stops, and the run cannot continue."

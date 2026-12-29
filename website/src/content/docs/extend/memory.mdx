@@ -1,7 +1,7 @@
 ---
 title: Memory
-description: See what Gerald remembers about you and your project, correct it, delete it, or turn it off.
-specs: [MMU, MEM, DRM, LWK]
+description: See what Gerald remembers, who decided it, and who checked it. Correct it, delete it, save it to a file, or turn it off.
+specs: [MMU, MEM, DRM, LWK, OKF, ACI]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -22,6 +22,20 @@ Gerald remembers what matters after a discussion ends, and uses it in the next o
 What he knows about **you** counts in each project on this computer. What he knows about **the project** counts only there.
 
 To make him remember something, tell him in a discussion: "Remember that we release on Mondays." Gerald also saves preferences, corrections, and decisions without a request. He does not save a text that looks like a password or a key.
+
+## See who decided it
+
+Each entry in **Settings** has a line that says who stands behind it, for example: "Decided by ann on 20 Dec 2026. Saved by Gerald. Not checked."
+
+- **Decided by**, or **From**: the person whose decision or words the entry rests on. A fact from the web names its site.
+- **Saved by**: who wrote the text of the entry. This is usually Gerald.
+- **Checked by**: who read this text and found it true. **Not checked** means nobody did.
+
+A decision is not a check. Gerald writes the text about your decision, and you did not read that text yet. To check it, read the entry and select **Confirm**. When Gerald changes the text later, your check does not count for the new text.
+
+Gerald uses the names too. Ask him "Who decided this, and when?" If two entries disagree, he follows the one that a person checked.
+
+People have the name of their GitHub account. Without a [GitHub token](/synthesis/setup/github/), the memory calls you **Me**. After you add one, these entries show your account. For an old entry, the line can say **not recorded**.
 
 ## See each change
 
@@ -48,11 +62,47 @@ When an answer uses the memory, point at it and select **Used 2 memories** below
 - **Erase** deletes the text for good. **Erase all** does it for the whole list.
 - **Forget**, in a discussion, stops the use of an entry. The text stays in the list of forgotten entries for 90 days.
 
-**Source changed** means that the file or the plan item behind an entry is different now. Read the entry and correct it if it is wrong.
+**Source changed** means that the file or the plan item behind an entry is different now. **Check this again** means that the day came for which Gerald planned a new look. Read the entry. Correct it if it is wrong, or select **Confirm** if it is true.
 
 <Aside type="caution" title="The discussion keeps its text">
 **Erase** deletes the entry from the memory, not the comment that it came from.
 </Aside>
+
+## Save the memory to a file
+
+You can keep a copy, or take the memory to another computer.
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**, and select **Memory** or **Project memory**. Each one has a file of its own.
+2. Select **Export…**.
+3. Select **Choose…** and give the place of the file.
+4. Select **Export**.
+
+</Steps>
+
+The result is a `.zip` file with one Markdown text for each entry, in the Open Knowledge Format (OKF). Any editor can open the texts.
+
+<Aside type="caution" title="The file names people">
+The file holds the text of the memory, and the names and GitHub account numbers of people. Anyone who has the file can read it.
+</Aside>
+
+## Import a file
+
+<Steps>
+
+1. In **Memory** or **Project memory**, select **Import…**.
+2. Select **Choose file…** for a `.zip` file, or **Choose folder…** for a folder of notes in the Open Knowledge Format.
+3. Read what is in it. Nothing changes yet.
+4. Select the entries that you want, and then **Import**.
+
+</Steps>
+
+To take the import back, select **Undo import**. This stays until you leave the section. An entry that changed after the import stays.
+
+- **Rules for Gerald** are preferences and practices. Gerald follows them as instructions, so they are not selected. Select only the ones that you want.
+- **Left out** says why an entry can not come in. An entry has at most 1,000 characters. For longer texts, add their folder in the **Documents** panel, where agents can search it.
+- The names in a file are only what the file says. An imported entry shows **From an import** and counts as not checked until you confirm it.
 
 ## How Gerald learns by himself
 
@@ -78,4 +128,4 @@ Both switches are on by default. They are in **Settings**, **Agents and tools**,
 
 ## Where the memory is
 
-The memory is on this computer, outside the project, and is not in Git. Nobody else sees it. The entries that Gerald uses for an answer go to your AI provider with your question. When you [move a project](/synthesis/computers/move-a-project/), its project memory goes with it. What Gerald knows about you stays on this computer.
+The memory is on this computer, outside the project, and is not in Git. Nobody else sees it, unless you give them an exported file. The entries that Gerald uses for an answer go to your AI provider with your question. When you [move a project](/synthesis/computers/move-a-project/), its project memory goes with it. What Gerald knows about you stays on this computer.

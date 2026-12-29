@@ -573,6 +573,53 @@ describe("the discussion question block", () => {
   });
 });
 
+describe("a set with a context", () => {
+  beforeEach(() => {
+    forgetEveryDraft();
+  });
+  afterEach(cleanup);
+
+  it("DQA-FR-RGNX: shows the context as rich text on each page", () => {
+    renderBlock({ ...setOf("s1", 2), context: "It touches **two** rules." });
+    expect(screen.getByText("two").tagName).toBe("STRONG");
+    fireEvent.click(next());
+    expect(screen.getByText("two").tagName).toBe("STRONG");
+  });
+
+  it("DQA-FR-ZDHL: marks the option whose description starts with the recommendation", () => {
+    const set = setOf("s1", 1);
+    set.questions[0].options[0].description = "Recommended: it is easy to find.";
+    set.questions[0].options[1].description = "Not recommended: it grows.";
+    renderBlock(set);
+    const [first, second] = screen.getAllByRole("radio");
+    expect(first).toHaveAccessibleName("one for 1 recommended");
+    expect(first).toHaveAccessibleDescription("It is easy to find.");
+    expect(first).not.toBeChecked();
+    expect(second).toHaveAccessibleName("two for 1");
+    expect(second).toHaveAccessibleDescription("Not recommended: it grows.");
+  });
+
+  it("DQA-FR-WJTC: leaves the open questions to the agent and keeps the answers", async () => {
+    const { onSubmit, onSubmitted } = renderBlock({ ...setOf("s1", 3), context: "It touches one rule." });
+    fireEvent.click(next());
+    fireEvent.click(screen.getAllByRole("radio")[1]);
+    const act = screen.getByRole("button", { name: "Just propose it" });
+    fireEvent.click(act);
+    fireEvent.click(act);
+    const left = "You decide this. Propose it now.";
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit).toHaveBeenCalledWith([
+      { questionPosition: 1, ownAnswer: left },
+      { questionPosition: 2, optionPosition: 2, optionValue: "two for 2" },
+      { questionPosition: 3, ownAnswer: left },
+    ]);
+    await waitFor(() => expect(onSubmitted).toHaveBeenCalled());
+    cleanup();
+    renderBlock(setOf("s2", 1));
+    expect(screen.queryByRole("button", { name: "Just propose it" })).not.toBeInTheDocument();
+  });
+});
+
 describe("the answer helpers", () => {
   beforeEach(() => {
     forgetEveryDraft();
@@ -588,14 +635,15 @@ describe("the answer helpers", () => {
     expect(progressLine(set, 0)).toBe("Question 1 of 1 · 0 answered · 1 still needs an answer");
   });
 
-  it("DQA-FR-JADB: hides citation markers in the question and its options, and submits the recorded value", () => {
+  it("DQA-FR-JADB: hides citation markers in the context, the question, and its options, and submits the recorded value", () => {
     const span = "\uE200cite\uE202turn0search1\uE201";
     const set = setOf("s1", 1);
+    set.context = `It moves the data. ${span}`;
     set.questions[0].text = `Which store? ${span}`;
     set.questions[0].options[0].value = `Postgres ${span}`;
     const { onSubmit } = renderBlock(set);
 
-    expect(screen.getByTestId("discussion-questions-question")).not.toHaveTextContent(/turn0search1/);
+    expect(screen.getByTestId("discussion-questions")).not.toHaveTextContent(/turn0search1/);
     expect(screen.getByText("Which store?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Postgres" }));
     fireEvent.click(submit());

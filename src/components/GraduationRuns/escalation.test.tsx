@@ -194,12 +194,12 @@ describe("the block an escalation renders", () => {
     expect(block().textContent).not.toMatch(/confiden/i);
   });
 
-  it("GEA-FR-FWDO, ESU-FR-ZHYT: the recommended response keeps its place, says Recommended, and is not selected", () => {
+  it("GEA-FR-FWDO, ESU-FR-ZHYT: the recommended response keeps its place, carries the mark, and is not selected", () => {
     const option = (summary: string, recommended?: boolean) => ({ answer: summary, summary, description: "It means this.", recommended });
     draw(makeEscalation({ questions: [{ position: 1, question: "Which?", options: [option("First"), option("Second", true)] }] }));
     const radios = screen.getAllByRole("radio");
     expect(radios[0]).toHaveAccessibleName("First");
-    expect(radios[1]).toHaveAccessibleName("Second Recommended");
+    expect(radios[1]).toHaveAccessibleName("Second recommended");
     for (const radio of radios) expect(radio).not.toBeChecked();
   });
 

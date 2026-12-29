@@ -135,7 +135,7 @@ export function ChangeLine({ changes, onShow }: { changes: readonly GoChange[]; 
   const names = changes.map((c) => newNameOf(c) ?? c.row.fields.name);
   return (
     <button type="button" className="fac-go__change-line" onClick={() => onShow(changes[0].id)}>
-      Changed {names.length === 1 ? names[0] : `${names.length} tasks`}. <span>It shows in the window.</span>
+      Changed {names.length === 1 ? <b>{names[0]}</b> : `${names.length} tasks`}. <span>{names.length === 1 ? "It shows" : "They show"} in the window.</span>
     </button>
   );
 }

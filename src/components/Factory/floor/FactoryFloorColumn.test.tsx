@@ -178,7 +178,7 @@ const renderFloor = () => render(floorColumn());
 const card = () => screen.findByTestId("queue-proposal-qp1");
 
 describe("the column of the Factory Floor", () => {
-  it("FFL-FR-PAJG, FFL-FR-UJEJ: an agent comment with a plan proposal that adds a defect renders its summary row and the line that it still needs approval", async () => {
+  it("FFL-FR-PAJG, FFL-FR-UJEJ, MPV-FR-DXRP: where the surface has no review, a plan proposal is a card that the author can decide, with the line that it still needs approval", async () => {
     thread.comments.push({ id: "c3", author: AGENT, body: "Add D-4 to M2.", quotes: [], attachments: [{ kind: "mapPlanProposal", proposalId: "pp1" }], createdAt: AT } as never);
     renderFloor();
     const line = await screen.findByTestId("floor-proposed-line");
@@ -186,6 +186,10 @@ describe("the column of the Factory Floor", () => {
     // FFL-FR-UJEJ: the line shows once for the comment, also with two rows that add an item.
     expect(screen.getAllByTestId("floor-proposed-line")).toHaveLength(1);
     expect(line.closest("[data-comment-id]")).toHaveAttribute("data-comment-id", "c3");
+    const own = screen.getByTestId("proposal-card");
+    expect(within(own).getAllByText(/^New plan item/).length).toBeGreaterThan(0);
+    expect(within(own).getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(within(own).queryByRole("button", { name: "Review" })).toBeNull();
   });
 
   it("FFL-FR-WCIE, FFL-FR-SQHX, FFL-FR-NPYF: the column opens the discussion of the floor target and logs the open with no text", async () => {

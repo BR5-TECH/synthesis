@@ -173,3 +173,57 @@ export function planProposalInvoke(cmd: string, a: Record<string, any>): unknown
   changed();
   return proposal();
 }
+
+/*
+ * `?goChange` has a change of the task `d-1` that waits in the discussion of the
+ * Go window (BTD-FR-LZQE), and `=other` a new task there, which is no change of a
+ * row (MPV-FR-DXRP). The row in **Waits for you** opens its page (DPR-FR-WVMJ).
+ */
+const goChange = new URLSearchParams(location.search).get("goChange");
+const GO_TALK = "go-talk";
+const OLD = "`website/package.json` runs `node --test scripts/` in its check. On Node 22 this fails. Either give the images the Node version of CI, or write the script so that it names the test files.";
+const goRow =
+  goChange === "other"
+    ? row("n1", "new_draft", { name: "Update the Codex image too", body: "## Deliverable\n\nAn updated Dockerfile of the Codex image.\n", item: { id: "f1", name: "Card capture", kind: "feature" }, after: [] })
+    : row("c1", "modify_draft", {
+        draftId: "d-1",
+        name: "NAW-new-artifact",
+        item: { id: "f1", name: "Card capture", kind: "feature" },
+        changes: [
+          { field: "name", before: "NAW-new-artifact", after: "Update the Dockerfile of the Claude Code image" },
+          { field: "body", before: OLD, after: "## Deliverable\n\nAn updated Dockerfile of the Claude Code image, with Node 26.\n\n## Acceptance checks\n\n- The check of the documentation passes in the image.\n" },
+        ],
+      });
+const goProposal = () => structuredClone({ id: "pp-go", discussionId: GO_TALK, source: "file", commentId: "go-2", createdAt: at, rows: [goRow] });
+
+export const goChangeInbox = (): any[] =>
+  goChange === null || goRow.state !== "waiting"
+    ? []
+    : [{ id: "go:plan:pp-go", kind: "go", group: "approvals", title: "Make the documentation check run", itemId: null, itemIds: [], featureIds: [], runId: null, proposalRef: { kind: "plan", id: "pp-go", discussionId: GO_TALK }, askedBy: null, waitingCount: 0, liveUntil: null, since: at }];
+
+/** The commands of `?goChange`, or NOT_HANDLED. `thread` makes the discussion of the window. */
+export function goChangeInvoke(cmd: string, a: Record<string, any>): unknown {
+  if (goChange === null) return NOT_HANDLED;
+  const window_ = a.target?.kind === "factory" && a.target.surface === "batch";
+  const talk = () => ({
+    id: GO_TALK,
+    target: { kind: "factory", surface: "batch", subject: a.target?.subject ?? null },
+    createdAt: at,
+    resolved: false,
+    comments: [
+      { id: "go-1", author: { kind: "human", login: "demo" }, body: "@Gerald say clearly that the deliverable is the Dockerfile.", createdAt: at, attachments: [], quotes: [], replyTo: null },
+      { id: "go-2", author: { kind: "agent", agentId: "a1", handle: "Gerald", model: "m" }, body: "The task now starts with its deliverable.", createdAt: at, attachments: [{ kind: "mapPlanProposal", proposalId: "pp-go" }], quotes: [], replyTo: null },
+    ],
+  });
+  if (window_ && cmd === "open_factory_discussion") return talk();
+  if (window_ && cmd === "list_discussions") return [talk()];
+  if (a.discussionId !== GO_TALK) return NOT_HANDLED;
+  if (cmd === "read_discussion") return talk();
+  if (cmd === "list_map_plan_proposals") return [goProposal()];
+  if (cmd === "accept_map_plan_row") accept(goRow);
+  else if (cmd === "reject_map_plan_row") goRow.state = "rejected";
+  else return NOT_HANDLED;
+  const bus = (window as any).__fireBusEvent;
+  queueMicrotask(() => bus?.("map-plan-proposals-changed", { discussionId: GO_TALK }));
+  return goProposal();
+}

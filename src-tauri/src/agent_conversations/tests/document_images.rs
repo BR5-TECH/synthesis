@@ -170,7 +170,7 @@ fn a_text_model_gets_lines_and_no_edit_holds_a_mark() {
         Ok(ScriptedReply::answer("Done.")),
     ]);
     h.app.manage(TestTools(vec![raw_tool()]));
-    h.seed_verified_provider();
+    h.seed_text_only_provider();
     h.mount();
     crate::tools::tests::type_every_file(&h.root());
     h.create_agent("arch", "Argue about structure.");

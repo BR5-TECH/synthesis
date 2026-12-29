@@ -155,6 +155,44 @@ fn a_comment_for_a_running_turn_steers_it_before_its_next_call() {
     );
 }
 
+// CVL-FR-QPEL, AGC-FR-36: a picture of a steering comment reaches the model, also where
+// the material of the turn has none.
+#[test]
+fn a_picture_of_a_steering_comment_reaches_the_model() {
+    use rig::completion::message::UserContent;
+    let answers = ["One.", "Two."].map(|text| Ok(ScriptedReply::answer(text)));
+    let (h, gate) = gated(answers.into(), DEFAULT_CONCURRENCY);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let origin = ConversationOrigin::of(&thread);
+    let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
+    gate.wait_entered(1);
+    let after = crate::comments::add_comment_to(
+        &h.root(),
+        crate::comments::ThreadRef::discussion(&task_id),
+        &thread.id,
+        "Look at this.".to_string(),
+        Vec::new(),
+        vec![crate::comments::AttachmentInput::Inline {
+            media_type: "image/png".into(),
+            filename: "shot.png".into(),
+            data: super::images::encoded(&super::images::png_bytes("shot")),
+        }],
+        crate::comments::Stamp { by: &human("ada"), at: "2026-01-01T00:09:00Z" },
+    )
+    .expect("reply");
+    let steer_id = after.comments.last().expect("the reply").id.clone();
+    h.dispatch("arch", origin, &steer_id).expect("steer");
+    gate.release();
+    gate.wait_entered(2);
+    gate.release();
+    assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
+    let exchanges = h.seam.exchanges();
+    let Some(rig::completion::Message::User { content }) = exchanges[1].last() else {
+        panic!("a steering message")
+    };
+    assert!(content.iter().any(|part| matches!(part, UserContent::Image(_))), "{content:?}");
+}
+
 // CVL-FR-NOHO: the reply that a steering message sets aside is not delivered, so
 // it needs no spoken part and costs no retry.
 #[test]

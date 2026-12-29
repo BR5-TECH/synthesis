@@ -99,7 +99,7 @@ fn the_model_list_parses_absent_null_and_explicit_mode() {
     assert!(models.iter().all(|m| m.reasoning.is_none()));
     // AAP-FR-MDLQ: the declared input modalities are a standard field.
     let images: Vec<_> = models.iter().map(|m| (m.id.as_str(), m.accepts_image_input)).collect();
-    assert_eq!(images, vec![("a", false), ("b", false), ("c", false), ("d", true)]);
+    assert_eq!(images, vec![("a", true), ("b", true), ("c", true), ("d", true)]);
 }
 
 // AAP-FR-MDLQ: every malformed shape is rejected whole.

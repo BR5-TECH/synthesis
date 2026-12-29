@@ -13406,10 +13406,15 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return a.provider === "custom" ? [...mockImageChecks] : [];
     // AAP-FR-HNRT: the Send images switch of a supported result.
     case "set_ai_api_model_images_enabled": {
-      const check = mockImageChecks.find(
-        (c) => c.modelId === a.modelId && c.result === "supported",
-      );
-      if (!check) throw "image_check_missing";
+      // AAP-FR-HNRT: a model that nobody checked gets an entry of its own.
+      const record = aiApis.find((i: Record<string, unknown>) => i.provider === "custom") as any;
+      let check = mockImageChecks.find((c) => c.modelId === a.modelId);
+      if (!check) {
+        check = { provider: "custom", baseUrl: record?.baseUrl, modelId: a.modelId,
+          result: "not_checked", checkedAt: new Date().toISOString() };
+        mockImageChecks.push(check);
+      }
+      if (check.result === "unsupported") throw "image_check_missing";
       check.imagesEnabled = a.enabled;
       return { ...check };
     }

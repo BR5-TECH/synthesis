@@ -7,6 +7,8 @@
 //! project in the project-local store (PSS-FR-KWIM), keyed by the provider, the
 //! normalised base URL, and the model id.
 
+use std::collections::BTreeSet;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use super::*;
@@ -22,27 +24,75 @@ pub use crate::project_settings::ai_image_checks::{ImageCheckResult, ModelImageC
 /// AAP-FR-QDLE: the statuses with which an endpoint refuses the image itself.
 const IMAGE_REFUSAL_STATUSES: [u16; 4] = [400, 413, 415, 422];
 
-/// AAP-FR-VKMX, AAP-FR-ELWB: the effective image input of `model_id` of
-/// `record` in `project`. `declared` is the model's own `accepts_image_input`.
+/// AAP-FR-EPOL: the models that refused images, by provider, base URL, and model
+/// id. It lasts until the application ends.
+static REFUSALS: Mutex<BTreeSet<(String, String, String)>> = Mutex::new(BTreeSet::new());
+
+fn refusals() -> MutexGuard<'static, BTreeSet<(String, String, String)>> {
+    REFUSALS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// AAP-FR-EPOL: record that `model_id` refuses images. A refusal of a Custom
+/// model goes into the project, because the Custom tab shows it and has the
+/// controls that take it back.
+pub fn note_image_refusal(
+    project: Option<&crate::fs::RootFs>,
+    provider: &str,
+    base_url: &str,
+    model_id: &str,
+) {
+    if let Some(root) = project.filter(|_| provider == custom_limits::CUSTOM) {
+        let check = ModelImageCheck {
+            result: ImageCheckResult::Unsupported,
+            ..unchecked(provider, base_url, model_id)
+        };
+        if save_ai_image_check(root, &check).is_ok() {
+            return;
+        }
+    }
+    refusals().insert((provider.to_string(), base_url.to_string(), model_id.to_string()));
+}
+
+/// Forget the refusals of this process.
+#[cfg(test)]
+pub(crate) fn forget_image_refusals_for_test() {
+    refusals().clear();
+}
+
+/// An entry that no check made.
+fn unchecked(provider: &str, base_url: &str, model_id: &str) -> ModelImageCheck {
+    ModelImageCheck {
+        provider: provider.to_string(),
+        base_url: base_url.to_string(),
+        model_id: model_id.to_string(),
+        result: ImageCheckResult::NotChecked,
+        checked_at: now_iso8601(),
+        images_enabled: false,
+    }
+}
+
+/// AAP-FR-VKMX: the effective image input of `model_id` of `record` in
+/// `project`. `declared` is the model's own `accepts_image_input`.
 pub fn effective_image_input(
     project: Option<&crate::fs::RootFs>,
     record: &AiApiRecord,
+    base_url: &str,
     model_id: &str,
     declared: bool,
 ) -> bool {
-    if record.provider != custom_limits::CUSTOM {
-        return declared;
+    let key = (record.provider.clone(), base_url.to_string(), model_id.to_string());
+    if refusals().contains(&key) {
+        return false;
     }
-    let (Some(root), Some(base_url)) = (project, record.base_url.as_deref()) else {
+    let Some(root) = project.filter(|_| record.provider == custom_limits::CUSTOM) else {
         return declared;
     };
-    match load_ai_image_checks(root)
+    load_ai_image_checks(root)
         .into_iter()
         .find(|c| c.is_for(&record.provider, base_url, model_id))
-    {
-        Some(check) => check.result == ImageCheckResult::Supported && check.images_enabled,
-        None => declared,
-    }
+        .map_or(declared, |check| {
+            check.result != ImageCheckResult::Unsupported && check.images_enabled
+        })
 }
 
 /// AAP-FR-QDLE, AAP-FR-SGXV: what the outcome of the check call means. `Ok` is
@@ -118,6 +168,12 @@ pub fn check_model_images_impl(
             images_enabled: result == ImageCheckResult::Supported,
         };
         save_ai_image_check(root, &check)?;
+        // AAP-FR-EPOL: the new result is the one that counts.
+        refusals().remove(&(
+            check.provider.clone(),
+            check.base_url.clone(),
+            check.model_id.clone(),
+        ));
         Ok(check)
     });
     ImageCheckRun { outcome, status }
@@ -174,7 +230,7 @@ pub fn list_model_image_checks_impl(
         .collect())
 }
 
-/// AAP-FR-HNRT: stop or allow images for a model whose check says `supported`.
+/// AAP-FR-HNRT: stop or allow images for a model that does not refuse them.
 pub fn set_model_images_enabled_impl(
     store: &GlobalSettingsStore,
     project: Option<&crate::fs::RootFs>,
@@ -183,8 +239,11 @@ pub fn set_model_images_enabled_impl(
     enabled: bool,
 ) -> Result<ModelImageCheck, String> {
     let root = project.ok_or(ERR_NO_PROJECT_OPEN)?;
+    if provider != custom_limits::CUSTOM {
+        return Err(ERR_IMAGE_CHECK_MISSING.to_string());
+    }
     let base_url = current_base_url(store, provider)?.ok_or(ERR_IMAGE_CHECK_MISSING)?;
-    set_ai_image_check_enabled(root, provider, &base_url, model_id, enabled)?
+    set_ai_image_check_enabled(root, unchecked(provider, &base_url, model_id), enabled)?
         .ok_or_else(|| ERR_IMAGE_CHECK_MISSING.to_string())
 }
 

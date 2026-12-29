@@ -59,15 +59,15 @@ fn resolved(h: &Harness, root: Option<&crate::fs::RootFs>, provider: &str, model
 }
 
 // AAP-FR-VKMX: a stored `supported` check with images enabled makes a model
-// that declares nothing take an image.
+// that the gateway declares as text-only take an image.
 #[test]
-fn a_supported_check_makes_an_undeclared_model_take_an_image() {
+fn a_supported_check_makes_a_text_only_model_take_an_image() {
     let h = verified_gateway();
     let (_dir, root) = project();
-    assert!(!resolved(&h, Some(&root), "custom", "gw-a"));
-    save_ai_image_check(&root, &check("custom", GW, "gw-a", ImageCheckResult::Supported, true))
+    assert!(!resolved(&h, Some(&root), "custom", "gw-text"));
+    save_ai_image_check(&root, &check("custom", GW, "gw-text", ImageCheckResult::Supported, true))
         .unwrap();
-    assert!(resolved(&h, Some(&root), "custom", "gw-a"));
+    assert!(resolved(&h, Some(&root), "custom", "gw-text"));
 }
 
 // AAP-FR-VKMX, AAP-FR-HNRT: the author stops images for a model that the
@@ -104,7 +104,7 @@ fn no_check_falls_back_to_the_declaration() {
     let h = verified_gateway();
     let (_dir, root) = project();
     for project in [None, Some(&root)] {
-        assert!(!resolved(&h, project, "custom", "gw-a"));
+        assert!(resolved(&h, project, "custom", "gw-a"));
         assert!(!resolved(&h, project, "custom", "gw-text"));
         assert!(resolved(&h, project, "custom", "gw-seen"));
     }
@@ -161,7 +161,7 @@ fn an_unreadable_store_gives_the_declaration() {
     std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
     std::fs::write(dir.path().join(".synthesis/local.toml"), "not = [toml").unwrap();
     assert!(resolved(&h, Some(&root), "custom", "gw-seen"));
-    assert!(!resolved(&h, Some(&root), "custom", "gw-a"));
+    assert!(!resolved(&h, Some(&root), "custom", "gw-text"));
 }
 
 // AAP-FR-VKMX: a stored check does not make a model that the gateway does not
@@ -186,7 +186,7 @@ fn a_record_with_no_base_url_gives_the_declaration() {
         .unwrap();
     let record = AiApiRecord { provider: "custom".into(), base_url: None, ..Default::default() };
     for declared in [false, true] {
-        assert_eq!(effective_image_input(Some(&root), &record, "m", declared), declared);
+        assert_eq!(effective_image_input(Some(&root), &record, "", "m", declared), declared);
     }
 }
 
@@ -218,10 +218,10 @@ fn the_gateway_list_reads_declared_input_modalities() {
             ("top", true, true),
             ("arch", true, true),
             ("text", false, true),
-            ("none", false, false),
-            ("string", false, false),
-            ("number", false, false),
-            ("empty", false, false),
+            ("none", true, false),
+            ("string", true, false),
+            ("number", true, false),
+            ("empty", true, false),
         ]
     );
 }

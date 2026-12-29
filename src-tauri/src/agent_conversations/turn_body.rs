@@ -183,7 +183,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // counts as absent, so the fallback is what an unknown endpoint gets.
     let image_count = request_image_count(&plan.request);
     let carries_images = image_count > 0;
-    let with_images = carries_images && endpoint.accepts_image_input;
+    // A turn whose material holds no image can still take one in a steering message.
+    let with_images = endpoint.accepts_image_input;
     // VIM-FR-JJOB, DIM-FR-DXSM: the tools of the turn read it.
     plan.images.set_accepts(endpoint.accepts_image_input);
     // AGC-FR-37: recorded on the turn from the moment the decision is taken, so
@@ -232,10 +233,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     let deadline_now = || turns.deadline_of(&plan.turn_id, started_deadline);
     // CVL-FR-12: the exchange opens with the input as its single first message
     // and grows by one entry per reply and one per tool result. CVL-FR-20: a
-    // retry presents this exchange byte-for-byte as it stands — nothing
-    // downstream inspects a provider, strips a part, downgrades a request, or
-    // repairs one, so a request refused for any reason is never re-issued with
-    // fewer of its images or with some of them turned into text (CVL-FR-38).
+    // retry presents this exchange byte-for-byte as it stands. The one repair of
+    // its images is the removal of all of them after a refusal (CVL-FR-UONV).
     let mut conversation = compaction::Conversation {
         compacted: None,
         exchange: opening_exchange(&plan.request, with_images),
@@ -341,45 +340,15 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             speech_open,
             recovery: false,
         };
-        let outcome = complete_with_retries(
+        let outcome = complete_with_recovery(
             app,
             turns,
             plan,
             &endpoint,
-            conversation.request(plan),
-            &conversation.exchange,
+            &mut conversation,
             model_call,
+            &mut recovered,
         );
-        // CVL-FR-QJLU / CVL-FR-LQDM: a context overflow is recovered one time
-        // in a turn. The recovery changes the exchange, so it is no retry of
-        // CVL-FR-20, and the call it makes is one further physical attempt.
-        let overflowed = plan.overflowed.swap(false, Ordering::SeqCst);
-        let outcome = match outcome {
-            Err(TurnEnd::Failed(failure)) if overflowed && !recovered => {
-                recovered = true;
-                conversation.replayable = false;
-                match overflow::recover(app, turns, plan, &endpoint, &mut conversation, model_call)
-                {
-                    Ok(true) => {
-                        let once = RetryPolicy { max_attempts: 1, ..model_call.policy };
-                        let outcome = complete_with_retries(
-                            app,
-                            turns,
-                            plan,
-                            &endpoint,
-                            conversation.request(plan),
-                            &conversation.exchange,
-                            ModelCall { policy: once, ..model_call },
-                        );
-                        plan.overflowed.store(false, Ordering::SeqCst);
-                        outcome
-                    }
-                    Ok(false) => Err(TurnEnd::Failed(failure)),
-                    Err(end) => Err(end),
-                }
-            }
-            outcome => outcome,
-        };
         let reply = match outcome {
             Ok(reply) => reply,
             // CVL-FR-PFIN: a correction that fails does not cost the answer.

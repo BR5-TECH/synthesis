@@ -98,10 +98,12 @@ export interface ModelOption {
    */
   detectedCapabilities?: string[] | null;
   /**
-   * AAP-FR-35: whether this model takes an image in its input. True only where
-   * the author, the provider, or the shipped catalog declares it.
+   * AAP-FR-35: whether this model takes an image in its input. False only where
+   * the provider or the shipped catalog declares that it does not.
    */
   acceptsImageInput?: boolean;
+  /** AAP-FR-35: whether the provider or the shipped catalog declares it. */
+  imageInputDeclared?: boolean;
 }
 
 /** The routes a Custom gateway model can be called on (AAP-FR-RTMZ). */

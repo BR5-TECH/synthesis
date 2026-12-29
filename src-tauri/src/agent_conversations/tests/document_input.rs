@@ -291,7 +291,7 @@ fn an_image_capable_turn_carries_the_document_image() {
 #[test]
 fn a_text_only_turn_sends_the_document_image_as_metadata() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
-    h.seed_verified_provider();
+    h.seed_text_only_provider();
     let (turn, picture) = dispatch_spec_docx(&h, "doc-text-only", "ZQX-text-only");
     assert_eq!(turn.state, AgentTurnState::Delivered);
     assert!(turn.failure.is_none());

@@ -52,14 +52,13 @@ pub fn resolve_ai_api_call(
         reasoning: record.selected_reasoning.clone(),
         // AAP-FR-35: the flag of the model this project resolved to. A record
         // that names no model resolves to the provider's own default, whose
-        // capability nothing here declares — so it is `false`, on the same terms
-        // every undeclared capability is.
+        // capability nothing here declares, so it is `true`.
         accepts_image_input: provider_descriptor(&provider_name)
             .map(|d| available_models(record, d))
             .unwrap_or_default()
             .iter()
             .find(|m| Some(m.id.as_str()) == record.selected_model.as_deref())
-            .is_some_and(|m| m.accepts_image_input),
+            .is_none_or(|m| m.accepts_image_input),
         // AAP-FR-RTMZ: the route metadata of the same model.
         model_mode: provider_descriptor(&provider_name)
             .map(|d| available_models(record, d))
@@ -224,13 +223,14 @@ pub fn resolve_ai_api_endpoint(
         accepts_image_input: image_check::effective_image_input(
             project,
             record,
+            record.base_url.as_deref().unwrap_or_default(),
             model_id,
             descriptor
                 .map(|d| available_models(record, d))
                 .unwrap_or_default()
                 .iter()
                 .find(|m| m.id == model_id)
-                .is_some_and(|m| m.accepts_image_input),
+                .is_none_or(|m| m.accepts_image_input),
         ),
         // AAP-FR-RTMZ: the route metadata of the resolved model.
         model_mode: descriptor

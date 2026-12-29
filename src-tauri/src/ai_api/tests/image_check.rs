@@ -515,22 +515,19 @@ fn the_switch_stops_and_allows_images() {
     assert_eq!(load_ai_image_checks(&root).into_iter().find(|c| c.model_id == "gw-text"), other);
 }
 
-// AAP-FR-HNRT: no `supported` result of the current base URL refuses the
-// switch, and nothing is written.
+// AAP-FR-HNRT: a model that refuses images, a provider with no base URL, and another
+// provider refuse the switch, and nothing is written.
 #[test]
-fn the_switch_needs_a_supported_result() {
+fn the_switch_needs_a_model_that_does_not_refuse() {
     let h = verified_gateway();
     let (dir, root) = project();
     run(&h, Some(&root), &ProbeSeam::status(422), "custom", "gw-text").outcome.unwrap();
-    run(&h, Some(&root), &ProbeSeam::answering(), "custom", "gw-a").outcome.unwrap();
     let before = local_text(&dir);
-    let set = |model: &str| {
-        set_model_images_enabled_impl(&h.store, Some(&root), "custom", model, true).unwrap_err()
+    let set = |provider: &str, model: &str| {
+        set_model_images_enabled_impl(&h.store, Some(&root), provider, model, true).unwrap_err()
     };
-    assert_eq!(set("gw-text"), ERR_IMAGE_CHECK_MISSING, "unsupported");
-    assert_eq!(set("gw-seen"), ERR_IMAGE_CHECK_MISSING, "never checked");
-    verify_integration_impl(&h.store, &h.ai, "custom", "https://other.example.com", None).unwrap();
-    assert_eq!(set("gw-a"), ERR_IMAGE_CHECK_MISSING, "checked under the old base URL");
+    assert_eq!(set("custom", "gw-text"), ERR_IMAGE_CHECK_MISSING, "unsupported");
+    assert_eq!(set("openai", "gw-a"), ERR_IMAGE_CHECK_MISSING, "another provider");
     assert_eq!(local_text(&dir), before);
 
     let fresh = harness(FakeProber::returning(&[]), FakeKeychain::new());
@@ -558,21 +555,50 @@ fn the_switch_refusals() {
     assert_eq!(local_text(&dir).as_deref(), Some("not = [toml"));
 }
 
-// AAP-FR-HNRT, PSS-FR-KWIM: a refused switch writes nothing, so an entry of
-// another shape stays in the file.
+// AAP-FR-HNRT, AAP-FR-VKMX: the author stops images for a model that nobody checked.
 #[test]
-fn a_refused_switch_keeps_a_bad_entry() {
+fn the_switch_stops_images_for_an_unchecked_model() {
     let h = verified_gateway();
-    let (dir, root) = project();
-    let text = "[[aiImageChecks]]\nprovider = \"custom\"\nresult = \"maybe\"\n";
-    write_local(&dir, text);
-    assert_eq!(
-        set_model_images_enabled_impl(&h.store, Some(&root), "custom", "gw-a", true).unwrap_err(),
-        ERR_IMAGE_CHECK_MISSING
-    );
-    assert_eq!(local_text(&dir).as_deref(), Some(text));
+    let (_dir, root) = project();
+    for enabled in [false, true] {
+        let set = set_model_images_enabled_impl(&h.store, Some(&root), "custom", "gw-a", enabled)
+            .unwrap();
+        assert_eq!((set.result, set.images_enabled), (ImageCheckResult::NotChecked, enabled));
+        let endpoint =
+            resolve_ai_api_endpoint(&h.store, &h.ai, Some(&root), "custom", "gw-a", None).unwrap();
+        assert_eq!(endpoint.accepts_image_input, enabled);
+    }
 }
 
+// AAP-FR-EPOL, AAP-FR-VKMX: a refusal of a Custom model stands in the project, and a new
+// check takes it back. A refusal of another model, or with no project, is known until
+// the application ends, and applies to that model alone.
+#[test]
+fn a_noted_refusal_turns_images_off_for_the_model() {
+    let h = verified_gateway();
+    let (_dir, root) = project();
+    let accepts = |project: Option<&crate::fs::RootFs>, model: &str| {
+        resolve_ai_api_endpoint(&h.store, &h.ai, project, "custom", model, None)
+            .unwrap()
+            .accepts_image_input
+    };
+    note_image_refusal(Some(&root), "custom", GW, "gw-a");
+    assert!(!accepts(Some(&root), "gw-a"));
+    assert!(accepts(None, "gw-a") && accepts(Some(&root), "gw-seen"));
+    let stored = load_ai_image_checks(&root);
+    assert_eq!((stored.len(), stored[0].result), (1, ImageCheckResult::Unsupported));
+
+    note_image_refusal(None, "custom", GW, "gw-a");
+    assert!(!accepts(None, "gw-a"));
+    run(&h, Some(&root), &ProbeSeam::answering(), "custom", "gw-a").outcome.unwrap();
+    assert!(accepts(Some(&root), "gw-a") && accepts(None, "gw-a"));
+
+    let record = AiApiRecord { provider: "openai".into(), ..Default::default() };
+    let effective = |model| effective_image_input(Some(&root), &record, "https://o", model, true);
+    note_image_refusal(Some(&root), "openai", "https://o", "m");
+    assert!(!effective("m") && effective("other"));
+    assert_eq!(load_ai_image_checks(&root).len(), 1, "no entry of another provider");
+}
 // -- log_image_check ----------------------------------------------------
 
 #[derive(Clone)]

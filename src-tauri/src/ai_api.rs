@@ -280,8 +280,7 @@ fn catalog_models(descriptor: &AiApiProvider) -> Vec<ModelOption> {
 ///
 /// The second of the requirement's three steps: it settles the capability where
 /// the provider's probe reported nothing about input modalities, and it says
-/// nothing about a model it has never heard of — which leaves `false`, an
-/// undeclared capability being absent rather than guessed at.
+/// nothing about a model it has never heard of, which leaves `true`.
 fn catalog_image_input(descriptor: &AiApiProvider, model_id: &str) -> Option<bool> {
     descriptor.model_catalog.iter().find(|(id, _, _)| *id == model_id).map(|(_, _, images)| *images)
 }
@@ -290,7 +289,7 @@ fn catalog_image_input(descriptor: &AiApiProvider, model_id: &str) -> Option<boo
 ///
 /// The probe's own declaration wins where it made one; the shipped catalog
 /// settles what the probe left unsaid; and a model neither declares anything
-/// about carries `false`. Applied at the one place a model list is produced, so
+/// about carries `true`. Applied at the one place a model list is produced, so
 /// `list_ai_api_integrations`, `resolve_ai_api_endpoint`, and the selector
 /// cannot disagree about what a model takes.
 fn settle_image_input(

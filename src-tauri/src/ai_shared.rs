@@ -113,16 +113,11 @@ pub struct ModelOption {
     pub reasoning: Option<ModelReasoning>,
     /// AAP-FR-35: whether this model takes **image content** in its input.
     ///
-    /// True **only where the capability is declared**. A probe that reports the
-    /// model's input modalities settles it; where the provider reports nothing
-    /// about them, the shipped descriptor's own catalog entry settles it; and
-    /// where neither declares anything, it is false.
-    ///
-    /// An undeclared capability is treated as absent rather than guessed at,
-    /// which is the safe direction: a caller told a model takes no image sends
-    /// text and metadata and the author reads a warning (per
-    /// `AGC-agent-conversations.md` AGC-FR-37), while a caller told a model
-    /// takes one and finding it does not would cost the turn.
+    /// A probe that reports the model's input modalities settles it; where the
+    /// provider reports nothing about them, the shipped descriptor's own
+    /// catalog entry settles it; and where neither declares anything, it is
+    /// true. A model that then refuses a picture costs one call, and the turn
+    /// goes on without pictures (CVL-FR-UONV).
     pub accepts_image_input: bool,
     /// AAP-FR-35: whether `accepts_image_input` came from a **declaration**
     /// rather than from the default.
@@ -154,7 +149,7 @@ impl ModelOption {
             detected_context_size: None,
             detected_capabilities: None,
             reasoning: None,
-            accepts_image_input: false,
+            accepts_image_input: true,
             image_input_declared: false,
             mode: None,
         }
@@ -174,7 +169,7 @@ impl ModelOption {
     /// it** — `None` where the provider declared nothing about it, which leaves
     /// the question to the shipped catalog.
     pub fn with_declared_image_input(mut self, declared: Option<bool>) -> Self {
-        self.accepts_image_input = declared.unwrap_or(false);
+        self.accepts_image_input = declared.unwrap_or(true);
         self.image_input_declared = declared.is_some();
         self
     }
@@ -187,7 +182,7 @@ impl ModelOption {
     /// the fallback for what it left unsaid.
     pub fn with_catalog_image_input(mut self, catalog: Option<bool>) -> Self {
         if !self.image_input_declared {
-            self.accepts_image_input = catalog.unwrap_or(false);
+            self.accepts_image_input = catalog.unwrap_or(true);
         }
         self
     }

@@ -566,6 +566,10 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             if !compaction && overflow {
                 plan.overflowed.store(true, Ordering::SeqCst);
             }
+            // CVL-FR-UONV: so is an image refusal.
+            if !compaction && !overflow && is_image_refusal(failure.status, exchange) {
+                plan.image_refusal.store(failure.status.unwrap_or_default(), Ordering::SeqCst);
+            }
             // AGC-FR-MPWR: the provider's own message, which the turn carries
             // where it ends on this refusal.
             if failure.failure == FAIL_REFUSED_REQUEST {

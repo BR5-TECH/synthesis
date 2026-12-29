@@ -66,8 +66,8 @@ fn images_stopped_give_the_text_only_request() {
     assert_eq!(custom_turn(Some(false)), (false, 0, true));
 }
 
-// AGC-FR-14, AAP-FR-VKMX: with no check the declaration decides.
+// AGC-FR-14, AAP-FR-VKMX, AAP-FR-35: with no check and no declaration, images are on.
 #[test]
-fn no_check_gives_the_declared_value() {
-    assert_eq!(custom_turn(None), (false, 0, true));
+fn no_check_and_no_declaration_send_the_pictures() {
+    assert_eq!(custom_turn(None), (true, 2, false));
 }

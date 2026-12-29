@@ -195,7 +195,8 @@ export interface ModelImageCheck {
   /** The normalised base URL the check was made against. */
   baseUrl: string;
   modelId: string;
-  result: "supported" | "unsupported";
+  /** `not_checked` holds the choice of the author alone (AAP-FR-HNRT). */
+  result: "supported" | "unsupported" | "not_checked";
   checkedAt: string;
   /** AAP-FR-HNRT: false where the author stops images for this model. */
   imagesEnabled: boolean;

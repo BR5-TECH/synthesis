@@ -349,6 +349,27 @@ fn a_dream_goes_over_what_is_new_one_time() {
     let mut saved = w.saved();
     saved.sort();
     assert_eq!(saved, ["Days", "One option", "Runs with a full disk"]);
+    // MEM-FR-NEAS, MEM-FR-DIZR: the basis gives the person, and a result has none.
+    let whole = [Scope::Author, Scope::Project]
+        .into_iter()
+        .flat_map(|scope| w.memory().list(scope, None, None).unwrap());
+    let mut from: Vec<_> = whole
+        .map(|r| {
+            assert!(r.entry.more.writer.unwrap().actor.unwrap().model.is_some());
+            let people = r.entry.more.people.into_iter();
+            (r.entry.title, people.map(|p| (p.actor.name, p.decision_id)).collect::<Vec<_>>())
+        })
+        .collect();
+    from.sort();
+    let decided = vec![("Me".to_string(), Some(decision.clone()))];
+    assert_eq!(
+        from,
+        [
+            ("Days".to_string(), decided),
+            ("One option".to_string(), vec![("ada".to_string(), None)]),
+            ("Runs with a full disk".to_string(), vec![]),
+        ]
+    );
 
     let (request, _) = &w.h.seam.requests()[0];
     let material: Vec<_> = request.input.iter().filter(|s| s.tag == "material").collect();
@@ -358,7 +379,8 @@ fn a_dream_goes_over_what_is_new_one_time() {
         "the topic &quot;Options&quot;",
         &format!("ada (the author):\n{ASKED}"),
         "Gerald (an agent):\nNoted. Here is one.",
-        &format!("- decision {decision}"),
+        // DRM-FR-MIRN.
+        &format!("- decision {decision}, by Me, "),
         "- outcome ma-1",
         words,
     ] {
@@ -480,7 +502,7 @@ fn a_change_of_the_memory_by_the_author_stops_a_dream() {
     };
     let (scope, id) = (Scope::Author, || "x".to_string());
     type Command<'a> = Box<dyn Fn() + 'a>;
-    let commands: [(&str, Command<'_>); 5] = [
+    let commands: [(&str, Command<'_>); 7] = [
         (
             "save",
             Box::new(|| {
@@ -498,6 +520,24 @@ fn a_change_of_the_memory_by_the_author_stops_a_dream() {
             "pin",
             Box::new(|| {
                 let _ = c::pin_agent_memory_entry(owner(), scope, id(), true, app(), project());
+            }),
+        ),
+        (
+            "confirm",
+            Box::new(|| {
+                let _ = c::confirm_agent_memory_entry(owner(), scope, id(), app(), project());
+            }),
+        ),
+        (
+            "undo an import",
+            Box::new(|| {
+                let _ = crate::agent_memory::okf::commands::undo_agent_memory_import(
+                    owner(),
+                    scope,
+                    id(),
+                    app(),
+                    project(),
+                );
             }),
         ),
         (

@@ -56,7 +56,7 @@ fn known_owner<R: Runtime>(app: &AppHandle<R>, owner: &str) -> MemoryResult<Agen
 }
 
 /// The memory for a command. A command on the `project` scope needs a project.
-fn memory<R: Runtime>(
+pub(super) fn memory<R: Runtime>(
     app: &AppHandle<R>,
     project: &ProjectState,
     owner: &str,

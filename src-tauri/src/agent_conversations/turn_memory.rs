@@ -7,6 +7,7 @@ use crate::actors::Actor;
 use crate::agent_memory::core::{Question, RecentOf, TurnMemory, Writer};
 use crate::agent_memory::model::{
     AgentIdentity, ChangeKind, Episode, MemoryEvent, NeedsCheck, Person, Recalled, SourceState,
+    Trust,
 };
 use crate::agent_memory::{default_identity, memory_identity, memory_of, AgentMemory};
 use crate::tools::memory_tools::{self, day, people_text, trust_text, Binding, Heard};
@@ -75,14 +76,18 @@ fn subject_text(roots: Roots<'_>, origin: &ConversationOrigin) -> String {
 fn entry_line(recalled: &Recalled) -> String {
     let entry = &recalled.entry;
     let mut line = format!(
-        "- [{}] {}{}, {}, confirmed {} - {}: {}",
+        "- [{}] {}{}, {} {} - {}: {}",
         entry.id,
         entry.kind.as_str(),
         match people_text(entry) {
             people if people.is_empty() => people,
             people => format!(", from {people}"),
         },
-        trust_text(recalled.trust),
+        // The last confirmation of a text that nobody checked is the day it was written.
+        match recalled.trust {
+            Trust::None => "not checked, saved".to_string(),
+            trust => format!("{}, confirmed", trust_text(trust)),
+        },
         day(&entry.confirmed_at),
         entry.title,
         entry.body,

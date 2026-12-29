@@ -93,7 +93,7 @@ pub fn person_of(participant: &Participant) -> Option<Actor> {
 /// be told, and the record is then written with nobody.
 pub fn present_person<R: Runtime>(app: &AppHandle<R>) -> Option<Actor> {
     let store = app.try_state::<GlobalSettingsStore>()?;
-    let slot = app.open_project_state_or_default().slot_key();
+    let slot = app.open_project_state().map(|project| project.slot_key()).unwrap_or_default();
     let participant = participant_for_slot(&store, &slot).ok()?;
     crate::github_tokens::number_account_later(app, &store, &slot);
     person_of(&participant)

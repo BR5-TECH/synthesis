@@ -12,7 +12,7 @@ The export of the memory of an agent to a file, and the import of one, in the Op
 1. **OKF-FR-VLFU** `export_agent_memory(owner, scope, include_inactive, destination)` writes one `.zip` file with one OKF **bundle**: the active entries of one scope of one owner, and with `include_inactive` the superseded and the retired ones. Only a command of the author exports.
 2. **OKF-FR-STEP** An export holds no erased text, no episode, no dream, no event, and no entry that was taken back.
 3. **OKF-FR-PFJW** The root `index.md` has `okf_version: "0.3"`, a title, and a description in its frontmatter. Its body lists the entries, in one section for each kind, each with its title, a link, and the first sentence of its body.
-4. **OKF-FR-RISS** Each entry is one **concept**, in a folder of its kind. The file name is made from the title and the first 8 characters of the id, in lowercase ASCII letters, digits, and hyphens. Two entries never get one name.
+4. **OKF-FR-RISS** Each entry is one **concept**, in a folder of its kind. The file name is made from the title and the last 8 characters of the id, in lowercase ASCII letters, digits, and hyphens. Two entries never get one name.
 5. **OKF-FR-TJQB** The file is written in one atomic step that replaces an existing file, on the computer of the author (per `RNC-remote-connection.md` RNC-FR-FILE). A failure leaves no part of it.
 
 ### Fields
@@ -22,7 +22,7 @@ The export of the memory of an agent to a file, and the import of one, in the Op
 9. **OKF-FR-QKUC** Each of the people of an entry is one item of `sources`: the person in `author`, the comment or the decision in `resource`, and the instant in `last_modified`.
 10. **OKF-FR-RVTS** Each source of an entry is one item of `sources`. A web page has its address in `resource`. Each other source has a `synthesis:` address with its kind and its reference, and its fingerprint in `x-synthesis-fingerprint`.
 11. **OKF-FR-QDZR** An active entry has `status: stable`. Another one has `status: deprecated`, and `superseded_by` where the entry that replaced it is in the bundle. `stale_after` is the check date, or the end date where there is no check date.
-12. **OKF-FR-SALT** The keys `x-synthesis-id`, `x-synthesis-scope`, `x-synthesis-pinned`, `x-synthesis-created-at`, and `x-synthesis-expires-at` hold what OKF has no key for.
+12. **OKF-FR-SALT** The keys `x-synthesis-id`, `x-synthesis-scope`, `x-synthesis-pinned`, `x-synthesis-created-at`, `x-synthesis-expires-at`, and `x-synthesis-discussion` hold what OKF has no key for.
 13. **OKF-FR-PWLO** A key of an imported file that this module does not know is kept with the entry, up to 4,000 characters for one entry, and is written again by an export. The preview says where keys were left out.
 
 ### Reading a bundle
@@ -31,7 +31,7 @@ The export of the memory of an agent to a file, and the import of one, in the Op
 16. **OKF-FR-LMYH** A bundle with another `okf_version` or with none is read as well as possible. An unknown key, a missing optional key, an empty value, one value in place of a list, and a broken link are no failure.
 17. **OKF-FR-PLNK** The module follows no symbolic link and reads nothing outside the bundle. It refuses a bundle with an entry path that is absolute or leaves the root with `bundle_unsafe`, and changes nothing.
 18. **OKF-FR-JGGJ** A bundle has at most 1,000 concepts and 32 MB in unpacked form, a file at most 256 KB, and a frontmatter at most 16 KB. A bundle over its limits is refused with `bundle_too_large`. A file over its own limits is skipped with its reason. The count is made while the file is unpacked.
-19. **OKF-FR-ZRJF** A frontmatter that is no YAML mapping, or that has an alias or a tag of its own, makes its file skipped with the reason `unreadable`.
+19. **OKF-FR-ZRJF** A frontmatter that is no YAML mapping, that has a tag of its own, or that an alias makes larger than 64 KB, makes its file skipped with the reason `unreadable`.
 
 ### From a concept to an entry
 20. **OKF-FR-GSJP** A `type` that is a kind of the memory gives that kind, in upper or lower case. Each other type gives a `fact`, and the entry keeps the type for the next export.
@@ -45,10 +45,10 @@ The export of the memory of an agent to a file, and the import of one, in the Op
 
 ### Import
 27. **OKF-FR-QFAG** `preview_agent_memory_import(owner, scope, path)` reads the bundle, changes nothing, and gives each concept with its outcome (per `MEM-agent-memory.md` MEM-FR-GPIU), its people, and a digest of the bundle.
-28. **OKF-FR-FKNG** `import_agent_memory(owner, scope, path, digest, selected)` imports the selected concepts. Where the bundle no longer has that digest, it refuses with `bundle_changed` and changes nothing.
+28. **OKF-FR-FKNG** `import_agent_memory(owner, scope, path, digest, selected)` imports the selected concepts, each named by its path and the outcome that the person saw. Where the bundle no longer has that digest, it refuses with `bundle_changed` and changes nothing.
 29. **OKF-FR-ACNV** The preview marks a `preference` and a `practice` as a **rule**. A concept is a rule by its type alone, whoever the file names.
 30. **OKF-FR-MZKB** `undo_agent_memory_import(owner, scope, import_id)` calls `undo_import` of `MEM-agent-memory.md` (MEM-FR-IQFF).
-31. **OKF-FR-ANOV** With memory `off`, or while it can not be read, each operation refuses with the error of `MEM-agent-memory.md`.
+31. **OKF-FR-ANOV** While the setting `enabled` is off, the author can export and import. Where the application has no memory store, or can not read it, each operation refuses with the error of `MEM-agent-memory.md`.
 32. **OKF-FR-XVPN** Each operation logs its outcome, its duration, and its counts through `LGC-logging.md`. No record holds a path, a title, a text, a name, or an id of a person.
 
 ## Contract surface
@@ -66,7 +66,7 @@ ImportPreview {
   title, okf_version,          // string | null
   digest,
   concepts: {
-    path,                      // in the bundle; `selected` of the import names it
+    path,                      // in the bundle; `selected` of the import is a list of { path, outcome }
     title, body, kind, type,
     outcome, reason,           // of `MEM-agent-memory.md`; also "unreadable" | "too_large" | "not_current"
     similar_to,                // titles of entries

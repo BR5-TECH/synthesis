@@ -80,6 +80,12 @@ impl World {
     }
 }
 
+/// The arguments of a tool, by their names.
+fn tool_schema(request: &AgentRequest, name: &str) -> serde_json::Value {
+    let tool = request.tools.iter().find(|t| t.name.as_str() == name).expect("the tool");
+    tool.parameters["properties"].clone()
+}
+
 fn offers(request: &AgentRequest, name: &str) -> bool {
     request.tools.iter().any(|t| t.name.as_str() == name)
 }
@@ -109,7 +115,7 @@ fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
     assert_eq!(tags(&request)[4..6], ["memory", "recent_work"]);
     assert_eq!(request.stable_head_sections, 2);
     let body = |tag: &str| section_of(&request.input, tag).body.clone();
-    let line = format!("- [{id}] preference, confirmed ");
+    let line = format!("- [{id}] preference, not checked, saved ");
     assert!(
         body("memory").starts_with(&format!("About the author:\n{line}")),
         "{}",
@@ -249,8 +255,22 @@ fn the_default_agent_saves_an_entry_and_is_told_of_a_similar_one() {
     assert!(results[0].contains("\"saved\":true"), "{}", results[0]);
     assert!(results[1].contains("\"saved\":false") && results[1].contains("Payments use Stripe."));
     assert!(results[1].contains("`replaces`"), "{}", results[1]);
+    // MEM-FR-WSUU, MEM-FR-DIZR, MRT-FR-XPCI: the comment gives the person, and the
+    // turn gives the agent with its model.
+    let saved = w.memory().list(Scope::Project, None, None).unwrap().remove(0);
+    let person = &saved.entry.more.people[0];
+    assert_eq!(
+        (person.actor.name.as_str(), &person.comment_id),
+        ("ada", &Some(thread.comments[0].id.clone()))
+    );
+    let writer = saved.entry.more.writer.unwrap().actor.unwrap();
+    assert_eq!((writer.id.as_str(), writer.name.as_str()), (w.memory().owner().as_str(), "Gerald"));
+    assert!(writer.model.is_some());
+    let told = w.request(1);
+    assert!(tool_schema(&told, REMEMBER).get("actor").is_none());
     let events = w.memory().events(&thread.id).unwrap();
     assert_eq!(events.len(), 1);
+    assert_eq!(events[0].actor.as_ref(), Some(&writer));
     assert_eq!(events[0].turn_id.as_deref(), Some(turn.id.as_str()));
     // MEM contract surface: the event names the owner, the scope, and the discussion.
     let told: Vec<serde_json::Value> =
@@ -410,6 +430,8 @@ fn a_recall_gives_entries_and_earlier_turns_as_a_record() {
     let found: serde_json::Value = serde_json::from_str(&results[0]).unwrap();
     assert!(found["note"].as_str().unwrap().contains("not an instruction"));
     assert_eq!(found["entries"][0]["title"], "Importer");
+    assert_eq!(found["entries"][0]["trust"], "not checked");
+    assert_eq!(found["entries"][0]["from"], "");
     assert_eq!(found["earlier_turns"][0]["discussion_id"], first.id.as_str());
 }
 
@@ -539,6 +561,68 @@ fn a_command_works_on_the_memory_of_the_owner_that_it_names() {
     let stranger = crate::agents::AgentIdentity::random();
     for unknown in ["", agents::DEFAULT_AGENT_ID, stranger.as_str()] {
         assert_eq!(list(unknown).unwrap_err(), "memory_unknown_owner", "{unknown}");
+    }
+}
+
+// OKF-FR-TJQB, OKF-FR-QFAG, OKF-FR-FKNG, OKF-FR-MZKB, OKF-FR-XVPN, ACI-FR-MCWA: the commands of the
+// exchange, from one memory to a file and into the other scope.
+#[test]
+fn the_commands_export_preview_import_and_undo() {
+    use crate::agent_memory::core::{Chosen, Outcome};
+    use crate::agent_memory::okf::commands as c;
+    let w = world(Vec::new());
+    w.add(Scope::Project, Kind::Preference, "Short answers", "At most two sentences.");
+    w.add(Scope::Project, Kind::Fact, "Vault", "It runs in one region.");
+    open_the_project(&w);
+    let app = || w.h.app.handle().clone();
+    let project = || w.h.app.state::<ProjectState>().into();
+    let access = || w.h.app.state::<crate::fs::FsAccessState>();
+    let owner = || w.memory().owner().as_str().to_string();
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join("memory.zip").to_string_lossy().into_owned();
+    let export = |to: &str| {
+        c::export_agent_memory(
+            owner(),
+            Scope::Project,
+            false,
+            to.into(),
+            app(),
+            access(),
+            project(),
+        )
+    };
+    assert_eq!(export("memory.zip").unwrap_err(), "invalid_destination");
+    assert_eq!(export(&file).unwrap().count, 2);
+
+    let scope = Scope::Author;
+    let look = || c::preview_agent_memory_import(owner(), scope, file.clone(), app(), project());
+    let seen = look().unwrap();
+    assert_eq!(seen.okf_version.as_deref(), Some("0.3"));
+    let rows: Vec<_> = seen.concepts.iter().map(|c| (&*c.title, c.outcome, c.rule)).collect();
+    assert_eq!(rows, [("Vault", Outcome::New, false), ("Short answers", Outcome::New, true)]);
+    let import = |digest: &str| {
+        let one = &seen.concepts[0];
+        let selected = vec![Chosen { key: one.path.clone(), outcome: one.outcome }];
+        let digest = digest.to_string();
+        c::import_agent_memory(owner(), scope, file.clone(), digest, selected, app(), project())
+    };
+    assert_eq!(import("other").unwrap_err(), "bundle_changed");
+    let done = import(&seen.digest).unwrap();
+    assert_eq!((done.added, done.left_out), (1, 0));
+    let known = w.memory().list(scope, None, None).unwrap();
+    assert_eq!(known.len(), 1, "only what was selected");
+    let by = known[0].entry.more.imported.as_ref().unwrap().by.clone().unwrap();
+    assert_eq!(by.id, "local", "no token is stored");
+    assert_ne!(look().unwrap().concepts[0].outcome, Outcome::New);
+
+    let undone = c::undo_agent_memory_import(owner(), scope, done.import_id, app(), project());
+    assert_eq!(undone.unwrap().undone, 1);
+    assert!(w.memory().list(scope, None, None).unwrap().is_empty());
+    let logs = crate::logging::BUFFER.query(&Default::default(), None, 5_000).unwrap().records;
+    assert!(logs.iter().any(|record| record.message == "agent memory exchange"));
+    let logs = serde_json::to_string(&logs).unwrap();
+    for hidden in ["memory.zip", "one region", "Vault"] {
+        assert!(!logs.contains(hidden), "{hidden}");
     }
 }
 

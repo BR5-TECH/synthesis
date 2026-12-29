@@ -9496,9 +9496,9 @@ function mockPathOrigin(vendor: string, path: string): "detected" | "user_suppli
 }
 
 /** SET-FR-EHKP: the stage overrides the harness holds for its one project. */
-const stageOverrides: Partial<Record<"work" | "review", string>> = {};
+const stageOverrides: Record<string, string> = {};
 function stageIntegrations() {
-  const stage = (name: "work" | "review") => {
+  const stage = (name: string) => {
     const override = stageOverrides[name] ?? null;
     return override
       ? { vendor: override, resolution: "overridden", overrideVendor: override }
@@ -9507,6 +9507,8 @@ function stageIntegrations() {
   return {
     work: stage("work"),
     review: stage("review"),
+    semanticRebase: stage("semantic_rebase"),
+    prMaintenance: stage("pr_maintenance"),
     choosable: ["claude_code", "codex", "mistral_vibe"],
     // AIC-FR-TYCZ / SET-FR-BUDZ: every protocol backend, with its suitability.
     backends: protocolStageChoices(),
@@ -13340,7 +13342,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "set_project_agentic_integration":
       return { vendor: a.vendor ?? null, resolution: a.vendor ? "overridden" : "inherited", overrideVendor: a.vendor ?? null };
     // SET-FR-EHKP: both CLIs verified, so the Implementation section shows
-    // the Work agent and Review agent rows.
+    // the agent rows.
     case "get_project_agentic_stage_integrations":
       return stageIntegrations();
     case "set_project_agentic_stage_integration":
@@ -13348,8 +13350,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (typeof a.vendor === "string" && a.vendor.startsWith("protocol:")) {
         checkProtocolStageChoice(a.vendor, a.stage as "work" | "review");
       }
-      if (a.vendor) stageOverrides[a.stage as "work" | "review"] = a.vendor;
-      else delete stageOverrides[a.stage as "work" | "review"];
+      if (a.vendor) stageOverrides[a.stage] = a.vendor;
+      else delete stageOverrides[a.stage];
       return stageIntegrations();
 
     // ---- ai api integrations --------------------------------------------

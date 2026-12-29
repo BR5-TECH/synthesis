@@ -12,9 +12,8 @@ import type {
 } from "../types";
 import { GraduationStageClis, offersChoice, stageChoiceError } from "./GraduationStageClis";
 
-// SET-FR-EHKP through SET-FR-HJJV, SET-FR-BUDZ, SET-FR-FCGN: the Work agent
-// and Review agent rows of the
-// Project settings Implementation section.
+// SET-FR-EHKP through SET-FR-HJJV, SET-FR-EMBY, SET-FR-GJWG, SET-FR-BUDZ,
+// SET-FR-FCGN: the agent rows of the Project settings Implementation section.
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
@@ -45,6 +44,8 @@ function backend(
   let state: ProjectAgenticStageIntegrations = {
     work: inherited(),
     review: inherited(),
+    semanticRebase: inherited(),
+    prMaintenance: inherited(),
     choosable: ["claude_code", "codex"],
     ...initial,
   };
@@ -68,10 +69,11 @@ function backend(
         }
         return Promise.resolve(state);
       case "set_project_agentic_stage_integration": {
-        const { stage, vendor } = args as { stage: "work" | "review"; vendor: StageAgentRef | null };
+        const { stage, vendor } = args as { stage: string; vendor: StageAgentRef | null };
         if (b.refuse) return Promise.reject(b.refuse);
         b.sets.push({ stage, vendor });
-        state = { ...state, [stage]: vendor ? overridden(vendor) : inherited() };
+        const field = { semantic_rebase: "semanticRebase", pr_maintenance: "prMaintenance" }[stage] ?? stage;
+        state = { ...state, [field]: vendor ? overridden(vendor) : inherited() };
         return Promise.resolve(state);
       }
       default:
@@ -84,11 +86,12 @@ function backend(
 /** SET-FR-FCGN: the disabled entry of an empty Protocol backends group. */
 const NO_BACKENDS = "Add backends in Settings → AI providers → Agentic AI";
 
-const row = (stage: "work" | "review") =>
+type RowName = "work" | "review" | "reconciliation" | "pr-maintenance";
+const row = (stage: RowName) =>
   within(screen.getByTestId(`graduation-stage-${stage}`));
-const select = (stage: "work" | "review") =>
+const select = (stage: RowName) =>
   row(stage).getByRole("combobox") as HTMLSelectElement;
-const optionTexts = (stage: "work" | "review") =>
+const optionTexts = (stage: RowName) =>
   Array.from(select(stage).options).map((o) => o.textContent);
 
 beforeEach(() => {
@@ -132,7 +135,7 @@ describe("GraduationStageClis", () => {
     expect(optionTexts("work")).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex", NO_BACKENDS]);
   });
 
-  it("SET-FR-EHKP, SET-FR-YERT: with two CLIs both rows offer Same as project first, then each CLI", async () => {
+  it("SET-FR-EHKP, SET-FR-EMBY, SET-FR-YERT, SET-FR-GJWG: with two CLIs each row offers Same as project first, then each CLI", async () => {
     backend({ review: overridden("codex") });
     render(<GraduationStageClis />);
     expect(await screen.findByLabelText("Work agent")).toBeInTheDocument();
@@ -140,11 +143,18 @@ describe("GraduationStageClis", () => {
     for (const stage of ["work", "review"] as const) {
       expect(optionTexts(stage)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex", NO_BACKENDS]);
     }
+    // No protocol backend serves these two, so they have no group of them.
+    expect(screen.getByLabelText("Reconciliation agent")).toBe(select("reconciliation"));
+    expect(screen.getByLabelText("PR maintenance agent")).toBe(select("pr-maintenance"));
+    for (const name of ["reconciliation", "pr-maintenance"] as const) {
+      expect(optionTexts(name)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex"]);
+    }
     expect(select("work").value).toBe("");
     expect(select("review").value).toBe("codex");
-    expect(
-      screen.getByText(/Work agent writes the change and the Review agent reviews it/),
-    ).toBeInTheDocument();
+    const note = screen.getByText(/The Work agent writes the change, and corrects conflicts of merges and pull requests\./);
+    expect(note).toHaveTextContent(/The Review agent reviews it\./);
+    expect(note).toHaveTextContent(/The Reconciliation agent joins a stream update that Git cannot join\./);
+    expect(note).toHaveTextContent(/The PR maintenance agent writes pull request text\./);
     expect(screen.getByText(/applies to your own runs only/)).toBeInTheDocument();
     expect(screen.getByText(/protocol backend accepts steering while it runs/)).toBeInTheDocument();
     expect(screen.getByText(/own model and\s+effort from Settings → AI providers → Agentic AI/)).toBeInTheDocument();
@@ -165,6 +175,28 @@ describe("GraduationStageClis", () => {
     await waitFor(() => expect(b.sets).toHaveLength(2));
     expect(b.sets[1]).toEqual({ stage: "work", vendor: null });
     await waitFor(() => expect(select("work").value).toBe(""));
+  });
+
+  it.each([
+    ["reconciliation", "semantic_rebase"],
+    ["pr-maintenance", "pr_maintenance"],
+  ] as const)("SET-FR-NCSF: a choice of the %s row saves the stage %s", async (name, stage) => {
+    const b = backend();
+    const user = userEvent.setup();
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    await user.selectOptions(select(name), "codex");
+    await waitFor(() => expect(select(name).value).toBe("codex"));
+    expect(b.sets).toEqual([{ stage, vendor: "codex" }]);
+    expect(select("work").value).toBe("");
+  });
+
+  it("SET-FR-EHKP: an answer with fewer stages shows the rows of its stages alone", async () => {
+    backend({ semanticRebase: undefined, prMaintenance: undefined });
+    render(<GraduationStageClis />);
+    expect(await screen.findByLabelText("Review agent")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reconciliation agent")).toBeNull();
+    expect(screen.queryByLabelText("PR maintenance agent")).toBeNull();
   });
 
   it("SET-FR-NCSF: the select keeps the focus while its choice saves", async () => {
@@ -255,12 +287,15 @@ function choice(over: Partial<StageBackendChoice> = {}): StageBackendChoice {
 }
 
 describe("GraduationStageClis with protocol backends", () => {
-  it("SET-FR-EHKP: the rows group the local CLIs and the protocol backends", async () => {
+  it("SET-FR-EHKP, SET-FR-EMBY: the rows group the local CLIs and the protocol backends, and a stage that no backend serves has local CLIs alone", async () => {
     backend({ backends: [choice()] });
     render(<GraduationStageClis />);
     await screen.findByLabelText("Work agent");
-    const groups = Array.from(select("work").querySelectorAll("optgroup")).map((g) => g.label);
-    expect(groups).toEqual(["Local CLIs", "Protocol backends"]);
+    const groups = (name: RowName) =>
+      Array.from(select(name).querySelectorAll("optgroup")).map((g) => g.label);
+    expect(groups("work")).toEqual(["Local CLIs", "Protocol backends"]);
+    expect(groups("reconciliation")).toEqual(["Local CLIs"]);
+    expect(groups("pr-maintenance")).toEqual(["Local CLIs"]);
     const local = select("work").querySelector('optgroup[label="Local CLIs"]');
     expect(Array.from(local?.querySelectorAll("option") ?? []).map((o) => o.textContent)).toEqual([
       "Claude Code",
@@ -390,6 +425,8 @@ describe("GraduationStageClis with protocol backends", () => {
       backends: [],
     };
     expect(offersChoice(stages, "claude_code")).toBe(true);
-    expect(offersChoice({ ...stages, work: inherited() }, "claude_code")).toBe(false);
+    const none = { ...stages, work: inherited() };
+    expect(offersChoice(none, "claude_code")).toBe(false);
+    expect(offersChoice({ ...none, semanticRebase: overridden("codex") }, "claude_code")).toBe(true);
   });
 });

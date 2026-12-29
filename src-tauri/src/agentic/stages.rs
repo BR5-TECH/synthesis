@@ -1,9 +1,10 @@
-//! The graduation stage overrides of the open project (AIC-FR-HOCA to
-//! AIC-FR-ZTTQ).
+//! The stage overrides of the open project (AIC-FR-HOCA to AIC-FR-ZTTQ).
 //!
-//! A project can let one agentic CLI do the `work` stage of a graduation run
-//! and another one do the `review` stage, or name a protocol agent backend of
-//! `crate::agent_protocols` as `protocol:<backend id>`. An unset stage, and a
+//! A project can give each kind of work its own agentic CLI: the `work` and the
+//! `review` of a graduation run, the `semantic_rebase` turn of a stream update,
+//! and the `pr_maintenance` turn that writes pull request text. `work` and
+//! `review` can also name a protocol agent backend of `crate::agent_protocols`
+//! as `protocol:<backend id>`. An unset stage, and a
 //! stage whose vendor no longer verifies, follow the project's own integration
 //! (AIC-FR-16). A stage whose backend no longer serves it refuses the turn
 //! (AIC-FR-ZTTQ). The model and the effort always come from the record of the
@@ -12,9 +13,9 @@
 use super::*;
 use crate::agent_protocols::{Protocol, ProtocolBackend, Suitability, Transport};
 
-/// AIC-FR-HOCA: the two stages a project can override, in the order the UI
-/// shows them.
-pub const GRADUATION_STAGES: [&str; 2] = ["work", "review"];
+/// AIC-FR-HOCA: the stages a project can override, in the order the UI shows
+/// them.
+pub const AGENT_STAGES: [&str; 4] = ["work", "review", "semantic_rebase", "pr_maintenance"];
 
 /// AIC-FR-TYCZ: how one stage resolved.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -49,6 +50,8 @@ pub struct StageBackendChoice {
 pub struct ProjectAgenticStageIntegrations {
     pub work: StageIntegration,
     pub review: StageIntegration,
+    pub semantic_rebase: StageIntegration,
+    pub pr_maintenance: StageIntegration,
     /// The verified vendors, in catalog order.
     pub choosable: Vec<String>,
     /// Every protocol agent backend, ordered by name.
@@ -65,11 +68,14 @@ pub fn stage_of_turn(turn_kind: Option<&str>) -> Option<&'static str> {
     match turn_kind? {
         "work" | "merge_work" => Some("work"),
         "review" | "merge_review" => Some("review"),
+        "semantic_rebase" => Some("semantic_rebase"),
+        "pr_maintenance" => Some("pr_maintenance"),
         _ => None,
     }
 }
 
-/// PAB-FR-FUAV: whether `backend` serves `stage`.
+/// PAB-FR-FUAV, AIC-FR-PQKU: whether `backend` serves `stage`. No backend serves
+/// a stage other than `work` and `review`.
 fn serves_stage(backend: &ProtocolBackend, stage: &str) -> bool {
     match stage {
         "work" => backend.suitability.work.serves,
@@ -177,6 +183,8 @@ pub fn get_project_stages_impl(
     Ok(ProjectAgenticStageIntegrations {
         work: stage("work"),
         review: stage("review"),
+        semantic_rebase: stage("semantic_rebase"),
+        pr_maintenance: stage("pr_maintenance"),
         choosable: VENDORS
             .iter()
             .filter(|v| is_verified(v.vendor))
@@ -196,7 +204,7 @@ pub fn get_project_stages_impl(
     })
 }
 
-/// AIC-FR-STRK: record or clear the override of one stage. The other stage and
+/// AIC-FR-STRK: record or clear the override of one stage. The other stages and
 /// the project override stay as they are.
 pub fn set_project_stage_impl(
     store: &GlobalSettingsStore,
@@ -208,7 +216,7 @@ pub fn set_project_stage_impl(
     if project_key.is_empty() {
         return Err(ERR_NO_PROJECT.into());
     }
-    if !GRADUATION_STAGES.contains(&stage) {
+    if !AGENT_STAGES.contains(&stage) {
         return Err(ERR_UNKNOWN_STAGE.into());
     }
     match vendor.map(|v| (v, backend_reference(v))) {
@@ -244,7 +252,8 @@ pub enum StageSelection {
 
 /// AIC-FR-ZTTQ: what the stage override of `turn_kind` selects, or `None` when
 /// the project's own resolution applies. `work` and `merge_work` read the
-/// `work` override, and `review` and `merge_review` the `review` one. A
+/// `work` override, and `review` and `merge_review` the `review` one.
+/// `semantic_rebase` and `pr_maintenance` read their own. A
 /// backend override that does not resolve refuses with
 /// `stage_backend_unavailable`.
 pub fn stage_selection_for(
@@ -332,7 +341,7 @@ pub(super) fn log_stage_selection_outcome<S: LogSink + Clone + Send + 'static, T
 ) {
     // The stage comes from the frontend: a name outside the closed set is
     // logged as `unknown`, never as the text it carried.
-    let stage = if GRADUATION_STAGES.contains(&stage) { stage } else { "unknown" };
+    let stage = if AGENT_STAGES.contains(&stage) { stage } else { "unknown" };
     match result {
         Ok(_) => logging::log_info(
             sink,

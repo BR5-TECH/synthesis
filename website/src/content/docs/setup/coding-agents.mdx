@@ -109,7 +109,7 @@ When a merge or a pull request has a conflict, the **Work agent** corrects it, n
 
 ## Connect an agent through A2A or ACP
 
-An agent that is not a program on this list can do the work or the review through a protocol. Synthesis supports A2A and ACP.
+An agent that is not a program on this list can do the work, the review, or the drift check through a protocol. Synthesis supports A2A and ACP.
 
 <Steps>
 
@@ -118,8 +118,8 @@ An agent that is not a program on this list can do the work or the review throug
 3. For A2A, enter the **Agent URL**. For ACP, select a **Transport**: **WebSocket** or **Streamable HTTP** with an **Endpoint**, or **Container (stdio)** with an **Image** and a **Command**.
 4. If the agent needs a token, select **Bearer token** at **Authentication**.
 5. Select **Verify**. Synthesis shows what the agent can do.
-6. At **Stages**, turn on **Work**, **Review**, or both. Then select **Done**.
-7. In the project, select the agent as **Work agent** or **Review agent** in **Settings**, **Runs**, **Implementation**.
+6. At **Stages**, turn on **Work**, **Review**, or both. An agent with **Review** can also do the drift check. Then select **Done**.
+7. In the project, select the agent as **Work agent**, **Review agent**, or **Drift check agent** in **Settings**, **Runs**, **Implementation**.
 
 </Steps>
 

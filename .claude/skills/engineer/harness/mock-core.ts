@@ -13362,7 +13362,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "set_project_agentic_stage_integration":
       // SET-FR-NCSF: a protocol backend must serve the stage.
       if (typeof a.vendor === "string" && a.vendor.startsWith("protocol:")) {
-        checkProtocolStageChoice(a.vendor, a.stage as "work" | "review");
+        // A drift check uses the review binding (PAB-FR-FUAV).
+        checkProtocolStageChoice(a.vendor, a.stage === "work" ? "work" : "review");
       }
       if (a.vendor) stageOverrides[a.stage] = a.vendor;
       else delete stageOverrides[a.stage];

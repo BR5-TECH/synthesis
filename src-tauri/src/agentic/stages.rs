@@ -4,7 +4,7 @@
 //! `review` of a graduation run, the `semantic_rebase` turn of a stream update,
 //! the `pr_maintenance` turn that writes pull request text, and the
 //! `drift_check` turns that compare the HLD, the specifications, and the code.
-//! `work` and `review` can also name a protocol agent backend of `crate::agent_protocols`
+//! `work`, `review`, and `drift_check` can also name a protocol agent backend of `crate::agent_protocols`
 //! as `protocol:<backend id>`. An unset stage, and a
 //! stage whose vendor no longer verifies, follow the project's own integration
 //! (AIC-FR-16). A stage whose backend no longer serves it refuses the turn
@@ -78,12 +78,13 @@ pub fn stage_of_turn(turn_kind: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// PAB-FR-FUAV, AIC-FR-PQKU: whether `backend` serves `stage`. No backend serves
-/// a stage other than `work` and `review`.
+/// PAB-FR-FUAV, AIC-FR-PQKU: whether `backend` serves `stage`. A drift turn
+/// only reads and answers, so a backend that serves `review` serves it too. No
+/// backend serves `semantic_rebase` or `pr_maintenance`.
 fn serves_stage(backend: &ProtocolBackend, stage: &str) -> bool {
     match stage {
         "work" => backend.suitability.work.serves,
-        "review" => backend.suitability.review.serves,
+        "review" | "drift_check" => backend.suitability.review.serves,
         _ => false,
     }
 }

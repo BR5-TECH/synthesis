@@ -141,14 +141,14 @@ describe("GraduationStageClis", () => {
     render(<GraduationStageClis />);
     expect(await screen.findByLabelText("Work agent")).toBeInTheDocument();
     expect(screen.getByLabelText("Review agent")).toBeInTheDocument();
-    for (const stage of ["work", "review"] as const) {
+    for (const stage of ["work", "review", "drift-check"] as const) {
       expect(optionTexts(stage)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex", NO_BACKENDS]);
     }
-    // No protocol backend serves these three, so they have no group of them.
+    // No protocol backend serves these two, so they have no group of them.
     expect(screen.getByLabelText("Reconciliation agent")).toBe(select("reconciliation"));
     expect(screen.getByLabelText("PR maintenance agent")).toBe(select("pr-maintenance"));
     expect(screen.getByLabelText("Drift check agent")).toBe(select("drift-check"));
-    for (const name of ["reconciliation", "pr-maintenance", "drift-check"] as const) {
+    for (const name of ["reconciliation", "pr-maintenance"] as const) {
       expect(optionTexts(name)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex"]);
     }
     expect(select("work").value).toBe("");
@@ -301,6 +301,9 @@ describe("GraduationStageClis with protocol backends", () => {
     expect(groups("work")).toEqual(["Local CLIs", "Protocol backends"]);
     expect(groups("reconciliation")).toEqual(["Local CLIs"]);
     expect(groups("pr-maintenance")).toEqual(["Local CLIs"]);
+    // A drift check uses the review binding of a backend.
+    expect(groups("drift-check")).toEqual(["Local CLIs", "Protocol backends"]);
+    expect(optionTexts("drift-check").at(-1)).toBe(optionTexts("review").at(-1));
     const local = select("work").querySelector('optgroup[label="Local CLIs"]');
     expect(Array.from(local?.querySelectorAll("option") ?? []).map((o) => o.textContent)).toEqual([
       "Claude Code",

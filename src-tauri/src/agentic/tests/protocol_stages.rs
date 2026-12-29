@@ -106,7 +106,8 @@ fn a_stage_override_names_a_backend_that_serves_it() {
 
 // AIC-FR-STRK: a reference to no backend returns `unknown_backend`, one to a
 // backend that does not serve the stage returns `stage_not_served`, and
-// neither is stored. AIC-FR-PQKU: no backend serves the last three stages.
+// neither is stored. AIC-FR-PQKU: a backend with no `review` binding
+// does not serve a drift check, and no backend serves the two between them.
 #[test]
 fn a_backend_override_that_cannot_serve_is_refused_and_stores_nothing() {
     let h = protocol_harness(vec![acp_backend("pab-acp")], FakeKeychain::new());
@@ -143,7 +144,7 @@ fn a_bearer_backend_without_its_secret_serves_no_stage() {
 // AIC-FR-ZTTQ, AIC-FR-19: `work` and `merge_work` read the `work` override and
 // resolve to the backend's id and protocol, with no model and no effort.
 #[test]
-fn work_and_merge_work_turns_resolve_to_the_backend() {
+fn the_turns_of_a_served_stage_resolve_to_the_backend() {
     let h =
         protocol_harness(vec![acp_backend("pab-acp"), a2a_backend("pab-a2a")], FakeKeychain::new());
     set_project_stage_impl(&h.store, &h.ai, PROJECT, "work", Some("protocol:pab-acp")).unwrap();
@@ -156,7 +157,11 @@ fn work_and_merge_work_turns_resolve_to_the_backend() {
             "{kind}"
         );
     }
-    for kind in ["review", "merge_review"] {
+    // AIC-FR-PQKU, PAB-FR-FUAV: a drift turn uses the `review` binding of the
+    // backend that its own override names.
+    set_project_stage_impl(&h.store, &h.ai, PROJECT, "drift_check", Some("protocol:pab-a2a"))
+        .unwrap();
+    for kind in ["review", "merge_review", "drift_check"] {
         assert_eq!(
             resolve_agentic_invocation(&h.store, &h.ai, PROJECT, Some(kind)).unwrap(),
             AgenticInvocation::Protocol { backend_id: "pab-a2a".into(), protocol: Protocol::A2a },

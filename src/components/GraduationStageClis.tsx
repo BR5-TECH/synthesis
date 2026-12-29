@@ -4,7 +4,7 @@
  * SET-FR-HJJV, SET-FR-EMBY, SET-FR-GJWG, SET-FR-BUDZ, SET-FR-FCGN).
  *
  * The author can give each kind of work its own agent: a local CLI, or, for
- * the work and the review, a protocol backend of Global settings. Each row
+ * the work, the review, and the drift check, a protocol backend of Global settings. Each row
  * follows the project's own agentic CLI until the author
  * picks one. A pick persists at once, so the rows take no part in the
  * save-before-close sweep (SET-FR-NCSF).
@@ -51,14 +51,14 @@ const SAME_AS_PROJECT = "";
 /** SET-FR-FCGN: the value of the disabled entry of an empty group. */
 const NO_BACKENDS = "__no_backends";
 
-/** The stages of a graduation run, which a protocol backend can serve (SET-FR-EMBY). */
+/** The two stage bindings of a protocol backend (SET-FR-EMBY). */
 type ServedStage = "work" | "review";
 
 interface Row {
   stage: AgentStage;
   /** The name of the stage in the answer of the backend. */
   field: ServedStage | "semanticRebase" | "prMaintenance" | "driftCheck";
-  /** SET-FR-EMBY: the stage that a protocol backend serves, or none. */
+  /** SET-FR-EMBY: the binding of a protocol backend that serves the stage, or none. */
   served: ServedStage | null;
   /** The name of the row in the settings catalog and in its test id. */
   name: string;
@@ -69,7 +69,7 @@ const ROWS: Row[] = [
   { stage: "review", field: "review", served: "review", name: "review" },
   { stage: "semantic_rebase", field: "semanticRebase", served: null, name: "reconciliation" },
   { stage: "pr_maintenance", field: "prMaintenance", served: null, name: "pr-maintenance" },
-  { stage: "drift_check", field: "driftCheck", served: null, name: "drift-check" },
+  { stage: "drift_check", field: "driftCheck", served: "review", name: "drift-check" },
 ];
 
 /** SET-FR-EHKP / AII-FR-BGCM: the vendors a row offers, implemented ones only. */

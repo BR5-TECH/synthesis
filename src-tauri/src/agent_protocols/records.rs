@@ -139,7 +139,8 @@ impl Stages {
     pub fn get(&self, stage: &str) -> Option<&StageBinding> {
         match stage {
             "work" => self.work.as_ref(),
-            "review" => self.review.as_ref(),
+            // PAB-FR-FUAV: a drift turn uses the binding of the review.
+            "review" | "drift_check" => self.review.as_ref(),
             _ => None,
         }
     }

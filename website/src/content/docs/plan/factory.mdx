@@ -1,7 +1,7 @@
 ---
 title: The Factory
 description: The Factory builds a whole product from a design document. You decide what to build and when work starts. Agents plan it, build it, and review it.
-specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR]
+specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR, RTK]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -107,6 +107,28 @@ The questions stand above the message field, with what the request touches and a
 - To get the proposal without more questions, select **Just propose it**, or write that in your request.
 - To have an idea or a document examined with no plan at the end, write "grill me on" and its name. You get a summary of what you decided.
 
+### Give Gerald a ticket
+
+Work can start from an issue that your repository on GitHub has: a feature, a defect, or a task. Send Gerald its address or its number, for example "Take ticket #290".
+
+**What you need**: a [token](/synthesis/setup/github/) that can read and write issues.
+
+Gerald reads the title and the description, and looks for the same work in your plan and your specifications. What he asks depends on the ticket:
+
+| The ticket is | What Gerald settles before he proposes |
+| --- | --- |
+| A feature | What is open in the idea. Then he divides it into tasks |
+| A defect | What happens, and what must happen. He compares this with your specifications, and asks if they say something else |
+| A task | The result, the limits, and how to check that it is done |
+
+A clear ticket gets no questions. The proposal then takes this ticket into the plan and makes no second one. [Its pull request closes it](/synthesis/work/review-and-merge/#read-and-merge-the-work-of-a-run).
+
+<Aside title="Comments and pictures">
+Gerald does not read the comments and the pictures of a ticket. He says how many there are. If one of them matters, write what it says in your message.
+</Aside>
+
+He reads tickets of the repository of this project only. For another ticket, copy its text into the conversation.
+
 ### Decide a proposal
 
 A proposal for your request opens beside the conversation, on one page: each feature or defect with its text, and below it the full text of each task. For a change of something that exists, you see the old text and the new text. To open the page again, select the card in the conversation.
@@ -121,6 +143,8 @@ A proposal for your request opens beside the conversation, on one page: each fea
 | **Leave out** | Takes one part out of the proposal. **Take it back** puts it in again |
 
 Proposals from other discussions of the project open on the same page, from [**Waits for you**](#waits-for-you).
+
+For a [ticket](#give-gerald-a-ticket), the page has a link to it. When the ticket is not clear, Gerald can also propose a better title or text for it. The page shows what changes on GitHub. To change only the plan, select **Keep the ticket as it is**. The text of the task has the full result in both cases.
 
 The sentence above the buttons says what the first one does. When a proposal has no new tasks, that button is **Accept**. If two tasks can change the same files, the button is **Go…**, and the [Go window](/synthesis/plan/tasks/#give-the-go) asks which one goes first.
 

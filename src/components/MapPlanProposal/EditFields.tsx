@@ -11,7 +11,7 @@ import { isImeComposing } from "../../imeComposition";
 import type { MapPlanRow, PlanCatalog, RowEdits } from "../../types";
 import { editableFields, nowValue, type EditField } from "../../state/mapPlan/edits";
 import { rowTitle } from "../../state/mapPlan/derive";
-import { ticketOf } from "../../state/mapPlan/ticket";
+import { ticketChanges, ticketOf } from "../../state/mapPlan/ticket";
 import { ChangeValue, Value } from "./Fields";
 import { EditedMark, useEdit, type EditContextValue } from "./editContext";
 import { plainValue } from "./words";
@@ -93,6 +93,9 @@ function ValueView({ ctx, row, field }: { ctx: EditContextValue; row: MapPlanRow
   }
   if (row.kind === "new_draft") return <span>{row.fields.name}</span>;
   if (row.kind !== "create_issue") return null;
+  // MPV-FR-XUMS: a changed field of a ticket shows its old value too.
+  const ticketChange = ticketChanges(row).find((c) => c.field === field);
+  if (ticketChange) return <ChangeValue proposal={ctx.proposal} change={ticketChange} />;
   const f = row.fields;
   switch (field) {
     case "title":
@@ -559,23 +562,17 @@ export function EditableFields({ row }: { row: MapPlanRow }) {
     </button>
   );
   // MPV-FR-CCDM: a title change of the agent shows in the grid, edited or not.
-  const hasTitle = row.kind === "modify_issue" && !!changeOf(row, "title");
+  const titleChange = row.kind === "modify_issue" ? changeOf(row, "title") : ticketChanges(row).find((c) => c.field === "title");
   return (
     <div ref={box} className="pp-editarea">
-      {(shown.length > 0 || hasTitle) && (
+      {(shown.length > 0 || titleChange) && (
         <div className="pp-fields pp-fields--edit" data-testid="pp-fields">
-          {row.kind === "modify_issue" &&
-            changeOf(row, "title") &&
-            (() => {
-              const change = changeOf(row, "title");
-              const edited = ctx.edited.includes("title");
-              return change ? (
-                <FieldCell label="Title">
-                  <ChangeValue proposal={ctx.proposal} change={change} />
-                  {edited && <EditedMark field="title" />}
-                </FieldCell>
-              ) : null;
-            })()}
+          {titleChange && (
+            <FieldCell label="Title">
+              <ChangeValue proposal={ctx.proposal} change={titleChange} />
+              {ctx.edited.includes("title") && <EditedMark field="title" />}
+            </FieldCell>
+          )}
           {shown.map((field) => {
             const edited = ctx.edited.includes(field);
             return (

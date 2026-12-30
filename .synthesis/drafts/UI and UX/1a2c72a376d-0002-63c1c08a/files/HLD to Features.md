@@ -82,5 +82,5 @@ Definition of done:
 - After a move of a linked passage, its link stays. After a change of its text, the link shows as changed.
 - A passage with no ticket shows in the gaps. A passage marked as needing no ticket does not.
 - A ticket link that the user writes in the HLD shows as a confirmed link.
-- A project with HLD IDs is converted: each link that existed before exists after, and no ID stays, unless the conversion reported it.
+- A project with HLD IDs is converted: each link between a passage and a ticket that existed before exists after, and no ID stays, unless the conversion reported it.
 - A feature that the agent writes has EARS requirements with IDs, and a specification points to them. A ticket with free text can still be approved and built.

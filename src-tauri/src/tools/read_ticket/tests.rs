@@ -81,9 +81,8 @@ fn an_answer_has_each_fact_and_a_record_none() {
     let records = buffer.query(&filter, None, 100).unwrap().records;
     assert_eq!(records.len(), 1);
     let records = format!("{records:?}");
-    for word in ["hangs", "mira", "issues/290", SECRET] {
-        assert!(!records.contains(word), "{word} is in {records}");
-    }
+    let private = ["hangs", "mira", "issues/290", SECRET];
+    assert_eq!(private.iter().position(|text| records.contains(text)), None, "in a record");
 }
 
 // RTK-FR-TMLD: a long description is cut and says so. RTK-FR-JSUK: a Type that maps
@@ -196,9 +195,8 @@ fn each_refusal_says_why() {
     let records = buffer.query(&filter, None, 100).unwrap().records;
     assert_eq!(records.len(), 6);
     let records = format!("{records:?}");
-    for secret in ["export ticket", "acme/other", SECRET] {
-        assert!(!records.contains(secret), "{secret} is in {records}");
-    }
+    let private = ["export ticket", "acme/other", SECRET];
+    assert_eq!(private.iter().position(|text| records.contains(text)), None, "in a record");
     f.close();
     assert_eq!(call(&f, true, json!(290)).unwrap_err().code, "no_project_open");
 }

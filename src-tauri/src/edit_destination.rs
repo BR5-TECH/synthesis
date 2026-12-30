@@ -331,7 +331,13 @@ fn push_to_pull_request<R: Runtime>(
     let work = move || {
         let pushed = crate::graduation::push_stream_branch_now(&app, &stream.branch);
         let fields = crate::log_fields! { "stream_id" => &stream.id, "pushed" => pushed.is_ok() };
-        log_info(&app, &BUFFER, &[Domain::Remote, Domain::Backend], "accepted edit push ended", fields);
+        log_info(
+            &app,
+            &BUFFER,
+            &[Domain::Remote, Domain::Backend],
+            "accepted edit push ended",
+            fields,
+        );
         if let Err(reason) = pushed {
             use crate::project_scope::events::EmitToProject as _;
             // A dropped event costs a toast. The branch still holds the commit.

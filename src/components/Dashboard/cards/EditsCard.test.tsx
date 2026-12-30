@@ -19,6 +19,9 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { EditSessionStore } from "../../../state/editSessions";
 import { notePromptProposalChanged, proposalsOf } from "../../../state/promptProposals";
 import { dashboardBackend, said, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
+import { AT_START, landed, ON_MAIN, placesOf, STREAM, TASK } from "../../../test/editDestinationFixtures";
+import { setStreamFileOpener } from "../../../state/streamFiles";
+import { resetEditDestinationsForTest } from "../../../state/editDestinations";
 import type { Comment, HunkState, PromptChangeProposal, ProposalHunk } from "../../../types";
 const dispatched = vi.hoisted(() => vi.fn(async (_proposal: { path: string }) => undefined));
 vi.mock("../../TaskDiscussion/decisionDispatch", () => ({ dispatchDecision: dispatched }));
@@ -175,6 +178,46 @@ describe("the card of edits", () => {
     show([HLD], HLD);
     await screen.findByTestId("card-edits");
     expect(screen.queryByRole("button", { name: "Open the document" })).toBeNull();
+  });
+});
+
+describe("where the edits go", () => {
+  it("DCC-FR-PSCY, PCR-FR-KDGK, PCR-FR-FGZQ, PCR-FR-PFLH: a card names the place of each document, follows it, and accepts there", async () => {
+    let place = ON_MAIN;
+    backend.answers.get_edit_destinations = ({ proposalId }: { proposalId: string }) => placesOf(proposalId === `p-${API}` ? STREAM : place);
+    backend.answers.accept_prompt_change_hunks = ({ proposalId }: { proposalId: string }) => {
+      const path = proposalId.slice(2);
+      proposals[path] = proposal(path, proposals[path].ledger.map(() => "accepted"));
+      return { proposal: proposals[path], resolved: true, stopped: null };
+    };
+    show([HLD, API]);
+    const lines = async () => (await screen.findAllByTestId("edit-destination")).map((line) => line.querySelector("span")!.textContent);
+    await waitFor(async () => expect(await lines()).toEqual(["Goes to main", "Goes to the stream docs-pass"]));
+    // A task that fits started.
+    place = TASK;
+    backend.emit("factory-changed");
+    await waitFor(async () => expect(await lines()).toEqual(["Goes to the branch of Card form", "Goes to the stream docs-pass"]));
+    await press("Accept all 3");
+    await waitFor(() => expect(backend.calls("accept_prompt_change_hunks").map((c) => c.destination)).toEqual([TASK.destination, STREAM.destination]));
+    // The line goes with the last edit that waits.
+    await screen.findByTestId("card-edits-decided");
+    expect(screen.queryByTestId("edit-destination")).toBeNull();
+  });
+
+  it.each([
+    ["the branch of a task, which opens there", TASK, "Accepted 2 edits in HLD.md, on Card form", true],
+    ["a task that did not start", AT_START, "Accepted 2 edits in HLD.md, for the start of Refund API", false],
+  ])("DCC-FR-PSCY: the quiet line names %s", async (_name, place, words, opens) => {
+    const opener = vi.fn();
+    setStreamFileOpener(opener);
+    resetEditDestinationsForTest();
+    proposals[HLD] = proposal(HLD, ["accepted", "accepted"], { undoable: ["h1", "h2"], elsewhere: landed(place) });
+    show([HLD]);
+    expect(await screen.findByTestId("card-edits-decided")).toHaveTextContent(words);
+    if (opens) await press(place.name);
+    else expect(screen.queryByRole("button", { name: place.name })).toBeNull();
+    expect(opener.mock.calls).toEqual(opens ? [[{ path: HLD, streamId: "s-task", name: "Card form", branch: "stream/card-form" }]] : []);
+    setStreamFileOpener(null);
   });
 });
 

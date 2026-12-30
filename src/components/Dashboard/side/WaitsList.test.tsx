@@ -9,9 +9,13 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
 import { resetLogBufferForTest } from "../../../logging";
 import { inboxItem, plan } from "../../../test/factoryFixtures";
+import { ON_WORK, placesOf, TASK } from "../../../test/editDestinationFixtures";
+import { resetEditDestinationsForTest } from "../../../state/editDestinations";
+import { EditRedirectHost } from "../../EditRedirect";
 import type { InboxItem } from "../../../types";
 import { WaitsList } from "./WaitsList";
 
@@ -69,6 +73,7 @@ const ROWS = [
 
 beforeEach(() => {
   resetLogBufferForTest();
+  resetEditDestinationsForTest();
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) =>
     cmd === "append_log_records" ? Promise.resolve() : Promise.reject(new Error(`unexpected command ${cmd}`)),
@@ -384,6 +389,31 @@ describe("the list of what waits: recommendations", () => {
     rerender(ROWS);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.getByRole("listbox")).toHaveFocus());
+  });
+
+  it("INB-FR-BSWG: the row of an HLD hunk names its place; with none the dialog opens, and a cancel leaves that row and accepts the others", async () => {
+    answers([]);
+    const others = invokeMock.getMockImplementation()!;
+    let place: typeof TASK | null = TASK;
+    invokeMock.mockImplementation((cmd: string, args: never) => (cmd === "get_edit_destinations" ? Promise.resolve(placesOf(place, [TASK, ON_WORK])) : others(cmd, args)));
+    const hunk = { ...OFFERS.find((i) => i.id === "hh")!, title: "docs/HLD.md", proposalRef: { kind: "prompt", id: "pp-1", discussionId: null } } as InboxItem;
+    renderList([hunk, ...OFFERS.filter((i) => i.id !== "hh")]);
+    render(<EditRedirectHost />);
+    await userEvent.click(header()!);
+    const list = screen.getByRole("dialog", { name: "Recommendations" });
+    expect(await within(within(list).getByTestId("recommendation-hh")).findByText("Card form")).toBeInTheDocument();
+    expect(within(list).getAllByTestId("edit-destination")).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
+
+    place = null;
+    resetEditDestinationsForTest();
+    await userEvent.click(header()!);
+    await userEvent.click(screen.getByRole("button", { name: "Accept 3" }));
+    const places = await screen.findByRole("dialog", { name: "Where does this edit go?" });
+    await userEvent.click(within(places).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(accepted().flatMap((c) => c.items.map((i: { id: string }) => i.id))).toEqual(["qp", "fu"]));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(1));
+    expect(screen.getByTestId("recommendation-hh")).toBeInTheDocument();
   });
 
   it("INB-FR-CCXN: a refused row stays with its reason, and the applied rows go", async () => {

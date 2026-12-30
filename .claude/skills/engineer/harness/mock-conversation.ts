@@ -11,6 +11,7 @@
  * - `?talkEmpty` has no message. Use it with `?factoryNone&deliveryNone` for a
  *   new project.
  * - `?talkLong` has 420 messages over a year.
+ * - `?talkAgain` (with those) names the same edits in a second message.
  * - `?talkDocs` (with `?talkEdits&hunkBlocks`) adds a second document to those edits.
  * - `?talkPlan` ends it with a plan proposal (see `mock-plan-proposal.ts`).
  * - `?talkAsk` ends it with a question set of an open topic.
@@ -165,6 +166,14 @@ function seed(): any[] {
                 ? [{ kind: "promptProposal", proposalId: "hb-calm", artifactId: "specifications/ui/CLM-calm-fence.md", path: "specifications/ui/CLM-calm-fence.md" }]
                 : []),
             ],
+          }),
+        ]
+      : []),
+    ...(flag("talkAgain")
+      ? [
+          say(ME, "Can you show me the edit again?", before(last - MIN)),
+          say(GERALD, "<spoken>Here it is.</spoken>\n\nHere it is. It waits for you.", before(last - 2 * MIN), {
+            attachments: [{ kind: "decisionCards", items: [{ inboxId: "hld_hunk:hb-mermaid", title: "Edits in DIA-diagrams.md" }] }],
           }),
         ]
       : []),

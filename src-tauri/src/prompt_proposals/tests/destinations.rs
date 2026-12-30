@@ -1,6 +1,8 @@
 //! An accept at another place than the active worktree (`EDN-edit-destination.md`),
 //! on a real repository with a stream and a second worktree.
 
+use std::sync::{Arc, Mutex};
+
 use tauri::Manager as _;
 
 use super::*;
@@ -82,6 +84,17 @@ impl Site {
         let app = self.app();
         let tracker = app.state::<ContentTracker>();
         undo_acceptance(&app, &self.root, &self.root, id, &human(), &tracker, true)
+    }
+
+    /// The causes of the changes that the windows hear of, from now on.
+    fn causes(&self) -> Arc<Mutex<Vec<String>>> {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = heard.clone();
+        self.app().listen(PROMPT_PROPOSALS_CHANGED, move |event| {
+            let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            sink.lock().unwrap().push(payload["cause"].as_str().unwrap_or("").to_string());
+        });
+        heard
     }
 
     fn read(&self, id: &str) -> PromptChangeProposal {
@@ -186,7 +199,7 @@ fn a_crash_is_settled_from_the_file_of_the_destination() {
     assert_eq!(site.repo.commits_ahead(&stream), 1);
 }
 
-// EDN-FR-BUCE, EDN-FR-VERN, EDN-FR-XHOI, EDN-FR-VITX: an accept for the start of a task
+// EDN-FR-BUCE, EDN-FR-VERN, EDN-FR-XHOI, EDN-FR-VITX, EDN-FR-KZAK: an accept for the start of a task
 // writes no file and can be taken back. The start writes it to the branch. A text that
 // the branch does not take is open again.
 #[test]
@@ -214,13 +227,15 @@ fn an_accept_for_a_start_is_written_when_the_task_starts() {
     site.accept(&proposal, &waits).expect("accepted");
     let stream = site.repo.stream("t1");
     std::fs::write(stream.worktree().join(FILE), "Another text.\n").unwrap();
+    let causes = site.causes();
     write_waiting_edits(&site.app(), "t1", &stream.id);
+    assert_eq!(*causes.lock().unwrap(), ["reconciled"]);
     assert_eq!(text_in(&stream), "Another text.\n");
     let open = site.read(&proposal.id);
     assert_eq!((open.state, &open.ledger[0].landed_at), (PromptProposalState::Pending, &None));
 }
 
-// EDN-FR-FWKY, EDN-FR-GTGG, EDN-FR-QCMQ: on the default branch with no choice an accept
+// EDN-FR-FWKY, EDN-FR-GTGG, EDN-FR-QCMQ, EDN-FR-KZAK: on the default branch with no choice an accept
 // is refused and decides nothing. The choice of the author then stands for the proposal,
 // and only a main branch asks for its confirmation.
 #[test]
@@ -232,7 +247,9 @@ fn an_accept_with_no_destination_is_refused_until_the_author_chooses() {
     let refused = place(Some(EditDestination::Active)).unwrap_err();
     assert!(crate::git::write_guard::is_write_guard_refusal(&refused), "{refused}");
     let stream = site.repo.stream("docs");
+    let causes = site.causes();
     set_destination(&app, root, &proposal.id, on_stream(&stream)).unwrap();
+    assert_eq!(*causes.lock().unwrap(), ["held"]);
     assert_eq!(place(None).unwrap().stream_id(), Some(stream.id.as_str()));
     assert_eq!(site.read(&proposal.id).state, PromptProposalState::Pending);
 }

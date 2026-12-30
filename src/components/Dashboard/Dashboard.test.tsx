@@ -36,6 +36,8 @@ import { conflictOf, listOf } from "../../test/conflicts";
 import { ago, dashboardBackend, NOW, refuse, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
 import { factoryState, inboxItem } from "../../test/factoryFixtures";
 import { createRow, proposal, taskRow } from "../../test/mapPlanFixtures";
+import { placesOf, TASK } from "../../test/editDestinationFixtures";
+import { proposal as promptProposal } from "../../test/promptProposalFixtures";
 import type { DecisionEntry, Topic } from "../../types/conversation";
 import { Dashboard } from "./index";
 
@@ -622,6 +624,29 @@ describe("the side", () => {
     act(() => requestDashboardAttention(true));
     await userEvent.click(await within(await screen.findByRole("complementary", { name: "Waits for you" })).findByRole("button", { name: "Review and go" }));
     expect(await screen.findByTestId("proposal-page")).toBeInTheDocument();
+  });
+
+  it("DCC-FR-WYWI: edits that a later comment names again have one card, there, and the name of the earlier line goes to it", async () => {
+    const path = "docs/HLD.md";
+    const edits = promptProposal({ id: "pp-1", artifactId: path, path });
+    backend.answers.list_prompt_change_proposals = [edits];
+    backend.answers.load_prompt_change_proposal_hunks = { hunks: [], resolutions: [], checksum: "c", legacy: false };
+    backend.answers.get_edit_destinations = placesOf(TASK);
+    const first = said("gerald", "I changed the HLD.", 5, { attachments: [{ kind: "promptProposal", proposalId: "pp-1", artifactId: path, path }] as never });
+    const again = said("gerald", "Here it is again.", 1, { attachments: [{ kind: "decisionCards", items: [{ inboxId: "hld_hunk:pp-1", title: "docs/HLD.md" }] }] as never });
+    const between = said("me", "Show me the edit again.", 3);
+    backend.comments = [first, between, again];
+    renderPage();
+    const card = await screen.findByTestId("card-edits");
+    const line = screen.getByTestId("card-earlier");
+    const request = screen.getByText("Show me the edit again.");
+    expect(line.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(request.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line).toHaveTextContent("Proposed edits in HLD.md");
+    const target = document.querySelector<HTMLElement>(`[data-comment-id="${again.id}"]`)!;
+    target.scrollIntoView = vi.fn();
+    await press("HLD.md", line);
+    expect(target.scrollIntoView).toHaveBeenCalledOnce();
   });
 
   it("INB-FR-LFYP, DPR-FR-WVMJ: a proposal that another discussion holds opens its page, and no roadmap", async () => {

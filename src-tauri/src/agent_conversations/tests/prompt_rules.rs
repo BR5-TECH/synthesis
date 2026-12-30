@@ -380,6 +380,9 @@ fn the_plan_work_skill_describes_the_tools_and_both_ways() {
     for part in [
         "present only when the delivery source of the project is a GitHub Project with a valid configuration",
         "say that you could not read or change the plan",
+        "give the reason that the refusal states",
+        "a `new_task` row with no `parent_issue` and no `parent_row`",
+        "it needs no delivery plan",
         "The author reviews each row alone, in this tab.",
         "Nothing reaches GitHub, and no task is created, before the author accepts the row that does it.",
         "search the plan, so that you do not propose an issue that the plan holds already",

@@ -41,7 +41,7 @@ const TOTAL_DESCRIPTION: &str = "The number of new tasks you expect the decompos
 const UPDATE_DESCRIPTION: &str = "Changes your proposal that is still open. `change` replaces the fields you give. `withdraw` takes the proposal back and gives no other field.";
 
 // PND contract surface, "Refusals".
-pub const NOT_A_TASK: &str = "This conversation is not about a task, so there is no task here to decompose. Say how you would split it instead; asking again will not succeed.";
+pub const NOT_A_TASK: &str = "This conversation is not about a task, so there is no task here to decompose. For a new task of its own, send a `new_task` row with `propose_plan_changes`, where you have that tool. Otherwise say how you would split it; asking again will not succeed.";
 pub const TASK_ARCHIVED: &str =
     "This task is archived, so it can not be decomposed. Tell the author; asking again will not succeed.";
 pub const TASK_GRADUATED: &str =

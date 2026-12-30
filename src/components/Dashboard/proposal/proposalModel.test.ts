@@ -35,6 +35,7 @@ describe("the parts", () => {
     expect(headOf(proposal([modifyRow("x", 1, "X", [{ field: "body", before: "a", after: "b" }])]), kindOf).line).toBe("Changes the text.");
     expect(headOf(proposal([...ONE, modifyRow("x", 1, "X", [])]), kindOf).what).toBeNull();
     expect(countsOf(proposal([...ONE, modifyRow("x", 1, "X", [])]), kindOf)).toBe("new feature, 2 tasks, 1 other change");
+    expect(countsOf(proposal([...ONE, taskRow("o1", "Fix it", "Text.")]), kindOf)).toBe("new feature, 3 tasks");
   });
 
   it("DPR-FR-HWSE: a ticket is existing work, also with a Type that the plan does not know", () => {
@@ -93,8 +94,10 @@ describe("the primary act", () => {
     ["a new task of a feature that is not approved", [task("t1", null)], factoryState({ items: [item("f1", "feature", { approval: "proposed" })] }), "go", " adds 1 task to the plan and approves it. No task of Card capture starts before you approve that feature.", []],
     ["a feature with no task", [createRow("f", "F")], null, "accept", " adds 1 item to the plan. Nothing starts before you approve it."],
     ["a change of an item that is not approved", [change], null, "accept", " applies 1 change to the plan."],
+    ["two tasks of their own", [taskRow("o1", "Fix it", "Text."), taskRow("o2", "Test it", "Text.")], null, "accept", " adds 2 tasks to the project."],
+    ["a task of its own with a change", [taskRow("o1", "Fix it", "Text."), change], null, "accept", " applies 2 changes to the plan."],
     ["a change of an approved item", [change], approved, "accept_and_approve", " changes 1 thing of the plan. The approval of 1 item ends with it, so you approve again."],
-  ])("DPR-FR-YBQI, DPR-FR-AZKO, DPR-FR-ESGD: %s", (_, rows, state, act, words, starts: string[] = ["t1"]) => {
+  ])("DPR-FR-YBQI, DPR-FR-AZKO, DPR-FR-ESGD, DPR-FR-PCHJ: %s", (_, rows, state, act, words, starts: string[] = ["t1"]) => {
     const p = proposal(rows as MapPlanRow[]);
     expect(actOf(p, state as FactoryState | null)).toBe(act);
     expect(actSentence(act as never, p, act === "go" ? [preview(starts)] : [], state as FactoryState | null, kindOf)).toBe(words);

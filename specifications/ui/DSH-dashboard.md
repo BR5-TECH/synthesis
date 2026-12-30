@@ -16,7 +16,7 @@ The home of a project, and the first tab that opens. Its page is one conversatio
 6. **DSH-FR-WQTB** While a question set of the agent waits, the composer stays below it, so the author can write about something else, and the set stays. In voice mode, the voice control of `VOM-voice-mode.md` VOM-FR-VGLT stands there in place of the composer, because a spoken message answers the set. It also holds the Voice button of VOM-FR-JBJI, which leaves voice mode and gives the composer back.
 7. **DSH-FR-JIHZ** An answer of the default agent shows its mark and its nickname, and not its role. The count of its saved tool calls, such as `9 tools`, stands after the time and opens the tool list under the message (per `CTA-comment-agent-turns.md` CTA-FR-RFQB). No text of the page names a role slot, and none shows what the turn reads.
 7. **DSH-FR-QTTA** While the agent works, the composer says `You can write now. Gerald reads it before the next step.`
-8. **DSH-FR-NSQF** The composer reads `Message` and the nickname of the agent. It holds **Attach** at the left, and the microphone and **Send** at the right, in this order, in one row under the text, and no other control. The voice area of `VOM-voice-mode.md` works in the same field.
+8. **DSH-FR-NSQF** The composer is the composer of a discussion (per `CVP-conversation-presentation.md` CVP-FR-55, CVP-FR-56): the same layout, style, keys, growth from one line to five lines and then scroll, attachments, and mention picker. **Attach** stands before the text, and the microphone and **Send** stand after it, on the same line. The control that discards the written text (per `CMT-comments.md`) and **Comment only** (per `CTA-comment-agent-turns.md` CTA-FR-RNUX) show on the same terms as in a discussion. The page keeps its own texts: the field reads `Message` and the nickname of the agent, and the action is named **Send**. The voice area of `VOM-voice-mode.md` works in the same field. This holds in each place that shows the composer of the Dashboard conversation: the Dashboard, the **Project** view of a document tab, and the small window of the agent.
 9. **DSH-FR-ODRO** A selection in the side (per `DSD-dashboard-side.md`) stands in the composer as a **subject chip** with its name, which the author can remove. The next message carries it as its selection or its quote, and shows its name above its text.
 10. **DSH-FR-SFTB** Between two messages, the conversation shows the entries of `"list decisions (from, to)"` as one **decision row**. An entry whose card a comment of this conversation holds is not in it, because that card shows it (per `DCC-decision-cards.md` DCC-FR-PBFN). A row of a dream does not divide a decision row.
 10. **DSH-FR-QWVA** A decision row with several entries is one closed line: a chevron, `15 decisions on 3 topics`, and the times of the first and the last one. A time has its day where the line above names another one. With one group, it reads the count and the title of the group. The complete line is one button.
@@ -84,8 +84,8 @@ At rest, after a pause:
 │  ■            merged   Velocity check is merged.                         │
 │  26           ready    Card form can merge.                              │
 │  □            ┌───────────────────────────────────────────────────┐      │
-│  Today        │ What do you want to work on?                      │      │
-│               │ [attach]                             [mic] [send] │      │
+│  Today        │ [attach] What do you want to work on? [mic] [send]│      │
+│               │                                                   │      │
 │               └───────────────────────────────────────────────────┘      │
 │               Still open                                                 │
 │               Refunds in parts  since yesterday, 4 edits wait   Continue │

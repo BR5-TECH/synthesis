@@ -162,7 +162,7 @@ fn the_tool_refuses_without_a_plan_and_without_a_project() {
     let refused = run(&tool(&f), json!({})).unwrap_err();
     assert_eq!(refused.kind, ToolErrorKind::NotFound);
     assert!(!refused.retryable);
-    assert_eq!(refused.message, PLAN_UNAVAILABLE);
+    assert_eq!(refused.message, unavailable("The project has no delivery source."));
     assert!(f.h.fake.calls().is_empty());
     f.close();
     let refused = run(&tool(&f), json!({})).unwrap_err();

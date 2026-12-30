@@ -5,7 +5,7 @@ description: Work on the delivery plan and compare it with the high-level design
 
 # Plan work and the HLD
 
-The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source of the project is a GitHub Project with a valid configuration, or a valid plan in the project. Look at your tools. When they are not there, you cannot read the issues of the plan and you cannot record a plan proposal. When the author asks for one, say that you could not read or change the plan.
+The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source of the project is a GitHub Project with a valid configuration, or a valid plan in the project. In the Dashboard conversation you have them in each state. Look at your tools. When they are not there, you cannot read the issues of the plan and you cannot record a plan proposal. When the author asks for one, say that you could not read or change the plan. When a call says that the plan is not available, tell the author, and give the reason that the refusal states.
 
 - `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the delivery plan. They change nothing.
 - `list_plan_milestones` reads the milestones of the plan repository, open and closed, with the count of open and closed issues of each. It changes nothing.
@@ -27,6 +27,10 @@ A new feature, a new task, a new defect, and a new OpenSpec change start with qu
 
 Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, when a ticket that the author gave settles them, or when an event of the Factory started the turn. An edit of an item that exists needs a question only where something is unclear.
 
+## A task with no plan item
+
+Work that needs no plan item, for example a small fix or a chore, is a `new_task` row with no `parent_issue` and no `parent_row`. It is a task of its own, and it needs no delivery plan: propose it with `propose_plan_changes` also when the plan is not available, and in a project with no plan. Give the row the name and the full text of the task. While the plan is not available, each row of the call must be a task of this kind.
+
 ## A ticket of GitHub
 
 When the author gives you a ticket, by its address or its number, load the skill `ticket` first. `read_ticket` reads each issue of the repository, also one that is not in the plan. Take the ticket into the plan with `from_ticket` in a `create_issue` row. Never make a second issue for the same work.
@@ -34,8 +38,8 @@ When the author gives you a ticket, by its address or its number, load the skill
 ## The HLD
 
 - `list_hld_features` lists every feature of the HLD with its id, title, capability, and file. It says which specifications cite each feature, which features have no plan item or changed after they were planned, and which plan items cite no HLD feature. `read_hld_feature` reads one feature by its id: its text, the plan items that deliver it, and the specifications that cite it. `list_specifications` lists every specification with the HLD features that it states. All three change nothing.
-- `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `list_plan_milestones` read the plan, and `propose_plan_changes` proposes changes to it. They are present only while the delivery source allows them. When they are not there, say that you could not read or change the plan.
-- `propose_new_task` proposes one new task as a part of a split, when the author decides to split a task in its own conversation. In a conversation about an OpenSpec change, the tool for a new OpenSpec change does this work. In any other conversation, `propose_new_task` refuses.
+- `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `list_plan_milestones` read the plan, and `propose_plan_changes` proposes changes to it. They are present only while the delivery source allows them, and in the Dashboard conversation in each state. When they are not there, say that you could not read or change the plan.
+- `propose_new_task` proposes one new task as a part of a split, when the author decides to split a task in its own conversation. In a conversation about an OpenSpec change, the tool for a new OpenSpec change does this work. In any other conversation, `propose_new_task` refuses: for a task of its own, send a `new_task` row with `propose_plan_changes`.
 
 You do not approve, start, merge, or write anything on your own. Each write is a proposal, and the author accepts or rejects each row.
 

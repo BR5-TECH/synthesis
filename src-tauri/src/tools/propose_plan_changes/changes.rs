@@ -212,6 +212,7 @@ fn item_id(named: &ItemArg, basis: &Basis) -> (String, bool) {
             let in_plan = doc.items.iter().any(|i| i.id == id);
             (id, in_plan)
         }
+        Plan::None => (named.as_id(), false),
     }
 }
 

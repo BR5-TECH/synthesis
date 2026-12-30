@@ -182,6 +182,8 @@ pub struct Needs {
     pub ticket_rows: HashMap<String, u64>,
     /// PPT-FR-OIMA: the tickets that the call reads from GitHub.
     pub tickets: Vec<u64>,
+    /// PPT-FR-DYGT: a row is not a standalone task, so the call reads the plan.
+    pub reads_plan: bool,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -327,6 +329,7 @@ pub fn check_row(
     if !OPS.contains(&op) {
         return Err(bad_rows());
     }
+    needs.reads_plan |= !super::standalone(row);
     // PPT-FR-DNJA, PPT-FR-CKTB.
     plan_fields::check_shape(row, at, earlier.flow, &mut needs.hld)?;
     if has_stray_field(op, row) {
@@ -568,6 +571,8 @@ pub fn build_row(
         Plan::Github(facts) => facts,
         // PPT-FR-UYZS: a Flow row is checked against the Flow file.
         Plan::Flow(doc) => return super::flow_rows::build_flow_row(row, at, basis, doc),
+        // An issue row and a milestone row need a plan.
+        Plan::None => return Err(bad_rows()),
     };
     let fields = match row.op.as_str() {
         OP_CREATE => RowFields::CreateIssue(create_fields(row, at, basis, facts)?),

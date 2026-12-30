@@ -16,6 +16,9 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n ===
 /** Reads the kind of a Type name of the plan, or null where nothing names it. */
 export type KindOfType = (type: string | null) => IssueKind | null;
 
+/** DPR-FR-PCHJ: a new task that has no feature and no plan item, so it changes no plan. */
+const isOwnTask = (row: MapPlanRow): boolean => row.kind === "new_draft" && !row.fields.item && !row.fields.parentRow;
+
 /** DPR-FR-SEAJ: one part of the page. */
 export interface Part {
   key: string;
@@ -148,9 +151,10 @@ export function headOf(proposal: MapPlanProposal, kindOf: KindOfType): Head {
 export function countsOf(proposal: MapPlanProposal, kindOf: KindOfType): string {
   const of = (level: Part["level"]) => partsOf(proposal).filter((p) => p.level === level);
   const items = of("item");
-  const tasks = of("task").length;
+  const own = of("other").filter((p) => isOwnTask(p.row)).length;
+  const tasks = of("task").length + own;
   const milestones = of("milestone").length;
-  const others = of("other").length;
+  const others = of("other").length - own;
   const what = items.length === 1 ? whatOf(items[0].row, proposal, kindOf).toLowerCase() : null;
   return [
     milestones > 0 ? count(milestones, "milestone") : null,
@@ -297,6 +301,8 @@ export function actSentence(
     if (act === "accept_and_approve") {
       return ` changes ${count(n, "thing")} of the plan. The approval of ${count(endsApprovalOf(proposal, state).length, "item")} ends with it, so you approve again.${left}`;
     }
+    // DPR-FR-PCHJ.
+    if (only.every((p) => isOwnTask(p.row))) return ` adds ${count(n, "task")} to the project.${left}`;
     const adds = only.filter((p) => p.row.kind === "create_issue").length;
     return adds > 0
       ? ` adds ${count(adds, "item")} to the plan${n > adds ? `, and applies ${count(n - adds, "other change")}` : ""}. Nothing starts before you approve it.${left}`

@@ -142,8 +142,8 @@ interface ComposerCommon {
    * control. Absent, Escape does nothing here.
    */
   escapeCancels?: boolean;
-  /** DSH-FR-NSQF: the microphone and **Send** alone stand at the right. */
-  sendOnly?: boolean;
+  /** DSH-FR-NSQF: the action is named **Send**, not **Post**. */
+  namesSend?: boolean;
   /** Called when the author discards. The text and the attachments are cleared first. */
   onCancel?: () => void;
   /**
@@ -491,11 +491,11 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
   };
 
   const showDiscard =
-    !props.sendOnly &&
-    (props.alwaysShowCancel === true ||
-      body !== "" ||
-      quotes.length > 0 ||
-      attachments.pending.length > 0);
+    props.alwaysShowCancel === true ||
+    body !== "" ||
+    quotes.length > 0 ||
+    attachments.pending.length > 0;
+  const postName = props.namesSend ? "Send" : "Post";
 
   const authorOf = (commentId: string): string => {
     const c = thread?.comments.find((x) => x.id === commentId);
@@ -629,7 +629,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
             />
           )}
           {/* CTA-FR-RNUX: only while there is something to post. */}
-          {!props.sendOnly && body.trim() !== "" && (
+          {body.trim() !== "" && (
             <button
               className="btn btn--ghost btn--icon-sm comment-composer__control"
               aria-label="Comment only"
@@ -643,8 +643,8 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
           )}
           <button
             className="btn btn--ghost btn--icon-sm comment-composer__control comment-card__post"
-            aria-label={props.sendOnly ? "Send" : "Post"}
-            title={props.sendOnly ? "Send" : "Post"}
+            aria-label={postName}
+            title={postName}
             disabled={!canPost || posting}
             onClick={() => void post()}
           >

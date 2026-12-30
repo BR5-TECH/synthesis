@@ -20,6 +20,8 @@ pub enum Plan {
     Github(PlanFacts),
     /// PPT-FR-UYZS: the Flow as one read of the file found it.
     Flow(FlowDocument),
+    /// PPT-FR-DYGT: no plan is read, for a call of standalone tasks alone.
+    None,
 }
 
 /// The plan, the Type mapping, and the ids of the HLD features.
@@ -143,6 +145,7 @@ impl Basis {
         match self.plan {
             Plan::Github(_) => PlanSource::Github,
             Plan::Flow(_) => PlanSource::File,
+            Plan::None => PlanSource::None,
         }
     }
 }
@@ -152,6 +155,8 @@ impl Basis {
 pub enum SourceAt {
     Github,
     File(String),
+    /// MPR-FR-GRQW: the plan is not available, and the call needs none.
+    None,
 }
 
 impl SourceAt {
@@ -159,6 +164,7 @@ impl SourceAt {
         match self {
             Self::Github => PlanSource::Github,
             Self::File(_) => PlanSource::File,
+            Self::None => PlanSource::None,
         }
     }
 }

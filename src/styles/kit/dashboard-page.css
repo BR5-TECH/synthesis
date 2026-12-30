@@ -27,18 +27,6 @@
 .dash-talk .dds-stream__time { color: var(--fg-3); }
 .dash-talk .comment-card__reply { width: auto; margin: 0 var(--talk-end) 18px var(--talk-start); padding: 0; border: 0; background: none; }
 
-/* DSH-FR-NSQF: the text on top, and under it Attach at the left, the microphone and Send at the right. */
-.dash-talk .comment-composer { padding: 10px 10px 8px 12px; background: var(--bg-canvas); }
-.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; row-gap: 6px;
-  grid-auto-flow: column;
-}
-.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > * { grid-row: 2; }
-.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > :nth-child(2) { grid-row: 1; grid-column: 1 / -1; min-height: 44px; }
-.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > :first-child { grid-column: 1; justify-self: start; }
-.dash-talk .comment-composer__row:not(:has(.comment-composer__voice-expand)) > :nth-child(3) { justify-self: end; }
-.dash-talk .comment-composer__voice-toggle { border-radius: 50%; border: 1px solid var(--border-2); width: 30px; height: 30px; }
-
 /* DSH-FR-YDRX: what is no message and no open decision. No border, no ground, and little space. */
 .dash-event { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-quiet { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-ui-sm); line-height: var(--lh-normal); color: var(--fg-3); }

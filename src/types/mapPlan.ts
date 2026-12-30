@@ -224,8 +224,8 @@ export interface MapPlanProposal {
   discussionId: string;
   /** MPR-FR-RVRN: the owner of the discussion. Absent for a Map thread. */
   owner?: { target: DiscussionTarget; fragmentFile?: string | null };
-  /** MPR-FR-MNTY: the kind of the delivery source at the recording. */
-  source?: "github" | "file";
+  /** MPR-FR-MNTY: the kind of the delivery source at the recording, `none` where no plan was available. */
+  source?: "github" | "file" | "none";
   commentId: string;
   createdAt: string;
   /** MPR-FR-QIJF: when Synthesis asked the agent to prepare the failed rows again. */

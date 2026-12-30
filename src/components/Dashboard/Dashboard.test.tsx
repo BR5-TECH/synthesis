@@ -248,9 +248,13 @@ describe("the conversation", () => {
     renderPage();
     await screen.findByTestId("discussion-questions");
     expect(screen.queryByTestId("discussion-questions-composer-note")).toBeNull();
-    await userEvent.type(screen.getByPlaceholderText("Message Gerald"), "How do the tests run?");
-    expect(screen.queryByRole("button", { name: "Comment only" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    const field = screen.getByPlaceholderText("Message Gerald");
+    // The controls of a discussion composer: Attach before the text, and on the
+    // same line the discard control, the microphone, and Send after it.
+    await userEvent.type(field, "How do the tests run?");
+    const row = field.closest(".comment-composer__row") as HTMLElement;
+    const names = within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual(["Attach", "Cancel", "Voice mode", "Comment only", "Send"]);
     await press("Send");
     await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ body: "How do the tests run?" }]));
     expect(screen.getByTestId("discussion-questions")).toHaveTextContent("How often?");

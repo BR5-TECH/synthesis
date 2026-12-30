@@ -135,8 +135,9 @@ where
         if let Some(plan) = super::flow::read(&app).await? {
             return Ok(super::flow::milestones(&plan, state.as_deref(), limit, offset));
         }
-        let read =
-            plan_milestones::read_plan_milestones(app).await.map_err(|e| read_refusal(&e))?;
+        let read = plan_milestones::read_plan_milestones(app.clone())
+            .await
+            .map_err(|e| read_refusal(&app, &e))?;
         let matching: Vec<PlanMilestoneRow> = read
             .milestones
             .into_iter()

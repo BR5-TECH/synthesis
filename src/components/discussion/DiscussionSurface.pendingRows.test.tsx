@@ -7,7 +7,7 @@
  * still draws one row for that agent.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({
@@ -179,7 +179,7 @@ describe("CTA-FR-XMCQ: cancel ends every running turn of that agent", () => {
   it("CVP-FR-HWTN: cancels both of arch's turns, leaves sec's row, and a late event changes nothing", () => {
     hold(running("t1", "arch"), running("t2", "sec"), running("t3", "arch"));
     render(surface());
-    fireEvent.click(screen.getByRole("button", { name: "Cancel arch's reply" }));
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "Stop" }));
     expect(cancelCalls().sort()).toEqual(["t1", "t3"]);
     expect(getDiscussionSession("d1").turns.map((t) => t.id)).toEqual(["t2"]);
     expect(rows()).toHaveLength(1);
@@ -198,7 +198,7 @@ describe("CTA-FR-XMCQ: cancel ends every running turn of that agent", () => {
       }),
     );
     expect(rows()).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel arch's reply" }));
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "Stop" }));
     expect(onCancelTurn.mock.calls.map(([id]) => id).sort()).toEqual(["t1", "t3"]);
   });
 });

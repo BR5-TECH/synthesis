@@ -467,13 +467,14 @@ fn plan_tool_names(f: &PlanFixture, origin: &ConversationOrigin) -> Vec<String> 
     names
 }
 
-// MPR-FR-ZCAM, CVL-FR-RWQB, CVL-FR-LCSN, PIR-FR-HRXN, PPT-FR-DDSX: while the
-// delivery source is a GitHub Project with a valid or an unchecked
-// configuration, checked at the start of the turn, the plan tools are attached to a turn of every
-// discussion: a Map thread, a file, a task, a note, and a change, with or
-// without a fragment target. While it is not valid, no turn gets them.
+// MPR-FR-ZCAM, CVL-FR-RWQB, CVL-FR-LCSN, CVL-FR-NTZZ, PIR-FR-HRXN, PPT-FR-DDSX:
+// while the delivery source is a GitHub Project whose configuration is `valid`
+// or `unchecked`, checked at the start of the turn, the five plan tools are
+// attached to a turn of every discussion: a Map thread, a file, a task, a note,
+// and a change, with or without a fragment target. While it is not valid, only
+// a turn of the Dashboard conversation gets them.
 #[test]
-fn the_plan_tools_need_a_usable_github_source_and_reach_every_discussion() {
+fn the_plan_tools_of_a_usable_source_reach_every_discussion() {
     let f = PlanFixture::new();
     let mut expected: Vec<String> = PLAN_TOOLS.map(str::to_string).to_vec();
     expected.sort();
@@ -499,6 +500,8 @@ fn the_plan_tools_need_a_usable_github_source_and_reach_every_discussion() {
 
     // A Project that nothing read yet, as after each start of the application.
     f.h.select_project(Some("PVT_not_read_yet"));
+    let unchecked = crate::github_polling::delivery_access::configuration(&f.app()).unwrap();
+    assert_eq!(unchecked.state, crate::github_polling::ConfigurationState::Unchecked);
     assert_eq!(plan_tool_names(&f, &f.origin()), expected);
     f.h.select_project(Some(crate::delivery::github::tests::fake::PROJECT));
 
@@ -510,11 +513,20 @@ fn the_plan_tools_need_a_usable_github_source_and_reach_every_discussion() {
     for other in &others {
         assert!(plan_tool_names(&f, other).is_empty(), "{:?}", other.kind());
     }
+    let dashboard = ConversationOrigin {
+        discussion_id: "t".into(),
+        target: crate::comments::DiscussionTarget::Factory {
+            surface: crate::comments::FactorySurface::Floor,
+            subject: None,
+        },
+        fragment_target: None,
+    };
+    assert_eq!(plan_tool_names(&f, &dashboard), expected);
 }
 
 // MPR-FR-ZCAM: a Flow file that does not pass validation, and a project with
-// no GitHub Project selected, attach no plan tool. A valid Flow file attaches
-// them.
+// no GitHub Project selected, attach no plan tool to a turn of a discussion
+// outside the Dashboard conversation. A valid Flow file attaches them.
 #[test]
 fn another_source_attaches_no_plan_tool() {
     let f = PlanFixture::new();

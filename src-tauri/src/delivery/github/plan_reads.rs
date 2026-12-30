@@ -665,7 +665,7 @@ pub struct MilestoneFact {
 
 /// The facts that a proposal of plan changes is checked against
 /// (PPT-FR-XMZF).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlanFacts {
     pub milestones: Vec<CatalogMilestone>,
     pub statuses: Vec<String>,

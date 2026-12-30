@@ -20,6 +20,7 @@ import { AdvisorsListView, SynthesisLabel } from "./GroupMarks";
 import { useAnswerFacts } from "./AnswerFacts";
 import { answerStatus, LiveAnswer, useAnswerText } from "./LiveAnswer";
 import { splitAroundBubble } from "./LiveBubble";
+import { StopTurnButton } from "./TurnControls";
 import type { AgentRoster } from "../agentTags";
 import {
   discussionTaskId,
@@ -278,15 +279,7 @@ function PendingMessage({
         <span className="comment__author" data-agent="true">
           ✦ {turn.nickname}
         </span>
-        <button
-          className="btn btn--ghost btn--icon-xs"
-          aria-label={`Cancel ${turn.nickname}'s reply`}
-          title="Cancel"
-          data-testid="comment-pending-cancel"
-          onClick={() => onCancel(turn.id)}
-        >
-          <Icon.X size={11} />
-        </button>
+        <StopTurnButton testId="comment-pending-cancel" onStop={() => onCancel(turn.id)} />
       </div>
       {/* CTA-FR-YSNS */}
       <LiveAnswer text={text} roster={roster} />

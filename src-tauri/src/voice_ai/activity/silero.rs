@@ -7,7 +7,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 
 use super::detector::FRAME_SAMPLES;
-use crate::onnx_runtime::shared_environment;
+use crate::onnx_runtime::session_builder;
 
 /// VOP-FR-JXQG: silero-vad v6.2.3, `silero_vad_16k_op15.onnx`. MIT licence, in
 /// `resources/models/silero_vad.LICENSE`.
@@ -34,9 +34,7 @@ pub(crate) struct SileroModel {
 
 impl SileroModel {
     pub(crate) fn load() -> Result<Self, String> {
-        let environment = shared_environment()?;
-        let session = Session::builder(&environment)
-            .map_err(|e| e.to_string())?
+        let session = session_builder()?
             .with_intra_threads(1)
             .map_err(|e| e.to_string())?
             .with_inter_threads(1)

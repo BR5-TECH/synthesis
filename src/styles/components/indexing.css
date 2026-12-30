@@ -3,7 +3,7 @@
    bar has the look of the Docker build bar (`.docker-build__bar`). */
 .indexing-progress {
   display: flex; flex-direction: column; gap: 4px;
-  margin-top: 8px; max-width: 560px;
+  margin-top: 8px;
 }
 .indexing-progress progress {
   display: block;

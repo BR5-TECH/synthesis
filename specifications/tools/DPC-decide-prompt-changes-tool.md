@@ -14,6 +14,7 @@ The tool an agent uses when the author tells it to decide a change of the open p
 5. **DPC-FR-JJGY** A call on a turn whose origin kind is not an artifact conversation is the **not an artifact conversation** refusal: `PermissionDenied`, not retryable. With no project open the call is the shared **no open project** refusal (per TLC-FR-13). Neither decides anything.
 6. **DPC-FR-RGGP** The arguments, the entry order, the entry independence, and the whole-call refusals are those of `DDC-decide-task-changes-tool.md` DDC-FR-WRFY, DDC-FR-ZGXF, and DDC-FR-DSTU, with the artifact's `pending` proposal (per `../core/PCP-prompt-change-proposals.md` PCP-FR-04) in place of the task's open proposal.
 7. **DPC-FR-DQQN** An `accept` entry invokes the operation of "accept prompt change hunk" (`../core/PCP-prompt-change-proposals.md` PCP-FR-12) for that hunk, with no feedback. It writes the hunk's text as storage holds it, an author's edit written through PCP-FR-EDTW included, through the file's own write path, and accepts a `rejected` hunk while the proposal is `pending`.
+7. **DPC-FR-DVFA** An `accept` entry writes at the destination of the proposal (per `../core/EDN-edit-destination.md` EDN-FR-FWKY). Its row names the branch, or the task whose start it waits for, in `landed_at`, where that is not the active worktree. With no destination the entry is refused with `destination_required`, which is not retryable: the author chooses it on the card or in the review bar.
 8. **DPC-FR-WNHU** An `accept` that the backend answers with `acceptance_incomplete` is an accepted entry. The tool then invokes "complete prompt change decision" (PCP-FR-14) once. Where that also fails, the row carries `comment_owed: true`, and the review offers the retry of `../ui/PCR-prompt-change-review.md` PCR-FR-15.
    - *Why:* The file is written at the commit point, so the change has landed; only the decision comment is still owed.
 9. **DPC-FR-TVKX** An accept by tool writes the file while an Editor tab may hold it open. The tool does not wait for that tab. The open session follows `../ui/PCR-prompt-change-review.md` PCR-FR-LAGZ, which applies the external change rules of `../ui/EXC-editor-external-change.md`.
@@ -57,6 +58,7 @@ Data (per TLC-FR-08): `DecidePromptChangesOutput`, the shape of `DecideTaskChang
 ```
 comment_owed: boolean?   // on an "accepted" row: true where the decision comment
                          //   is still owed after "complete prompt change decision"
+landed_at: string?       // on an "accepted" row: DPC-FR-DVFA
 ```
 
 `decision_failed` names the typed errors of `../core/PCP-prompt-change-proposals.md`.
@@ -72,7 +74,7 @@ Of the whole call, as `ToolExecutionError`:
 - **speech not posted**, **not authorized**, **instruction not found**, and **instruction used** — those of `DDC-decide-task-changes-tool.md`, with their kinds and messages.
 - **no open proposal** — `InvalidArgs`, retryable: *"No proposal is open on this file, so there is no change to decide. Tell the author that nothing is waiting for a decision."*
 
-Of one entry: the codes and the messages of `DDC-decide-task-changes-tool.md`, with "the file" in place of "the prompt".
+Of one entry: the codes and the messages of `DDC-decide-task-changes-tool.md`, with "the file" in place of "the prompt", and `destination_required`: *"The author must choose where this edit goes. Ask the author to select Change on the card of the edit."*
 
 ### Side effects
 Declared in full (per TLC-FR-17). Each `accept` entry that succeeds writes the artifact's file through `../core/PST-project-storage.md`'s write path (PST-FR-09), inside the transaction of `../core/PCP-prompt-change-proposals.md` PCP-FR-14. Each `reject` entry that succeeds writes the proposal record alone. Each `discuss` entry that succeeds appends one new discussion of the artifact and, for a `pending` hunk, writes the proposal record. The entry that closes the proposal appends the decision comment. A call that decides an entry spends its authorizing comment, in memory alone (`../core/AGC-agent-conversations.md` AGC-FR-QZVW). A refused entry writes nothing. No file is created.

@@ -15,7 +15,7 @@ The right side of the Dashboard shows the thing that the author and the agent ta
 6. **DSD-FR-NDVV** The side opens on its own only where a turn that a message of the author started records edits of a document, makes a new document, or records a new plan proposal, and the Dashboard is on screen. It then shows the document at its first edit, or the proposal. Where a turn records both, it shows the proposal. While a turn that the author asked for a change works, a side that the author closed stays closed.
 7. **DSD-FR-POHR** A document renders as the document column of its Editor tab renders it, with the review in place (per `PCR-prompt-change-review.md`), its find, and its zoom. It has no toolbar row and no discussion column.
 8. **DSD-FR-UUQS** While edits wait, the document is read-only, and one line says so with the count of the edits. Otherwise the author can type in it, and the text is saved as in its tab. One edit session serves the side and the tab.
-9. **DSD-FR-JRMR** The review bar with the previous and the next edit, **Reject all**, and **Accept the rest** stands at the foot of the document.
+9. **DSD-FR-JRMR** The review bar with the previous and the next edit, the destination line (per `PCR-prompt-change-review.md` PCR-FR-KDGK), **Reject all**, and **Accept the rest** stands at the foot of the document.
 10. **DSD-FR-OWCO** **Discuss** on an edit puts the edit in the composer of the Dashboard conversation as the subject, and marks it as discussed. It opens no thread.
 11. **DSD-FR-KJJD** An answer that changes an edit changes the same edit in place, with its number. It adds no second proposal.
 12. **DSD-FR-NELW** A selection of text in the side offers **Ask** with the name of the agent. It puts the text in the composer as a quote with the name of its section, or of the thing that shows. The menu of a row of a milestone offers **Ask** with the name of the row.
@@ -40,6 +40,7 @@ The right side of the Dashboard shows the thing that the author and the agent ta
 │  + A shop can refund a payment in parts, up to 60 days.           │
 │    [1/4  Accept  Reject  Discuss]                                 │
 │ ───────────────────────────────────────────────────────────────── │
+│ Goes to the branch of Refund in parts · Change…                   │
 │ edit 1 of 4   ‹ Previous   Next ›        Reject all  Accept the rest│
 ```
 - Layout notes: the header is 40px high, with a 1px `--border-1` line under it. The split starts at 40% of the width for the side. The document uses the type and the measure of its tab.

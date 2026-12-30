@@ -51,6 +51,10 @@ level = "next_gate"
 itemId = "issue-306"
 level = "next_gate"
 
+[[factory.itemAutonomy]]
+itemId = "issue-308"
+level = "next_gate"
+
 [factory.roles]
 
 [githubPolling]

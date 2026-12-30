@@ -385,3 +385,37 @@ fn the_read_of_a_ticket_asks_for_no_comment() {
     assert!(query.contains("comments { totalCount }"), "{query}");
     assert_eq!(query.matches("comments").count(), 1, "{query}");
 }
+
+/// LUI-FR-WMBT, LUI-FR-TVLO, LUI-FR-PCUY: the read of the open issues asks for the
+/// open ones, the oldest first, page by page, and for no text and no comment.
+#[test]
+fn the_read_of_the_open_issues_asks_page_by_page_for_no_text() {
+    let page = |number: u64, next: Option<&str>| {
+        let url = format!("https://github.com/acme/widgets/issues/{number}");
+        json!({ "data": { "repository": { "issues": {
+            "pageInfo": { "hasNextPage": next.is_some(), "endCursor": next },
+            "nodes": [{ "number": number, "url": url, "title": "T" }],
+        } } } })
+    };
+    let (t, r) = recorded(vec![page(1, Some("a")), page(2, None)]);
+    let read = t.read_open_issues().unwrap();
+    let found: Vec<(u64, &str)> = read.issues.iter().map(|i| (i.number, i.url.as_str())).collect();
+    assert_eq!(
+        found,
+        [
+            (1, "https://github.com/acme/widgets/issues/1"),
+            (2, "https://github.com/acme/widgets/issues/2"),
+        ]
+    );
+    assert!(!read.cut);
+    let bodies: Vec<Value> = sent(&r).into_iter().map(|(_, _, body)| body.unwrap()).collect();
+    let cursors: Vec<&Value> = bodies.iter().map(|b| &b["variables"]["cursor"]).collect();
+    assert_eq!(cursors, [&Value::Null, &json!("a")]);
+    let query = bodies[0]["query"].as_str().unwrap();
+    for part in ["states: [OPEN]", "direction: ASC"] {
+        assert!(query.contains(part), "{query}");
+    }
+    for text in ["body", "comment", "author"] {
+        assert!(!query.contains(text), "{query}");
+    }
+}

@@ -159,8 +159,8 @@ fn the_hld_feature_format_example_parses_as_hld_features() {
 }
 
 // DSL-FR-WVRX, DSL-FR-JIEY, DSL-FR-LWDN, DSL-FR-WOIO, DSL-FR-CVXA, DSL-FR-SIFP,
-// DSL-FR-KXFP, DSL-FR-HXWK, DSL-FR-NDQE, CVL-FR-FKZN, CVL-FR-XCYV, FDS-FR-ZHPW: the rules of
-// an onboarding, and the prompts that send the agent to them.
+// DSL-FR-KXFP, DSL-FR-HXWK, DSL-FR-NDQE, DSL-FR-MZRA, CVL-FR-FKZN, CVL-FR-XCYV, FDS-FR-ZHPW:
+// the rules of an onboarding, and the prompts that send the agent to them.
 #[test]
 fn the_hld_skill_and_the_prompts_cover_the_onboarding_of_a_document() {
     let onboarding = reference("hld-design", "references/onboarding.md");
@@ -186,6 +186,8 @@ fn the_hld_skill_and_the_prompts_cover_the_onboarding_of_a_document() {
         "a `modify_issue` row with the feature IDs in `hld`",
         "a `create_issue` row with `from_ticket` and `hld`",
         "so no second ticket is made",
+        "Read each page",
+        "Name each issue to the author, and do not ask for their numbers",
         "Ask the author whether to take this ticket with `ticket_only`",
         "The author decides each link.",
         "- the features with no ticket;\n- the tickets with no feature.",
@@ -200,6 +202,7 @@ fn the_hld_skill_and_the_prompts_cover_the_onboarding_of_a_document() {
     for tool in [
         factory_tools::LIST_HLD_FEATURES,
         ask_discussion_questions::NAME,
+        crate::tools::list_unplanned_issues::NAME,
         crate::tools::read_ticket::NAME,
         factory_tools::CHECK_DRIFT,
     ] {
@@ -383,6 +386,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         crate::tools::file_read::NAME,
         crate::tools::task_read::NAME,
         crate::tools::read_ticket::NAME,
+        crate::tools::list_unplanned_issues::NAME,
         crate::tools::document_search::NAME,
         crate::tools::document_get::NAME,
         // DSL-FR-SXYM.

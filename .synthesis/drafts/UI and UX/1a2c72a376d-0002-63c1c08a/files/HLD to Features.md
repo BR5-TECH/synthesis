@@ -48,8 +48,8 @@ Terms:
 ### Features, requirements, and specifications
 
 - The agent offers to write a feature with user stories, Gherkin scenarios, and EARS requirements. Each requirement has an ID that is unique in the project and is never used again. The form is never mandatory, and a ticket in any form works as before.
-- A specification points to the requirements that it states where they have IDs, and else to the feature.
-- Specifications have no `HLD:` line. Their links use the same mapping as tickets. A passage that a specification states, but that has no ticket, does not show as not built.
+- A specification references, in its own text, the requirements that it states where they have IDs, and else the feature.
+- Specifications have no `HLD:` line and no other link to the HLD. Synthesis keeps no link between a passage and a specification. A specification reaches the HLD only through the features that it references.
 
 ### Conversion
 

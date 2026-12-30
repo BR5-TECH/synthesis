@@ -468,12 +468,12 @@ fn plan_tool_names(f: &PlanFixture, origin: &ConversationOrigin) -> Vec<String> 
 }
 
 // MPR-FR-ZCAM, CVL-FR-RWQB, CVL-FR-LCSN, PIR-FR-HRXN, PPT-FR-DDSX: while the
-// delivery source is a GitHub Project with a valid configuration, checked at
-// the start of the turn, the four plan tools are attached to a turn of every
+// delivery source is a GitHub Project with a valid or an unchecked
+// configuration, checked at the start of the turn, the plan tools are attached to a turn of every
 // discussion: a Map thread, a file, a task, a note, and a change, with or
 // without a fragment target. While it is not valid, no turn gets them.
 #[test]
-fn the_plan_tools_need_a_valid_github_source_and_reach_every_discussion() {
+fn the_plan_tools_need_a_usable_github_source_and_reach_every_discussion() {
     let f = PlanFixture::new();
     let mut expected: Vec<String> = PLAN_TOOLS.map(str::to_string).to_vec();
     expected.sort();
@@ -496,6 +496,11 @@ fn the_plan_tools_need_a_valid_github_source_and_reach_every_discussion() {
     for other in &others {
         assert_eq!(plan_tool_names(&f, other), expected, "{:?}", other.kind());
     }
+
+    // A Project that nothing read yet, as after each start of the application.
+    f.h.select_project(Some("PVT_not_read_yet"));
+    assert_eq!(plan_tool_names(&f, &f.origin()), expected);
+    f.h.select_project(Some(crate::delivery::github::tests::fake::PROJECT));
 
     // A configuration that is not valid.
     f.h.fake.lock().status_field = None;
@@ -530,21 +535,14 @@ fn another_source_attaches_no_plan_tool() {
     assert!(plan_tool_names(&g, &g.origin()).is_empty());
 }
 
-// CVL-FR-FCWM, PPT-FR-PRPX, CVL-FR-HNGB, CVL-FR-YNJS: `propose_plan_changes`
-// does not end the turn, the three read tools end nothing, an advisor carries
-// none of the plan tools that post a contribution, and a turn that can propose
-// plan changes has the larger bound.
+// CVL-FR-FCWM, PPT-FR-PRPX, CVL-FR-HNGB: `propose_plan_changes` does not
+// end the turn, the three read tools end nothing, and an advisor carries none
+// of the plan tools that post a contribution.
 #[test]
 fn the_plan_proposal_does_not_end_the_turn_and_advisors_lack_it() {
     assert!(!crate::agent_conversations::turn_body::ends_turn(
         crate::tools::propose_plan_changes::NAME
     ));
-    use crate::agent_conversations::tool_wiring::max_model_calls;
-    for (factory, plans, rounds) in
-        [(true, true, 24), (true, false, 24), (false, true, 12), (false, false, 8)]
-    {
-        assert_eq!(max_model_calls(factory, plans), rounds, "factory {factory}, plan {plans}");
-    }
     for read in [
         crate::tools::plan_issue_read::LIST_NAME,
         crate::tools::plan_issue_read::SEARCH_NAME,

@@ -106,6 +106,14 @@ impl DiagramCorrections {
         }
     }
 
+    /// CVL-FR-YHZB: keep the answer that a closing call gave beside its contributing call.
+    /// The turn reads nothing after it, so it answers for each failure.
+    pub(super) fn keep_closing(&mut self, reply: &ModelReply) {
+        if comments::spoken_part(&reply.text).is_some() {
+            self.kept = Some(ModelReply { tool_calls: Vec::new(), ..reply.clone() });
+        }
+    }
+
     /// CVL-FR-NMGL: whether an empty reply has an answer that stands for it.
     pub(super) fn answer_waits(&self) -> bool {
         self.beside.is_some()

@@ -3,9 +3,6 @@
 
 use super::*;
 
-/// CVL-FR-YLCI: the line before the last invocation of a turn whose time is over.
-pub(super) const TIME_OVER_LINE: &str = "The time for this turn is over. No tool call will run. Give your answer now with what you have, and say what you did not check.";
-
 /// CVL-FR-OOOL: the result of a call that would start new work after the bound.
 pub(super) const TIME_OVER_NOT_RUN: &str = "Not run: the time for this turn is over.";
 

@@ -7,6 +7,7 @@ import { isAnswered } from "../components/DiscussionQuestions/answers";
 import { questionSetOf } from "../state/questionSets";
 import { getVoiceState } from "../state/voiceSession";
 import type { PendingQuestion } from "../types";
+import { questionText } from "../text/questionText";
 import { speakableText } from "./speakableText";
 
 /** What a mounted question block lends to voice mode. */
@@ -127,10 +128,11 @@ export function spokenPageOf(setId: string): number | null {
 /**
  * VOM-FR-HBLE, VOM-FR-NWGL: the question text alone. The author answers in free
  * form, and the options stay on screen. No label, no description, and no word
- * for the own-answer row.
+ * for the own-answer row. A spoken part in the text is not read, because the
+ * question itself is the speech.
  */
 export function questionSpeech(question: PendingQuestion): string {
-  return speakableText(question.text);
+  return speakableText(questionText(question.text));
 }
 
 export function resetVoiceQuestionsForTest(): void {

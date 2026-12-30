@@ -45,6 +45,30 @@ fn a_valid_set_takes_positions_in_the_order_it_was_written() {
     );
 }
 
+/// ADQ-FR-UGZQ, ADQ-FR-ZBQH: the spoken part goes out of each text before the
+/// checks, so it takes no room of a limit. A text that is only a spoken part
+/// keeps its words.
+#[test]
+fn no_text_of_a_set_keeps_a_spoken_part() {
+    let long = format!("<spoken>{}</spoken>", "x ".repeat(QUESTION_LIMIT));
+    let label = "x".repeat(LABEL_CHAR_LIMIT);
+    for (written, kept) in [
+        ("Which? <spoken>Three points.</spoken>".to_string(), "Which?"),
+        ("<spoken> Which? </spoken>".into(), "Which?"),
+        (format!("{label} {long}"), label.as_str()),
+    ] {
+        let set = normalize(&[asked_with(vec![option(&written, &written), option("b", "d")])]);
+        let options = set.expect("valid").remove(0).options;
+        assert_eq!(options[0].value, kept);
+        assert_eq!(options[0].description.as_deref(), Some(kept));
+        let set = normalize(&[asked(&written, &["a", "b"])]).expect("valid");
+        assert_eq!(set[0].text, kept);
+        assert_eq!(normalize_context(Some(&written)).unwrap().as_deref(), Some(kept));
+    }
+    let blank = normalize(&[asked("<spoken> </spoken>", &["a", "b"])]).unwrap_err();
+    assert_eq!(blank, ToolRefusal::InvalidQuestion(SET_QUESTION_BLANK, 1));
+}
+
 /// ADQ-FR-PVXK: a set of no question and a set of more than ten questions are
 /// each refused, retryably.
 #[test]
@@ -264,6 +288,8 @@ fn the_texts_that_the_model_reads_state_the_rules() {
             "While a set already waits for the author's answers, do not call it: reply to the author's comment with a comment, and the set that waits stays.",
         ),
         (DESCRIPTION, "give it in `context`"),
+        // ADQ-FR-UGZQ
+        (DESCRIPTION, "Write no `<spoken>` tag"),
         (CONTEXT_DESCRIPTION, "at most 2 KiB"),
         (SET_CONTEXT_TOO_LONG, "longer than 2 KiB"),
         (DESCRIPTION, "at most 7 words and 50 characters"),

@@ -371,6 +371,9 @@ fn a_sub_agent_reports_what_it_has_when_its_time_ends() {
     assert_eq!((task.state, task.failure), (DelegatedTaskState::Done, None));
     let last = seam.exchanges().pop().expect("the merging call");
     assert!(last.contains("Summary: one source."), "{last}");
+    // CVL-FR-YLCI, CVL-FR-CMKS: it has no tool that contributes, so it is told that none runs.
+    let told = |line: &str| seam.exchanges().iter().any(|exchange| exchange.contains(line));
+    assert!(told(TIME_OVER_TEXT_LINE) && !told(TIME_OVER_LINE));
 }
 
 // DLG-FR-DJSK, DLG-FR-TBQN, DLG-FR-IBEU, DLG-FR-OBSL, DLT-FR-BMAJ, AGC-FR-JFBZ:

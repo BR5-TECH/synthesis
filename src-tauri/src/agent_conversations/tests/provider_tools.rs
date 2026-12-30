@@ -426,7 +426,7 @@ fn a_reply_at_the_model_call_bound_still_records_what_the_provider_ran() {
     // reply carried and dispatches no tool it asked for. What the provider had
     // *already* run is not undispatched work — it happened — so it is recorded
     // there exactly as on any other round.
-    let mut replies: Vec<_> = (0..7)
+    let mut replies: Vec<_> = (0..MAX_MODEL_CALLS - 1)
         .map(|_| Ok(ScriptedReply::calls("read_file", serde_json::json!({ "path": "spec.md" }))))
         .collect();
     replies.push(Ok(ScriptedReply::calls("read_file", serde_json::json!({ "path": "spec.md" }))
@@ -444,7 +444,7 @@ fn a_reply_at_the_model_call_bound_still_records_what_the_provider_ran() {
     assert_eq!(require(&bound, "undispatchedToolCalls"), "1");
     let records = provider_tool_records(&terminal.id);
     assert_eq!(records.len(), 1, "the search the provider had already run");
-    assert_eq!(require(&records[0], "modelCall"), "8");
+    assert_eq!(require(&records[0], "modelCall"), MAX_MODEL_CALLS.to_string());
 }
 
 #[test]

@@ -368,7 +368,7 @@ fn a_native_search_is_not_replayed() {
 // ERP-FR-GWPG, CVL-FR-FSAY: the line of the last call is not replayed.
 #[test]
 fn the_last_call_line_is_not_replayed() {
-    let mut replies: Vec<Result<ScriptedReply, &'static str>> = (0..7)
+    let mut replies: Vec<Result<ScriptedReply, &'static str>> = (0..MAX_MODEL_CALLS - 1)
         .map(|i| {
             Ok(ScriptedReply::calls("read_file", serde_json::json!({ "path": "notes.md" }))
                 .with_call_ids(&format!("r{i}-")))
@@ -379,10 +379,10 @@ fn the_last_call_line_is_not_replayed() {
     let h = harness(replies);
     let (thread, first) = first_turn(&h);
     assert_eq!(first.state, AgentTurnState::Delivered);
-    let at_bound = h.seam.exchanges()[7].clone();
+    let at_bound = h.seam.exchanges()[MAX_MODEL_CALLS - 1].clone();
     assert!(at_bound.iter().any(|m| text_of(m).contains(LAST_CALL_LINE)), "turn 1 got the line");
     next_turn(&h, &thread, "@arch and now?", 5);
     let turn2 = h.seam.exchanges().pop().expect("turn 2");
-    assert_eq!(tool_results(&turn2).len(), 7, "every read is replayed");
+    assert_eq!(tool_results(&turn2).len(), MAX_MODEL_CALLS - 1, "every read is replayed");
     assert!(turn2.iter().all(|m| !text_of(m).contains(LAST_CALL_LINE)));
 }

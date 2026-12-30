@@ -411,7 +411,7 @@ pub(super) fn compact<R: tauri::Runtime>(
         endpoint,
         &compaction,
         &older,
-        ModelCall { at_bound: true, compaction: true, ..call },
+        ModelCall { at_bound: true, may_contribute: false, compaction: true, ..call },
     );
     let compacted_messages = older_messages + usize::from(discussion_history(request).is_some());
     match result {

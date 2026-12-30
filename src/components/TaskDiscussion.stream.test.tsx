@@ -408,14 +408,14 @@ describe("a submitted exchange is one card (DQA-FR-KYWR, DQA-FR-ZPGM, DQA-FR-BHX
     );
   });
 
-  it("DQA-FR-JADB: a card's descriptions show with provider citation markers hidden, paired or listed", async () => {
+  it("DQA-FR-JADB: a card's descriptions show with markers and spoken parts hidden, paired or listed", async () => {
     renderColumn([
       {
         ...question,
-        optionDescriptions: ["Removes them \uE200cite\uE201 at once.", "Saves the upload."],
+        optionDescriptions: ["Removes them \uE200cite\uE201 at once. <spoken>Aloud.</spoken>", "Saves the upload."],
       },
       chosenAnswer,
-      { ...question, id: "c3", optionDescriptions: ["Only one \uE200cite\uE201 here."] },
+      { ...question, id: "c3", optionDescriptions: ["Only one \uE200cite\uE201 here. <spoken>Aloud.</spoken>"] },
       message("c4", ME, "**Selected option:** Delete uploaded assets after failure"),
     ]);
     const cards = await screen.findAllByTestId("dds-question-card");
@@ -598,10 +598,11 @@ describe("the spoken part (CMT-FR-BMCI, CMT-FR-XWVW)", () => {
   });
 });
 
-describe("provider citation markers (DQA-FR-JADB, CMT-FR-AWIE)", () => {
-  const span = "\uE200cite\uE202turn0search1\uE201";
+describe("marks that no reader sees (DQA-FR-JADB, CMT-FR-AWIE)", () => {
+  const cite = "\uE200cite\uE202turn0search1\uE201";
+  const span = `${cite} <spoken>turn0search1 aloud.</spoken>`;
 
-  it("DQA-FR-JADB: a question card hides markers and still marks the chosen option", async () => {
+  it("DQA-FR-JADB: a question card hides markers and spoken parts, and still marks the chosen option", async () => {
     renderColumn([
       message("c1", HELGA, `Which store? ${span}\n\n1. Postgres ${span}\n2. Sqlite`),
       message("c2", ME, `**Selected option:** Postgres ${span}`),
@@ -616,7 +617,7 @@ describe("provider citation markers (DQA-FR-JADB, CMT-FR-AWIE)", () => {
   });
 
   it("CMT-FR-AWIE: an ordinary agent message hides markers", async () => {
-    renderColumn([message("c1", HELGA, `The answer ${span}.`)]);
+    renderColumn([message("c1", HELGA, `The answer ${cite}.`)]);
     const body = await screen.findByTestId("dds-message");
     expect(body).toHaveTextContent("The answer.");
     expect(body.textContent ?? "").not.toMatch(/[\uE200-\uE2FF]/);

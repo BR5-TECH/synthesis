@@ -240,6 +240,21 @@ fn a_task_with_no_plan_item_is_a_choice_before_and_after_its_start() {
 
     run_on(&site, "r2", "another", &stream.id, State::Completed);
     assert_eq!(seen(), [stream_alone]);
+
+    // The work of a merged pull request is over, so nothing more goes to its branch.
+    let merged = crate::graduation::RunPullRequest {
+        number: 1,
+        url: "https://github.com/acme/shop/pull/1".into(),
+        state: crate::graduation::PullRequestState::Merged,
+        head: stream.branch.clone(),
+        base: stream.base_branch.clone(),
+        created_at: String::new(),
+        state_checked_at: String::new(),
+    };
+    crate::streams::record_stream_pull_request(&site.app(), &stream.id, Some(merged)).unwrap();
+    assert!(seen().iter().all(|(place, ..)| *place != on_stream(&stream)));
+    let refused = site.place_for(&proposal, Some(on_stream(&stream))).unwrap_err();
+    assert_eq!(refused, ERR_DESTINATION_MISSING);
 }
 
 // EDN-FR-XHOI: each start of the task writes the edit that waits for it: a run on a

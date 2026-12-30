@@ -19,7 +19,7 @@ use crate::logging::{log_info, log_warn, Domain, LogSink, BUFFER};
 mod commands;
 mod options;
 pub use commands::*;
-pub(crate) use options::{content_roots, is_item_open, names_of_task, settled};
+pub(crate) use options::{content_roots, is_item_open, is_merged, names_of_task, settled};
 pub use options::{destinations_of, DestinationOption, DestinationReason, EditDestinations};
 
 /// EDN-FR-TSRK: a choice that names nothing.

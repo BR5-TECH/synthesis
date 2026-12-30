@@ -87,6 +87,17 @@ fn is_open(status: ItemStatus) -> bool {
     !matches!(status, ItemStatus::Merged | ItemStatus::Dropped)
 }
 
+/// EDN-FR-PHMD: whether an edit on the branch of the stream can still get into the
+/// target branch. The application removes a stream whose pull request is merged.
+fn takes_work(stream: &WorkStream) -> bool {
+    !crate::streams::pull_request_merged(stream)
+}
+
+/// Whether the pull request of the stream is merged, so its branch takes no more work.
+pub(crate) fn is_merged<R: Runtime>(app: &AppHandle<R>, stream_id: &str) -> bool {
+    crate::streams::stream_by_id(app, stream_id).is_some_and(|stream| !takes_work(&stream))
+}
+
 /// EDN-FR-BKER: the runs that say on which stream a task is.
 #[derive(Default)]
 struct TaskRuns {
@@ -123,7 +134,7 @@ fn task_runs<R: Runtime>(app: &AppHandle<R>) -> TaskRuns {
 /// the other places.
 fn open_tasks<R: Runtime>(app: &AppHandle<R>) -> Vec<OpenTask> {
     let runs = task_runs(app);
-    let lives = |id: &String| crate::streams::stream_by_id(app, id).is_some();
+    let lives = |id: &String| crate::streams::stream_by_id(app, id).is_some_and(|s| takes_work(&s));
     let of_runs = |task: &str| runs.streams.get(task).cloned().filter(lives);
     let mut in_plan = HashSet::new();
     let mut tasks = plan_tasks(app, &mut in_plan);
@@ -242,8 +253,9 @@ pub(crate) fn names_of_task<R: Runtime>(app: &AppHandle<R>, task_id: &str) -> Ve
 /// read, so nothing is known of the item.
 pub(crate) fn is_item_open<R: Runtime>(app: &AppHandle<R>, item_id: &str) -> Option<bool> {
     if let Some(task_id) = item_id.strip_prefix("task:") {
-        let task = standalone_tasks(app).into_iter().find(|t| t.id == task_id);
-        return Some(task.is_some());
+        // A task that is implemented has no start to wait for.
+        let mut tasks = standalone_tasks(app).into_iter();
+        return Some(tasks.any(|t| t.id == task_id && is_startable(t.status)));
     }
     let snapshot = Snapshot::take(app, &LiveEffects).ok()?;
     Some(snapshot.view.status(item_id).is_some_and(is_open))
@@ -415,8 +427,9 @@ fn options_of<R: Runtime>(
 ) -> Vec<DestinationOption> {
     let tasks = open_tasks(app);
     let fits = record.map(|r| fitting_of(root, store, r, &tasks)).unwrap_or_default();
-    let streams: Vec<WorkStream> = crate::streams::live_streams(app);
+    let all = crate::streams::live_streams(app);
     let mut options: Vec<DestinationOption> = Vec::new();
+    let streams: Vec<WorkStream> = all.iter().filter(|s| takes_work(s)).cloned().collect();
     // A stream that has the runs of more than one task is a stream of the author.
     let mut fits_on: HashSet<&str> = HashSet::new();
     let mut of_tasks = crate::factory::orchestrator::task_branches::task_branch_streams(app);
@@ -451,7 +464,7 @@ fn options_of<R: Runtime>(
     options.sort_by_key(|o| (!o.is_task, !o.fits));
     let offset = offset_in_checkout(root.path());
     let copies: Vec<PathBuf> =
-        streams.iter().map(|s| content_root_in(&s.worktree(), &offset)).collect();
+        all.iter().map(|s| content_root_in(&s.worktree(), &offset)).collect();
     for path in content_roots(root).into_iter().skip(1) {
         if !copies.iter().any(|copy| same_folder(copy, &path)) {
             let destination = EditDestination::Worktree { path: path.display().to_string() };

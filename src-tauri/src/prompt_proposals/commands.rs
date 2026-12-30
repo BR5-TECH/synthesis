@@ -221,6 +221,10 @@ where
             }
         };
         let target = edit_destination::target_of(app, root, &destination)?;
+        // EDN-FR-PHMD: the author can read the line before the merge, and accept after it.
+        if target.stream_id().is_some_and(|id| edit_destination::is_merged(app, id)) {
+            return Err(edit_destination::ERR_DESTINATION_MISSING.to_string());
+        }
         // PCP-FR-RDSM: before the file is written.
         edit_destination::require_write(app, &target, operation)?;
         Ok(target)

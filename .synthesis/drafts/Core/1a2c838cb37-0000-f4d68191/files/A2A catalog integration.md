@@ -19,6 +19,7 @@ Today delegation goes only to agents on this computer, sends no extra content ou
 ### Addresses and agents
 - The project settings have a section for remote agents. It is separate from the present **External agents** section, which connects outside tools to Synthesis.
 - The author can add, edit, and remove addresses. An address returns one A2A agent card, or a list of cards as a JSON array. The base address of an agent that publishes its card at the standard A2A path also works.
+- An address can also return **OASF 1.x** records, one or a list, in place of cards. Synthesis uses the A2A agent card of the A2A module of each record, in each form that the schema versions 1.0 to 1.2 permit: inside the module data, or as a module artifact that is embedded or linked. The same rules apply to it as to each other card. A linked card follows the same HTTPS, trust, and token rules as an address, and Synthesis refuses it when it does not agree with the digest in the record. A record without a usable A2A card stays in the list with the reason. The other modules and the OASF skill taxonomy of a record make no remote agents. Record signatures are not checked. There is no connection to an AGNTCY Directory.
 - Each **skill** of a card is one remote agent that the author can see and turn off. A card with no skills is one agent. A request to a skill names its id in the message metadata as `synthesis.skill_id`.
 - A new agent from an address is **on** and **ask first**.
 - Addresses and the settings of each agent are saved in the project and shared with the team. There are no personal addresses. Tokens and trust decisions stay on each computer.
@@ -59,6 +60,7 @@ Today delegation goes only to agents on this computer, sends no extra content ou
 - Tests with a mock A2A server that show:
   - A card like the one of a workflow gateway (`HTTP+JSON` 1.1, bearer, two skills) gives two agents, and a request names the selected skill.
   - A list of cards gives all its agents, and an agent that is off is not offered.
+  - OASF records of the schema versions 1.0 to 1.2 give the same agents as the A2A cards that they hold or link, and a record without an A2A card shows the reason.
   - Nothing is sent to an address that is not trusted, or for an **ask first** message that is not approved.
   - Each of the three ways to wait gives its result, and a background job gives its result after a restart.
   - A request for more input is answered, and a cancel reaches the server.

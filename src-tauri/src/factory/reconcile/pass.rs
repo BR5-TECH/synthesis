@@ -375,7 +375,9 @@ fn feature_of_proposal<R: Runtime>(
     path: &str,
 ) -> Option<String> {
     let root = crate::factory::settings::project_root(app).ok()?;
-    let proposal = crate::prompt_proposals::read_prompt_proposal_changes(&root, proposal_id)?;
+    let store = super::proposal_store(app)?;
+    let proposal =
+        crate::prompt_proposals::read_prompt_proposal_changes(&root, &store, proposal_id)?;
     let text = root.read_text(path).ok()?;
     let features = crate::factory::hld::parse::parse_features(&text);
     let lines: Vec<&str> = text.split('\n').collect();

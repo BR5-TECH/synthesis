@@ -56,20 +56,20 @@ fn the_record_carries_its_ledger_and_counts_on_the_wire() {
 fn loaded_hunks_are_placed_against_the_file_as_it_stands() {
     let f = Fixture::new();
     let (recorded, _, _) = two_hunks(&f);
-    let loaded = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let loaded = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     assert!(!loaded.legacy);
     assert_eq!(loaded.hunks.len(), 2);
     assert_eq!(loaded.resolutions[0], HunkPlacement::Resolved { start: 0, end: 8 });
 
     // The author adds a line above: the hunks follow their text.
     write_file(&f.root, PROMPT, &format!("Intro.\n{ORIGINAL}"));
-    let moved = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let moved = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     assert_eq!(moved.resolutions[0], HunkPlacement::Resolved { start: 7, end: 15 });
     assert_eq!(moved.checksum, loaded.checksum, "the hunk document did not change");
 
     // The text of the second hunk goes: it is lost, and the first still stands.
     write_file(&f.root, PROMPT, &ORIGINAL.replace("file a note", "file nothing"));
-    let lost = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let lost = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     assert!(matches!(lost.resolutions[0], HunkPlacement::Resolved { .. }));
     assert_eq!(lost.resolutions[1], HunkPlacement::Lost);
     let wire = serde_json::to_value(&lost).expect("json");
@@ -257,6 +257,7 @@ fn an_interrupted_hunk_acceptance_rolls_back_that_hunk_alone() {
     let prior = std::fs::read(f.root.path().join(PROMPT)).expect("prior");
     let journal = Journal {
         undo: false,
+        landed_at: None,
         prior_resolved_at: None,
         operation_id: new_note_id(),
         proposal_id: recorded.id.clone(),

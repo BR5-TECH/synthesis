@@ -288,13 +288,15 @@ where
             },
         );
         match accepted {
-            Ok(outcome) => Ok(Accepted { comment_owed: Some(outcome.proposal.comment_owed) }),
+            Ok(outcome) => {
+                Ok(Accepted { comment_owed: Some(outcome.proposal.comment_owed), landed_at: None })
+            }
             Err(error) if error == cep::ERR_ACCEPTANCE_INCOMPLETE => {
                 let owed =
                     cep::complete_in_process(&self.tool.app, self.store(), self.sites, proposal_id)
                         .map(|o| o.proposal.comment_owed)
                         .unwrap_or(true);
-                Ok(Accepted { comment_owed: Some(owed) })
+                Ok(Accepted { comment_owed: Some(owed), landed_at: None })
             }
             Err(error) => Err(error),
         }

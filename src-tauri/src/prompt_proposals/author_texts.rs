@@ -49,6 +49,8 @@ where
             feedback: None,
             by: &self.by,
             tells: false,
+            // The act was given for the active worktree.
+            target: &Target::active(&self.root),
         };
         let done = accept_batch(self.app, &self.root, &self.repo_store, request, &tracker)?;
         match done.stopped {
@@ -76,12 +78,12 @@ where
     /// Remove a proposal that is not accepted, so that its file is free.
     fn discard(&self, proposal: &PromptChangeProposal) {
         let _guard = artifact_lock(&proposal.artifact_id);
-        let still_open = read_proposal(&self.root, &proposal.id)
+        let still_open = read_proposal(&self.repo_store, &proposal.id)
             .map(|p| p.state != PromptProposalState::Accepted);
-        let Ok(dir) = proposals_dir(&self.root) else { return };
+        let Ok(dir) = proposals_dir(&self.repo_store) else { return };
         if still_open.unwrap_or(false) {
             for ext in [HUNKS_EXT, UNDO_EXT, RECORD_EXT] {
-                let _ = self.root.delete_under(&dir, format!("{}.{ext}", proposal.id), false);
+                let _ = self.repo_store.delete_under(&dir, format!("{}.{ext}", proposal.id), false);
             }
         }
     }

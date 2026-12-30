@@ -241,6 +241,9 @@ pub struct PromptChangeProposal {
     pub origin_checksums: std::collections::BTreeMap<String, String>,
     /// PCP-FR-05: the agent participant that proposed it — the same shape a
     /// comment's author carries, so a surface renders the two alike.
+    /// EDN-FR-GTGG: the choice of the author. A table, so it stands late.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<EditDestination>,
     pub agent: Participant,
 }
 
@@ -377,6 +380,10 @@ pub(super) struct Journal {
     /// rollback restores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) prior_resolved_at: Option<String>,
+    /// EDN-FR-TMEN: where the file of the operation is. Absent in a journal that
+    /// an older build wrote, whose file is in the active worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) landed_at: Option<LandedAt>,
 }
 
 /// PCP-FR-14: one further hunk of a batch acceptance, with the ledger row it

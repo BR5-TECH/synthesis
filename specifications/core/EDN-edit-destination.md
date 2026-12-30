@@ -30,6 +30,8 @@ An agent proposes edits of a file in a conversation of the project, and the auth
    - *Why:* the agent reads the active worktree, and would report the accepted text as missing.
 17. **EDN-FR-JNTL** After a write to a stream that a live and steerable run holds, the module adds one `after_step` entry of the author to its steering log (per `RST-run-steering.md` RST-FR-MWAE). The entry names the file and says that the author accepted this text, which the agent must keep. For another run it adds none, and the accept stands.
 
+17. **EDN-FR-DZOC** Where the stream has an open pull request and no run works on it, the module then pushes the branch in the background, with no force. So the edit is in that pull request. A push that fails changes nothing of the accept, and emits `"edit push failed"`.
+
 ### With the task, when it starts
 18. **EDN-FR-BUCE** An accept with the destination `task_start` writes no file. The edit is `accepted` and **waits** for the start of the item.
 19. **EDN-FR-XHOI** When a start of the item has its task branch (per `FOR-factory-orchestrator.md` FOR-FR-EHHU), and before its run is enqueued, the module writes each edit that waits for the item to that branch, in the order of the accepts, and commits it.
@@ -46,6 +48,9 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 ### Tauri commands
 - `"get edit destinations"` → `get_edit_destinations(proposal_id)` → `EditDestinations`. No side effect. Invoked by `../ui/EDR-edit-redirect.md`, `../ui/PCR-prompt-change-review.md`, and `../ui/DCC-decision-cards.md`.
 - `"set prompt change destination"` → `set_prompt_change_destination(proposal_id, choice)` → `EditDestinations`. Side effects: the record of the proposal, one event, and for `new_stream` a stream, its branch, and its working copy. Invoked by `../ui/EDR-edit-redirect.md`.
+
+### Events
+- `"edit push failed"` — payload `{ name, branch, reason }` (EDN-FR-DZOC). `../ui/PCR-prompt-change-review.md` shows it.
 
 ### Internal
 - `write_waiting_edits(item_id, stream_id)` — EDN-FR-XHOI. Called by `FOR-factory-orchestrator.md`.

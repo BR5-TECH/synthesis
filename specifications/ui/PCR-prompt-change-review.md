@@ -17,6 +17,7 @@ The surface on which an author decides the changes an agent has proposed to a **
 4. **PCR-FR-FGZQ** An accept on each surface uses the destination that the line shows. Where there is none, the dialog opens first, and the accept goes on with the answer. A cancel of the dialog accepts nothing.
 4. **PCR-FR-PFLH** The destination is read again on `"prompt change proposals changed"`, `"factory changed"`, and `"edit redirect changed"`, and after a change of the active worktree or its branch.
 4. **PCR-FR-ZSVJ** After an accept at another place than the active worktree, the document and its session stay as they are. The foot of PCR-FR-DMKE then reads `N edits accepted on <branch>`, or `N edits go in with <task>`, beside **Undo**. **Open** stands there for a branch, and opens its file in a tab (per `EDR-edit-redirect.md` EDR-FR-HVLA for a stream).
+4. **PCR-FR-UPZE** `"edit push failed"` shows a toast of the level Error: the edit is on the branch, but it is not in the pull request yet, with the reason in words.
 4. **PCR-FR-XKKQ** An `anchor_lost` at another place than the active worktree says that the text is not on that branch, and offers **Change…**.
 5. **PCR-FR-HDMC** **Discuss** on a hunk opens the composer of a **new** discussion of the artifact in the discussion column (per `DDS-task-discussion.md` DDS-FR-EHDK), seeded with the agent's tag. Posting invokes `"open discussion (target, fragment target, body, attachments)"` with one `proposal_hunk` naming the hunk and the artifact, then `"hold prompt change hunk"` for an undecided hunk. An existing hunk discussion is shown instead.
 5. **PCR-FR-LKWR** Where the shown conversation is the one that holds the proposal, **Discuss** opens no new discussion. It puts the hunk in the composer of that conversation as its subject, and the posted comment carries the `proposal_hunk`. This is so in the Dashboard and in its view in the discussion column.
@@ -81,6 +82,7 @@ An Editor tab on `prompts/review.md` with a proposal of three hunks, the second 
   - `"load artifact contents by id"` — the file text the hunks are drawn against, read through the artifact's editing session on the terms an Editor tab reads it. Owned by `../core/PST-project-storage.md`.
   - `"dispatch agent turn"` — owned by `../core/AGC-agent-conversations.md`; invoked after the decision that resolves the proposal (PCR-FR-14).
   - `"dispatch agent group"` — owned by `../core/AGC-agent-conversations.md`; invoked in its place while the agent group switch is on (per `CTA-comment-agent-turns.md` CTA-FR-UGBA).
+  - The event `"edit push failed"` — owned by `../core/EDN-edit-destination.md`.
   - The events `"prompt change proposals changed"` (`../core/PCP-prompt-change-proposals.md` PCP-FR-17) and `"artifact changed externally"` (`../core/PST-project-storage.md` PST-FR-16) keep the review, the indication, and the reading current.
   - The raise and the retraction are `NTF-notifications.md`'s facility (NTF-FR-01, NTF-FR-38) and introduce no operation here.
 

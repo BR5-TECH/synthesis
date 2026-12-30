@@ -16,16 +16,16 @@ use crate::text_hunks::hunks::HunkDocument;
 /// served as one `replace` hunk covering the whole file as it stands now.
 /// Nothing is written back.
 pub(super) fn read_hunk_document(
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     dir: &Path,
     proposal_id: &str,
     current: &str,
 ) -> Result<(HunkDocument, bool), String> {
-    if let Ok(text) = root.read_text(at(dir, proposal_id, HUNKS_EXT)) {
+    if let Ok(text) = store.read_text(at(dir, proposal_id, HUNKS_EXT)) {
         let doc = HunkDocument::from_toml(&text).map_err(|_| ERR_PROPOSAL_NOT_FOUND.to_string())?;
         return Ok((doc, false));
     }
-    let candidate = root
+    let candidate = store
         .read_text(at(dir, proposal_id, CONTENT_EXT))
         .map_err(|_| ERR_PROPOSAL_NOT_FOUND.to_string())?;
     Ok((legacy_document(current, &candidate), true))
@@ -63,14 +63,28 @@ pub(super) fn current_text(root: &fs::RootFs, artifact_id: &str) -> String {
 /// the file **as it stands** rather than as the agent read it.
 pub fn load_hunks_impl(
     root: &fs::RootFs,
+    store: &fs::RootFs,
     proposal_id: &str,
 ) -> Result<PromptProposalHunks, String> {
-    let record = read_proposal(root, proposal_id)?;
-    let dir = proposals_dir(root)?;
+    let record = read_proposal(store, proposal_id)?;
+    let dir = proposals_dir(store)?;
     let current = current_text(root, &record.artifact_id);
-    let (doc, legacy) = read_hunk_document(root, &dir, proposal_id, &current)?;
+    let (doc, legacy) = read_hunk_document(store, &dir, proposal_id, &current)?;
     let resolutions = doc.resolve_all(&current).into_iter().map(HunkPlacement::from).collect();
     Ok(PromptProposalHunks { checksum: doc.checksum(), hunks: doc.hunks, resolutions, legacy })
+}
+
+/// EDN-FR-BKER: the hunks of a proposal. A document that does not read has none.
+pub(crate) fn hunks_of(
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    record: &PromptChangeProposal,
+) -> Vec<crate::text_hunks::hunks::ProposalHunk> {
+    let Ok(dir) = proposals_dir(store) else { return Vec::new() };
+    let current = current_text(root, &record.artifact_id);
+    read_hunk_document(store, &dir, &record.id, &current)
+        .map(|(doc, _)| doc.hunks)
+        .unwrap_or_default()
 }
 
 /// PCP-FR-EDTW: the author's own text over one undecided hunk.
@@ -80,6 +94,7 @@ pub fn load_hunks_impl(
 /// proposal's hunk is not editable (PCP-FR-LGXQ).
 pub fn edit_hunk_impl(
     root: &fs::RootFs,
+    store: &fs::RootFs,
     proposal_id: &str,
     hunk_id: &str,
     after: &str,
@@ -87,12 +102,12 @@ pub fn edit_hunk_impl(
 ) -> Result<PromptCandidateSaved, String> {
     // The artifact is named before the lock, because the lock is per artifact.
     // Everything the write is checked against is read again inside it.
-    let held = read_proposal(root, proposal_id)?;
+    let held = read_proposal(store, proposal_id)?;
     let _guard = artifact_lock(&held.artifact_id);
-    let mut record = read_proposal(root, proposal_id)?;
-    let dir = proposals_dir(root)?;
+    let mut record = read_proposal(store, proposal_id)?;
+    let dir = proposals_dir(store)?;
     let current = current_text(root, &record.artifact_id);
-    let (mut doc, legacy) = read_hunk_document(root, &dir, proposal_id, &current)?;
+    let (mut doc, legacy) = read_hunk_document(store, &dir, proposal_id, &current)?;
     // PCP-FR-LGXQ: checked first, so it is refused as what it is.
     if legacy {
         return Err(ERR_WRITE_FAILED.to_string());
@@ -118,7 +133,8 @@ pub fn edit_hunk_impl(
     let slot = doc.hunks.iter_mut().find(|h| h.id == hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
     slot.after = (!after.is_empty()).then(|| after.to_string());
     let checksum = doc.checksum();
-    root.write_text_atomic(at(&dir, proposal_id, HUNKS_EXT), &doc.to_toml())
+    store
+        .write_text_atomic(at(&dir, proposal_id, HUNKS_EXT), &doc.to_toml())
         .map_err(|_| ERR_WRITE_FAILED.to_string())?;
 
     // PCP-FR-EDTW: the flag describes the text, so an edit that restores the
@@ -135,7 +151,7 @@ pub fn edit_hunk_impl(
     // A record that will not write leaves the hunk written and the flag stale.
     // That is the harmless way round: the flag drives a line of prose, while
     // the hunk is the author's work.
-    let _ = root.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record);
+    let _ = store.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record);
     Ok(PromptCandidateSaved { checksum })
 }
 
@@ -168,13 +184,14 @@ pub struct PromptProposalChange {
 /// which the caller renders as the bare reference.
 pub fn read_proposal_change(
     root: &fs::RootFs,
+    store: &fs::RootFs,
     proposal_id: &str,
     hunk_id: &str,
 ) -> Option<PromptProposalChange> {
-    let record = read_proposal(root, proposal_id).ok()?;
-    let dir = proposals_dir(root).ok()?;
+    let record = read_proposal(store, proposal_id).ok()?;
+    let dir = proposals_dir(store).ok()?;
     let current = current_text(root, &record.artifact_id);
-    let (doc, _legacy) = read_hunk_document(root, &dir, proposal_id, &current).ok()?;
+    let (doc, _legacy) = read_hunk_document(store, &dir, proposal_id, &current).ok()?;
     let hunk = doc.find(hunk_id)?;
     let state = record
         .ledger
@@ -205,12 +222,13 @@ pub struct PromptProposalChanges {
 /// state. It runs no reconciliation, takes no resolution, and writes nothing.
 pub fn read_prompt_proposal_changes(
     root: &fs::RootFs,
+    store: &fs::RootFs,
     proposal_id: &str,
 ) -> Option<PromptProposalChanges> {
-    let record = read_proposal(root, proposal_id).ok()?;
-    let dir = proposals_dir(root).ok()?;
+    let record = read_proposal(store, proposal_id).ok()?;
+    let dir = proposals_dir(store).ok()?;
     let current = current_text(root, &record.artifact_id);
-    let (doc, _legacy) = read_hunk_document(root, &dir, proposal_id, &current).ok()?;
+    let (doc, _legacy) = read_hunk_document(store, &dir, proposal_id, &current).ok()?;
     let state_of = |id: &str| {
         record
             .ledger
@@ -237,13 +255,17 @@ pub fn read_prompt_proposal_changes(
 /// The text every hunk of the proposal would produce against the file as it
 /// stands, for a test that checks what a recording holds.
 #[cfg(test)]
-pub fn candidate_for_test(root: &fs::RootFs, proposal_id: &str) -> Result<String, String> {
-    let record = read_proposal(root, proposal_id)?;
-    let dir = proposals_dir(root)?;
+pub fn candidate_for_test(
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    proposal_id: &str,
+) -> Result<String, String> {
+    let record = read_proposal(store, proposal_id)?;
+    let dir = proposals_dir(store)?;
     let current = current_text(root, &record.artifact_id);
-    let (doc, legacy) = read_hunk_document(root, &dir, proposal_id, &current)?;
+    let (doc, legacy) = read_hunk_document(store, &dir, proposal_id, &current)?;
     if legacy {
-        return root
+        return store
             .read_text(at(&dir, proposal_id, CONTENT_EXT))
             .map_err(|_| ERR_PROPOSAL_NOT_FOUND.to_string());
     }

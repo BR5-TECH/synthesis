@@ -103,7 +103,7 @@ impl Turn {
     }
 
     fn open(&self, path: &str) -> bool {
-        pending_for(&self.h.root(), path).is_some()
+        pending_for(&self.h.machine_store(), path).is_some()
     }
 }
 
@@ -175,10 +175,14 @@ fn a_proposal_of_a_reconcile_turn_is_a_finding() {
             } else {
                 turn.text(heading(HLD, "# HLD")).unwrap();
             }
-            let open = pending_for(&turn.h.root(), HLD).unwrap().id;
+            let open = pending_for(&turn.h.machine_store(), HLD).unwrap().id;
             if diagram {
                 // PDM-FR-EYPN: the title of the edit is stored.
-                let held = crate::prompt_proposals::load_hunks_impl(&turn.h.root(), &open);
+                let held = crate::prompt_proposals::load_hunks_impl(
+                    &turn.h.root(),
+                    &turn.h.machine_store(),
+                    &open,
+                );
                 assert_eq!(held.unwrap().hunks[0].title.as_deref(), Some("The new way"));
             }
             let added =
@@ -300,7 +304,9 @@ fn text_and_diagrams_of_a_file_are_one_proposal() {
         turn
     };
     let kinds = |turn: &Turn, id: &str| -> Vec<bool> {
-        let held = crate::prompt_proposals::load_hunks_impl(&turn.h.root(), id).unwrap();
+        let held =
+            crate::prompt_proposals::load_hunks_impl(&turn.h.root(), &turn.h.machine_store(), id)
+                .unwrap();
         held.hunks.iter().map(|hunk| hunk.diagram).collect()
     };
 

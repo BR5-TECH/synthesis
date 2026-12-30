@@ -22,12 +22,16 @@ struct KeptAcceptance {
     file_sha256: String,
     /// The hunks that it accepted, in order.
     hunks: Vec<String>,
-    /// The whole text of the file before it.
+    /// The whole text of the file before it. Empty where the hunks waited for the
+    /// start of a task, which had no file (EDN-FR-VERN).
     prior: String,
+    /// EDN-FR-TMEN: where the file is. Absent in what an older build kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    landed_at: Option<LandedAt>,
 }
 
-fn read_kept(root: &fs::RootFs, dir: &Path, proposal_id: &str) -> Option<KeptAcceptance> {
-    root.read_toml::<KeptAcceptance>(at(dir, proposal_id, UNDO_EXT)).ok()
+fn read_kept(store: &fs::RootFs, dir: &Path, proposal_id: &str) -> Option<KeptAcceptance> {
+    store.read_toml::<KeptAcceptance>(at(dir, proposal_id, UNDO_EXT)).ok()
 }
 
 /// PCP-FR-IYQE, PCP-FR-DVWF: after the commit point of an operation, keep what
@@ -38,7 +42,7 @@ fn read_kept(root: &fs::RootFs, dir: &Path, proposal_id: &str) -> Option<KeptAcc
 /// landed.
 pub(super) fn settle_undo<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     dir: &Path,
     journal: &Journal,
 ) where
@@ -46,23 +50,24 @@ pub(super) fn settle_undo<R: tauri::Runtime>(
 {
     let id = &journal.proposal_id;
     if journal.undo {
-        let _ = root.delete_under(dir, format!("{id}.{UNDO_EXT}"), false);
+        let _ = store.delete_under(dir, format!("{id}.{UNDO_EXT}"), false);
         return;
     }
     // A reconciliation can come here again after `.prior` is gone.
-    if read_kept(root, dir, id).is_some_and(|kept| {
+    if read_kept(store, dir, id).is_some_and(|kept| {
         kept.created_at == journal.created_at && kept.file_sha256 == journal.candidate_sha256
     }) {
         return;
     }
-    let kept = root.read_text(at(dir, id, PRIOR_EXT)).and_then(|prior| {
+    let kept = store.read_text(at(dir, id, PRIOR_EXT)).and_then(|prior| {
         let kept = KeptAcceptance {
             created_at: journal.created_at.clone(),
             file_sha256: journal.candidate_sha256.clone(),
             hunks: journal.hunks().into_iter().map(|hunk| hunk.id).collect(),
             prior,
+            landed_at: journal.landed_at.clone(),
         };
-        root.write_toml_atomic(at(dir, id, UNDO_EXT), &kept)
+        store.write_toml_atomic(at(dir, id, UNDO_EXT), &kept)
     });
     if let Err(error) = kept {
         logging::log_warn(
@@ -75,6 +80,30 @@ pub(super) fn settle_undo<R: tauri::Runtime>(
     }
 }
 
+/// EDN-FR-VERN: keep an acceptance whose hunks wait for the start of a task.
+pub(super) fn keep_waiting(
+    store: &fs::RootFs,
+    dir: &Path,
+    proposal_id: &str,
+    hunks: &[&str],
+    landed_at: &LandedAt,
+) -> Result<(), String> {
+    let kept = KeptAcceptance {
+        created_at: now_rfc3339(),
+        file_sha256: String::new(),
+        hunks: hunks.iter().map(|id| id.to_string()).collect(),
+        prior: String::new(),
+        landed_at: Some(landed_at.clone()),
+    };
+    store.write_toml_atomic(at(dir, proposal_id, UNDO_EXT), &kept).map_err(|e| e.to_string())
+}
+
+/// EDN-FR-VERN: whether the kept hunks still wait for the start of a task.
+fn waits(kept: &KeptAcceptance) -> bool {
+    let landed = kept.landed_at.as_ref().map(|landed| &landed.destination);
+    matches!(landed, Some(EditDestination::TaskStart { .. }))
+}
+
 /// PCP-FR-GKKM: whether the file is the one that the kept acceptance wrote.
 fn file_is_kept_one(root: &fs::RootFs, artifact_id: &str, kept: &KeptAcceptance) -> bool {
     fs::resolve_under(root.path(), artifact_id)
@@ -84,18 +113,22 @@ fn file_is_kept_one(root: &fs::RootFs, artifact_id: &str, kept: &KeptAcceptance)
 }
 
 /// PCP-FR-GKKM: whether the file holds an open proposal other than this one.
-fn another_is_open(root: &fs::RootFs, record: &PromptChangeProposal) -> bool {
-    pending_for(root, &record.artifact_id).is_some_and(|open| open.id != record.id)
+fn another_is_open(store: &fs::RootFs, record: &PromptChangeProposal) -> bool {
+    pending_for(store, &record.artifact_id).is_some_and(|open| open.id != record.id)
 }
 
 /// PCP-FR-NTEQ: the proposal as a command or an event gives it: with the hunks
 /// of its last acceptance, while an undo of it would not be refused.
-pub(crate) fn served(root: &fs::RootFs, record: &PromptChangeProposal) -> PromptChangeProposal {
+pub(crate) fn served<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    store: &fs::RootFs,
+    record: &PromptChangeProposal,
+) -> PromptChangeProposal {
     let undoable = || {
-        let kept = read_kept(root, &proposals_dir(root).ok()?, &record.id)?;
+        let kept = read_kept(store, &proposals_dir(store).ok()?, &record.id)?;
         let open = !record.comment_owed
-            && file_is_kept_one(root, &record.artifact_id, &kept)
-            && !another_is_open(root, record);
+            && (waits(&kept) || file_stands(app, &record.artifact_id, &kept))
+            && !another_is_open(store, record);
         open.then_some(kept.hunks)
     };
     PromptChangeProposal { undoable: undoable(), ..record.clone() }
@@ -108,6 +141,33 @@ fn undo_body(path: &str, hunks: usize) -> String {
         n => format!("{n} edits wait for a decision again."),
     };
     format!("Undid the accepted change to `{path}`. {waits}")
+}
+
+/// PCP-FR-GKKM: whether the file at the place of the kept acceptance is the one that
+/// it wrote.
+fn file_stands<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    artifact_id: &str,
+    kept: &KeptAcceptance,
+) -> bool {
+    use crate::project::OpenProject as _;
+    let root = app.open_project_state().and_then(|project| project.require_root().ok());
+    let place = |root: fs::RootFs| match &kept.landed_at {
+        Some(landed) => edit_destination::root_of(app, &root, &landed.destination),
+        None => Some(root),
+    };
+    root.and_then(place).is_some_and(|root| file_is_kept_one(&root, artifact_id, kept))
+}
+
+/// PCP-FR-RDSM, PCP-FR-SEAY: the main branch write check of an undo.
+fn require_write_at<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    target: &Target,
+) -> Result<(), String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    edit_destination::require_write(app, target, "undo_prompt_change_acceptance")
 }
 
 /// PCP-FR-NTEQ, PCP-FR-GKKM, PCP-FR-SEAY: write the text that the file had
@@ -126,18 +186,18 @@ pub(super) fn undo_acceptance<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let held = read_proposal(root, proposal_id)?;
+    let held = read_proposal(store, proposal_id)?;
     // PCP-FR-14: as for a decision, refused while an acceptance runs.
     if is_accepting(proposal_id) {
         return Err(ERR_ACCEPTANCE_IN_PROGRESS.to_string());
     }
     let _guard = artifact_lock(&held.artifact_id);
     reconcile_locked(app, root, store, proposal_id)?;
-    let record = read_proposal(root, proposal_id)?;
-    refuse_while_owed(root, proposal_id)?;
+    let record = read_proposal(store, proposal_id)?;
+    refuse_while_owed(store, proposal_id)?;
 
-    let dir = ensure_folder(root)?;
-    let kept = read_kept(root, &dir, proposal_id).ok_or(ERR_NOTHING_TO_UNDO)?;
+    let dir = ensure_folder(store)?;
+    let kept = read_kept(store, &dir, proposal_id).ok_or(ERR_NOTHING_TO_UNDO)?;
     let hunks: Vec<JournalHunk> = record
         .ledger
         .iter()
@@ -149,14 +209,17 @@ where
         })
         .collect();
     let (first, more) = hunks.split_first().ok_or(ERR_NOTHING_TO_UNDO)?;
-    if !file_is_kept_one(root, &record.artifact_id, &kept) {
+    // PCP-FR-GKKM: a place that is gone holds no file that this can write.
+    let target = reconcile::target_of_landed(app, root, kept.landed_at.as_ref())
+        .or_else(|| waits(&kept).then(|| Target::at_start("", "")))
+        .ok_or(ERR_FILE_CHANGED)?;
+    let file = target.root().filter(|_| !waits(&kept));
+    if !waits(&kept) && !file.is_some_and(|f| file_is_kept_one(f, &record.artifact_id, &kept)) {
         return Err(ERR_FILE_CHANGED.to_string());
     }
-    if another_is_open(root, &record) {
+    if another_is_open(store, &record) {
         return Err(ERR_PROPOSAL_PENDING.to_string());
     }
-    let any_diagram = hunks.iter().any(|hunk| hunk_is_diagram(&record, Some(&hunk.id)));
-    let artifact_path = require_proposable_artifact(root, &record.artifact_id, any_diagram)?;
 
     let (thread_artifact, discussion) = locate_thread(root, store, &record.thread_id)?;
     // PCP-FR-16: checked before anything is written.
@@ -168,6 +231,16 @@ where
     let Some(_slot) = try_acceptance_slot(proposal_id) else {
         return Err(ERR_ACCEPTANCE_IN_PROGRESS.to_string());
     };
+    let Some(file_root) = file else {
+        // EDN-FR-VERN: no file holds the hunks, so nothing is written.
+        let body = tells.then(|| undo_body(&record.path, hunks.len()));
+        let of_undo = hunks.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
+        let thread = (thread_artifact.as_str(), discussion);
+        return waiting::reopen(app, store, &record, &of_undo, thread, by, body);
+    };
+    require_write_at(app, &target)?;
+    let any_diagram = hunks.iter().any(|hunk| hunk_is_diagram(&record, Some(&hunk.id)));
+    let artifact_path = require_proposable_artifact(file_root, &record.artifact_id, any_diagram)?;
 
     let journal = Journal {
         operation_id: new_note_id(),
@@ -175,7 +248,7 @@ where
         artifact_id: record.artifact_id.clone(),
         path: record.path.clone(),
         prior_sha256: String::new(),
-        candidate_sha256: fs::sha256_bytes(normalise_for_write(root, &kept.prior).as_bytes()),
+        candidate_sha256: fs::sha256_bytes(normalise_for_write(file_root, &kept.prior).as_bytes()),
         comment_id: new_note_id(),
         event_id: new_note_id(),
         thread_id: record.thread_id.clone(),
@@ -190,16 +263,19 @@ where
         more: more.to_vec(),
         undo: true,
         prior_resolved_at: record.decided_at.clone(),
+        landed_at: Some(target.landed.clone()),
     };
     let mut decided = record.clone();
     for row in decided.ledger.iter_mut().filter(|row| hunks.iter().any(|h| h.id == row.id)) {
         row.state = journal.settled_state();
         row.decided_at = None;
+        row.landed_at = None;
     }
     ledger::resettle(&mut decided);
     decided.comment_owed = tells;
     let transaction = Transaction {
         dir: &dir,
+        target: &target,
         artifact_path: &artifact_path,
         record: &record,
         decided: &decided,
@@ -209,14 +285,14 @@ where
         discussion,
         stopped: None,
     };
-    commit(app, root, store, transaction, tracker)
+    commit(app, store, transaction, tracker)
 }
 
 /// PCP-FR-DVWF: remove each kept acceptance that is older than
 /// [`KEPT_SECONDS`], or that does not read.
 pub(super) fn sweep_old_undo<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     dir: &Path,
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -227,10 +303,10 @@ pub(super) fn sweep_old_undo<R: tauri::Runtime>(
     // Every stamp has one format in UTC, so the text order is the order of time.
     let oldest = crate::notes::format_rfc3339_utc(now.saturating_sub(KEPT_SECONDS) as i64);
     let mut removed = 0;
-    for entry in root.list_dir(dir).unwrap_or_default() {
+    for entry in store.list_dir(dir).unwrap_or_default() {
         let Some(id) = entry.name.strip_suffix(&format!(".{UNDO_EXT}")) else { continue };
-        let fresh = read_kept(root, dir, id).is_some_and(|kept| kept.created_at >= oldest);
-        if !fresh && root.delete_under(dir, &entry.name, false).is_ok() {
+        let fresh = read_kept(store, dir, id).is_some_and(|kept| kept.created_at >= oldest);
+        if !fresh && store.delete_under(dir, &entry.name, false).is_ok() {
             removed += 1;
         }
     }
@@ -260,19 +336,13 @@ pub fn undo_prompt_change_acceptance<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    // PCP-FR-RDSM, PCP-FR-SEAY: the main branch write check, before the file is
-    // written.
-    crate::git::write_guard::commands::require_project_branch_write(
-        &app,
-        "undo_prompt_change_acceptance",
-    )?;
     let root = require_root(&project)?;
     let repo_store = require_store(&project)?;
     // CMS-FR-12 / PCP-FR-16: resolved before anything is written.
     let by = comments::acting_participant(&store, &project)?;
-    let taken_back = proposals_dir(&root)
+    let taken_back = proposals_dir(&repo_store)
         .ok()
-        .and_then(|dir| read_kept(&root, &dir, &proposal_id))
+        .and_then(|dir| read_kept(&repo_store, &dir, &proposal_id))
         .map_or(0, |kept| kept.hunks.len());
     let outcome = undo_acceptance(&app, &root, &repo_store, &proposal_id, &by, &tracker, true)
         .inspect_err(|e| log_refusal(&app, "undo_acceptance", e));
@@ -280,7 +350,7 @@ where
     let path = match &outcome {
         Ok(done) => Some(done.proposal.path.clone()),
         Err(e) if e == ERR_ACCEPTANCE_INCOMPLETE => {
-            read_proposal(&root, &proposal_id).ok().map(|proposal| proposal.path)
+            read_proposal(&repo_store, &proposal_id).ok().map(|proposal| proposal.path)
         }
         Err(_) => None,
     };

@@ -273,7 +273,7 @@ where
     fn accept(&self, proposal_id: &str, hunk_id: &str) -> Result<Accepted, String> {
         // DDC-FR-VUJQ / DDC-FR-YKPP: the chip's Accept, with no feedback.
         self.decide(proposal_id, hunk_id, Decision::Accept)?;
-        Ok(Accepted { comment_owed: None })
+        Ok(Accepted { comment_owed: None, landed_at: None })
     }
 
     fn reject(&self, proposal_id: &str, hunk_id: &str) -> Result<(), String> {

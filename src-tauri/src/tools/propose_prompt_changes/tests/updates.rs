@@ -80,7 +80,8 @@ fn an_update_changes_withdraws_and_adds_with_one_comment() {
     assert!(f.proposed.load(Ordering::SeqCst), "the turn ends on an update");
     assert_eq!(f.proposals().len(), 1, "no second proposal");
 
-    let hunks = crate::prompt_proposals::load_hunks_impl(&f.root(), &proposal_id).expect("hunks");
+    let hunks = crate::prompt_proposals::load_hunks_impl(&f.root(), &f.root(), &proposal_id)
+        .expect("hunks");
     assert_eq!(hunks.hunks.len(), 3);
     assert_eq!(hunks.hunks[1].id, second);
     assert_eq!(hunks.hunks[1].after.as_deref(), Some("four"));
@@ -154,7 +155,8 @@ fn updates_beside_another_form_is_refused() {
 fn an_entry_refusal_names_its_place_and_writes_nothing() {
     let f = Fixture::new();
     let (proposal_id, first, _) = f.two_changes();
-    let before = crate::prompt_proposals::load_hunks_impl(&f.root(), &proposal_id).unwrap();
+    let before =
+        crate::prompt_proposals::load_hunks_impl(&f.root(), &f.root(), &proposal_id).unwrap();
     let refused = f
         .call_updating(vec![
             entry("change", Some(&first), Some("# Review"), Some("# A")),
@@ -172,7 +174,10 @@ fn an_entry_refusal_names_its_place_and_writes_nothing() {
         refused,
         ToolRefusal::InvalidUpdateAt { message: PROPOSAL_TEXT_NOT_FOUND, at: 1, of: 1 }
     );
-    assert_eq!(crate::prompt_proposals::load_hunks_impl(&f.root(), &proposal_id).unwrap(), before);
+    assert_eq!(
+        crate::prompt_proposals::load_hunks_impl(&f.root(), &f.root(), &proposal_id).unwrap(),
+        before
+    );
 }
 
 // PPC-FR-CVHT: the description and the parameter texts say the author decides
@@ -232,7 +237,8 @@ fn a_change_keeps_its_title_until_an_update_gives_another() {
     block_on(f.tool().call(args)).expect("recorded");
     let titles = || -> Vec<Option<String>> {
         let id = &f.proposals()[0].id;
-        let read = crate::prompt_proposals::load_hunks_impl(&f.root(), id).expect("the hunks");
+        let read =
+            crate::prompt_proposals::load_hunks_impl(&f.root(), &f.root(), id).expect("the hunks");
         read.hunks.into_iter().map(|hunk| hunk.title).collect()
     };
     assert_eq!(titles(), [Some("A better name".into()), Some("Two".into())]);

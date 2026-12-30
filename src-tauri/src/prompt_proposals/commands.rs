@@ -57,7 +57,7 @@ pub struct PromptProposalsChanged {
 /// failed because the notification of it could not be delivered.
 pub fn announce<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     buffer: &'static LogBuffer,
     proposal: &PromptChangeProposal,
     cause: PromptProposalChangeCause,
@@ -70,7 +70,7 @@ pub fn announce<R: tauri::Runtime>(
         PROMPT_PROPOSALS_CHANGED,
         PromptProposalsChanged {
             artifact_id: proposal.artifact_id.clone(),
-            proposal: served(root, proposal),
+            proposal: served(app, store, proposal),
             cause,
         },
     );
@@ -175,10 +175,14 @@ where
     // whatever it reads, which is `pending` for an uncommitted transaction —
     // and a list that refused would leave every surface with no proposals at all
     // (PCR-FR-27).
-    for record in list_proposals_impl(&root, &artifact_id) {
+    for record in list_proposals_impl(&repo_store, &artifact_id) {
+        waiting::reopen_orphans(&app, &repo_store, &record);
         let _ = reconcile(&app, &root, &repo_store, &record.id);
     }
-    Ok(list_proposals_impl(&root, &artifact_id).iter().map(|p| served(&root, p)).collect())
+    Ok(list_proposals_impl(&repo_store, &artifact_id)
+        .iter()
+        .map(|p| served(&app, &repo_store, p))
+        .collect())
 }
 
 /// PCP-FR-LDHK: the proposal's hunks and their placements against the file as
@@ -189,8 +193,38 @@ pub fn load_prompt_change_proposal_hunks(
     proposal_id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<PromptProposalHunks, String> {
-    let root = require_root(&project)?;
-    load_hunks_impl(&root, &proposal_id)
+    let (root, store) = (require_root(&project)?, require_store(&project)?);
+    load_hunks_impl(&root, &store, &proposal_id)
+}
+
+/// EDN-FR-FWKY, EDN-FR-QCMQ: the place of an accept, after its main branch write
+/// check: the one that the caller names, else the one of the proposal.
+pub(crate) fn target_for<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    proposal_id: &str,
+    named: Option<EditDestination>,
+    operation: &'static str,
+) -> Result<Target, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let resolve = || {
+        let destination = match named {
+            Some(destination) => destination,
+            None => {
+                let record = read_proposal(store, proposal_id)?;
+                let found = edit_destination::destinations_of(app, root, store, &record);
+                found.selected.ok_or(edit_destination::ERR_DESTINATION_REQUIRED)?.destination
+            }
+        };
+        let target = edit_destination::target_of(app, root, &destination)?;
+        // PCP-FR-RDSM: before the file is written.
+        edit_destination::require_write(app, &target, operation)?;
+        Ok(target)
+    };
+    resolve().inspect_err(|e: &String| log_refusal(app, operation, e.lines().next().unwrap_or("")))
 }
 
 /// The shared body of the hunk decisions and the decline.
@@ -206,6 +240,7 @@ fn decide_command<R: tauri::Runtime>(
     project: &ProjectState,
     tracker: &ContentTracker,
     decided_at: Option<DecisionContext>,
+    destination: Option<EditDestination>,
 ) -> Result<PromptDecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -215,7 +250,14 @@ where
     // CMS-FR-12 / PCP-FR-16: resolved before anything is written, so a decision
     // that cannot be attributed changes neither the file nor the record.
     let by = comments::acting_participant(store, project)?;
-    let request = DecisionRequest { proposal_id, decision, hunk, feedback, by: &by };
+    let target = match decision {
+        Decision::Accept => {
+            Some(target_for(app, &root, &repo_store, proposal_id, destination, operation)?)
+        }
+        Decision::Decline => None,
+    };
+    let request =
+        DecisionRequest { proposal_id, decision, hunk, feedback, by: &by, target: target.as_ref() };
     let outcome = decide_in_process(app, operation, &root, &repo_store, request, tracker)?;
     // CTL-FR-XMCN: here and not in `decide_in_process`, which a tool of the agent
     // calls too.
@@ -293,6 +335,7 @@ pub fn accept_prompt_change_hunk<R: tauri::Runtime>(
     hunk_id: String,
     feedback: Option<String>,
     decided_at: Option<DecisionContext>,
+    destination: Option<EditDestination>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -300,11 +343,6 @@ pub fn accept_prompt_change_hunk<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    // PCP-FR-RDSM: the main branch write check, before the file is written.
-    crate::git::write_guard::commands::require_project_branch_write(
-        &app,
-        "accept_prompt_change_hunk",
-    )?;
     decide_command(
         &app,
         "accept_hunk",
@@ -316,6 +354,7 @@ where
         &project,
         &tracker,
         decided_at,
+        destination,
     )
 }
 
@@ -329,6 +368,7 @@ pub fn accept_prompt_change_hunks<R: tauri::Runtime>(
     hunk_ids: Vec<String>,
     feedback: Option<String>,
     decided_at: Option<DecisionContext>,
+    destination: Option<EditDestination>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
@@ -336,13 +376,9 @@ pub fn accept_prompt_change_hunks<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    // PCP-FR-RDSM: the main branch write check, before the file is written.
-    crate::git::write_guard::commands::require_project_branch_write(
-        &app,
-        "accept_prompt_change_hunks",
-    )?;
     let root = require_root(&project)?;
     let repo_store = require_store(&project)?;
+    let target = target_for(&app, &root, &repo_store, &proposal_id, destination, "accept_hunks")?;
     // CMS-FR-12 / PCP-FR-16: resolved before anything is written.
     let by = comments::acting_participant(&store, &project)?;
     let request = BatchRequest {
@@ -351,6 +387,7 @@ where
         feedback: feedback.as_deref(),
         by: &by,
         tells: true,
+        target: &target,
     };
     let outcome = accept_batch(&app, &root, &repo_store, request, &tracker)
         .inspect_err(|e| log_refusal(&app, "accept_hunks", e))?;
@@ -401,6 +438,7 @@ where
         &project,
         &tracker,
         decided_at,
+        None,
     )
 }
 
@@ -418,15 +456,14 @@ pub fn set_prompt_change_hunk_discussing<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = require_root(&project)?;
-    hold_in_process(&app, &root, &proposal_id, &hunk_id, discussing)
+    hold_in_process(&app, &require_store(&project)?, &proposal_id, &hunk_id, discussing)
 }
 
 /// PCP-FR-HLDQ / PCP-FR-MXSB: the hold a command and `decide_prompt_changes`
 /// share.
 pub(crate) fn hold_in_process<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     proposal_id: &str,
     hunk_id: &str,
     discussing: bool,
@@ -434,10 +471,10 @@ pub(crate) fn hold_in_process<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let proposal = hold_hunk_impl(root, proposal_id, hunk_id, discussing)
+    let proposal = hold_hunk_impl(store, proposal_id, hunk_id, discussing)
         .inspect_err(|e| log_refusal(app, "hold_hunk", e))?;
-    announce(app, root, &BUFFER, &proposal, PromptProposalChangeCause::Held);
-    Ok(served(root, &proposal))
+    announce(app, store, &BUFFER, &proposal, PromptProposalChangeCause::Held);
+    Ok(served(app, store, &proposal))
 }
 
 /// PCP-FR-EDTW: the author's own text over one undecided hunk. It is not a
@@ -455,8 +492,8 @@ pub fn edit_prompt_change_hunk<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = require_root(&project)?;
-    let saved = edit_hunk_impl(&root, &proposal_id, &hunk_id, &after, &baseline_checksum)
+    let (root, store) = (require_root(&project)?, require_store(&project)?);
+    let saved = edit_hunk_impl(&root, &store, &proposal_id, &hunk_id, &after, &baseline_checksum)
         .inspect_err(|e| log_refusal(&app, "edit_hunk", e))?;
     // PCP-FR-28: the proposal, the hunk, and the shape of the write — never
     // the author's text.
@@ -501,6 +538,7 @@ where
         &project,
         &tracker,
         decided_at,
+        None,
     )
 }
 
@@ -537,11 +575,11 @@ pub(crate) fn complete_in_process<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let held = read_proposal(root, proposal_id)?;
+    let held = read_proposal(repo_store, proposal_id)?;
     let _guard = artifact_lock(&held.artifact_id);
     let reconciled = reconcile_locked(app, root, repo_store, proposal_id)
         .inspect_err(|e| log_refusal(app, "complete", e))?;
-    let record = read_proposal(root, proposal_id)?;
+    let record = read_proposal(repo_store, proposal_id)?;
     let (_, discussion) = locate_thread(root, repo_store, &record.thread_id)?;
     let comment_id = match &reconciled {
         Reconciliation::Settled { proposal_id: completed, comment_id }
@@ -553,7 +591,7 @@ where
     };
     let resolved = record.state != PromptProposalState::Pending;
     Ok(PromptDecisionOutcome {
-        proposal: served(root, &record),
+        proposal: served(app, repo_store, &record),
         resolved,
         comment_id,
         origin_kind: origin_kind_of(discussion),

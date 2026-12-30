@@ -169,13 +169,19 @@ fn a_diagram_hunk_is_not_editable() {
     let f = fenced();
     let p = propose(&f, &[diagram_change(SOURCE, NEW_SOURCE), text_change("End.", "Fin.")])
         .expect("recorded");
-    let loaded = load_hunks_impl(&f.root, &p.id).expect("hunks");
+    let loaded = load_hunks_impl(&f.root, &f.root, &p.id).expect("hunks");
     let doc_before = hunks_bytes(&f, &p);
     let record_before = std::fs::read_to_string(at(&f.dir(), &p.id, RECORD_EXT)).unwrap();
     let events = f.watch();
 
-    let refused =
-        edit_hunk_impl(&f.root, &p.id, &p.ledger[0].id, "graph LR\n  X --> Y", &loaded.checksum);
+    let refused = edit_hunk_impl(
+        &f.root,
+        &f.root,
+        &p.id,
+        &p.ledger[0].id,
+        "graph LR\n  X --> Y",
+        &loaded.checksum,
+    );
     assert_eq!(refused.unwrap_err(), ERR_HUNK_NOT_EDITABLE);
     assert_eq!(hunks_bytes(&f, &p), doc_before);
     assert_eq!(std::fs::read_to_string(at(&f.dir(), &p.id, RECORD_EXT)).unwrap(), record_before);
@@ -183,7 +189,8 @@ fn a_diagram_hunk_is_not_editable() {
     assert!(read_proposal(&f.root, &p.id).unwrap().ledger.iter().all(|row| !row.edited));
 
     // A text hunk of the same proposal is still editable.
-    edit_hunk_impl(&f.root, &p.id, &p.ledger[1].id, "Done.", &loaded.checksum).expect("edited");
+    edit_hunk_impl(&f.root, &f.root, &p.id, &p.ledger[1].id, "Done.", &loaded.checksum)
+        .expect("edited");
 }
 
 // PCP-FR-WSGE: a `change` or a `withdraw` across the two subjects is
@@ -263,14 +270,14 @@ fn reads_carry_the_flag_and_the_source() {
     let f = fenced();
     let p = propose(&f, &[diagram_change(SOURCE, NEW_SOURCE), text_change("End.", "Fin.")])
         .expect("recorded");
-    let read = read_prompt_proposal_changes(&f.root, &p.id).expect("read");
+    let read = read_prompt_proposal_changes(&f.root, &f.root, &p.id).expect("read");
     assert!(read.changes[0].diagram);
     assert_eq!(read.changes[0].before, SOURCE);
     assert_eq!(read.changes[0].after, NEW_SOURCE);
     assert!(!read.changes[1].diagram);
     assert_eq!(read.changes[1].before, "End.");
 
-    let loaded = load_hunks_impl(&f.root, &p.id).expect("loaded");
+    let loaded = load_hunks_impl(&f.root, &f.root, &p.id).expect("loaded");
     let json = serde_json::to_value(&loaded.hunks).unwrap();
     assert_eq!(json[0]["diagram"], true);
     assert!(json[1].get("diagram").is_none());

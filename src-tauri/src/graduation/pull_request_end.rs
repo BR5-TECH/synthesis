@@ -337,6 +337,22 @@ pub(crate) fn merge_run_pull_request<R: tauri::Runtime>(
     Ok(())
 }
 
+/// EDN-FR-DZOC: push `branch` of the open project, with no force, for a commit that
+/// no run made. A refusal is a code with no credential in it.
+pub(crate) fn push_stream_branch_now<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    branch: &str,
+) -> Result<(), String> {
+    use crate::project::OpenProject as _;
+    let project = app.open_project_state().ok_or("no_project_open")?;
+    let root = project.root().ok_or("no_project_open")?;
+    let site = Site { root, project_key: project.slot_key() };
+    gateway::resolve(app).push(app, &site, branch).map_err(|reason| {
+        let reason = crate::git::redact_credentials(&reason);
+        crate::git::pull_requests::error_code(&reason).to_string()
+    })
+}
+
 /// RPR-FR-PVKG, RPR-FR-JOEU: push the stream branch. It never forces.
 fn push_step<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

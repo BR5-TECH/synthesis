@@ -22,7 +22,8 @@ impl Fixture {
     }
 
     fn undoable(&self, id: &str) -> Option<Vec<String>> {
-        served(&self.root, &read_proposal(&self.root, id).unwrap()).undoable
+        let record = read_proposal(&self.root, id).unwrap();
+        served(&self.handle(), &self.root, &record).undoable
     }
 
     fn states(&self, id: &str) -> Vec<HunkState> {
@@ -154,6 +155,7 @@ fn an_interrupted_undo_is_settled() {
         };
         let journal = Journal {
             undo: true,
+            landed_at: None,
             prior_resolved_at: accepted.decided_at.clone(),
             operation_id: new_note_id(),
             proposal_id: id.clone(),
@@ -237,7 +239,7 @@ fn an_old_kept_acceptance_goes_when_the_project_opens() {
         let mut kept: toml::Table = f.root.read_toml(&path).unwrap();
         kept.insert("createdAt".into(), at.into());
         f.root.write_toml_atomic(&path, &kept).unwrap();
-        sweep_on_content_root_mounted(&f.handle(), &f.root);
+        on_content_root_mounted(&f.handle(), &f.root, &f.root);
         assert_eq!(f.undoable(&id).is_some(), stays, "{days} days");
     }
     assert_eq!(f.undo(&id).unwrap_err(), ERR_NOTHING_TO_UNDO);

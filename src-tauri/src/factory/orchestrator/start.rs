@@ -69,6 +69,8 @@ pub fn start_one<R: Runtime>(
             branch.stream_id
         }
     };
+    // FOR-FR-EXTD: the run then works on the text that the author accepted.
+    effects.write_waiting_edits(app, item_id, &stream_id);
     let run_id = match &task_text {
         TaskText::Task { task_id } => {
             effects.start_task_run(app, task_id, &stream_id, adhoc_change)?

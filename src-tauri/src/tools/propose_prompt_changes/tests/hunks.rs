@@ -48,7 +48,8 @@ impl Fixture {
     }
 
     fn candidate_of(&self, id: &str) -> String {
-        crate::prompt_proposals::candidate_for_test(&self.root(), id).expect("candidate")
+        crate::prompt_proposals::candidate_for_test(&self.root(), &self.root(), id)
+            .expect("candidate")
     }
 }
 

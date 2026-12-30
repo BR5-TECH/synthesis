@@ -24,7 +24,7 @@ use crate::logging::{self, Domain};
 use crate::streams::{self, WorkStream};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// ERS-FR-NEOA: the path is inside the `.synthesis/` folder, which a redirect
 /// never covers.
@@ -143,7 +143,7 @@ fn summary_of(stream: &WorkStream) -> EditRedirect {
 ///
 /// A stream that a run holds is accepted (ERS-FR-LDGX). The working copy is a
 /// directory that stands on the disk, or the stream is missing.
-fn live_stream_root<R: tauri::Runtime>(
+pub(crate) fn live_stream_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream_id: &str,
     message: &str,
@@ -291,7 +291,7 @@ pub(crate) fn save_in_stream<R: tauri::Runtime>(
 
 /// ERS-FR-FNXP: the commit of one path on the stream branch. It never fails the
 /// save that called it.
-fn commit_saved_path<R: tauri::Runtime>(
+pub(crate) fn commit_saved_path<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
     stream_id: &str,
@@ -348,6 +348,14 @@ pub(crate) fn get_in<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Edi
     }
 }
 
+/// EDN-FR-NTFF: the stream of the choice of the session, where it is one.
+pub(crate) fn chosen_stream<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<String> {
+    match get_in(app)? {
+        EditRedirect::Stream { stream_id, .. } => Some(stream_id),
+        EditRedirect::Direct => None,
+    }
+}
+
 /// ERS-FR-QPLG, ERS-FR-IWPO, ERS-FR-QYPZ: record a choice and return it.
 pub(crate) fn set_in<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -386,7 +394,7 @@ pub(crate) fn set_in<R: tauri::Runtime>(
 /// ERS-FR-IWPO: a stream whose base branch is the branch checked out in the
 /// active worktree. A detached head names no branch, so it refuses. The
 /// refusals of the stream creation return unchanged.
-fn create_stream_on_active_branch<R: tauri::Runtime>(
+pub(crate) fn create_stream_on_active_branch<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     name: String,
 ) -> Result<WorkStream, String> {

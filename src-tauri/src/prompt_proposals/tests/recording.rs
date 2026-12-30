@@ -19,23 +19,13 @@ fn a_recording_writes_two_files_beside_the_project_and_touches_no_artifact() {
         "a proposal at rest is a record and a hunk document, and nothing else",
     );
     assert_eq!(
-        candidate_for_test(&f.root, &proposal.id).unwrap(),
+        candidate_for_test(&f.root, &f.root, &proposal.id).unwrap(),
         PROPOSED,
         "the hunks give the proposed text",
     );
     assert_eq!(f.artifact_body(), ORIGINAL, "the artifact is untouched");
-    // PCP-FR-02: registered through `ensure_gitignored` when the folder is
-    // created, so `git status` never sees a candidate. The entry is **anchored**
-    // (FSA-FR-08): unanchored it would also exclude every task's own
-    // `proposals/` folder, which is committed task-owned storage (per
-    // `DRS-task-storage.md` DRS-FR-04, `DCP-task-change-proposals.md`
-    // DCP-FR-02).
-    let ignore = std::fs::read_to_string(f.root.path().join(".synthesis/.gitignore"))
-        .expect("the ignore file");
-    assert!(
-        ignore.lines().any(|line| line.trim() == "/proposals/"),
-        "the proposals folder is gitignored: {ignore:?}",
-    );
+    // PCP-FR-02: the folder stands in the store, so no worktree gets a file.
+    assert!(!f.root.path().join(".synthesis/proposals").exists());
 }
 
 #[test]
@@ -201,8 +191,9 @@ fn a_recording_whose_candidate_cannot_be_written_appends_nothing() {
     // candidate appends no comment, and the folder holds nothing from it.
     let f = Fixture::new();
     let before = f.discussion().comments.len();
-    let synthesis = f.root.path().join(".synthesis");
-    let restore = std::fs::metadata(&synthesis).expect("dir").permissions();
+    let folder = f.dir();
+    std::fs::create_dir_all(&folder).expect("the folder");
+    let restore = std::fs::metadata(&folder).expect("dir").permissions();
     let mut sealed = restore.clone();
     #[cfg(unix)]
     {
@@ -211,10 +202,10 @@ fn a_recording_whose_candidate_cannot_be_written_appends_nothing() {
     }
     #[cfg(not(unix))]
     sealed.set_readonly(true);
-    std::fs::set_permissions(&synthesis, sealed).expect("seal");
+    std::fs::set_permissions(&folder, sealed).expect("seal");
 
     let refused = f.propose(PROPOSED);
-    std::fs::set_permissions(&synthesis, restore).expect("unseal");
+    std::fs::set_permissions(&folder, restore).expect("unseal");
 
     assert_eq!(refused, Err(RecordRefusal::NotRecorded));
     assert_eq!(f.discussion().comments.len(), before, "no comment was appended");
@@ -315,7 +306,7 @@ fn an_empty_candidate_is_a_change_like_any_other() {
     assert_eq!(proposal.state, PromptProposalState::Pending);
     assert_eq!(proposal.hunk_count, 1, "one hunk removes the whole text");
     assert_eq!(f.artifact_body(), ORIGINAL);
-    assert_eq!(candidate_for_test(&f.root, &proposal.id).unwrap(), "");
+    assert_eq!(candidate_for_test(&f.root, &f.root, &proposal.id).unwrap(), "");
 
     f.accept(&proposal.id).expect("accepted");
     assert_eq!(f.artifact_body(), "", "the file is emptied");
@@ -332,7 +323,7 @@ fn a_converted_candidate_keeps_its_text_and_the_write_settles_the_line_endings()
     let f = Fixture::new();
     let odd = "# Review   \n\n\t  indented\n\nno final newline";
     let proposal = f.propose(odd).expect("recorded");
-    assert_eq!(candidate_for_test(&f.root, &proposal.id).unwrap(), odd);
+    assert_eq!(candidate_for_test(&f.root, &f.root, &proposal.id).unwrap(), odd);
 
     // The project's convention is what the write applies, and it applies it to
     // the artifact rather than to the candidate.
@@ -356,7 +347,7 @@ fn a_converted_candidate_keeps_its_text_and_the_write_settles_the_line_endings()
     assert!(landed.contains("# Review   \r\n"), "trailing space survives");
     assert!(landed.contains("\t  indented"), "indentation survives");
     assert!(!landed.ends_with('\n'), "a missing final newline survives");
-    let hunks = load_hunks_impl(&f.root, &proposal.id).unwrap();
+    let hunks = load_hunks_impl(&f.root, &f.root, &proposal.id).unwrap();
     assert_eq!(hunks.hunks[0].after.as_deref(), Some("# Review   \n"), "the hunk is what it was");
 }
 

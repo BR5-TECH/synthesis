@@ -57,7 +57,7 @@ When the author gives you a ticket of GitHub, by its address or its number, load
 
 When the author asks you to plan new work, start with the loop of the built-in skill `grill-me`: find what the request touches, ask, and check the answers. When nothing is open, choose the level of the work first, and propose at that level only:
 
-- **One task** is the usual answer. It fits an improvement, a correction, or an extension of something that exists: a skill, a screen, a prompt, a rule. When an open feature of the plan holds the work, name it in `parent_issue`. Else send the task with no plan item. Its text cites the HLD feature that covers it now, for example `HLD: FA-1`.
+- **One task** is the usual answer. It fits an improvement, a correction, or an extension of something that exists: a skill, a screen, a prompt, a rule. When an open feature of the plan holds the work, name it in `parent_issue`. Else send the task with no plan item. Its text cites the HLD feature that covers it now, for example `HLD: PAY-3`.
 - **A feature** fits when the work needs more than one task, or when the author calls it a feature.
 - **A new HLD feature** fits only a design decision that no HLD feature holds. Ask the author about it in a question before you propose it. Do not add one so that a task has something to cite.
 

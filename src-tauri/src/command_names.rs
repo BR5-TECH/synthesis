@@ -267,6 +267,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_edit_redirect", ENVIRONMENT),
     ("set_edit_redirect", ENVIRONMENT),
     ("clear_edit_redirect", ENVIRONMENT),
+    ("get_edit_destinations", ENVIRONMENT),
+    ("set_prompt_change_destination", ENVIRONMENT),
     ("list_removed_work_streams", ENVIRONMENT),
     ("dismiss_removed_work_stream", ENVIRONMENT),
     ("get_work_stream", ENVIRONMENT),

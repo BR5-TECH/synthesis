@@ -142,6 +142,7 @@ fn a_successful_call_changes_only_the_proposal_store_and_the_conversation_log() 
         for path in &added {
             assert!(
                 path.contains("/proposals/")
+                    || path.starts_with("proposals/")
                     || path.ends_with(".jsonl")
                     || path.starts_with(".synthesis/"),
                 "{subject:?}: only the proposal and the conversation log: {path}",
@@ -206,7 +207,12 @@ fn a_proposal_that_cannot_be_written_is_the_retryable_other_refusal() {
                     proposals.parent().expect("the task folder").to_path_buf()
                 }
             }
-            Subject::Artifact => f.path.join(".synthesis"),
+            Subject::Artifact => {
+                // The folder of the repository store, which is this tree here.
+                let folder = f.path.join("proposals");
+                std::fs::create_dir_all(&folder).expect("the folder");
+                folder
+            }
         };
         let before = f.world();
         let restore = std::fs::metadata(&sealed_dir).expect("dir").permissions();

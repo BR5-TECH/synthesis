@@ -19,7 +19,7 @@ fn a_decline_writes_nothing_into_the_project_and_keeps_the_hunks() {
     assert_eq!(outcome.proposal.state, PromptProposalState::Rejected);
     assert_eq!(f.artifact_body(), ORIGINAL);
     assert!(outcome.resolved);
-    let hunks = load_hunks_impl(&f.root, &proposal.id).expect("hunks");
+    let hunks = load_hunks_impl(&f.root, &f.root, &proposal.id).expect("hunks");
     assert_eq!(hunks.hunks.len(), 1, "the hunks are still readable afterwards");
     assert_eq!(
         hunks.hunks[0].after.as_deref(),
@@ -49,8 +49,9 @@ fn the_decision_comment_says_whose_text_was_decided() {
     // …and a hunk the author rewrote says so instead.
     let g = Fixture::new();
     let other = g.pending();
-    let loaded = load_hunks_impl(&g.root, &other.id).unwrap();
+    let loaded = load_hunks_impl(&g.root, &g.root, &other.id).unwrap();
     edit_hunk_impl(
+        &g.root,
         &g.root,
         &other.id,
         &other.ledger[0].id,

@@ -77,7 +77,7 @@ impl ProposalBackend for Fake {
     fn accept(&self, _: &str, hunk_id: &str) -> Result<Accepted, String> {
         self.act("accept", hunk_id)?;
         self.set(hunk_id, HunkStateView::Accepted);
-        Ok(Accepted { comment_owed: Some(false) })
+        Ok(Accepted { comment_owed: Some(false), landed_at: None })
     }
     fn reject(&self, _: &str, hunk_id: &str) -> Result<(), String> {
         self.act("reject", hunk_id)?;

@@ -2,10 +2,10 @@
 //! MPR-FR-VNDV, MPR-FR-MVRX: the follow-up turn after the author decided every
 //! row of a proposal.
 
+use super::super::follow_up;
 use super::super::follow_up::{
     follow_up_body, request_deferred, reset_deferred_for_test, wants_follow_up, TurnRunsSeam,
 };
-use super::super::follow_up;
 use super::super::reprepare::TurnRequest;
 use super::*;
 use crate::comments::Comment;

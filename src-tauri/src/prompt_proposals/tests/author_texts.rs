@@ -34,7 +34,7 @@ fn a_call_writes_each_of_its_files_or_none() {
     crate::factory::settings::set_settings_impl(&w.app(), &BUFFER, settings).unwrap();
     let other = || w.h.root().read_text(OTHER).unwrap();
     let states = |path: &str| -> Vec<PromptProposalState> {
-        list_proposals_impl(&w.h.root(), path).iter().map(|p| p.state).collect()
+        list_proposals_impl(&w.h.machine_store(), path).iter().map(|p| p.state).collect()
     };
 
     assert_eq!(w.decide(&[("d1", GivenAnswer::Built)]), ["applied"]);

@@ -723,7 +723,7 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         // PPC-FR-XQMG, PPC-FR-FVNI: as for a new proposal.
         self.refuse_unreachable_file(artifact_id, true)?;
         // PPC-FR-RVKS (as PDC-FR-LGWJ): about the whole call, so no place.
-        if prompt_proposals::pending_for(&self.roots.worktree, artifact_id).is_none() {
+        if prompt_proposals::pending_for(&self.roots.store, artifact_id).is_none() {
             return Err(ToolRefusal::InvalidArguments(PROPOSAL_NO_OPEN));
         }
         // PPC-FR-HMEH: an update appends a comment too.

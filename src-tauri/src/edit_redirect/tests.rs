@@ -9,7 +9,7 @@ use super::*;
 
 type MockApp = tauri::App<tauri::test::MockRuntime>;
 
-struct Fixture {
+pub(crate) struct Fixture {
     app: MockApp,
     project: TempDir,
     #[allow(dead_code)]
@@ -21,7 +21,7 @@ fn canonical(path: &Path) -> PathBuf {
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::build("")
     }
 
@@ -63,19 +63,19 @@ impl Fixture {
         Fixture { app, project, store }
     }
 
-    fn handle(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
+    pub(crate) fn handle(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
         self.app.handle().clone()
     }
 
-    fn root(&self) -> PathBuf {
+    pub(crate) fn root(&self) -> PathBuf {
         canonical(self.project.path())
     }
 
-    fn repo(&self) -> git2::Repository {
+    pub(crate) fn repo(&self) -> git2::Repository {
         git2::Repository::open(self.root()).expect("repo")
     }
 
-    fn branch(&self) -> String {
+    pub(crate) fn branch(&self) -> String {
         crate::git::current_branch(&self.repo()).expect("a branch")
     }
 
@@ -83,7 +83,7 @@ impl Fixture {
         self.repo().head().unwrap().peel_to_commit().unwrap().id()
     }
 
-    fn stream(&self, name: &str) -> WorkStream {
+    pub(crate) fn stream(&self, name: &str) -> WorkStream {
         let key = crate::project_scope::ProjectKey::default();
         streams::create_work_stream(self.handle(), name.to_string(), None, None, key)
             .expect("a stream")
@@ -94,7 +94,7 @@ impl Fixture {
     }
 
     /// How many commits the stream branch holds that the base branch does not.
-    fn commits_ahead(&self, stream: &WorkStream) -> usize {
+    pub(crate) fn commits_ahead(&self, stream: &WorkStream) -> usize {
         let repo = self.repo();
         let tip = |branch: &str| {
             repo.find_branch(branch, git2::BranchType::Local)

@@ -66,13 +66,12 @@ impl Fixture {
             comments::Stamp { by: &human(), at: "2026-01-01T00:00:00Z" },
         )
         .expect("discussion");
-        Fixture {
-            _dir: dir,
-            app: crate::tools::tests::mock_app(),
-            root,
-            thread_id: thread.id,
-            tracker: ContentTracker::default(),
-        }
+        let app = crate::tools::tests::mock_app();
+        // An undo finds the file through the open project.
+        tauri::Manager::manage(&app, crate::project::ProjectState::default());
+        tauri::Manager::state::<crate::project::ProjectState>(&app)
+            .set_root(dir.path().to_path_buf());
+        Fixture { _dir: dir, app, root, thread_id: thread.id, tracker: ContentTracker::default() }
     }
 
     fn handle(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
@@ -150,7 +149,10 @@ impl Fixture {
         feedback: Option<&str>,
     ) -> Result<PromptDecisionOutcome, String> {
         let by = human();
-        let request = DecisionRequest { proposal_id: id, decision, hunk, feedback, by: &by };
+        let target = Target::active(&self.root);
+        let target = (decision == Decision::Accept).then_some(&target);
+        let request =
+            DecisionRequest { proposal_id: id, decision, hunk, feedback, by: &by, target };
         decide(&self.handle(), &self.root, &self.root, request, &self.tracker)
     }
 
@@ -281,11 +283,12 @@ fn assign(root: &fs::RootFs, entries: &[(&str, ArtifactType)]) {
 fn stage_for_test(f: &Fixture, proposal: &PromptChangeProposal, committed: bool) -> Journal {
     let dir = f.dir();
     let prior = std::fs::read(f.root.path().join(PROMPT)).expect("prior");
-    let candidate = candidate_for_test(&f.root, &proposal.id).expect("candidate");
+    let candidate = candidate_for_test(&f.root, &f.root, &proposal.id).expect("candidate");
     let normalised = normalise_for_write(&f.root, &candidate);
     let hunk = proposal.ledger[0].id.clone();
     let journal = Journal {
         undo: false,
+        landed_at: None,
         prior_resolved_at: None,
         operation_id: new_note_id(),
         proposal_id: proposal.id.clone(),
@@ -327,6 +330,7 @@ mod author_texts;
 mod batch;
 mod containment;
 mod deciding;
+mod destinations;
 mod diagram_hunks;
 mod edits;
 mod hunks;

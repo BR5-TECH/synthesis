@@ -34,7 +34,7 @@ fn withdraw(id: &str) -> UpdateEntry {
 fn an_update_changes_withdraws_and_adds() {
     let f = Fixture::new();
     let (recorded, first, second) = two_hunks(&f);
-    let before = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let before = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     let comments_before = f.discussion().comments.len();
     let seen = f.watch();
 
@@ -45,7 +45,7 @@ fn an_update_changes_withdraws_and_adds() {
             UpdateEntry::Add(hunk("## Steps", "## The steps", None)),
         ])
         .expect("updated");
-    let after = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let after = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     assert_eq!(after.hunks.len(), 3);
     assert_eq!(after.hunks[0], before.hunks[0], "a withdrawn hunk keeps its text");
     assert_eq!(after.hunks[1].id, second, "the id a discussion names is kept");
@@ -98,7 +98,7 @@ fn a_rejected_hunk_is_updatable_and_an_accepted_one_is_not() {
 fn an_update_refuses_text_the_file_does_not_hold_once() {
     let f = Fixture::new();
     let (recorded, first, _) = two_hunks(&f);
-    let before = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let before = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     let change = |h| UpdateEntry::Change { id: first.clone(), hunk: h };
     assert_eq!(
         f.update(&[change(hunk("Not there", "x", None))]),
@@ -113,7 +113,11 @@ fn an_update_refuses_text_the_file_does_not_hold_once() {
         f.update(&[change(hunk("# Review", "x", Some(&long)))]),
         Err(UpdateRefusal::HunkContextTooLong { at: 1, of: 1, .. })
     ));
-    assert_eq!(load_hunks_impl(&f.root, &recorded.id).unwrap(), before, "nothing was written");
+    assert_eq!(
+        load_hunks_impl(&f.root, &f.root, &recorded.id).unwrap(),
+        before,
+        "nothing was written"
+    );
 }
 
 // PCP-FR-18: a withdrawn hunk takes no decision, hold, or edit.
@@ -147,7 +151,7 @@ fn the_changes_of_a_proposal_read_with_their_states() {
     let f = Fixture::new();
     let (recorded, first, second) = two_hunks(&f);
     f.update(&[withdraw(&first)]).expect("updated");
-    let read = read_prompt_proposal_changes(&f.root, &recorded.id).expect("read");
+    let read = read_prompt_proposal_changes(&f.root, &f.root, &recorded.id).expect("read");
     assert_eq!(read.path, PROMPT);
     assert_eq!(read.counts.withdrawn, 1);
     assert_eq!(read.changes[0].id, first);
@@ -176,9 +180,9 @@ fn an_edit_of_a_withdrawn_hunk_is_refused_and_a_decline_leaves_it() {
     let f = Fixture::new();
     let (recorded, first, second) = two_hunks(&f);
     f.update(&[withdraw(&first)]).expect("updated");
-    let checksum = load_hunks_impl(&f.root, &recorded.id).expect("hunks").checksum;
+    let checksum = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks").checksum;
     assert_eq!(
-        edit_hunk_impl(&f.root, &recorded.id, &first, "mine", &checksum).unwrap_err(),
+        edit_hunk_impl(&f.root, &f.root, &recorded.id, &first, "mine", &checksum).unwrap_err(),
         ERR_HUNK_WITHDRAWN
     );
     f.decline(&recorded.id).expect("declined");
@@ -206,7 +210,7 @@ fn a_legacy_proposal_is_updated_by_its_legacy_hunk() {
     assert_eq!(updated.ledger[0].id, LEGACY_HUNK_ID);
     assert_eq!(updated.ledger[0].revision, 1);
     assert!(f.dir().join(format!("{id}.hunks")).exists(), "a hunk document now");
-    let hunks = load_hunks_impl(&f.root, &id).expect("hunks");
+    let hunks = load_hunks_impl(&f.root, &f.root, &id).expect("hunks");
     assert!(!hunks.legacy);
     assert_eq!(hunks.hunks[0].after.as_deref(), Some("# Careful review"));
 }

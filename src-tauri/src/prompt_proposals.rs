@@ -9,10 +9,12 @@
 //! write rather than describe it — and because an agent that rewrites a
 //! published file without being asked is not a collaborator.
 //!
-//! On-disk layout, in the active worktree (PCP-FR-01):
+//! On-disk layout, in the repository machine store (PCP-FR-01), so a proposal is the
+//! same one in each worktree. The file that it changes is at the destination of the
+//! acceptance (`crate::edit_destination`):
 //!
 //! ```text
-//! .synthesis/proposals/
+//! proposals/
 //!   <proposal-id>.toml      — the record, with the per-hunk ledger (PCP-FR-HKLD)
 //!   <proposal-id>.hunks     — the hunk documents and their anchors (PCP-FR-CNVT)
 //!   <proposal-id>.content   — a legacy whole candidate (PCP-FR-LGXQ), never written now
@@ -69,6 +71,7 @@ use tauri::State;
 
 use crate::artifacts::ContentTracker;
 use crate::comments::{self, Attachment, Participant, ThreadRef};
+use crate::edit_destination::{self, EditDestination, LandedAt, Target};
 use crate::fs;
 use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
@@ -77,8 +80,8 @@ use crate::notes::{new_note_id, now_rfc3339};
 use crate::project::ProjectState;
 use crate::text_hunks::anchors;
 
-/// PCP-FR-01: where a proposal lives, relative to the active worktree.
-pub const PROPOSALS_REL: &str = ".synthesis/proposals";
+/// PCP-FR-01: where a proposal lives, relative to the repository machine store.
+pub const PROPOSALS_REL: &str = "proposals";
 
 const RECORD_EXT: &str = "toml";
 /// PCP-FR-LGXQ: a legacy whole candidate. Read, never written.
@@ -107,29 +110,18 @@ pub fn is_valid_proposal_id(id: &str) -> bool {
         && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// PCP-FR-01: the folder, resolved against the active worktree.
-pub fn proposals_dir(root: &fs::RootFs) -> Result<PathBuf, String> {
-    fs::resolve_under(root.path(), PROPOSALS_REL).map_err(|e| e.to_string())
+/// PCP-FR-01: the folder in the repository machine store.
+pub fn proposals_dir(store: &fs::RootFs) -> Result<PathBuf, String> {
+    fs::resolve_under(store.path(), PROPOSALS_REL).map_err(|e| e.to_string())
 }
 
 fn at(dir: &Path, id: &str, ext: &str) -> PathBuf {
     dir.join(format!("{id}.{ext}"))
 }
 
-/// PCP-FR-02: the folder is gitignored, registered when it is created.
-///
-/// Best-effort on the ignore itself, for the reason `crate::project_settings`
-/// treats it so: an ignore file that cannot be written must not lose the write
-/// that needed the folder. It is attempted **before** the write, so a fresh
-/// project never commits a candidate.
-fn ensure_folder(root: &fs::RootFs) -> Result<PathBuf, String> {
-    let dir = proposals_dir(root)?;
-    let _ = root.ensure_gitignored(synthesis_dir(root)?);
-    Ok(dir)
-}
-
-fn synthesis_dir(root: &fs::RootFs) -> Result<PathBuf, String> {
-    fs::resolve_under(root.path(), ".synthesis").map_err(|e| e.to_string())
+/// PCP-FR-01: the folder. The first write makes it.
+fn ensure_folder(store: &fs::RootFs) -> Result<PathBuf, String> {
+    proposals_dir(store)
 }
 
 // ---------------------------------------------------------------------------
@@ -137,11 +129,11 @@ fn synthesis_dir(root: &fs::RootFs) -> Result<PathBuf, String> {
 // ---------------------------------------------------------------------------
 
 /// Every record the folder holds, most recently created first.
-fn read_all(root: &fs::RootFs) -> Vec<PromptChangeProposal> {
-    let Ok(dir) = proposals_dir(root) else {
+fn read_all(store: &fs::RootFs) -> Vec<PromptChangeProposal> {
+    let Ok(dir) = proposals_dir(store) else {
         return Vec::new();
     };
-    let Ok(entries) = root.list_dir(&dir) else {
+    let Ok(entries) = store.list_dir(&dir) else {
         // PCP-FR-01: the folder is created by the first write that needs it, so
         // a project nobody has proposed a change in holds none at all — which is
         // no proposals rather than an error.
@@ -158,7 +150,7 @@ fn read_all(root: &fs::RootFs) -> Vec<PromptChangeProposal> {
         // A record that will not read is skipped rather than fatal, on the same
         // principle a damaged comment log line is skipped: one unreadable
         // proposal never costs the author the rest of them.
-        if let Ok(mut record) = root.read_toml::<PromptChangeProposal>(at(&dir, id, RECORD_EXT)) {
+        if let Ok(mut record) = store.read_toml::<PromptChangeProposal>(at(&dir, id, RECORD_EXT)) {
             // PCP-FR-LGXQ: a legacy record is served with its one ledger row.
             ledger::backfill_legacy_ledger(&mut record);
             out.push(record);
@@ -176,17 +168,20 @@ fn read_all(root: &fs::RootFs) -> Vec<PromptChangeProposal> {
 /// Reads records and never a hunk document, so an artifact carrying a long
 /// history of proposals costs a list no more than one carrying a single
 /// proposal.
-pub fn list_proposals_impl(root: &fs::RootFs, artifact_id: &str) -> Vec<PromptChangeProposal> {
-    read_all(root).into_iter().filter(|p| p.artifact_id == artifact_id).collect()
+pub fn list_proposals_impl(store: &fs::RootFs, artifact_id: &str) -> Vec<PromptChangeProposal> {
+    read_all(store).into_iter().filter(|p| p.artifact_id == artifact_id).collect()
 }
 
 /// One proposal's record by id.
-pub fn read_proposal(root: &fs::RootFs, proposal_id: &str) -> Result<PromptChangeProposal, String> {
+pub fn read_proposal(
+    store: &fs::RootFs,
+    proposal_id: &str,
+) -> Result<PromptChangeProposal, String> {
     if !is_valid_proposal_id(proposal_id) {
         return Err(ERR_PROPOSAL_NOT_FOUND.to_string());
     }
-    let dir = proposals_dir(root)?;
-    let mut record = root
+    let dir = proposals_dir(store)?;
+    let mut record = store
         .read_toml::<PromptChangeProposal>(at(&dir, proposal_id, RECORD_EXT))
         .map_err(|_| ERR_PROPOSAL_NOT_FOUND.to_string())?;
     // PCP-FR-LGXQ: a legacy record is served with its one ledger row.
@@ -195,8 +190,8 @@ pub fn read_proposal(root: &fs::RootFs, proposal_id: &str) -> Result<PromptChang
 }
 
 /// PCP-FR-04: the artifact's undecided proposal, if it has one.
-pub fn pending_for(root: &fs::RootFs, artifact_id: &str) -> Option<PromptChangeProposal> {
-    list_proposals_impl(root, artifact_id)
+pub fn pending_for(store: &fs::RootFs, artifact_id: &str) -> Option<PromptChangeProposal> {
+    list_proposals_impl(store, artifact_id)
         .into_iter()
         .find(|p| p.state == PromptProposalState::Pending)
 }
@@ -418,6 +413,8 @@ mod hunks;
 mod ledger;
 /// The typed errors and the record shapes.
 mod model;
+/// PCP-FR-VVZO: the proposals that an older build kept in a worktree.
+mod moving;
 /// Settling an interrupted acceptance, and the sweep.
 mod reconcile;
 /// The one path that records a proposal.
@@ -429,6 +426,8 @@ pub(crate) mod rollback;
 mod undoing;
 /// The one path that updates the open proposal.
 mod updating;
+/// The accepted hunks that wait for the start of a task.
+mod waiting;
 
 use accepting::*;
 pub use candidate::ProposedChange;
@@ -444,6 +443,7 @@ pub use reconcile::*;
 pub use recording::*;
 pub use undoing::*;
 pub use updating::*;
+pub(crate) use waiting::{set_destination, write_waiting_edits};
 
 #[cfg(test)]
 mod tests;

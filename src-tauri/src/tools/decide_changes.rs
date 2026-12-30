@@ -259,6 +259,9 @@ pub struct DecisionRow {
     /// DPC-FR-WNHU / DPC-FR-UEXT: on an accepted row of a prompt proposal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_owed: Option<bool>,
+    /// DPC-FR-DVFA.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub landed_at: Option<String>,
     /// DDC contract surface: the new-task proposal's state after the entry,
     /// for a new-task entry alone.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -286,6 +289,7 @@ impl DecisionRow {
             discussion_id: None,
             refusal: None,
             comment_owed: None,
+            landed_at: None,
             new_task_state: None,
             created_task_id: None,
             path: None,
@@ -542,11 +546,13 @@ impl ProposalView {
 }
 
 /// What a successful acceptance reports.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Accepted {
     /// DPC-FR-WNHU: the decision comment is still owed. `None` for a task,
     /// whose output carries no such field.
     pub comment_owed: Option<bool>,
+    /// DPC-FR-DVFA: where the edit of a file is, where the turn does not read it.
+    pub landed_at: Option<String>,
 }
 
 /// The operations of the review chips, for one store
@@ -572,6 +578,10 @@ pub trait ProposalBackend {
     fn hold(&self, proposal_id: &str, hunk_id: &str) -> Result<(), String>;
     /// DDC-FR-LYTA / DPC-FR-JEXJ: whether a typed error is worth a retry.
     fn retryable_error(&self, error: &str) -> bool;
+    /// DPC-FR-DVFA: the words for an error that the author alone can clear.
+    fn error_words(&self, _error: &str) -> Option<&'static str> {
+        None
+    }
     /// DDC-FR-ZGXF: whether something besides a change proposal is open, so a
     /// call without an open change proposal still runs.
     fn side_open(&self) -> bool {
@@ -729,6 +739,7 @@ fn run_entry<B: ProposalBackend>(
         discussion_id: None,
         refusal: None,
         comment_owed: None,
+        landed_at: None,
         new_task_state: None,
         created_task_id: None,
         path: None,
@@ -785,6 +796,7 @@ fn run_entry<B: ProposalBackend>(
         Action::Accept => backend.accept(&now.id, entry.id).map(|accepted| {
             row.outcome = Outcome::Accepted;
             row.comment_owed = accepted.comment_owed;
+            row.landed_at = accepted.landed_at;
         }),
         Action::Reject => backend.reject(&now.id, entry.id).map(|()| {
             row.outcome = Outcome::Rejected;
@@ -803,12 +815,16 @@ fn run_entry<B: ProposalBackend>(
     if let Err(error) = ran {
         // DDC-FR-LYTA: the backend's typed error, retryable for a few.
         let retryable = backend.retryable_error(&error);
+        let words = backend.error_words(&error);
+        // A refusal can carry data after its code, which says nothing to the agent.
+        let error = error.split(": ").next().unwrap_or_default().to_string();
+        let plain = refusal_text(RefusalCode::DecisionFailed, backend.file_word(), Some(action));
         row.refusal = Some(EntryRefusal {
             code: RefusalCode::DecisionFailed,
-            message: format!(
-                "Decision {place} of {total}: {} ({error}).",
-                refusal_text(RefusalCode::DecisionFailed, backend.file_word(), Some(action))
-            ),
+            message: match words {
+                Some(words) => format!("Decision {place} of {total}: {words}"),
+                None => format!("Decision {place} of {total}: {plain} ({error})."),
+            },
             error: Some(error),
             retryable,
         });

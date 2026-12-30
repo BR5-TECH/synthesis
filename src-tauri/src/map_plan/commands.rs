@@ -231,7 +231,7 @@ pub async fn request_map_plan_reprepare(
 
 /// MPR-FR-IZKL, `"hold map plan follow up (proposal id)"`.
 #[project_scope_macros::project_scoped]
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn hold_map_plan_follow_up(
     app: crate::runtime::AppHandle,
     proposal_id: String,

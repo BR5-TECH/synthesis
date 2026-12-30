@@ -209,6 +209,13 @@ where
     }
 }
 
+/// EDN-FR-PHMD: whether the checkout at `root` holds a main branch, as far as it is
+/// known with no network.
+pub(crate) fn is_known_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>, root: &Path) -> bool {
+    let session = app.try_state::<WriteGuardState>().map(|state| state.session());
+    branch_at(root).is_some_and(|b| super::is_known_main(session.as_deref(), root, &b))
+}
+
 #[cfg(test)]
 fn unavailable<R: tauri::Runtime>(
     _app: &tauri::AppHandle<R>,

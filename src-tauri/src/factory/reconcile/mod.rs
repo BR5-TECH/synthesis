@@ -80,6 +80,14 @@ pub fn update<T>(
     Ok(out)
 }
 
+/// PCP-FR-01: the store that holds the proposals of the open project.
+pub(in crate::factory) fn proposal_store<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Option<crate::fs::RootFs> {
+    use crate::project::OpenProject as _;
+    app.open_project_state()?.require_store().ok()
+}
+
 /// RCN-FR-MYZI: whether a finding is open. An `hld_hunk` finding is open
 /// while its proposal waits for a decision on a hunk.
 fn is_open<R: Runtime>(app: &AppHandle<R>, finding: &StoredFinding) -> bool {
@@ -90,8 +98,8 @@ fn is_open<R: Runtime>(app: &AppHandle<R>, finding: &StoredFinding) -> bool {
         return true;
     }
     let Some(proposal) = &finding.proposal_ref else { return false };
-    let Ok(root) = crate::factory::settings::project_root(app) else { return false };
-    crate::prompt_proposals::read_proposal(&root, &proposal.proposal_id)
+    let Some(store) = proposal_store(app) else { return false };
+    crate::prompt_proposals::read_proposal(&store, &proposal.proposal_id)
         .is_ok_and(|p| p.state == crate::prompt_proposals::PromptProposalState::Pending)
 }
 

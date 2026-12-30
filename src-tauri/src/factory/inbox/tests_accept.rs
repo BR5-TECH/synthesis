@@ -162,7 +162,7 @@ fn a_recommendation_that_changed_is_refused() {
     let app = h.handle();
     app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
     let hunk = propose_hld_change(&h);
-    let mut record = crate::prompt_proposals::read_proposal(&h.root(), &hunk).unwrap();
+    let mut record = crate::prompt_proposals::read_proposal(&h.machine_store(), &hunk).unwrap();
     let before = crate::prompt_proposals::pending_basis(&record);
     record.ledger[0].revision += 1;
     assert_ne!(crate::prompt_proposals::pending_basis(&record), before);

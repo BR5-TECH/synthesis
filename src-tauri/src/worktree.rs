@@ -317,6 +317,12 @@ fn root_offset(repo: &Repository, active_root: &Path) -> PathBuf {
         .unwrap_or_default()
 }
 
+/// Where the content root at `root` sits inside its own checkout. Empty at the root
+/// of a checkout, and outside a repository.
+pub fn offset_in_checkout(root: &Path) -> PathBuf {
+    open_repo(root).map(|repo| root_offset(&repo, root)).unwrap_or_default()
+}
+
 /// The content root a switch to `worktree` should land on, given where the
 /// current content root sits inside its own worktree (WTC-FR-08).
 pub fn content_root_in(worktree: &Path, offset: &Path) -> PathBuf {

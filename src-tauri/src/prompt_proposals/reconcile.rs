@@ -31,7 +31,7 @@ pub fn reconcile<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let Ok(record) = read_proposal(root, proposal_id) else {
+    let Ok(record) = read_proposal(store, proposal_id) else {
         return Ok(Reconciliation::Nothing);
     };
     let _guard = artifact_lock(&record.artifact_id);
@@ -48,22 +48,25 @@ pub(super) fn reconcile_locked<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let dir = proposals_dir(root)?;
+    let dir = proposals_dir(store)?;
     let journal_path = at(&dir, proposal_id, JOURNAL_EXT);
-    if root.file_info(&journal_path).is_err() {
+    if store.file_info(&journal_path).is_err() {
         return Ok(Reconciliation::Nothing);
     }
     // A journal that will not parse is an error rather than an absence: acting
     // as though no operation stood would let a second acceptance run over an
     // artifact whose first one may have written half of itself.
     let journal =
-        root.read_toml::<Journal>(&journal_path).map_err(|_| ERR_WRITE_FAILED.to_string())?;
-    let record = read_proposal(root, proposal_id)?;
+        store.read_toml::<Journal>(&journal_path).map_err(|_| ERR_WRITE_FAILED.to_string())?;
+    let record = read_proposal(store, proposal_id)?;
 
-    // What to do is read from the artifact's own bytes.
-    let current = fs::resolve_under(root.path(), &journal.artifact_id)
-        .ok()
-        .and_then(|p| root.sha256_file(p).ok());
+    // What to do is read from the artifact's own bytes, at the place of the
+    // operation (EDN-FR-TMEN). A place that is gone matches neither checksum.
+    let target = target_of_landed(app, root, journal.landed_at.as_ref());
+    let current = target.as_ref().and_then(|t| t.root()).and_then(|root| {
+        let path = fs::resolve_under(root.path(), &journal.artifact_id).ok()?;
+        root.sha256_file(path).ok()
+    });
 
     if current.as_deref() == Some(journal.candidate_sha256.as_str()) {
         // The commit point was passed.
@@ -83,21 +86,27 @@ where
             for row in settled.ledger.iter_mut().filter(|row| moves(row)) {
                 row.state = journal.settled_state();
                 row.decided_at = (!journal.undo).then(|| now.clone());
+                row.landed_at = journal.landed_at.clone().filter(|_| !journal.undo);
             }
             ledger::resettle(&mut settled);
             settled.comment_owed = journal.resolves;
-            root.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &settled)
+            store
+                .write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &settled)
                 .map_err(|_| ERR_WRITE_FAILED.to_string())?;
         }
         // PCP-FR-IYQE: as after the commit point of the operation itself.
-        settle_undo(app, root, &dir, &journal);
+        settle_undo(app, store, &dir, &journal);
+        // EDN-FR-ZWZC: a commit that is made already changes nothing.
+        if let Some(target) = &target {
+            edit_destination::after_write(app, target, &journal.artifact_id, journal.undo);
+        }
         let comment_id;
         if settled.comment_owed {
             let (thread_artifact, discussion) = locate_thread(root, store, &journal.thread_id)
                 .map_err(|_| ERR_WRITE_FAILED.to_string())?;
             match append_decision(app, store, &journal, &thread_artifact, discussion) {
                 Ok(()) => {
-                    settled = clear_owed(root, &dir, proposal_id)?;
+                    settled = clear_owed(store, &dir, proposal_id)?;
                     comment_id = Some(journal.comment_id.clone());
                 }
                 Err(reason) => {
@@ -105,7 +114,7 @@ where
                     // reconciliation finds the same debt and the same means of
                     // paying it.
                     log_recovery(app, "comment_owed", &record, &reason);
-                    announce(app, root, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
+                    announce(app, store, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
                     return Ok(Reconciliation::Settled {
                         proposal_id: proposal_id.to_string(),
                         comment_id: None,
@@ -115,9 +124,9 @@ where
         } else {
             comment_id = journal.resolves.then(|| journal.comment_id.clone());
         }
-        finish(root, &dir, proposal_id);
+        finish(store, &dir, proposal_id);
         log_recovery(app, "roll_forward", &settled, "commit point passed");
-        announce(app, root, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
+        announce(app, store, &BUFFER, &settled, PromptProposalChangeCause::Reconciled);
         return Ok(Reconciliation::Settled { proposal_id: proposal_id.to_string(), comment_id });
     }
 
@@ -141,9 +150,22 @@ where
     // The artifact write never landed — or the file has moved on and the safe
     // settlement is the same. Back to `pending`, so it is offered again rather
     // than claimed as accepted on evidence that no longer exists.
-    roll_back(root, &dir, &journal).map_err(|_| ERR_WRITE_FAILED.to_string())?;
+    roll_back(store, &dir, &journal).map_err(|_| ERR_WRITE_FAILED.to_string())?;
     log_recovery(app, "rollback", &record, "interrupted before commit");
     Ok(Reconciliation::RolledBack)
+}
+
+/// EDN-FR-TMEN: the place of an operation, or `None` where it is gone. An older
+/// operation names none, and its file is in the active worktree.
+pub(super) fn target_of_landed<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    landed: Option<&LandedAt>,
+) -> Option<Target> {
+    match landed {
+        None => Some(Target::active(root)),
+        Some(landed) => edit_destination::target_of(app, root, &landed.destination).ok(),
+    }
 }
 
 /// PCP-FR-14: reconcile every journal the folder holds, and PCP-FR-20's sweep.
@@ -157,10 +179,12 @@ pub fn on_content_root_mounted<R: tauri::Runtime>(
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let Ok(dir) = proposals_dir(root) else {
+    // PCP-FR-VVZO: before a journal is read, because an older build left it there.
+    moving::move_in(app, root, store);
+    let Ok(dir) = proposals_dir(store) else {
         return;
     };
-    let Ok(entries) = root.list_dir(&dir) else {
+    let Ok(entries) = store.list_dir(&dir) else {
         return;
     };
     for entry in entries {
@@ -172,42 +196,37 @@ pub fn on_content_root_mounted<R: tauri::Runtime>(
         }
         let _ = reconcile(app, root, store, id);
     }
-    sweep_on_content_root_mounted(app, root);
+    sweep_on_content_root_mounted(app, root, store);
 }
 
 /// PCP-FR-20's sweep alone: the record and hunks of a **decided** proposal
 /// whose artifact the project no longer holds.
 ///
-/// Separated from the reconciliation because it reads the **worktree** and
-/// nothing else. A store that could not be resolved costs a decision comment
-/// (per `RMS-repository-machine-storage.md` RMS-FR-WGQS) and must not also cost
-/// the housekeeping the worktree alone can do.
-pub fn sweep_on_content_root_mounted<R: tauri::Runtime>(
+/// The project holds a file while one of its worktrees holds it.
+fn sweep_on_content_root_mounted<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
+    store: &fs::RootFs,
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let Ok(dir) = proposals_dir(root) else {
+    let Ok(dir) = proposals_dir(store) else {
         return;
     };
-    sweep_old_undo(app, root, &dir);
+    sweep_old_undo(app, store, &dir);
+    let worktrees = edit_destination::worktree_roots(root);
+    let is_held = |id: &str| worktrees.iter().any(|w| w.file_info(w.path().join(id)).is_ok());
     // A pending proposal is never swept, whatever its target has become,
     // because it is still the author's to decline.
-    for record in read_all(root) {
+    for record in read_all(store) {
         if record.state == PromptProposalState::Pending {
             continue;
         }
-        if require_prompt_artifact(root, &record.artifact_id).is_err()
-            && fs::resolve_under(root.path(), &record.artifact_id)
-                .ok()
-                .and_then(|p| root.file_info(p).ok())
-                .is_none()
-        {
-            let _ = root.delete_under(&dir, format!("{}.{RECORD_EXT}", record.id), false);
-            let _ = root.delete_under(&dir, format!("{}.{CONTENT_EXT}", record.id), false);
-            let _ = root.delete_under(&dir, format!("{}.{HUNKS_EXT}", record.id), false);
-            let _ = root.delete_under(&dir, format!("{}.{UNDO_EXT}", record.id), false);
+        if !is_held(&record.artifact_id) {
+            let _ = store.delete_under(&dir, format!("{}.{RECORD_EXT}", record.id), false);
+            let _ = store.delete_under(&dir, format!("{}.{CONTENT_EXT}", record.id), false);
+            let _ = store.delete_under(&dir, format!("{}.{HUNKS_EXT}", record.id), false);
+            let _ = store.delete_under(&dir, format!("{}.{UNDO_EXT}", record.id), false);
             logging::log_info(
                 app,
                 &BUFFER,

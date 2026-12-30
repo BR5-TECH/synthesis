@@ -51,6 +51,7 @@ pub mod docker;
 pub mod document_export;
 pub mod document_images;
 pub mod documents;
+pub mod edit_destination;
 pub mod edit_redirect;
 pub mod embeddings;
 pub mod entity_history;
@@ -334,6 +335,8 @@ pub(crate) fn commands(
         edit_redirect::get_edit_redirect,
         edit_redirect::set_edit_redirect,
         edit_redirect::clear_edit_redirect,
+        edit_destination::get_edit_destinations,
+        edit_destination::set_prompt_change_destination,
         streams::list_removed_work_streams,
         streams::dismiss_removed_work_stream,
         streams::get_work_stream,

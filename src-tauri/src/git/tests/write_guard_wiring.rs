@@ -131,14 +131,18 @@ fn the_library_writes_and_the_accepts_run_the_check() {
         assert!(off_main_thread_sync(library, name), "{name} runs on the main thread");
     }
     let prompts = include_str!("../../prompt_proposals/commands.rs");
-    assert_checked_before(prompts, "accept_prompt_change_hunk", project, "decide_command(");
+    // EDN-FR-QCMQ: the place of an accept comes with the check of its branch.
+    let place = include_str!("../../edit_destination.rs");
+    assert!(body_of(place, "require_write").contains("require_active_branch_write"));
+    assert_checked_before(prompts, "target_for", "require_write(", "Ok(target)");
+    assert_checked_before(prompts, "decide_command", "target_for(", "decide_in_process(");
     assert!(off_main_thread(prompts, "accept_prompt_change_hunk"));
     // DCP-FR-DRYI, PCP-FR-ZIHB: the batch accepts write too.
-    assert_checked_before(prompts, "accept_prompt_change_hunks", project, "accept_batch(");
+    assert_checked_before(prompts, "accept_prompt_change_hunks", "target_for(", "accept_batch(");
     assert!(off_main_thread(prompts, "accept_prompt_change_hunks"));
     // PCP-FR-SEAY: the undo of an acceptance writes the file too.
     let undoing = include_str!("../../prompt_proposals/undoing.rs");
-    assert_checked_before(undoing, "undo_prompt_change_acceptance", project, "undo_acceptance(");
+    assert_checked_before(undoing, "undo_acceptance", "require_write_at(", "commit(");
     assert!(off_main_thread(undoing, "undo_prompt_change_acceptance"));
     // HLI-FR-FSMX: the ID of an HLD feature is a write to the HLD file too.
     let assign = include_str!("../../factory/hld/assign.rs");

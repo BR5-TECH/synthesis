@@ -583,7 +583,7 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
                 .map_err(|refusal| task_record_refusal(refusal, &Additions::of_hunks(hunks)))
             }
             Target::Artifact { thread_id } => {
-                if prompt_proposals::pending_for(&self.roots.worktree, path).is_some() {
+                if prompt_proposals::pending_for(&self.roots.store, path).is_some() {
                     let entries: Vec<UpdateEntry> =
                         hunks.iter().cloned().map(UpdateEntry::Add).collect();
                     return self
@@ -636,7 +636,7 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
                 self.update_task(task_id, thread_id, args, &entries)
             }
             Target::Artifact { thread_id } => {
-                if prompt_proposals::pending_for(&self.roots.worktree, path).is_none() {
+                if prompt_proposals::pending_for(&self.roots.store, path).is_none() {
                     return Err(ToolRefusal::InvalidArguments(NO_OPEN_PROPOSAL));
                 }
                 self.update_artifact(path, thread_id, args, &entries)

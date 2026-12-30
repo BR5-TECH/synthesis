@@ -1,7 +1,7 @@
 ---
 title: From the design to a roadmap
 description: Write a high-level design with Gerald, turn its features into milestones, and see what the plan does not cover yet.
-specs: [HLE, HLI, RMP, RCT, RCN]
+specs: [PCR, HLE, HLI, RMP, RCT, RCN, EDN]
 ---
 
 import { Steps } from "@astrojs/starlight/components";
@@ -26,6 +26,26 @@ The high-level design (HLD) is one or more Markdown files in your repository. It
 </Steps>
 
 You can also write the file yourself. Where the settings name no file, Synthesis uses `docs/HLD.md`.
+
+### Select where an edit goes
+
+An edit of the design often belongs to a task: when the pull request of the task merges, the edit merges with it. So an edit that you accept can go to the branch of a task, while you stay on your own branch.
+
+A line on the card and below the text says where the edit goes, for example **Goes to the branch of Refund API**. Synthesis selects your active branch. On the main branch, it selects the branch of the task that the edit belongs to, if there is exactly one, or else the stream that you selected for your own edits. If the line says **Choose where it goes**, Synthesis asks you when you select **Accept**.
+
+To select another place, select **Change…**:
+
+| Place | What happens when you accept |
+| --- | --- |
+| **Branch of a task** | Synthesis commits the edit on that branch. If an agent works on the task, it is told to keep your text. If the pull request is open and no agent works on the task, Synthesis also pushes the commit |
+| **With a task, when it starts** | The task has no branch yet. The edit goes into the branch when the task starts, before the agent begins |
+| **Stream** or **New stream** | Synthesis commits the edit on the branch of that stream |
+| **Another worktree** | The file changes in that folder. You commit it there |
+| The active branch | The file changes in the folder that you have open. You commit it. A main branch asks for a confirmation |
+
+The file that you have open does not change when the edit goes to another place. A line then says where the edit is. Select **Open** to read it on the branch of a task or a stream, or **Undo** to take it back.
+
+This applies to each document of the project that an agent changes, and the open edits show in each worktree of the project.
 
 ### Give each feature an ID
 
@@ -114,6 +134,6 @@ After each merge of a Factory pull request, Gerald compares the work with the de
 | `off-HLD` | Work was built that no feature of the design describes | **Add to HLD…** or **Keep off-HLD** |
 | `stale` | The design changed after the work was planned | **Open** the task, or **Dismiss** |
 
-A finding stops no run and no merge. If a comparison failed, **Reconcile now** starts it again.
+An `HLD edit` has the same line that says [where it goes](#select-where-an-edit-goes). A finding stops no run and no merge. If a comparison failed, **Reconcile now** starts it again.
 
 To compare the design with the specifications and the source code themselves, start a [drift check](/synthesis/plan/drift-check/).

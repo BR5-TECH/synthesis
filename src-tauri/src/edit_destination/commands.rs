@@ -1,5 +1,5 @@
 //! The Tauri commands of the destination (EDN-FR-VAFA, EDN-FR-GTGG,
-//! EDN-FR-QSCR).
+//! EDN-FR-QSCR). Their records hold no path and no text (EDN-FR-NQIS).
 
 use serde::Deserialize;
 use tauri::{AppHandle, Runtime};

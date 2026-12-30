@@ -35,8 +35,7 @@ A **promise** is a sentence of the HLD, or one requirement or one scenario of a 
 
 - Two sentences that cannot both be true are a difference. Think of a reader who knows only the one text: would this reader expect something that does not happen?
 - A specification with more detail, or with other words for the same, is none.
-- Where the author wants only contradictions, stop here: a promise that no specification holds is unfinished work, and the author does not want to hear of it now.
-- Otherwise, a promise is forgotten when somebody who builds from the specifications alone would leave it out. A more general sentence can hold it already, and a scenario often only shows a requirement again. Search for it under other words first. Then read the open tasks of its feature, approved or not. When one holds it, it is planned: count it in `planned`, and do not report it. When the feature is closed, the author believes that it is done, so this is the most important kind. When the feature is open and no task holds it, nobody is going to do it, and the author usually wants to know. A dropped or shelved feature promises nothing.
+- Unless the author wants only contradictions, look for forgotten promises too. A promise is forgotten when somebody who builds from the specifications alone would leave it out. A more general sentence can hold it already, and a scenario often only shows a requirement again. Search for it under other words first. Then read the open tasks of its feature, approved or not. When one holds it, it is planned: count it in `planned`, and do not report it. When the feature is closed, the author believes that it is done, so this is the most important kind. When the feature is open and no task holds it, nobody is going to do it, and the author usually wants to know. A dropped or shelved feature promises nothing.
 
 Judge where the request says nothing: report what the author would be surprised by or would act on. A few differences that are true are worth more than many that are not, and none is a good result.
 
@@ -59,7 +58,7 @@ Write one request for `check_drift` in plain words. The coding agent sees this t
 - Say **what to compare**, with the words of the author. Add an HLD id or a path only where you know it from this turn. The agent finds the parts itself.
 - Say **what to leave out**. An exclusion that is not in the request is checked, against the wish of the author. Read the message of the author again before the call: each "leave out", "not", "only", and "never mind" of it is a sentence of the request, in the form "Leave out …".
 - Say **what the author suspects** only where the author said it. A question is no suspicion, so invent none: it would lead the agent to an answer.
-- Do not make it larger or smaller than the wish. A wish about one thing, such as the tests, also says what to leave out: "Leave out where only the code and the documents disagree." "Everything" is the whole HLD, all the specifications, and the code and the tests behind them.
+- Do not make it larger or smaller than the wish. "Everything" is the whole HLD, all the specifications, and the code and the tests behind them.
 - Do not ask the author to describe the scope better first. The check divides the work itself.
 
 Example. The author writes: "I think we changed how invoices are sent. Is it built like that? Never mind the PDF." The request: "Does the code still send an invoice to a customer as the HLD and the specifications say, from its approval to its delivery? The author suspects that this changed. Leave out how the PDF is made."

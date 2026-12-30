@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use tauri::{AppHandle, Runtime};
 
 use super::answers::{AgentDifference, Findings};
-use super::history::{commit_facts, proof_of};
+use super::history::{changes_quoted_hld, commit_facts, proof_of};
 use super::model::{Decision, Difference, EndReason, Kind, Part, SpecificationCheck, StoredCheck};
 use super::progress::{Next, PartOutcome};
 use super::sources::Sources;
@@ -97,13 +97,16 @@ fn proved(
     if difference.kind != Kind::OldText {
         return difference;
     }
-    difference.decision =
-        proof_of(sources, &difference.sides, named.as_deref()).and_then(|commit| {
-            let (subject, at) = commit_facts(sources, commit)?;
-            let commit = commit.to_string();
-            let name = task_of_commit(&runs(), &commit, &subject).unwrap_or(subject);
-            Some(Decision { name, commit, at })
-        });
+    // Without such an edit, the text that is behind is no text of the HLD.
+    let proof = changes_quoted_hld(sources, &difference.sides, &difference.answers.built.edits)
+        .then(|| proof_of(sources, &difference.sides, named.as_deref()))
+        .flatten();
+    difference.decision = proof.and_then(|commit| {
+        let (subject, at) = commit_facts(sources, commit)?;
+        let commit = commit.to_string();
+        let name = task_of_commit(&runs(), &commit, &subject).unwrap_or(subject);
+        Some(Decision { name, commit, at })
+    });
     if difference.decision.is_none() {
         difference.kind = Kind::YourCall;
     }

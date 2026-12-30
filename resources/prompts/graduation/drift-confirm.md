@@ -37,10 +37,11 @@ Open the files yourself, and read more than the quote.
 - Does each quote mean what the difference says, with the text around it?
 - Does another place of the same document say it correctly?
 - Does the code do it in another place than the one quoted?
-- Is it only a detail that one level leaves out, or other words for the same behavior? Then it is no difference.
+- Is it only a detail that one level leaves out, or other words for the same behavior? Then it is no difference. Think of a reader who knows only the one text. A reader who would **expect something that does not happen** has found a difference, and a reader who would only **know less** has not. A general sentence that is false for a case that exists is a difference, also where a specification states the exception and its reason. Do not save the sentence with a meaning that its reader would not find in it.
+- Is it only a name inside the code that no user and no other system can notice? Then it is no difference.
 - Does an item of `open_plan_items` hold the work? Then it is no difference.
 - Is it a known difference? Then answer it with `same_as` and the id of the known one.
-- For `old_text`: is there a commit that is newer than the text of the HLD, and does it show a decision and not only a repair? If not, the kind is `your_call`.
+- For `old_text`: is there a commit that is newer than the text of the HLD, and does it show a decision and not only a repair? Does the answer `built` change the quoted text of the HLD? If not, the kind is `your_call`.
 - For `missing_work`: search again for the behavior, under other names.
 - Do both answers say what really follows, and do the edits of the HLD keep its other promises true?
 

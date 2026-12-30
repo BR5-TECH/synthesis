@@ -9,8 +9,8 @@ use git2::{Oid, Repository};
 use serde_json::{json, Value};
 
 use super::answers::{check_findings, read_findings, read_scope, Checked, Known};
-use super::history::proof_of;
-use super::model::{Level, Side};
+use super::history::{changes_quoted_hld, proof_of};
+use super::model::{HldEdit, Level, Side};
 use super::sources::Sources;
 
 const HLD: &str = "docs/HLD.md";
@@ -432,6 +432,34 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
         checked(vec![with("id", "2"), with("id", "2"), with("id", "3"), good()], Some(&tested));
     assert_eq!((confirmed.good.len(), confirmed.wrong), (1, 3));
     assert_eq!(confirmed.good[0].id.as_deref(), Some("2"));
+}
+
+// DRF-FR-KUOZ: only an edit of a quoted HLD text shows that this text is the old one.
+#[test]
+fn an_old_text_is_a_quoted_text_of_the_hld_that_the_answer_changes() {
+    let (_project, sources) = small_project();
+    let hld = || side(Level::Hld, HLD, OLD_TEXT);
+    let edit = |old: &str, new: &str| HldEdit {
+        path: HLD.into(),
+        heading: None,
+        old: old.into(),
+        new: new.into(),
+    };
+    let more = format!("{OLD_TEXT} It says why.");
+    for (name, sides, edits, expected) in [
+        ("the quoted text", vec![hld()], vec![edit(OLD_TEXT, NEW_TEXT)], true),
+        ("a part of it", vec![hld()], vec![edit("merges", "keeps")], true),
+        ("no edit: a specification is behind", vec![hld()], Vec::new(), false),
+        ("a text after it", vec![hld()], vec![edit(OLD_TEXT, &more)], false),
+        (
+            "no HLD side",
+            vec![side(Level::Specification, SPEC, NEW_TEXT)],
+            vec![edit(OLD_TEXT, NEW_TEXT)],
+            false,
+        ),
+    ] {
+        assert_eq!(changes_quoted_hld(&sources, &sides, &edits), expected, "{name}");
+    }
 }
 
 // DRF-FR-TYFD: a project below the root of its repository. The agent stands at

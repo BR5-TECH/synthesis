@@ -9,9 +9,9 @@
 
 use git2::{Oid, Repository};
 
-use super::model::{Level, Side};
+use super::model::{HldEdit, Level, Side};
 use super::sources::{blob_text, Sources};
-use super::text::Normalized;
+use super::text::{apply_edit, Normalized};
 
 /// How many commits one walk reads at most. A longer history proves nothing.
 const MAX_WALK: usize = 200_000;
@@ -130,6 +130,19 @@ pub fn proof_of(sources: &Sources, sides: &[Side], named: Option<&str>) -> Optio
         })
     };
     proofs.iter().find(is_named).or(proofs.first()).copied()
+}
+
+/// DRF-FR-KUOZ: whether `edits` change a quoted HLD text: the file with them no longer
+/// holds the quote.
+pub fn changes_quoted_hld(sources: &Sources, sides: &[Side], edits: &[HldEdit]) -> bool {
+    let after = |path: &str| {
+        let of_file = edits.iter().filter(|edit| edit.path == path);
+        of_file.fold(sources.text(path).unwrap_or_default(), |text, edit| {
+            apply_edit(&text, edit).unwrap_or(text)
+        })
+    };
+    let hld = sides.iter().filter(|side| side.level == Level::Hld);
+    hld.filter_map(Side::quoted).any(|(path, quote)| !Normalized::of(&after(path)).holds(quote))
 }
 
 /// The subject and the instant of a commit.

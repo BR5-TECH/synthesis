@@ -39,10 +39,13 @@ Read the text of each feature of the part, each specification of the part, and t
 
 **This is a difference:** two of the three say things about the behavior of the system that cannot both be true. A promise of the HLD that nothing does is one too.
 
+To tell a difference from a detail, think of a reader who knows only the one text. A reader who would then **expect something that does not happen** has found a difference. A reader who would only **know less** has not. So a general sentence that is false for a case that exists is a difference, also where a specification states the exception and its reason.
+
 **This is no difference:**
 
 - A detail that one level gives and another one leaves out. The HLD is short on purpose.
 - Other words for the same behavior.
+- A name inside the code that nobody outside it can notice, such as a field, a function, or an error code. It counts only where a user, or another system, gets another result.
 - Work that an item of `open_plan_items` holds.
 - A text that says itself that it is a plan, a stub, or a later version.
 - Something that you suspect and cannot show with a quote.
@@ -58,10 +61,10 @@ Few differences that are true are worth more than many that are not. An empty li
 - `feature_ids` — the features that it is about.
 - `sides` — 2 to 6 entries: what each level says. Each entry has a `level` (`hld`, `specification`, or `code`), a `path`, a `line`, a `ref` (the id of the feature or the requirement, where it has one), and a `quote`. Give a side for each level that speaks. A level that says nothing about the subject is a side with its `level` alone.
 - `kind` — what the difference needs from the author:
-  - `old_text`: the author decided something newer than the text of the HLD, and the specification or the code follows that decision. Name the commit in `decision_commit`. Use `git log` and `git blame` to find it. The application checks in the history that the commit is newer than the quoted text of the HLD.
+  - `old_text`: the author decided something newer than the text of the HLD, and the specification or the code follows that decision. The answer `built` then changes the quoted text of the HLD. Name the commit in `decision_commit`. Use `git log` and `git blame` to find it. The application checks in the history that the commit is newer than the quoted text of the HLD.
   - `missing_work`: the HLD promises something that is not built.
-  - `your_call`: no decision explains the difference.
-- `answers` — always both: `design` means that the HLD is right, and `built` means that what is built is right. Each one has:
+  - `your_call`: no decision explains the difference, or only a specification and the code do not agree.
+- `answers` — always both: `design` means that the HLD is right, and `built` means that what is built is right. Where the HLD says nothing, `design` means that the specification is right, and the correction of a specification is `work`. Each one has:
   - `label` — a few words, as an answer to the question. "No, only I start runs"
   - `consequence` — one or two sentences that say what follows for the author.
   - `edits` — the edits of HLD files that follow. Usually they belong to `built`.
@@ -114,7 +117,7 @@ Return a single JSON object as your `result`, holding exactly these fields:
 
 - `differences` — the one that can do the most harm comes first, and at most `input.drift.differences_left`.
 - `read_paths` — each file that you read for this part, the specifications above all. A specification that you do not name counts as not checked.
-- `not_checked` — what belongs to this part and what you could not check, each with a reason. Empty where you checked all of it.
+- `not_checked` — what belongs to this part and what you could not check, each with a reason. Empty where you checked all of it. The rest of the request belongs to other turns, so it is not in this list.
 - `more` — `true` where the part has more differences than you gave.
 - Each path is relative to the folder you stand in.
 

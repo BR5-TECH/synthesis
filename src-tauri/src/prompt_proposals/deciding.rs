@@ -209,7 +209,7 @@ where
 /// EDN-FR-KLLN: where the accepted hunks of a proposal are, where the last one is
 /// not in the active worktree at `root`.
 fn place_of(record: &PromptChangeProposal, root: &fs::RootFs) -> Option<String> {
-    let landed = record.ledger.iter().filter_map(|row| row.landed_at.as_ref()).last()?;
+    let landed = record.ledger.iter().filter_map(|row| row.landed_at.as_ref()).next_back()?;
     let active = Target::active(root).landed;
     (landed.destination != active.destination).then(|| landed.sentence())
 }

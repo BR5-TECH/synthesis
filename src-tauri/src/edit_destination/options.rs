@@ -156,7 +156,7 @@ pub(super) fn touched_features(current: &str, hunks: &[&ProposalHunk]) -> BTreeS
             let start = current.get(..hunk.anchor.hint_start).unwrap_or(current);
             let line = start.matches('\n').count() + 1;
             let inside = features.iter().filter(|f| f.line <= line && line < f.end_line);
-            ids.extend(inside.map(|f| f.id.clone()).last());
+            ids.extend(inside.map(|f| f.id.clone()).next_back());
         }
         ids.extend(stated);
     }

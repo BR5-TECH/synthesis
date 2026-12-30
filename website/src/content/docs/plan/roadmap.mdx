@@ -42,6 +42,37 @@ Open **Settings**, **Runs**, **Factory**, and select **Add HLD file…** at **HL
 
 For a product with several parts, add each part at **Components** with its name and folder. **Show component** in **Project controls** on the Dashboard then shows the work of one part.
 
+## Use a design that you have
+
+A project can have a document that describes the product, and issues on GitHub, before you use the Factory. The **HLD outline** then lists no feature, because the document has no features with an ID.
+
+<Steps>
+
+1. Add the document at **HLD files**, as [Use more than one file](#use-more-than-one-file) says.
+
+2. On the **Dashboard**, tell Gerald to use the document as the design. You can also ask him why the outline is empty.
+
+3. Select how much Gerald can change. He asks this for each document.
+
+4. Select **Accept** or **Reject** on each edit. The outline then lists the accepted features.
+
+5. When Gerald offers to check your issues, answer yes. Give him the numbers of the issues that are not in the plan.
+
+6. Decide each link that he proposes between an issue and a feature. An issue that is not in the plan goes into the plan itself, so there is no second issue.
+
+</Steps>
+
+| Your answer in step 3 | What Gerald changes |
+| --- | --- |
+| Structure and IDs only | He adds headings, titles, list marks, and IDs. Your sentences stay. He names each part that cannot be a feature without new text |
+| Rewrite into the full HLD form | He writes the text again, as features with their value |
+
+An ID that the document has does not change. A new ID stands in an HTML comment that readers do not see.
+
+For an issue with the Type of a task, Gerald asks if it goes into the plan with no text for an agent.
+
+The links need a [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan). At the end, Gerald names the features with no issue and the issues with no feature. A feature with no issue can be built already. Before you plan it, ask on the Dashboard for a [drift check](/synthesis/plan/drift-check/) of the code.
+
 ## See what is planned
 
 Select **HLD** on the project line, then **Open in a tab**. The **HLD outline** beside the text lists each feature.

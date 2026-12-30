@@ -23,7 +23,8 @@ pub(super) mod exchange;
 mod start_check;
 pub(super) mod stop;
 
-pub(super) use answer::{read_answer, retryable_failure, AUTH_REQUIRED_FAILURE};
+pub(super) use super::protocol::read_answer;
+pub(super) use answer::{retryable_failure, AUTH_REQUIRED_FAILURE};
 pub(super) use start_check::check_start;
 pub use start_check::{
     ERR_BACKEND_NOT_VERIFIED, ERR_EXCHANGE_NO_REMOTE, ERR_EXCHANGE_NO_TOKEN, ERR_IMAGE_EMPTY,

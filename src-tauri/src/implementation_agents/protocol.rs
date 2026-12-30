@@ -25,11 +25,13 @@ use serde_json::{Map, Value};
 mod drift;
 mod envelope;
 mod envelope_schema;
+mod prose;
 pub mod strict;
 pub use drift::{DRIFT_FINDINGS_SCHEMA, DRIFT_SCOPE_SCHEMA};
 use drift::{DRIFT_FINDINGS_SCHEMA_VALUE, DRIFT_SCOPE_SCHEMA_VALUE};
 pub use envelope::*;
 pub use envelope_schema::ENVELOPE_SCHEMA;
+pub use prose::read_answer;
 
 /// The one protocol version this build speaks.
 pub const PROTOCOL_VERSION: u32 = 1;

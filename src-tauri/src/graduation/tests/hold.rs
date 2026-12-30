@@ -255,17 +255,19 @@ fn a_discard_removes_the_runs_behind_a_direct_run_on_an_ordinary_worktree() {
     assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);
 }
 
-// GRD-FR-QCZF, GRD-FR-DWAQ: the discard of a drift run removes no other check, and the
-// next check then starts.
+// GRD-FR-KKKN, GRD-FR-BNTC, GRD-FR-DWAQ, GRD-FR-QCZF: a drift run at rest holds no queue
+// and no slot, so with one slot a run of the author and the next check start. Its discard
+// removes no other check.
 #[test]
-fn the_discard_of_a_drift_run_keeps_the_checks_behind_it() {
+fn a_drift_run_at_rest_holds_nothing_and_its_discard_removes_nothing() {
+    use GraduationRunState::{AwaitingAuthor, Blocked, Interrupted};
     let fx = quiet_fixture();
+    set_limit(&fx, GraduationConcurrency::limited(1));
     let [held, behind] = ["dc1", "dc2"].map(|check| {
         let mut run = crate::graduation::new_drift_run(&fx.app, check, "Is it true?").unwrap();
         crate::graduation::enqueue_drift_run(&fx.app, &mut run).unwrap();
         run
     });
-    rest(&fx, &held, GraduationRunState::Interrupted);
     let started = || {
         let mut started = Vec::new();
         crate::graduation::scheduler::dispatch_drift_with(&fx.app, |run_id, _| {
@@ -274,12 +276,18 @@ fn the_discard_of_a_drift_run_keeps_the_checks_behind_it() {
         });
         started
     };
-    assert!(started().is_empty(), "the run at rest holds the queue");
+    for state in [Interrupted, Blocked, AwaitingAuthor] {
+        let resting = rest(&fx, &held, state);
+        assert!(!resting.holds_queue() && !resting.holds_slot(), "{}", state.as_str());
+        assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);
+        assert_eq!(started(), [behind.id.clone()], "{}: the next check", state.as_str());
+    }
+    let own = fx.enqueue_for(&fx.stream("editor"), "own", "d1");
+    assert_eq!(offers(&fx), [own.id], "the run of the author");
     let (app, id) = (fx.app.clone(), held.id.clone());
     crate::graduation::discard_graduation_run(app, id, None, Default::default())
         .expect("discarded");
     assert_eq!(fx.reload(&behind.id).state, GraduationRunState::Queued);
-    assert_eq!(started(), [behind.id]);
 }
 
 // GRD-FR-QCZF: the discard of a run that never held its queue removes nothing

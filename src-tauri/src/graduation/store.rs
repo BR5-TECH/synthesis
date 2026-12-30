@@ -75,7 +75,7 @@ pub struct QueueIndexEntry {
     /// GRD-FR-VVZH: a drift run.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub drift: bool,
-    /// AWK-FR-FTYA, AWK-FR-YBNV, GRD-FR-GVUS: the run holds no slot in a state
+    /// AWK-FR-FTYA, AWK-FR-YBNV, GRD-FR-DWAQ: the run holds no slot in a state
     /// that holds one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slot_free: bool,
@@ -111,7 +111,9 @@ impl QueueIndexEntry {
     /// GRD-FR-BNTC: whether this run holds its queue (see
     /// `GraduationRun::holds_queue`).
     pub fn holds_queue(&self) -> bool {
-        holds_queue_in(self.state, self.dispatched, self.failure_frees())
+        // GRD-FR-DWAQ: a drift run at rest holds nothing.
+        (!self.drift || self.state.is_agent_work())
+            && holds_queue_in(self.state, self.dispatched, self.failure_frees())
     }
 
     /// GRD-FR-KKKN: whether this run holds a project slot.

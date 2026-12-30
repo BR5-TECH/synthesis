@@ -276,7 +276,8 @@ pub fn interrupt<R: tauri::Runtime>(
     detail: impl Into<String>,
 ) -> Result<(), String> {
     // GRD-FR-BNTC: `interrupted` holds the queue and the project slot, whatever
-    // stopped the run, so no interruption gives either back.
+    // stopped the run, so no interruption gives either back. GRD-FR-DWAQ: a drift run
+    // gives both back.
     run.interruption = Some(GraduationInterruption {
         reason,
         at: crate::notes::now_rfc3339(),

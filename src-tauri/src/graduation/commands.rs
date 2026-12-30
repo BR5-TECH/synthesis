@@ -103,12 +103,14 @@ pub fn list_graduation_queue<R: tauri::Runtime>(
     // REX-FR-AUTO: after the sweep, so a run a crash stopped is included.
     if let Some(swept) = queue::project_queue(&app) {
         super::remote_run::resume_unread(&app, &swept);
+        continue_stopped_drift_runs(&app, &swept);
         // EXP-FR-BACK: and a run that waited for its executor.
         executors::offer_waiting(&app, &swept);
     }
     // A sweep that moved a run changed the answer, so it is read again only
     // where something actually moved.
-    if queue.runs.iter().any(|run| run.state.is_agent_work()) {
+    let moved = |run: &GraduationRun| run.state.is_agent_work() || drift_goes_on_by_itself(run);
+    if queue.runs.iter().any(moved) {
         return queue::project_queue(&app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string());
     }
     Ok(queue)

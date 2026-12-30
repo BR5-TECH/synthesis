@@ -591,6 +591,81 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
     assert_eq!(fx.start_drift(None, Some(&next)), Err("nothing_left".into()));
 }
 
+// GRD-FR-DWAQ, GRD-FR-KKKN, GRD-FR-VVZH, DRF-FR-SZKJ: a restart of the application in each step
+// sends the run back to the queue, and it goes on with its first part that is not
+// finished. A pause waits for Continue. In both cases, with one slot, the run of the author
+// comes first and the second check is not blocked.
+#[test]
+fn a_restart_or_a_pause_of_a_check_blocks_no_other_run() {
+    use GraduationInterruptionReason::{ApplicationShutdown, AuthorPause};
+    let steps = || {
+        let [compare, confirm] = finds("It opens a pull request.");
+        vec![scope(&["1", "2"]), compare, confirm, clean()]
+    };
+    let rows = [
+        ("the scope", 0, ApplicationShutdown, "drift_scope"),
+        ("a compare turn", 1, ApplicationShutdown, "drift_compare"),
+        ("a confirm turn", 2, ApplicationShutdown, "drift_compare"),
+        ("a crash in the second part", 3, ApplicationShutdown, "drift_compare"),
+        ("a pause", 1, AuthorPause, "drift_compare"),
+    ];
+    for (name, at, reason, goes_on_with) in rows {
+        let fx = project();
+        set_limit(&fx, GraduationConcurrency::limited(1));
+        let first = fx.start_drift(Some("Q"), None).expect("started");
+        let second = fx.start_drift(Some("R"), None).expect("started");
+        let run_id = fx.drift_run(&first).id;
+        let (app, id) = (fx.app.clone(), run_id.clone());
+        let mut turns = steps();
+        turns.truncate(at + 1);
+        let last = turns.pop().unwrap().doing(move || {
+            app.state::<GraduationState>().cancel_run(&id, reason);
+        });
+        turns.push(last);
+        let (stopped, _) = fx.drive_drift(&first, turns);
+        assert_eq!(stopped.state, GraduationRunState::Interrupted, "{name}");
+        assert!(!stopped.holds_slot() && !stopped.holds_queue(), "{name}");
+
+        // A crash leaves the record as it worked.
+        if at == 3 {
+            let mut crashed = fx.continue_run(&stopped);
+            (crashed.state, crashed.interruption) = (GraduationRunState::Working, None);
+            crate::graduation::save_run(&fx.app, &mut crashed).expect("saved");
+        }
+        // The next process reads the queue for the first time.
+        driver::drift_checkout::forget_for_test(&run_id);
+        let queue = crate::graduation::project_queue(&fx.app).expect("the queue");
+        crate::graduation::sweep_abandoned_runs(&fx.app, &queue);
+        let queue = crate::graduation::project_queue(&fx.app).expect("the queue");
+        crate::graduation::continue_stopped_drift_runs(&fx.app, &queue);
+        let paused = reason == AuthorPause;
+        let state = fx.reload(&run_id).state;
+        let expected =
+            if paused { GraduationRunState::Interrupted } else { GraduationRunState::Queued };
+        assert_eq!(state, expected, "{name}");
+
+        let own = fx.enqueue(&fx.stream("work"), "The work of the author");
+        assert_eq!(pass(&fx), [own.id.clone()], "{name}");
+        super::scheduler::finish(&fx, &own);
+        let mut offered = Vec::new();
+        crate::graduation::scheduler::dispatch_drift_with(&fx.app, |id, _| {
+            offered.push(id.to_string());
+            false
+        });
+        let next = if paused { fx.drift_run(&second).id } else { run_id.clone() };
+        assert_eq!(offered, [next], "{name}");
+
+        if paused {
+            fx.continue_run(&fx.reload(&run_id));
+        }
+        let (done, dispatch) = fx
+            .drive_drift(&first, steps().split_off(usize::from(at > 0) + 2 * usize::from(at > 2)));
+        assert_eq!(done.state, GraduationRunState::Completed, "{name}");
+        assert_eq!(parts_seen(&dispatch)[0], goes_on_with, "{name}");
+        assert_eq!(fx.drift_check(&first).differences.len(), 1, "{name}");
+    }
+}
+
 // GRD-FR-LFVP, GRD-FR-GVUS: a drift run gets a slot only when no other run waits
 // for it. After a part it gives the slot back to a run that came later, keeps its
 // place and its checkout, and goes on when the slot is free.
@@ -636,14 +711,14 @@ fn a_drift_run_yields_its_slot_between_two_parts() {
     });
     let (waiting, first) = fx.drive_drift(&id, vec![scope(&["1", "2"]), arrives]);
     assert_eq!(waiting.state, GraduationRunState::Queued);
-    assert!(waiting.holds_queue() && !waiting.holds_slot(), "the place, and no slot");
+    assert!(!waiting.holds_queue() && !waiting.holds_slot(), "its place in the order alone");
     let index = read_queue_index(
         &store_fs(&fx.app).unwrap(),
         &store_base(&fx.app).unwrap(),
         &waiting.project_key,
     );
     let entry = index.runs.iter().find(|entry| entry.run_id == run.id).unwrap();
-    assert!(entry.drift && entry.holds_queue() && !entry.holds_slot(), "the index agrees");
+    assert!(entry.drift && !entry.holds_queue() && !entry.holds_slot(), "the index agrees");
     assert_eq!(fx.drift_check(&id).summary.state, CheckState::Waiting);
 
     assert!(started().is_empty(), "the other run comes first");

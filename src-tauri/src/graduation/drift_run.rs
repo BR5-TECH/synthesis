@@ -4,7 +4,8 @@
 //! A drift run does the turns of one check of `crate::factory::drift`. It has no
 //! task and no stream, it changes no file, and it makes no commit. It works in
 //! the queue `drift`, it starts only when nothing else waits for a slot, and it
-//! gives its slot back after a part while something else waits.
+//! gives its slot back after a part while something else waits. It holds its queue
+//! and its slot only while a turn of it works.
 
 use super::*;
 
@@ -64,11 +65,54 @@ impl GraduationRun {
         self.is_taskless() || self.is_merge()
     }
 
-    /// GRD-FR-GVUS: whether this is a drift run that waits for a slot. A run that
-    /// gave its slot back takes a new one, as a run that never started does.
-    pub fn is_drift_slot_free(&self) -> bool {
-        self.is_drift() && self.state == GraduationRunState::Queued
+    /// GRD-FR-GVUS, GRD-FR-DWAQ: whether this is a drift run with no turn that works.
+    /// It changes nothing, so nothing waits for it while it rests, and it takes a new
+    /// slot as a run that never started does.
+    pub fn is_drift_at_rest(&self) -> bool {
+        self.is_drift() && !self.state.is_agent_work()
     }
+}
+
+/// GRD-FR-DWAQ: a drift run that the end of the application or of the project stopped
+/// goes on by itself: the author asked for it, and it changes nothing. A run that the
+/// author paused waits for Continue.
+pub(crate) fn continue_stopped_drift_runs<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    queue: &GraduationQueue,
+) {
+    for run in queue.runs.iter().filter(|run| drift_goes_on_by_itself(run)) {
+        let continued =
+            commands::continue_graduation_run(app.clone(), run.id.clone(), Default::default());
+        let fields = log_fields! { "run_id" => run.id.clone() };
+        let domains = &[Domain::Backend];
+        match continued {
+            Ok(_) => logging::log_info(
+                app,
+                &BUFFER,
+                domains,
+                "graduation continued a drift run after a restart",
+                fields,
+            ),
+            // The author can still press Continue.
+            Err(_) => logging::log_warn(
+                app,
+                &BUFFER,
+                domains,
+                "graduation could not continue a drift run after a restart",
+                fields,
+            ),
+        }
+    }
+}
+
+/// See [`continue_stopped_drift_runs`].
+pub(super) fn drift_goes_on_by_itself(run: &GraduationRun) -> bool {
+    let closed = run
+        .interruption
+        .as_ref()
+        .is_some_and(|stop| stop.reason == GraduationInterruptionReason::ProjectChanged);
+    let interrupted = run.state == GraduationRunState::Interrupted;
+    run.is_drift() && interrupted && (closed || remote_run::stopped_by_the_application(run))
 }
 
 /// GRD-FR-VVZH: a new drift run for one check, not stored yet.
@@ -146,7 +190,7 @@ pub fn run_states<R: tauri::Runtime>(
 pub fn runs_before_drift<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str) -> usize {
     let Some(queue) = queue::project_queue(app) else { return 0 };
     let Some(at) = queue.runs.iter().position(|run| run.id == run_id) else { return 0 };
-    if !queue.runs[at].is_drift_slot_free() {
+    if queue.runs[at].state != GraduationRunState::Queued {
         return 0;
     }
     let holders = queue::slot_holders(&queue);

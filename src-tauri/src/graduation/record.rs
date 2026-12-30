@@ -834,24 +834,26 @@ impl GraduationRun {
     /// dispatched again, which is what Continue and an answer leave it as.
     ///
     /// GRD-FR-CCHK, GRD-FR-PUFC, GRD-FR-DWAQ: a `failed` PR summary run, merge
-    /// run, or drift run holds neither its queue nor a project slot.
+    /// run, or drift run holds neither its queue nor a project slot. GRD-FR-DWAQ: a
+    /// drift run at rest holds none of them.
     pub fn holds_queue(&self) -> bool {
-        holds_queue_in(self.state, self.dispatched, self.failure_frees())
+        !self.is_drift_at_rest()
+            && holds_queue_in(self.state, self.dispatched, self.failure_frees())
     }
 
     /// GRD-FR-KKKN: whether this run is holding a project slot right now.
     ///
     /// AWK-FR-FTYA, AWK-FR-YBNV: a run that waits to start an attempt, and a
-    /// run that rests on assisted work, hold none. GRD-FR-GVUS: nor does a queued
-    /// drift run.
+    /// run that rests on assisted work, hold none. GRD-FR-DWAQ: nor does a drift
+    /// run at rest.
     pub fn holds_slot(&self) -> bool {
         !self.is_slot_free() && holds_slot_in(self.state, self.dispatched, self.failure_frees())
     }
 
-    /// AWK-FR-FTYA, AWK-FR-YBNV, GRD-FR-GVUS: whether this run holds no project
+    /// AWK-FR-FTYA, AWK-FR-YBNV, GRD-FR-DWAQ: whether this run holds no project
     /// slot in a state that holds one.
     pub fn is_slot_free(&self) -> bool {
-        self.is_assist_slot_free() || self.is_drift_slot_free()
+        self.is_assist_slot_free() || self.is_drift_at_rest()
     }
 
     /// AWK-FR-FTYA, AWK-FR-YBNV: whether assisted work keeps this run without a

@@ -167,9 +167,9 @@ fn answer(description: &str) -> Value {
                 },
                 "required": ["path", "old", "new"],
             } },
-            "work": { "type": "string", "description": "The work that follows, also a change of a specification or of a plan item. An answer has `edits`, `work`, or both." },
+            "work": { "type": "string", "description": "The work that follows, also a change of a specification or of a plan item. Every answer changes something, so leave this empty only where the edits are all of it." },
         },
-        "required": ["label", "consequence"],
+        "required": ["label", "consequence", "work"],
     })
 }
 

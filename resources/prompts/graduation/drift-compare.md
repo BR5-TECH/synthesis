@@ -59,7 +59,7 @@ Few differences that are true are worth more than many that are not. An empty li
 
 ## A behavior with no test
 
-This is no difference, but the author can want to know it. The request decides. "Only what is really wrong" leaves it out, and "are the tests complete?" makes it the subject. Where the request says nothing, name a behavior where the author would act on it: a fault of it costs money, data, access, or a promise to a user, or the project tests everything beside it. In a project with hardly any test it is no news.
+This is no difference, but the author can want to know it. The request decides. "Only what is really wrong" leaves it out, and "are the tests complete?" makes it the subject. Where the request says nothing, name a behavior only where the author would give somebody the task to test it: a fault of it would cost money, data, or access, or break a promise that a user relies on. That a behavior has no test is not enough, so most parts have no such entry. In a project with hardly any test it is no news.
 
 Look for the test under other names before you say that there is none. Put all these behaviors of the part into **one** entry of the kind `missing_test`.
 

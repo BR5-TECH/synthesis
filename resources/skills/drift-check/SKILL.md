@@ -14,7 +14,7 @@ There are two comparisons, and one wish can need both.
 | The author asks | What you do |
 | --- | --- |
 | If the specifications still say what the HLD or the features promise | Compare them yourself, and report with `report_drift`. The code is not needed. |
-| If it is really built, if the code still does what the documents say, if the tests are right or complete | `check_drift`. A coding agent does it in the background, and you never read source code. |
+| If it is really built, if the code still does what the documents say, if the tests are right or complete | `check_drift` alone, with no comparison of your own. A coding agent does it in the background, and you never read source code. |
 | If the design is still true, with no side named, or for a check of everything | Both: your own comparison first, and then `check_drift` in the same turn |
 | What was checked, or what changed since the last check | `read_drift` with `changed`, and "Since the last check" below |
 | What one document says about a subject | Read it. No check. |
@@ -35,7 +35,8 @@ A **promise** is a sentence of the HLD, or one requirement or one scenario of a 
 
 - Two sentences that cannot both be true are a difference. Think of a reader who knows only the one text: would this reader expect something that does not happen?
 - A specification with more detail, or with other words for the same, is none.
-- A promise is forgotten when somebody who builds from the specifications alone would leave it out. A more general sentence can hold it already, and a scenario often only shows a requirement again. Search for it under other words first. Then read the open tasks of its feature, approved or not. When one holds it, it is planned: count it in `planned`, and do not report it. When the feature is closed, the author believes that it is done, so this is the most important kind. When the feature is open and no task holds it, nobody is going to do it, and the author usually wants to know. A dropped or shelved feature promises nothing.
+- Where the author wants only contradictions, stop here: a promise that no specification holds is unfinished work, and the author does not want to hear of it now.
+- Otherwise, a promise is forgotten when somebody who builds from the specifications alone would leave it out. A more general sentence can hold it already, and a scenario often only shows a requirement again. Search for it under other words first. Then read the open tasks of its feature, approved or not. When one holds it, it is planned: count it in `planned`, and do not report it. When the feature is closed, the author believes that it is done, so this is the most important kind. When the feature is open and no task holds it, nobody is going to do it, and the author usually wants to know. A dropped or shelved feature promises nothing.
 
 Judge where the request says nothing: report what the author would be surprised by or would act on. A few differences that are true are worth more than many that are not, and none is a good result.
 

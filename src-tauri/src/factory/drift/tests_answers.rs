@@ -516,6 +516,44 @@ fn a_missing_test_names_what_has_none() {
     assert!(design.problems[0].contains("compares no tests"), "{:?}", design.problems);
 }
 
+// GRL-FR-ZWOV, GRL-FR-CUCL: the example answers of the two prompts pass the checks of the
+// application, in a project whose files hold what they quote.
+#[test]
+fn the_examples_of_the_prompts_are_answers_that_hold() {
+    let example = |prompt: &str| -> Value {
+        let text = prompt.split("```json").nth(1).and_then(|rest| rest.split("```").next());
+        serde_json::from_str(text.expect("an example")).expect("the example is JSON")
+    };
+    let compare = include_str!("../../../../resources/prompts/graduation/drift-compare.md");
+    let confirm = include_str!("../../../../resources/prompts/graduation/drift-confirm.md");
+    for (name, answer) in [("compare", example(compare)), ("confirm", example(confirm))] {
+        let found = read_findings(&answer).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let mut texts: BTreeMap<String, String> = BTreeMap::new();
+        for difference in &found.differences {
+            let sides = difference.sides.iter().filter_map(Side::quoted);
+            let behaviors = difference.behaviors.iter();
+            let behaviors =
+                behaviors.filter_map(|b| Some((b.path.as_deref()?, b.quote.as_deref()?)));
+            for (path, quote) in sides.chain(behaviors) {
+                let text = texts.entry(path.to_string()).or_default();
+                if !text.contains(quote) {
+                    text.push_str(&format!("{quote}\n\n"));
+                }
+            }
+        }
+        let project = Project::new();
+        let files: Vec<_> = texts.iter().map(|(p, t)| (p.as_str(), Some(t.as_str()))).collect();
+        project.commit(0, &files);
+        let sources = project.sources(&texts[HLD]);
+        let features = BTreeSet::from(["RUN-4".to_string()]);
+        let known = Known { area: Area::Built, sources: &sources, features: &features, plan: None };
+        let count = found.differences.len();
+        let tested = (name == "confirm").then(|| BTreeSet::from(["1".to_string()]));
+        let held = check_findings(found.differences, &known, &BTreeSet::new(), tested.as_ref());
+        assert_eq!((held.good.len(), held.problems), (count, vec![]), "{name}");
+    }
+}
+
 // DRF-FR-TESQ: the application proves the terms of a small difference. The mark of the
 // agent alone gives none.
 #[test]

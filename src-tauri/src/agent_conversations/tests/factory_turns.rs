@@ -10,7 +10,7 @@ fn factory(surface: FactorySurface) -> DiscussionTarget {
     DiscussionTarget::Factory { surface, subject: None }
 }
 
-fn thread_on(h: &Harness, surface: FactorySurface, body: &str) -> Discussion {
+pub(super) fn thread_on(h: &Harness, surface: FactorySurface, body: &str) -> Discussion {
     crate::comments::open_discussion_unchecked(
         &h.root(),
         &factory(surface),
@@ -95,7 +95,7 @@ fn a_reconcile_turn_works_under_the_reconcile_prompt() {
 }
 
 /// The routing reads the open project, as the commands do.
-fn open_project(h: &Harness) {
+pub(super) fn open_project(h: &Harness) {
     let root = h.root().path().to_path_buf();
     let access = h.app.state::<crate::fs::FsAccessState>().get().expect("access");
     let project = h.app.state::<ProjectState>();

@@ -66,7 +66,7 @@ import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./moc
 import { conversationHits, conversationInvoke, recordDecision } from "./mock-conversation";
 import { acceptedRows } from "./mock-factory-go";
 import { goChangeInvoke, planProposalInvoke } from "./mock-plan-proposal";
-import { DRIFT_RUN, driftInvoke, driftRunData, driftRunState, talksDrift } from "./mock-drift";
+import { DRIFT_RUN, driftInvoke, driftRunData, driftRunRest, driftRunState, talksDrift } from "./mock-drift";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -8297,6 +8297,7 @@ if (talksDrift) {
     ...run,
     prSummary: null,
     drift: driftRunData(),
+    ...driftRunRest(),
     liveTurn: driftRunState() === "working" ? { turnKind: "drift_check", backend: { kind: "cli", vendor: "claude_code" }, steerable: false } : null,
   });
 }

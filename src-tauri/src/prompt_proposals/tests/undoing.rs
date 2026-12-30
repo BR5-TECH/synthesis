@@ -18,7 +18,7 @@ fn two_hunks(f: &Fixture) -> (String, Vec<String>) {
 
 impl Fixture {
     pub(super) fn undo(&self, id: &str) -> Result<PromptDecisionOutcome, String> {
-        undo_acceptance(&self.handle(), &self.root, &self.root, id, &human(), &self.tracker)
+        undo_acceptance(&self.handle(), &self.root, &self.root, id, &human(), &self.tracker, true)
     }
 
     fn undoable(&self, id: &str) -> Option<Vec<String>> {

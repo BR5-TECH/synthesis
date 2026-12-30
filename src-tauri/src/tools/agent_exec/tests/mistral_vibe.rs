@@ -183,7 +183,7 @@ fn the_variables_are_exactly_those_of_the_protocol() {
     }
 }
 
-// MVC-FR-UKQP, MVC-FR-IWES, MVC-FR-UFGL, MVC-FR-JSBD, MVC-FR-NARI, MVC-FR-CKFB: the last
+// MVC-FR-UKQP, EAC-FR-PWXD, MVC-FR-IWES, MVC-FR-UFGL, MVC-FR-JSBD, MVC-FR-NARI, MVC-FR-CKFB: the last
 // kept message of the session is the answer, and nothing else is.
 #[test]
 fn the_answer_is_the_last_kept_message_of_the_session() {
@@ -212,7 +212,12 @@ fn the_answer_is_the_last_kept_message_of_the_session() {
             vec![said(&good), message("child", "x", "committed")],
             ok.clone(),
         ),
-        ("beside noise", vec!["not json".into(), said(&good), r#"{"type":"new"}"#.into()], ok),
+        (
+            "beside noise",
+            vec!["not json".into(), said(&good), r#"{"type":"new"}"#.into()],
+            ok.clone(),
+        ),
+        ("prose and a fence around it", vec![said(&format!("So:\n```json\n{good}\n```"))], ok),
         ("prose at the end", vec![said(&good), said("Done.")], Err(EnvelopeInvalid::Malformed)),
         ("no message", vec![TURN.lines().next().unwrap().into()], Err(EnvelopeInvalid::NotFound)),
         (

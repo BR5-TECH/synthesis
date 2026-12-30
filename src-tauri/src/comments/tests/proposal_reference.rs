@@ -50,8 +50,9 @@ fn no_frontend_route_can_put_a_proposal_reference_on_a_comment() {
             "Url",
             "Inline",
             "ProposalHunk",
-            // CMS-FR-LHGM: an input that the append always refuses.
+            // CMS-FR-LHGM, CMS-FR-DRQX: inputs that the append always refuses.
             "DecisionCards",
+            "DriftCheck",
             "NewTaskSubject",
             "NewChangeSubject",
             "MapNode",
@@ -106,6 +107,7 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
             "ChangeActionRequest",
             "RunStartProposal",
             "DecisionCards",
+            "DriftCheck",
             "MapNode",
             "MapPlanProposal",
             "Synthesis",
@@ -142,6 +144,12 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
     let wire = serde_json::to_value(Attachment::DecisionCards { items }).expect("json");
     let item = serde_json::json!({ "inboxId": "i1", "title": "Merge?" });
     assert_eq!(wire, serde_json::json!({ "kind": "decisionCards", "items": [item] }));
+    // CMS-FR-DRQX.
+    let card = Attachment::DriftCheck { check_id: "dc1".into(), request: "Is it true?".into() };
+    let wire = serde_json::to_value(card).expect("json");
+    let expected =
+        serde_json::json!({ "kind": "driftCheck", "checkId": "dc1", "request": "Is it true?" });
+    assert_eq!(wire, expected);
 }
 
 // CMS-FR-MKEV: the Synthesis participant is one fixed agent participant:

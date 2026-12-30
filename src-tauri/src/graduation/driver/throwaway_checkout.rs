@@ -1,5 +1,5 @@
-//! The throwaway checkouts of a run: a review turn's (GRL-FR-YKRI) and a PR
-//! summary turn's (GRD-FR-TYVT).
+//! The throwaway checkouts of a run: a review turn's (GRL-FR-YKRI), a PR
+//! summary turn's (GRD-FR-TYVT), and the one of a drift run (GRD-FR-PFSB).
 //!
 //! Each turn stands in a checkout at a path of its own (GRL-FR-BIQX). A path is
 //! never deleted and made again for a later turn, because a container runtime
@@ -26,7 +26,7 @@ pub(super) struct Throwaway<'a> {
     /// The run home every checkout of the run stands directly under.
     home: PathBuf,
     base: StoreBase,
-    /// The directory name stem: `rv` or `ps`.
+    /// The directory name stem: `rv`, `ps`, or `dr`.
     stem: &'static str,
     /// The scratch branch every checkout of this kind is made from.
     branch: String,
@@ -52,6 +52,17 @@ impl<'a> Throwaway<'a> {
             run_id,
             crate::graduation::PR_SUMMARY_DIR,
             format!("synthesis-work/pr-summary/{run_id}"),
+        )
+    }
+
+    /// GRD-FR-PFSB: the checkout of a drift run, on the scratch branch
+    /// `synthesis-work/drift/<run-id>`.
+    pub(super) fn drift(base: StoreBase, run_id: &'a str) -> Self {
+        Self::new(
+            base,
+            run_id,
+            crate::graduation::DRIFT_DIR,
+            format!("synthesis-work/drift/{run_id}"),
         )
     }
 

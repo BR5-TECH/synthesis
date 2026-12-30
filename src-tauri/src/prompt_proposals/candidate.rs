@@ -15,6 +15,9 @@ use crate::text_hunks::line_diff::line_changes;
 pub enum ProposedChange<'a> {
     /// The complete new text, converted into hunks at record time.
     Content(&'a str),
+    /// PCP-FR-TFQW: the same, for a text that the author decided already. Nobody
+    /// reviews its hunks, so a text hunk can stand inside a diagram.
+    Decided(&'a str),
     /// Anchored hunks, resolved against the file as it is on disk.
     Hunks(&'a [ProposedHunk]),
 }
@@ -32,14 +35,18 @@ pub(super) fn plan_change(
     current: &str,
     change: ProposedChange<'_>,
 ) -> Result<HunkDocument, RecordRefusal> {
+    let is_decided = matches!(change, ProposedChange::Decided(_));
+    let guarded = |document: HunkDocument| match is_decided {
+        true => Ok(document),
+        false => guard_diagrams(current, &document).map(|()| document),
+    };
     let converted;
     let hunks = match change {
-        ProposedChange::Content(content) => {
+        ProposedChange::Content(content) | ProposedChange::Decided(content) => {
             let changes = line_changes(current, content);
             if !changes.is_empty() {
                 if let Ok(document) = text::plan(current, &changes, new_note_id) {
-                    guard_diagrams(current, &document)?;
-                    return Ok(document);
+                    return guarded(document);
                 }
             }
             converted = text::whole_document(current, content);
@@ -55,8 +62,7 @@ pub(super) fn plan_change(
         PlanError::Overlap(at) => RecordRefusal::HunkOverlap { at, of },
         PlanError::ContextTooLong(at, side) => RecordRefusal::HunkContextTooLong { at, of, side },
     })?;
-    guard_diagrams(current, &document)?;
-    Ok(document)
+    guarded(document)
 }
 
 /// PPC-FR-NHUB: no text hunk of the document touches a diagram fence of

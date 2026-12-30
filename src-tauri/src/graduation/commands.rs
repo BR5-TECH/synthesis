@@ -103,12 +103,14 @@ pub fn list_graduation_queue<R: tauri::Runtime>(
     // REX-FR-AUTO: after the sweep, so a run a crash stopped is included.
     if let Some(swept) = queue::project_queue(&app) {
         super::remote_run::resume_unread(&app, &swept);
+        continue_stopped_drift_runs(&app, &swept);
         // EXP-FR-BACK: and a run that waited for its executor.
         executors::offer_waiting(&app, &swept);
     }
     // A sweep that moved a run changed the answer, so it is read again only
     // where something actually moved.
-    if queue.runs.iter().any(|run| run.state.is_agent_work()) {
+    let moved = |run: &GraduationRun| run.state.is_agent_work() || drift_goes_on_by_itself(run);
+    if queue.runs.iter().any(moved) {
         return queue::project_queue(&app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string());
     }
     Ok(queue)
@@ -511,9 +513,9 @@ pub fn revert_graduation_run<R: tauri::Runtime>(
     let mut run = runs::load_run(&app, &run_id)?;
     // GRD-FR-YTCR: a merge run holds a merge, and a merge commit is not undone
     // by replaying commits in reverse.
-    // GRD-FR-CQGB: a PR summary run makes no commit.
+    // GRD-FR-CQGB, GRD-FR-DWAQ: a PR summary run and a drift run make no commit.
     // OCR-FR-GWGE: a rework run makes no commit either.
-    if run.is_merge() || run.is_pr_summary() || run.is_change_rework() {
+    if run.is_merge() || run.is_taskless() || run.is_change_rework() {
         return Err(ERR_RUN_NOT_REVERTABLE.to_string());
     }
     // A run still doing agent work has a working copy that holds uncommitted
@@ -660,6 +662,10 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     // GRD-FR-CQGB: a PR summary run has no task input to run again either.
     if discarded.is_pr_summary() {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: a PR summary run is not restarted"));
+    }
+    // GRD-FR-DWAQ: nor has a drift run. A follow-up check goes on with its parts.
+    if discarded.is_drift() {
+        return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: a drift run is not restarted"));
     }
     if discarded.state != GraduationRunState::Discarded {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", discarded.state.as_str()));
@@ -852,6 +858,7 @@ pub(crate) fn build_run(
         failure: None,
         merge: None,
         pr_summary: None,
+        drift: None,
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),

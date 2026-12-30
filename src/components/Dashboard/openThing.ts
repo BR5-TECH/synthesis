@@ -3,6 +3,7 @@
  * (`DDS-task-discussion.md` DDS-FR-DKNF, `GPR-gerald-presence.md` GPR-FR-GEPV).
  */
 import { requestDashboardAttention, requestDashboardThing } from "../../state/dashboardRequests";
+import { showDrift } from "../../state/driftRoutes";
 import { artifactReviewKey, revealHunk } from "../../state/taskDiscussion";
 import type { SideThing } from "../../state/dashboardView";
 import { requestProjectView } from "../../state/editorViews";
@@ -27,6 +28,10 @@ export function openThing(thing: SideThing): void {
   }
   if (thing.kind === "proposal" || thing.kind === "follow_up") {
     requestDashboardThing(thing);
+    return;
+  }
+  if (thing.kind === "drift") {
+    showDrift(thing.checkId);
     return;
   }
   const tab = tabOf(thing);

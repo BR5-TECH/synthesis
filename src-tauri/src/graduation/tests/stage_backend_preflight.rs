@@ -10,7 +10,7 @@ use crate::agent_protocols::{
 impl Fixture {
     /// Make the protocol backends readable, with `records` in the registry.
     /// They hold no bearer secret, so each one uses `none`.
-    fn protocol_backends(&self, records: Vec<ProtocolBackendRecord>) {
+    pub(super) fn protocol_backends(&self, records: Vec<ProtocolBackendRecord>) {
         self.app.manage(ProtocolBackends::new(
             std::sync::Arc::new(NoSecrets),
             Box::new(UnreachableCards),
@@ -34,7 +34,7 @@ impl Fixture {
             .expect("a stage override");
     }
 
-    fn add_origin(&self, url: &str) {
+    pub(super) fn add_origin(&self, url: &str) {
         let repo = git2::Repository::open(self.root()).expect("a repository");
         repo.remote("origin", url).expect("a remote");
     }

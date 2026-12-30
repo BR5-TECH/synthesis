@@ -81,6 +81,7 @@ pub(super) fn bare_merge_run() -> GraduationRun {
             openspec_gate: false,
         }),
         pr_summary: None,
+        drift: None,
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),

@@ -85,6 +85,7 @@ To use another model for one kind of work, open **Per task**:
 | **Review** | A new session reads the result |
 | **Reconciliation** | The agent joins your work stream with its source branch when you update the stream and Git finds a conflict |
 | **PR maintenance** | The agent writes the text of a pull request |
+| **Drift check** | The agent [compares the HLD and the specifications with the code and the tests](/synthesis/plan/drift-check/), and changes nothing |
 
 ## Use another agent in one project
 
@@ -98,7 +99,7 @@ For example, Claude Code can write the code, Mistral Vibe can review it, and Cod
 
 1. Connect each agent, and select **Verify** for it.
 2. Give the project an [agent image](/synthesis/setup/agent-image/) for each of them.
-3. In **Settings**, **Runs**, **Implementation**, select the **Work agent**, the **Review agent**, the **Reconciliation agent**, and the **PR maintenance agent**.
+3. In **Settings**, **Runs**, **Implementation**, select the **Work agent**, the **Review agent**, the **Reconciliation agent**, the **PR maintenance agent**, and the **Drift check agent**.
 
 </Steps>
 
@@ -108,7 +109,7 @@ When a merge or a pull request has a conflict, the **Work agent** corrects it, n
 
 ## Connect an agent through A2A or ACP
 
-An agent that is not a program on this list can do the work or the review through a protocol. Synthesis supports A2A and ACP.
+An agent that is not a program on this list can do the work, the review, or the drift check through a protocol. Synthesis supports A2A and ACP.
 
 <Steps>
 
@@ -117,8 +118,8 @@ An agent that is not a program on this list can do the work or the review throug
 3. For A2A, enter the **Agent URL**. For ACP, select a **Transport**: **WebSocket** or **Streamable HTTP** with an **Endpoint**, or **Container (stdio)** with an **Image** and a **Command**.
 4. If the agent needs a token, select **Bearer token** at **Authentication**.
 5. Select **Verify**. Synthesis shows what the agent can do.
-6. At **Stages**, turn on **Work**, **Review**, or both. Then select **Done**.
-7. In the project, select the agent as **Work agent** or **Review agent** in **Settings**, **Runs**, **Implementation**.
+6. At **Stages**, turn on **Work**, **Review**, or both. An agent with **Review** can also do the drift check. Then select **Done**.
+7. In the project, select the agent as **Work agent**, **Review agent**, or **Drift check agent** in **Settings**, **Runs**, **Implementation**.
 
 </Steps>
 

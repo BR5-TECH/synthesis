@@ -39,6 +39,8 @@ import { headOf } from "../Conflicts/model";
 import { useConflictAgent } from "../Conflicts/useConflictAgent";
 import { conflictOpener, showConflicts } from "../../state/conflictRoutes";
 import { useConflicts } from "../../state/conflicts";
+import { askDriftFocus, endDriftPlan, useDriftGone, waitsForPlan } from "../../state/driftChecks";
+import { DriftPage } from "../Drift/DriftPage";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
 import { goneFromPlan, useFileGone } from "./side/useGone";
@@ -121,6 +123,8 @@ export function Dashboard({
   const [opened, setCurrent] = useState<{ inboxId: string; title: string; at: number } | null>(null);
   const [readAt, setReadAt] = useState<string | null>(null);
   const [away, setAway] = useState(false);
+  /** The messages that the author sent from this page. */
+  const [sent, setSent] = useState(0);
   const [gone, setGone] = useState<string | null>(null);
   const [limitAsked, setLimitAsked] = useState<LimitAsked>({ n: 0 });
   const page = useRef<HTMLDivElement>(null);
@@ -299,6 +303,7 @@ export function Dashboard({
     onSay: sayIn,
     shownProposal:
       shownSide?.kind === "proposal" ? shownSide.proposalId : shownSide?.kind === "follow_up" ? `${shownSide.runId} ${shownSide.followUpId}` : null,
+    shownDrift: shownSide?.kind === "drift" ? shownSide.checkId : null,
   });
 
   // ---- requests of other surfaces ----
@@ -419,6 +424,14 @@ export function Dashboard({
     const edits = last.attachments.find((a) => a.kind === "promptProposal" && !a.update);
     const path = edits?.kind === "promptProposal" ? edits.path : createdDocuments(last)[0];
     const plan = last.attachments.find((a) => a.kind === "mapPlanProposal" && !a.update);
+    // DRV-FR-ZFRP: the plan of the work of a drift check opens in the place of its page.
+    // The agent can also put the work into a proposal that is there already.
+    const work = last.attachments.find((a) => a.kind === "mapPlanProposal");
+    if (work?.kind === "mapPlanProposal" && threadId && side?.kind === "drift" && waitsForPlan(side.checkId)) {
+      endDriftPlan(side.checkId);
+      openSide({ kind: "proposal", discussionId: threadId, proposalId: work.proposalId });
+      return;
+    }
     const asked = comments[comments.length - 2];
     if ((!path && !plan) || asked?.author.kind !== "human") return;
     // The author closed the side after this request, so it stays closed.
@@ -426,7 +439,7 @@ export function Dashboard({
     // Where the answer has both, the text of the document is a part of the plan.
     if (plan?.kind === "mapPlanProposal" && threadId) openSide({ kind: "proposal", discussionId: threadId, proposalId: plan.proposalId });
     else if (path) openSide({ kind: "document", path });
-  }, [last, comments, openSide, threadId]);
+  }, [last, comments, openSide, threadId, side]);
 
   // ---- routes ----
   const targets = useMemo<FactoryRouteTargets>(
@@ -438,6 +451,11 @@ export function Dashboard({
     (item: InboxItem) => {
       // INB-FR-HOTX: the panel is the place of the decision, and not a card.
       if (item.kind === "conflict") return showConflicts();
+      // INB-FR-VRUM.
+      if (item.kind === "drift" && item.proposalRef) {
+        askDriftFocus(item.proposalRef.id);
+        return openSide({ kind: "drift", checkId: item.proposalRef.id });
+      }
       // INB-FR-LFYP: a proposal has its page, whatever discussion holds it.
       const scope = item.go?.scope;
       if (scope?.kind === "package") return openSide({ kind: "proposal", discussionId: scope.discussionId, proposalId: scope.proposalId, rowKey: scope.rowKey });
@@ -590,6 +608,8 @@ export function Dashboard({
       ? (side.path.split("/").pop() ?? side.path)
       : side.kind === "conflicts"
         ? headOf(conflicts.list)
+      : side.kind === "drift"
+        ? "Drift"
       : side.kind === "waits"
         ? "Waits for you"
         : side.kind === "proposal"
@@ -605,8 +625,10 @@ export function Dashboard({
   // DSD-FR-BRPV.
   const lastName = useRef("");
   const fileGone = useFileGone(side?.kind === "document" ? side.path : null);
+  const driftGone = useDriftGone(side?.kind === "drift" ? side.checkId : null);
   const isGone =
     fileGone ||
+    driftGone ||
     (data.milestones.state.data !== null &&
       goneFromPlan(side, plan, state, (id) => [...line.done, ...line.milestones].some((m) => m.id === id)));
   if (side && !isGone) lastName.current = sideName;
@@ -614,9 +636,9 @@ export function Dashboard({
   useEffect(() => {
     if (!isGone) return;
     logInfo(["frontend"], "the thing in the side is gone", { file: fileGone });
-    setGone(`${lastName.current || "This thing"} ${fileGone ? "is no longer in the project" : "is no longer in the plan"}.`);
+    setGone(`${driftGone ? "This drift check" : lastName.current || "This thing"} ${fileGone || driftGone ? "is no longer in the project" : "is no longer in the plan"}.`);
     closeSide();
-  }, [isGone, fileGone, closeSide]);
+  }, [isGone, fileGone, driftGone, closeSide]);
   useEffect(() => {
     // A thing that is gone closes the side in the same step, and its sentence stays.
     if (side && !isGone) setGone(null);
@@ -691,6 +713,7 @@ export function Dashboard({
           }
           onOpenMap={() => onShowDeliveryItem(null)}
           onReconcile={() => openFactoryTab({ kind: "reconcile" })}
+          onDrift={() => quote("Check for drift: ")}
           onSettings={onOpenSettings}
         />
         <div className="dash-talk" data-rest={rest || undefined}>
@@ -734,7 +757,7 @@ export function Dashboard({
               host={host}
               owner="dashboard"
               placeholder={
-                rest ? "What do you want to work on?" : answering ? `You can write now. ${agent} reads it before the next step.` : `Message ${agent}`
+                side?.kind === "drift" ? "Ask, or say what you want instead" : rest ? "What do you want to work on?" : answering ? `You can write now. ${agent} reads it before the next step.` : `Message ${agent}`
               }
               fresh={fresh}
               withDreams
@@ -773,7 +796,10 @@ export function Dashboard({
               onDropTopic={dropTopic}
               now={now}
               onOpenEntry={openEntry}
-              onPosted={markSeen}
+              onPosted={() => {
+                markSeen();
+                setSent((n) => n + 1);
+              }}
             />
           )}
         </div>
@@ -857,6 +883,16 @@ export function Dashboard({
               openerOf={conflictOpener}
               onDiscuss={focusComposer}
               onClose={view.closeSide}
+            />
+          )}
+          {side.kind === "drift" && (
+            <DriftPage
+              key={side.checkId}
+              checkId={side.checkId}
+              agent={agent}
+              sent={sent}
+              onShowFile={(path) => openSide({ kind: "document", path })}
+              onShowCheck={(checkId) => openSide({ kind: "drift", checkId })}
             />
           )}
           {side.kind === "waits" && (

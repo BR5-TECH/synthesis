@@ -59,6 +59,7 @@ mod commit;
 mod continue_rest;
 mod decided_commands;
 mod direct;
+mod drift_run;
 mod errors;
 mod events;
 mod exchange_cleanup;
@@ -106,6 +107,7 @@ pub use commands::*;
 pub use commit::*;
 pub use decided_commands::*;
 pub use direct::*;
+pub use drift_run::*;
 pub use errors::*;
 pub use events::{
     GRADUATION_LOG_RECORDS_APPENDED, GRADUATION_QUEUE_CHANGED, GRADUATION_RUN_CHANGED,
@@ -163,7 +165,7 @@ pub use store::{
     store_base, store_fs, try_read_queue_index, write_queue_index, QueueIndex, QueueIndexEntry,
     StoreBase,
 };
-pub(crate) use store::{PR_SUMMARY_DIR, REVIEW_DIR};
+pub(crate) use store::{DRIFT_DIR, PR_SUMMARY_DIR, REVIEW_DIR};
 pub use turn_restart::restart_live_turn;
 pub(crate) use turn_restart::waits_for_nobody;
 /// The sync of a run's progress operation, for a test that holds a stale copy.
@@ -265,6 +267,8 @@ pub fn reclaim_ended_runs<R: tauri::Runtime>(app: &tauri::AppHandle<R>, queue: &
         // GRD-FR-TYVT: the disposable checkout of an ended PR summary run goes
         // on the same terms.
         reclaim_ended_pr_summary_run(app, run);
+        // GRD-FR-PFSB: and the checkout of an ended drift run.
+        reclaim_ended_drift_run(app, run);
         // OCR-FR-FJFI: and what an ended rework run owns.
         reclaim_ended_rework_run(app, run);
     }

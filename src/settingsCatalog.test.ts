@@ -54,7 +54,7 @@ function rowAddresses(): Set<string> {
 const FROM_A_LIST = [
   ...FONT_ROLE_ORDER.map((role) => `global/appearance:font-${role}`),
   ...GRADUATION_LOOP_SETTINGS.map(({ item }) => `project/graduation:${item}`),
-  ...["work", "review", "reconciliation", "pr-maintenance"].map(
+  ...["work", "review", "reconciliation", "pr-maintenance", "drift-check"].map(
     (name) => `project/graduation:${name}-agent`,
   ),
 ];

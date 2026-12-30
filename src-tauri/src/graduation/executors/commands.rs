@@ -132,7 +132,7 @@ fn move_run<R: Runtime>(
         GraduationRunState::Interrupted
             | GraduationRunState::Blocked
             | GraduationRunState::AwaitingAuthor
-    ) && !run.is_pr_summary();
+    ) && !run.is_taskless();
     if !movable || looping {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }

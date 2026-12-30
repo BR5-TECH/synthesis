@@ -15,7 +15,7 @@ import type {
 } from "../../types";
 import { sameTarget } from "../terminals";
 import { reasonText } from "../terminalGroups";
-import { isPrSummaryRun } from "./prSummary";
+import { isTasklessRun } from "./drift";
 import { runTitle } from "./merge";
 import { cliVendorName, isCliVendor } from "../../cliVendors";
 
@@ -58,7 +58,7 @@ const RESTING: ReadonlySet<GraduationRun["state"]> = new Set([
 
 /** GRU-FR-FITU / GRU-FR-MNHF: whether the action row offers the two buttons. */
 export function offersPlaceActions(run: GraduationRun): boolean {
-  return RESTING.has(run.state) && !isPrSummaryRun(run) && runPlaceOf(run) !== null;
+  return RESTING.has(run.state) && !isTasklessRun(run) && runPlaceOf(run) !== null;
 }
 
 /** GRU-FR-DQCQ: the run's stream where it has one, else its pinned worktree. */

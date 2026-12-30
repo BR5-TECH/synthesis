@@ -26,6 +26,8 @@ export function tabOf(thing: SideThing): FactoryTabTarget | null {
       return { kind: "merge", itemId: thing.itemId };
     case "conflicts":
       return { kind: "conflicts" };
+    case "drift":
+      return { kind: "drift", checkId: thing.checkId };
     default:
       return null;
   }
@@ -177,7 +179,8 @@ export function Side({
           children
         ) : (
           <AskSelection agent={agent} onAsk={onAsk}>
-            {tab ? (
+            {/* The page of a drift check gets the composer of this conversation too. */}
+            {tab && thing.kind !== "drift" ? (
               <EmbeddedSurface value={true}>
                 <FactoryTabSurface key={`${thing.kind}:${"itemId" in thing ? thing.itemId : ""}`} target={tab} />
               </EmbeddedSurface>

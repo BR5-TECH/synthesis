@@ -28,14 +28,19 @@ export function isPullRun(run: GraduationRun): boolean {
  * GRU-FR-HDPQ / GRU-FR-WEBM: the title of a run.
  *
  * A pull run's title is `merge.name`, and a PR summary run's is
- * `prSummary.name` (`Summarize <head>`). A task run's is its task's name.
+ * `prSummary.name` (`Summarize <head>`). A drift run's is `drift.name` (GRU-FR-YREV). A task run's is its task's name.
  * They are never mixed: neither a pull run nor a PR summary run names a task.
  */
 export function runTitle(run: GraduationRun): string {
   // GRU-FR-HABG / OCR-FR-FZVF: an OpenSpec change run's title is
   // `Apply <change>` or `Rework <change>`, where a task run names its task.
   return (
-    run.prSummary?.name ?? run.merge?.name ?? changeRunTitle(run) ?? run.input?.draftName ?? ""
+    run.prSummary?.name ??
+    run.drift?.name ??
+    run.merge?.name ??
+    changeRunTitle(run) ??
+    run.input?.draftName ??
+    ""
   );
 }
 

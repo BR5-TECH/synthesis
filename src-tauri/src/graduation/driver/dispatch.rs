@@ -56,6 +56,11 @@ pub(super) async fn execute<R: tauri::Runtime>(
             phases::PART_REVIEW => Some(ResultContract::ReviewVerdict),
             phases::PART_PR_SUMMARY => Some(ResultContract::PullRequestSummary),
             phases::PART_WORK => Some(ResultContract::WorkResult),
+            // GRL-FR-ZWOV.
+            phases::PART_DRIFT_SCOPE => Some(ResultContract::DriftScope),
+            phases::PART_DRIFT_COMPARE | phases::PART_DRIFT_CONFIRM => {
+                Some(ResultContract::DriftFindings)
+            }
             _ => None,
         },
         resume: resume.or_else(|| resume_for(run, part)),
@@ -289,6 +294,10 @@ fn source_producer(part: &str) -> GraduationLogProducer {
     match part {
         phases::PART_REVIEW => GraduationLogProducer::ReviewTurn,
         phases::PART_SEMANTIC_MERGE => GraduationLogProducer::SemanticMergeTurn,
+        // GRU-FR-YREV: the turns of a drift run stand in its one working stage.
+        phases::PART_DRIFT_SCOPE | phases::PART_DRIFT_COMPARE | phases::PART_DRIFT_CONFIRM => {
+            GraduationLogProducer::WorkTurn
+        }
         _ => GraduationLogProducer::WorkTurn,
     }
 }

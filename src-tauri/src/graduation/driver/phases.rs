@@ -19,6 +19,15 @@ pub const PART_APPLY: &str = "apply";
 pub const PART_RECORD: &str = "record";
 /// GRL-FR-UNKD: the one turn of a PR summary run.
 pub const PART_PR_SUMMARY: &str = "pr_summary";
+/// GRL-FR-VCTL: the three parts of a drift run.
+pub const PART_DRIFT_SCOPE: &str = "drift_scope";
+pub const PART_DRIFT_COMPARE: &str = "drift_compare";
+pub const PART_DRIFT_CONFIRM: &str = "drift_confirm";
+
+/// GRL-FR-VCTL: whether `part` is a part of a drift run.
+pub fn is_drift_part(part: &str) -> bool {
+    matches!(part, PART_DRIFT_SCOPE | PART_DRIFT_COMPARE | PART_DRIFT_CONFIRM)
+}
 /// GXD-FR-KOEX / POD-FR-KCGG: the proof turn after the commit of a `ready`
 /// review. GXD-FR-GMDI: also the phase a run resumes at when it stopped in
 /// `proving` (POD-FR-HERX).

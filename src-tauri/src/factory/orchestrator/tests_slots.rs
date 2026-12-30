@@ -4,7 +4,7 @@
 use super::model::{AutonomyScope, ItemStatus, PauseReason};
 use super::ops_control::{get_state_impl, pause_impl, resume_impl, set_autonomy_impl};
 use super::ops_items::revoke_impl;
-use super::start::{start_due, start_factory_runs_impl};
+use super::start::{an_item_waits_for_a_slot, start_due, start_factory_runs_impl};
 use super::store::{home, load};
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use super::tests_start_due::{ready, status};
@@ -35,20 +35,22 @@ fn accepted(h: &Harness) -> Vec<String> {
     load(&home(&h.handle()).unwrap()).unwrap().accepted_starts
 }
 
-// FOR-FR-HZAK, FOR-FR-KOML, FOR-FR-HLXI, FOR-FR-GKWB: one slot takes the first
+// GRD-FR-GVUS: a drift run yields to an item that waits for
+// a slot alone. FOR-FR-HZAK, FOR-FR-KOML, FOR-FR-HLXI, FOR-FR-GKWB: one slot takes the first
 // item alone. The other one stays `ready` with no branch and no run, and a pass
 // with no free slot does not read the base from the remote.
 #[test]
 fn an_item_starts_only_where_a_slot_is_free() {
     let (h, fx) = with_one_slot();
-    next_gate(&h, &fx);
     let app = h.handle();
+    assert!(!an_item_waits_for_a_slot(&app, &fx), "the author starts each item");
+    next_gate(&h, &fx);
     assert_eq!(start_due(&app, &BUFFER, &fx).unwrap(), ["t1"]);
     assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty());
     assert_eq!(fx.calls(), ["branch t1", "change c-t1 on s-t1-1"]);
     assert_eq!(*fx.refreshes.lock().unwrap(), 1);
     assert_eq!(status(&h, &fx, "d1"), ItemStatus::Ready);
-    assert!(waits_for_slot(&h, &fx, "d1"));
+    assert!(waits_for_slot(&h, &fx, "d1") && an_item_waits_for_a_slot(&app, &fx));
     fx.set_run("run-1", S::Completed);
     assert_eq!(start_due(&app, &BUFFER, &fx).unwrap(), ["d1"]);
     assert_eq!(*fx.refreshes.lock().unwrap(), 2, "each branch comes from the newest base");

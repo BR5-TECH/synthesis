@@ -745,6 +745,7 @@ mod document_limit;
 mod document_limit_turns;
 mod document_target;
 mod dreaming;
+mod drift_comparison;
 mod durable_record;
 mod export_request_turns;
 mod factory_spend;

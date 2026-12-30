@@ -47,6 +47,7 @@
 @import "./components/external-agents.css";
 @import "./components/compute.css";
 @import "./components/conflicts.css";
+@import "./components/drift.css";
 @import "./components/environments.css";
 @import "./components/move.css";
 @import "./components/protocol-backends.css";

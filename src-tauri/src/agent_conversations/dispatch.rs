@@ -863,6 +863,11 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
     comments::clear_turn_tool_source(&plan.turn_id);
     topic_reply::forget(&plan);
     comments::clear_turn_usage(&plan.turn_id);
+    // DRT-FR-XCRM: a sub-agent can be a copy of the agent that delegates. Its end leaves
+    // the cards of that turn alone.
+    if plan.sub_agent.is_none() {
+        comments::take_turn_cards(plan.origin.discussion_id(), &plan.author);
+    }
     // CVL-FR-SUIZ.
     log_card_left_changed(app, &turns, &plan, state);
     // AGC-FR-EFCL, MPR-FR-VGCX: a Map turn that delivered or asked replaces the

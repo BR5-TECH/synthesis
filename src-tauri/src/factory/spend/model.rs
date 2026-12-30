@@ -57,6 +57,8 @@ pub enum TurnKind {
     Merge,
     /// SPL-FR-QAOP: a turn of a Factory discussion.
     Discussion,
+    /// SPL-FR-CGTX: a turn of a drift run.
+    DriftCheck,
 }
 
 impl TurnKind {
@@ -67,6 +69,7 @@ impl TurnKind {
             Self::Proof => "proof",
             Self::Merge => "merge",
             Self::Discussion => "discussion",
+            Self::DriftCheck => "drift_check",
         }
     }
 }

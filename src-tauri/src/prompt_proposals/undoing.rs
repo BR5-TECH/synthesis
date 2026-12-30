@@ -120,6 +120,8 @@ pub(super) fn undo_acceptance<R: tauri::Runtime>(
     proposal_id: &str,
     by: &Participant,
     tracker: &ContentTracker,
+    // PCP-FR-TFQW: whether the undo appends its decision comment.
+    tells: bool,
 ) -> Result<PromptDecisionOutcome, String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -183,7 +185,7 @@ where
         prior_state: first.prior_state,
         prior_decided_at: first.prior_decided_at.clone(),
         // PCP-FR-SEAY: an undo always owes its comment.
-        resolves: true,
+        resolves: tells,
         comment_by: by.clone(),
         more: more.to_vec(),
         undo: true,
@@ -195,7 +197,7 @@ where
         row.decided_at = None;
     }
     ledger::resettle(&mut decided);
-    decided.comment_owed = true;
+    decided.comment_owed = tells;
     let transaction = Transaction {
         dir: &dir,
         artifact_path: &artifact_path,
@@ -272,7 +274,7 @@ where
         .ok()
         .and_then(|dir| read_kept(&root, &dir, &proposal_id))
         .map_or(0, |kept| kept.hunks.len());
-    let outcome = undo_acceptance(&app, &root, &repo_store, &proposal_id, &by, &tracker)
+    let outcome = undo_acceptance(&app, &root, &repo_store, &proposal_id, &by, &tracker, true)
         .inspect_err(|e| log_refusal(&app, "undo_acceptance", e));
     // The file holds the prior text also where the decision comment is still owed.
     let path = match &outcome {

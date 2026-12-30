@@ -243,27 +243,7 @@ impl crate::graduation::driver::scripted::TurnScript for ExecutorDispatch {
                 .map(|r| (r.session_id.clone(), r.continuation_token.clone())),
         });
         *self.runtime.directory.lock().unwrap() = Some(turn.workspace.directory.clone());
-        Box::pin(async move {
-            let store = app.state::<crate::global_settings::GlobalSettingsStore>();
-            let integrations = app.state::<crate::agentic::AgenticIntegrations>();
-            let fs = crate::graduation::store_fs(app).expect("the guarded handle");
-            let access = app.state::<crate::fs::FsAccessState>().get().expect("an instance");
-            let (_, images) = crate::tools::agent_exec::project_launch_inputs(
-                crate::fs::RootFs::new(self.project_root.clone(), access),
-            );
-            let context = LaunchContext {
-                store: &store,
-                integrations: &integrations,
-                project_key,
-                fs: &fs,
-                images: &images,
-                docker_in_docker: Default::default(),
-                build_folders: &[],
-                devcontainer: None,
-            };
-            let execution = self.executor.execute_resolved(app, &context, request_of(turn)).await?;
-            Ok(report_of(execution))
-        })
+        Box::pin(run_production(&self.executor, &self.project_root, app, project_key, turn))
     }
 
     fn probe_graduation_image<'a>(
@@ -278,6 +258,36 @@ impl crate::graduation::driver::scripted::TurnScript for ExecutorDispatch {
             )))
         })
     }
+}
+
+/// One turn on the shipped executor, with the launch context composed from the
+/// application as production composes it.
+pub(super) async fn run_production(
+    executor: &AgentCliExecutor,
+    project_root: &std::path::Path,
+    app: &tauri::AppHandle<Runtime>,
+    project_key: &str,
+    turn: AgentTurn,
+) -> Result<crate::implementation_agents::TurnReport, TurnFailure> {
+    let store = app.state::<crate::global_settings::GlobalSettingsStore>();
+    let integrations = app.state::<crate::agentic::AgenticIntegrations>();
+    let fs = crate::graduation::store_fs(app).expect("the guarded handle");
+    let access = app.state::<crate::fs::FsAccessState>().get().expect("an instance");
+    let (_, images) = crate::tools::agent_exec::project_launch_inputs(crate::fs::RootFs::new(
+        project_root.to_path_buf(),
+        access,
+    ));
+    let context = LaunchContext {
+        store: &store,
+        integrations: &integrations,
+        project_key,
+        fs: &fs,
+        images: &images,
+        docker_in_docker: Default::default(),
+        build_folders: &[],
+        devcontainer: None,
+    };
+    Ok(report_of(executor.execute_resolved(app, &context, request_of(turn)).await?))
 }
 
 /// One field of the task input, as JSON text, empty where it is absent.

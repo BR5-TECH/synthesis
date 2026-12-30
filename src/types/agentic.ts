@@ -213,7 +213,8 @@ export interface AgenticIntegration {
  * The `id` is the canonical task kind the backend is keyed by; the label is what
  * the author reads. `semantic_rebase` is labelled Reconciliation, which is the
  * name the rest of the application gives that turn (AII-FR-23, AII-FR-24), and
- * `pr_maintenance` is the turn that writes pull request text (AII-FR-QDLW).
+ * `pr_maintenance` is the turn that writes pull request text, and `drift_check`
+ * the turn that compares the HLD, the specifications, and the code (AII-FR-QDLW).
  *
  * An override the store holds against a kind outside this set is dropped when
  * the record is read (AIC-FR-QVWX), so a selection made by an older build
@@ -224,6 +225,7 @@ export const AGENTIC_TURN_KINDS = [
   { id: "review", label: "Review" },
   { id: "semantic_rebase", label: "Reconciliation" },
   { id: "pr_maintenance", label: "PR maintenance" },
+  { id: "drift_check", label: "Drift check" },
 ] as const;
 
 export type AgenticTurnKind = (typeof AGENTIC_TURN_KINDS)[number]["id"];
@@ -379,9 +381,10 @@ export interface StageBackendChoice {
 export interface ProjectAgenticStageIntegrations {
   work: StageIntegration;
   review: StageIntegration;
-  /** Absent from an older backend's answer, as is `prMaintenance`. */
+  /** Absent from an older backend's answer, as are the two after it. */
   semanticRebase?: StageIntegration;
   prMaintenance?: StageIntegration;
+  driftCheck?: StageIntegration;
   /** The verified vendors, in catalog order. */
   choosable: AgenticVendorId[];
   /** Every protocol agent backend. Absent from an older backend's answer. */

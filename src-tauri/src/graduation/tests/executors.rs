@@ -257,7 +257,7 @@ fn a_save_of_the_pool_moves_no_run() {
     assert_eq!(kept.provider_id.as_deref(), Some("box"));
 }
 
-// EXP-FR-HERE, EXP-FR-WAIT, EXP-FR-USED: a PR summary run needs no executor, and
+// EXP-FR-HERE, EXP-FR-WAIT, EXP-FR-USED: a PR summary run and a drift run need no executor, and
 // a VM that no run uses counts for its provider.
 #[test]
 fn only_a_run_of_work_needs_room_in_the_pool() {
@@ -276,6 +276,8 @@ fn only_a_run_of_work_needs_room_in_the_pool() {
 
     assert!(place(&fx.app, &run).is_none());
     assert!(place(&fx.app, &summary).is_some());
+    let drift = crate::graduation::new_drift_run(&fx.app, "dc1", "Q").expect("a drift run");
+    assert!(place(&fx.app, &drift).is_some());
     assert_eq!(ledger.read().placements, []);
 
     ledger.change(|data| data.machines.pop()).expect("one VM ended");

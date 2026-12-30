@@ -323,6 +323,7 @@ fn stage_for_test(f: &Fixture, proposal: &PromptChangeProposal, committed: bool)
 }
 
 mod accepting;
+mod author_texts;
 mod batch;
 mod containment;
 mod deciding;

@@ -123,11 +123,14 @@ fn an_input_that_names_nothing_is_malformed() {
         input
     };
     let cards = serde_json::json!({ "kind": "decisionCards", "items": [] });
+    // CMS-FR-DRQX.
+    let drift = serde_json::json!({ "kind": "driftCheck", "checkId": "dc1", "request": "Q" });
     for (name, input, refused) in [
         ("an empty part", hunk_input("  "), true),
         ("a step with no id", with_step(" ", 4), true),
         ("a label that is too long", with_step("n1", 121), true),
         ("decision cards", serde_json::from_value(cards).unwrap(), true),
+        ("a drift check", serde_json::from_value(drift).unwrap(), true),
         ("a step", with_step("n1", 120), false),
     ] {
         let answer = add_comment_to(

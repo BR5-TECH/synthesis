@@ -191,7 +191,7 @@ const TOKEN_ENV: &str = crate::agent_mcp::TOKEN_ENV;
 
 /// EAC-FR-HRTK, EAC-FR-QOWE, EAC-FR-AOOJ, EAC-FR-PSOV, CCP-FR-GIKN, CDX-FR-VKSF — the four kinds
 /// of turn attach the served tools, by the vendor's own attachment and the token by name; a
-/// semantic rebase turn and a PR maintenance turn attach none.
+/// semantic rebase turn, a PR maintenance turn, and a drift check turn attach none.
 #[test]
 fn the_four_kinds_of_turn_attach_the_served_tools_and_no_other() {
     for kind in [TurnKind::Work, TurnKind::Review, TurnKind::MergeWork, TurnKind::MergeReview] {
@@ -219,7 +219,7 @@ fn the_four_kinds_of_turn_attach_the_served_tools_and_no_other() {
         assert_eq!(codex.argv.last().map(String::as_str), Some("-"), "CDX-FR-08");
         assert!(codex.env.contains_key(TOKEN_ENV));
     }
-    for kind in [TurnKind::SemanticRebase, TurnKind::PrMaintenance] {
+    for kind in [TurnKind::SemanticRebase, TurnKind::PrMaintenance, TurnKind::DriftCheck] {
         let claude = launch_of("claude_code", kind, WITH_BLOCK);
         assert!(!claude.argv.iter().any(|a| a == "--mcp-config" || a == "--settings"), "{kind:?}");
         assert!(!claude.env.contains_key(TOKEN_ENV), "{kind:?}");

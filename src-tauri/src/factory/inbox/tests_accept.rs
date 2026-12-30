@@ -48,7 +48,7 @@ pub(super) fn codes(items: &[AcceptedItem]) -> Vec<&str> {
         .collect()
 }
 
-pub(super) fn propose_hld_change(h: &Harness) -> String {
+pub(crate) fn propose_hld_change(h: &Harness) -> String {
     let app = h.handle();
     h.write("docs/HLD.md", HLD);
     let target = DiscussionTarget::Factory { surface: FactorySurface::Reconcile, subject: None };

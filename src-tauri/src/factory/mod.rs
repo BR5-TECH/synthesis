@@ -10,7 +10,8 @@
 //! are in [`discussions`], Reconcile (`RCN-reconcile.md`) in [`reconcile`], and
 //! the task coverage check (`TCV-task-coverage.md`) in [`coverage`]. The brief
 //! (`FBR-factory-brief.md`) is in [`brief`], and the way in for work from
-//! outside (`FIN-factory-intake.md`) in [`intake`].
+//! outside (`FIN-factory-intake.md`) in [`intake`]. The drift checks
+//! (`DRF-drift-checks.md`) are in [`drift`].
 
 pub mod brief;
 pub mod commands;
@@ -19,6 +20,7 @@ pub mod commands_orchestrator;
 pub mod coverage;
 pub mod decided;
 pub mod discussions;
+pub mod drift;
 pub mod error;
 pub mod hld;
 pub mod hld_text;

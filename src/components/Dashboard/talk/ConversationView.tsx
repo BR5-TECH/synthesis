@@ -26,6 +26,7 @@ import { AgentMark } from "../AgentMark";
 import { PlanProposalCard } from "../proposal/ProposalCard";
 import { clockOf, DecidedCard, Name, QuietLine } from "../cards/CardParts";
 import { DecisionCard, type CardHost } from "../cards/DecisionCard";
+import { DriftCard } from "../cards/DriftCard";
 import { EditsCard, type EditReference } from "../cards/EditsCard";
 import type { Conversation } from "./useConversation";
 import { DecisionRow } from "./DecisionRow";
@@ -177,11 +178,15 @@ export function ConversationView({
           ))}
         </>
       );
-      if (cards.length === 0) return others || null;
+      const checks = comment.attachments.flatMap((a) => (a.kind === "driftCheck" ? [a] : []));
+      if (cards.length + checks.length === 0) return others || null;
       return (
         <div className="dash-cards">
           {cards.map((card) => (
             <DecisionCard key={card.inboxId} inboxId={card.inboxId} title={card.title} commentId={comment.id} since={comment.createdAt} host={host} onOpenEntry={onOpenEntry} />
+          ))}
+          {checks.map((check) => (
+            <DriftCard key={check.checkId} checkId={check.checkId} request={check.request} host={host} />
           ))}
           {others}
         </div>

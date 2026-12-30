@@ -161,6 +161,8 @@ fn drive_blocking<R: tauri::Runtime>(
         crate::graduation::reclaim_ended_merge_run(app, &run);
         // GRD-FR-TYVT: the same for the checkout of an ended PR summary run.
         crate::graduation::reclaim_ended_pr_summary_run(app, &run);
+        // GRD-FR-PFSB: and for the checkout of an ended drift run.
+        crate::graduation::reclaim_ended_drift_run(app, &run);
         // OCR-FR-FJFI: the same for the worktree of an ended rework run.
         crate::graduation::reclaim_ended_rework_run(app, &run);
         // OPU-FR-FSCV: and the plan base of an ended apply run.
@@ -213,6 +215,11 @@ async fn drive<R: tauri::Runtime>(
     // GRL-FR-UNKD: a PR summary run is one turn, with no pass and no review.
     if run.is_pr_summary() {
         pr_summary_drive::drive(app, &mut run, &cancellation, dispatch).await;
+        return;
+    }
+    // GRL-FR-VCTL: a drift run has a scope turn and then two turns for a part.
+    if run.is_drift() {
+        drift_drive::drive(app, &mut run, &cancellation, dispatch).await;
         return;
     }
     // GRD-FR-KZPT / GRD-FR-XHSE: a merge run stands in a worktree of its own and
@@ -866,7 +873,7 @@ async fn review_turn<R: tauri::Runtime>(
         // GRD-FR-UUGP: a task run that is not a direct run keeps the run
         // summary of its `ready` review. An advisory end is a `revise` verdict,
         // which carries none.
-        let summary = summary.filter(|_| !run.is_direct() && !run.is_pr_summary());
+        let summary = summary.filter(|_| !run.is_direct() && !run.is_taskless());
         // GRD-FR-YTVE / GXD-FR-KOEX: a run that moved to `proving` makes its
         // proof turn now.
         if finish(app, run, worktree, summary) {

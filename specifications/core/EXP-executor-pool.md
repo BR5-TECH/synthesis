@@ -30,7 +30,7 @@ A project has a fleet of executors and uses it as a pool, so that more runs work
 13. **EXP-FR-PREF** A new run of a queue that had an executor gets that one first, where it is in the pool, is eligible, is not set aside, and has room. Otherwise EXP-FR-PLAC applies.
 14. **EXP-FR-WAIT** A run that finds no executor stays `queued` and records nothing. It blocks no run of another queue.
 15. **EXP-FR-ELIG** A provider is not eligible for a project that uses a dev container or Codex in `login_folder` mode, with no confirmed host key or spend, or with no provider record. `this_machine` is always eligible.
-16. **EXP-FR-HERE** A PR summary run and an attempt of `AWK-assisted-work.md` run on this machine and use no executor.
+16. **EXP-FR-HERE** A PR summary run, a drift run, and an attempt of `AWK-assisted-work.md` run on this machine and use no executor.
 
 ### An executor that cannot take a run
 17. **EXP-FR-ASID** An executor is set aside where a turn or a check of the application finds that it cannot serve. A set-aside executor gets no new run. The state is in memory and holds the code, its sentence, and the time.

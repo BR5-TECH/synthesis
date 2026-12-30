@@ -10,7 +10,7 @@ use super::{
     call, summary_line as one_line, ActivityKind, ArgvRequest, CliAbilities, CliAgent, CliFacts,
     ExtractContext, Extracted, SessionStateDir, TextFilter, TurnUsage, VendorActivity,
 };
-use crate::tools::agent_exec::protocol::{decode_envelope, EnvelopeInvalid};
+use crate::tools::agent_exec::protocol::{read_answer, EnvelopeInvalid};
 
 mod calls;
 mod report;
@@ -320,8 +320,8 @@ fn extract(context: &ExtractContext<'_>) -> Result<Extracted, EnvelopeInvalid> {
             answer = agent_message(&entry).filter(|text| !text.trim().is_empty()).or(answer);
         }
     }
-    // MVC-FR-IWES.
-    let envelope = decode_envelope(&answer.ok_or(EnvelopeInvalid::NotFound)?)?;
+    // MVC-FR-IWES, EAC-FR-PWXD.
+    let envelope = read_answer(&answer.ok_or(EnvelopeInvalid::NotFound)?, None)?;
     // MVC-FR-NARI: the session is the one that the executor assigned.
     if let (Some(assigned), Some(reported)) = (context.assigned_session_id, session_id.as_deref()) {
         if assigned != reported {

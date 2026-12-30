@@ -10,6 +10,8 @@
   cannot pass in the environment as it is goes to the author.
   OPU-FR-XSRD, OPU-FR-DTYE and GRL-FR-QSMY: `plan_update_invalid` and `plan_correction` let
   the turn write the scratch folder alone, and ask for a plan update.
+  GRL-FR-ZWOV and GRL-FR-TQEM: `drift_answer` corrects a drift turn in its session, and
+  `drift_repeat` goes with the same turn in a new session.
   One section per refusal this loop answers. Each names what could not be read and what to
   send instead, so a turn is told the correction rather than the fault.
   Every comment here is stripped before an agent reads this file (GRL-FR-YIJG).
@@ -30,6 +32,14 @@ The review you returned last time could not be read, so nothing was recorded fro
 ## pr_summary_result
 
 The summary you returned last time could not be read, so nothing was recorded from it. Change no file. Return a single JSON object as `result` holding exactly these fields and no others: `title`, one line that is never blank, and `description`, Markdown that is never blank. Ask the author nothing.
+
+## drift_answer
+
+The application could not use the answer you gave last time. `input.drift.problems` names each problem. Change no file. Correct what it names, look at the files again where you need to, and return your whole answer again as a single JSON object in `result`, in the shape that your task asks for. Leave out what you cannot correct: a difference that is still wrong is dropped. Ask the author nothing.
+
+## drift_repeat
+
+An earlier turn did this same task, and the application could not use its answer. `input.drift.problems` names each problem. Do the whole task now, from the start, and avoid these problems. Return your answer as a single JSON object in `result`, in the shape that your task asks for. Change no file, and ask the author nothing.
 
 ## answer_missing
 

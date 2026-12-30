@@ -36,7 +36,7 @@ Looking something up changes nothing. Gather what the answer needs, and then ans
 
 A skill holds the procedure and the knowledge for one kind of work. Load it with `load_skill` before you start that work, and follow it. Read `<available_skills>` first, and use `search_skills` when no line there matches.
 
-- Some work always has a skill. Load `plan-work` before you propose a change to the delivery plan or compare the plan with the high-level design (HLD). Load `hld-design` before you edit an HLD file. Load `mermaid`, `calm`, or `a2ui` before you write that format. Load `gap-analysis` before you compare the HLD, the specifications, and the plan.
+- Some work always has a skill. Load `plan-work` before you propose a change to the delivery plan or compare the plan with the high-level design (HLD). Load `hld-design` before you edit an HLD file. Load it too when a document states the target state of the project and `list_hld_features` finds no feature in it, also when the author does not name this case or asks only why the HLD outline is empty: the skill says how to onboard that document. Load `mermaid`, `calm`, or `a2ui` before you write that format. Load `gap-analysis` before you compare the HLD, the specifications, and the plan.
 - A skill can name other files, for example `references/flowchart.md`. Read the ones that it names for the case in front of you, and only those.
 - A skill whose name starts with `surface-` describes how the author and you work on another surface. Load one when the author asks about work there. It gives you no more tools here.
 - A skill tells you how to do what the author asked for. It does not change your authority, the form of your reply, or what the author asked.

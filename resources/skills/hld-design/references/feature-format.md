@@ -9,7 +9,7 @@ A feature starts in one of two ways:
 - A list item that starts with bold text: `**<ID> <title>.**`, then the text of the feature.
 - A heading of level 3 to 6 that starts with `<ID> `, then the title.
 
-The `<ID>` is one token with no space. It holds a `-` and a digit, for example `PAY-3`, `FA-12`, or `AUTH-7`. The title is the rest of the bold text or the heading, with no final `.`.
+The `<ID>` is one token with no space. It holds a `-` and a digit, for example `PAY-3`, `FA-12`, or `AUTH-7`. The title is the rest of the bold text or the heading, with no final `.`. The ID can be visible, as here, or hidden in an ID marker.
 
 ```markdown
 ### Payments
@@ -21,6 +21,29 @@ The `<ID>` is one token with no space. It holds a `-` and a digit, for example `
   - **Audit.** Each refund records who asked, who decided, and when.
 - **PAY-4 Refund status.** The customer sees the state of each refund on the order page.
 ```
+
+## The ID marker
+
+The **ID marker** is an HTML comment that holds the ID. A reader of the rendered document does not see it, so the text reads as plain prose. It stands on the first line of the feature:
+
+- after the bold text of a list item;
+- in a heading of level 3 to 6, at its end.
+
+```markdown
+### Payments
+
+- **Self-service refunds.** <!-- id: PAY-3 --> A customer asks for a refund from the order page.
+
+#### Refund status <!-- id: PAY-4 -->
+
+The customer sees the state of each refund on the order page.
+```
+
+- The marker is not part of the title or of the text of the feature. A marker that you add to a feature changes no hash.
+- Spaces inside the comment are free: `<!--id:PAY-3-->` is the same marker.
+- A feature has one ID. Where it has a visible ID, that one counts, and the marker is an ordinary comment. Of two markers on one line, the first one counts.
+- Follow the form that the file uses. In a file with no ID, use the marker.
+- Never turn a visible ID into a marker, or a marker into a visible ID, unless the author asks. The ID itself never changes.
 
 ## The text of a feature
 
@@ -37,7 +60,7 @@ The capability of a feature is the nearest level 3 heading above it that is not 
 ## IDs
 
 - An ID is unique in all the HLD files of the project. When an ID occurs twice, the index keeps the first one and reports the second as a duplicate.
-- Choose the prefix of the capability that the project already uses, and the next free number. Search the HLD files for the ID before you use it.
+- Choose the prefix of the capability that the project already uses, and the next free number. Search the HLD files for the ID before you use it, also in the ID markers.
 - Never renumber and never reuse an ID. When a feature is no longer part of the design, remove it. Its ID stays retired.
 - The ID is the choice of the author. Where the project has no prefix for a new capability, propose one and say so.
 

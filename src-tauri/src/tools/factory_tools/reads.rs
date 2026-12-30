@@ -315,6 +315,16 @@ pub struct HldFeatureRow {
     pub changed_since_planned: Option<bool>,
 }
 
+/// FTL-FR-JVQH: one HLD file with the count of features that the index finds
+/// in it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HldFileRow {
+    pub path: String,
+    pub feature_count: usize,
+    pub missing: bool,
+}
+
 /// FTL-FR-CKYE: every feature of the HLD files, the plan items that cite no
 /// HLD feature, and the unknown HLD ids that plan items cite.
 #[derive(Debug, Clone, Serialize)]
@@ -323,6 +333,7 @@ pub struct HldFeatureList {
     pub features: Vec<HldFeatureRow>,
     pub off_hld: Vec<String>,
     pub unknown_citations: Vec<FeatureItems>,
+    pub hld_files: Vec<HldFileRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_note: Option<&'static str>,
 }
@@ -356,8 +367,18 @@ fn list_features<R: Runtime>(
             })
         })
         .collect();
+    let hld_files = index
+        .files
+        .iter()
+        .map(|file| HldFileRow {
+            path: file.path.clone(),
+            feature_count: file.features.len(),
+            missing: file.missing,
+        })
+        .collect();
     Ok(HldFeatureList {
         features,
+        hld_files,
         off_hld: gaps.map(|g| g.off_hld.clone()).unwrap_or_default(),
         unknown_citations: gaps.map(|g| g.unknown_citations.clone()).unwrap_or_default(),
         plan_note: gaps.is_none().then_some(NO_PLAN_NOTE),

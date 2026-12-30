@@ -198,6 +198,8 @@ fn a_part_adds_its_differences_up_to_the_limit_and_joins_equal_ones() {
         ]),
     );
     assert_eq!((added, page.room()), (2, 0));
+    // DIB-FR-UZID: the instant of the newest difference.
+    assert!(page.found_at.replace("then".into()).is_some());
     let joined = &page.differences[98];
     assert_eq!(joined.id, "dc1-99");
     let old =
@@ -221,6 +223,7 @@ fn a_part_adds_its_differences_up_to_the_limit_and_joins_equal_ones() {
         ]),
     );
     assert_eq!((added, page.differences.len()), (0, 100));
+    assert_eq!(page.found_at.as_deref(), Some("then"), "nothing is new");
     assert_eq!(old(&page.differences[99]), ["three", "four"]);
     assert_eq!(page.parts[1].state, PartState::PartlyChecked, "the part has more");
 

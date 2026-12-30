@@ -646,6 +646,8 @@ fn a_drift_run_yields_its_slot_between_two_parts() {
     assert_eq!(fx.drift_check(&id).summary.state, CheckState::Waiting);
 
     assert!(started().is_empty(), "the other run comes first");
+    // DRT-FR-QCTB: the agent says how many runs go first.
+    assert_eq!(crate::graduation::runs_before_drift(&fx.app, &run.id), 1);
     assert_eq!(pass(&fx), [other.lock().unwrap().clone().unwrap()]);
     assert!(started().is_empty(), "no slot is free");
     super::scheduler::finish(&fx, &stored);

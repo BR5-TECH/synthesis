@@ -83,6 +83,13 @@ fn each_agent_of_the_author_runs_a_drift_check_or_says_why_not() {
         ("protocol:gone", ":gone", true, Some("backend_not_verified")),
     ];
     for (chosen, runs, pushed, cause) in rows {
+        // DRT-FR-QCTB: the name that the default agent says.
+        let named = match chosen {
+            "codex" => "Codex",
+            "mistral_vibe" => "Mistral Vibe",
+            backend if backend.starts_with("protocol:") => backend.trim_start_matches("protocol:"),
+            _ => "Claude Code",
+        };
         let fx = Fixture::new();
         fx.allow_execution();
         fx.protocol_backends(vec![
@@ -92,7 +99,9 @@ fn each_agent_of_the_author_runs_a_drift_check_or_says_why_not() {
             backend("a2a-work", Protocol::A2a, GitBranch, false),
         ]);
         let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
-        let clis = vec![cli("claude_code"), cli("codex"), cli("mistral_vibe")];
+        let sol = || Some("gpt-6.2-sol".to_string());
+        let codex = AgenticRecord { selected_model: sol(), ..cli("codex") };
+        let clis = vec![cli("claude_code"), codex, cli("mistral_vibe")];
         store.save_agentic_registry(clis, Some("claude_code".into())).expect("three CLIs");
         ["codex", "mistral_vibe"].iter().for_each(|vendor| image_of(&fx, vendor));
         let key = fx.project_key();
@@ -109,6 +118,11 @@ fn each_agent_of_the_author_runs_a_drift_check_or_says_why_not() {
             }
         };
         assert_eq!(identity, runs, "{chosen}");
+        if !matches!(chosen, "protocol:gone" | "protocol:a2a-work") {
+            let selection = resolver::selection_of(&fx.app, AgentRole::DriftCheck);
+            assert_eq!(selection.agent, named);
+            assert_eq!(selection.model, sol().filter(|_| chosen == "codex"), "{chosen}");
+        }
         if chosen != "protocol:gone" {
             assert_eq!(agent.reads_pushed_code(), pushed, "{chosen}");
         }

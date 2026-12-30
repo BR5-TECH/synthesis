@@ -13,7 +13,7 @@ use super::model::{
     Answer, AnswerKey, Answers, Cause, Difference, DifferenceState as S, EndReason, HldEdit, Kind,
     Level, Part, PartState, Recommended, Side, StoredCheck,
 };
-use super::planning::{on_turn_ended, plan_impl, PlanTurns};
+use super::planning::{on_project_opened, on_turn_ended, plan_impl, PlanTurns};
 use super::revising::{revise_impl, Revision};
 use super::run_side::on_run_changed;
 use super::{load_home, read::read_impl, update};
@@ -31,19 +31,19 @@ use crate::prompt_proposals::{list_proposals_impl, PromptProposalState};
 
 type Mock = tauri::test::MockRuntime;
 
-const HLD: &str = "docs/HLD.md";
-const TEXT: &str = "# HLD\n\n- **A-1 End.** The run merges its branch.\n- **A-2 Wait.** It waits.\n- **A-3 Stop.** It stops.\n";
+pub(crate) const HLD: &str = "docs/HLD.md";
+pub(crate) const TEXT: &str = "# HLD\n\n- **A-1 End.** The run merges its branch.\n- **A-2 Wait.** It waits.\n- **A-3 Stop.** It stops.\n";
 
 pub(crate) struct World {
     pub(crate) h: Harness,
 }
 
-fn edit(old: &str, new: &str) -> HldEdit {
+pub(crate) fn edit(old: &str, new: &str) -> HldEdit {
     HldEdit { path: HLD.into(), heading: None, old: old.into(), new: new.into() }
 }
 
 /// The answer `built` writes `edits`, and the answer `design` gives work.
-fn difference(id: &str, edits: Vec<HldEdit>) -> Difference {
+pub(crate) fn difference(id: &str, edits: Vec<HldEdit>) -> Difference {
     let answer = |edits, work: Option<&str>| Answer {
         label: "L".into(),
         consequence: "C.".into(),
@@ -81,8 +81,38 @@ fn difference(id: &str, edits: Vec<HldEdit>) -> Difference {
     found
 }
 
+/// A check whose time was over after one of its two parts.
+pub(crate) fn stored(id: &str, cause: Cause, differences: Vec<Difference>) -> StoredCheck {
+    let part = |state| Part { title: "P".into(), state, ..Part::default() };
+    StoredCheck {
+        id: id.into(),
+        request: "Is it\n true?".into(),
+        cause,
+        continues: None,
+        run_id: "g1".into(),
+        created_at: String::new(),
+        commit: None,
+        scoped: true,
+        parts: vec![part(PartState::Checked), part(PartState::Waiting)],
+        differences,
+        end: Some(EndReason::TimeLimit),
+        started_at: None,
+        ended_at: None,
+        found_at: Some("2026-12-29T10:00:00Z".into()),
+        plannings: Vec::new(),
+    }
+}
+
+pub(crate) fn store_check(app: &tauri::AppHandle<Mock>, check: StoredCheck) {
+    update(&home(app).unwrap(), |file| {
+        file.checks.push(check);
+        Ok(())
+    })
+    .unwrap();
+}
+
 impl World {
-    fn new(differences: Vec<Difference>) -> World {
+    pub(crate) fn new(differences: Vec<Difference>) -> World {
         let h = flow_harness();
         h.handle().manage(crate::global_settings::GlobalSettingsStore::in_memory());
         h.write(HLD, TEXT);
@@ -105,45 +135,23 @@ impl World {
     }
 
     fn add_check(&self, id: &str, cause: Cause, differences: Vec<Difference>) {
-        let part = |state| Part { title: "P".into(), state, ..Part::default() };
-        let check = StoredCheck {
-            id: id.into(),
-            request: "Is it\n true?".into(),
-            cause,
-            continues: None,
-            run_id: "g1".into(),
-            created_at: String::new(),
-            commit: None,
-            scoped: true,
-            parts: vec![part(PartState::Checked), part(PartState::Waiting)],
-            differences,
-            end: Some(EndReason::TimeLimit),
-            started_at: None,
-            ended_at: None,
-            found_at: Some("2026-12-29T10:00:00Z".into()),
-            plannings: Vec::new(),
-        };
-        update(&home(&self.app()).unwrap(), |file| {
-            file.checks.push(check);
-            Ok(())
-        })
-        .unwrap();
+        store_check(&self.app(), stored(id, cause, differences));
     }
 
     fn check(&self) -> StoredCheck {
         load_home(&self.app()).unwrap().1.check("dc1").cloned().unwrap()
     }
 
-    fn states(&self) -> Vec<S> {
+    pub(crate) fn states(&self) -> Vec<S> {
         self.check().differences.iter().map(|d| d.state).collect()
     }
 
-    fn hld(&self) -> String {
+    pub(crate) fn hld(&self) -> String {
         self.h.root().read_text(HLD).unwrap()
     }
 
     /// Decide with the basis that the check holds now.
-    fn decide(&self, answers: &[(&str, GivenAnswer)]) -> Vec<String> {
+    pub(crate) fn decide(&self, answers: &[(&str, GivenAnswer)]) -> Vec<String> {
         let check = self.check();
         let basis = |id: &str| check.difference(id).map(|d| d.basis.clone()).unwrap_or_default();
         let answers: Vec<DriftAnswer> = answers
@@ -314,6 +322,28 @@ fn a_proposal_that_waits_refuses_the_edits_of_its_file() {
     assert_eq!(w.hld(), before);
 }
 
+// DRF-FR-FGMR, DRF-FR-KNXC, PCP-FR-RDSM: a main branch with no confirmation refuses each
+// entry that writes the HLD, and not the others. An undo passes the same check.
+#[test]
+fn an_unconfirmed_main_branch_refuses_the_edits() {
+    use GivenAnswer::{Built, Design};
+    let w = World::usual();
+    let repo = git2::Repository::open(w.h.dir.path()).unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    let tree = repo.find_tree(repo.index().unwrap().write_tree().unwrap()).unwrap();
+    let by = git2::Signature::now("Test", "test@example.com").unwrap();
+    repo.commit(Some("HEAD"), &by, &by, "seed", &tree, &[]).unwrap();
+    assert_eq!(w.decide(&[("d3", Built)]), ["applied"], "with no guard yet");
+    let before = w.hld();
+    w.app().manage(crate::git::write_guard::commands::WriteGuardState::offline());
+    w.app().manage(crate::github_tokens::GithubTokens::default());
+    let refused = "main_branch_write_unconfirmed";
+    assert_eq!(w.decide(&[("d1", Built), ("d2", Design)]), [refused, "applied"]);
+    assert_eq!(w.undo(&["d3", "d2"]), [refused, "applied"]);
+    assert_eq!(w.states(), [S::Open, S::Open, S::Decided]);
+    assert_eq!(w.hld(), before);
+}
+
 // DRF-FR-KNXC, CTL-FR-AXKT: an undo takes the edits back and opens the difference. The
 // entry of a call is undone when nothing of the call stands any more.
 #[test]
@@ -325,17 +355,25 @@ fn an_undo_takes_the_edits_back() {
         difference("d2", vec![edit("opens a pull request", "opens a pull request for you")]),
         difference("d3", vec![edit("- **A-3 Stop.** It stops.\n", "")]),
         difference("d4", Vec::new()),
-        difference("d5", Vec::new()),
+        // Work too, and an edit that stands on the new text of the edit before it.
+        {
+            let edits = vec![edit("# HLD", "# The HLD"), edit("# The HLD", "# The whole HLD")];
+            let mut found = difference("d5", Vec::new());
+            found.answers.design.edits = edits;
+            found.refresh_basis();
+            found
+        },
     ]);
     assert_eq!(w.decide(&[("d1", Built), ("d2", Built), ("d3", Built)]), ["applied"; 3]);
     assert_eq!(w.decide(&[("d4", Keep), ("d5", Design)]), ["applied"; 2]);
+    assert!(w.hld().starts_with("# The whole HLD\n") && w.states()[4] == S::ToPlan);
 
     // The second one was written over the text of the first one.
     assert_eq!(w.undo(&["d1", "d3"]), ["text_changed", "applied"]);
     assert_eq!(w.entries().len(), 2, "two answers of the first call still stand");
     assert_eq!(w.undo(&["d1", "d2", "d1", "none"]), ["applied", "applied", "unknown_difference"]);
-    assert_eq!(w.hld(), TEXT);
     assert_eq!(w.undo(&["d4", "d5"]), ["applied"; 2]);
+    assert_eq!(w.hld(), TEXT);
     assert_eq!(w.states(), [S::Open; 5]);
     let check = w.check();
     assert!(check.differences.iter().all(|d| d.answer.is_none() && d.decided_at.is_none()));
@@ -440,23 +478,38 @@ fn work_stays_planned_only_with_a_proposal() {
     struct Row {
         name: &'static str,
         turns: FakeTurns,
-        proposes: bool,
+        /// Before the turn, and in it.
+        proposes: (bool, bool),
+        restarts: bool,
         answer: Result<usize, &'static str>,
         state: S,
     }
     let turns = |refuses, over| FakeTurns { refuses, over, started: Mutex::default() };
-    let row = |name, turns, proposes, answer, state| Row { name, turns, proposes, answer, state };
+    let row = |name, turns, proposes, answer, state| Row {
+        name,
+        turns,
+        proposes,
+        restarts: false,
+        answer,
+        state,
+    };
+    let no = (false, false);
     for row in [
-        row("a proposal", turns(false, false), true, Ok(2), S::Planned),
-        row("no proposal", turns(false, false), false, Ok(2), S::ToPlan),
-        row("over at once", turns(false, true), false, Ok(2), S::ToPlan),
-        row("no agent", turns(true, false), false, Err("slot_agent_unavailable"), S::ToPlan),
+        row("a proposal", turns(false, false), (false, true), Ok(2), S::Planned),
+        row("no proposal", turns(false, false), no, Ok(2), S::ToPlan),
+        row("an earlier one alone", turns(false, false), (true, false), Ok(2), S::ToPlan),
+        row("over at once", turns(false, true), no, Ok(2), S::ToPlan),
+        Row { restarts: true, ..row("a restart", turns(false, false), no, Ok(2), S::ToPlan) },
+        row("no agent", turns(true, false), no, Err("slot_agent_unavailable"), S::ToPlan),
     ] {
         let w = World::usual();
         let name = row.name;
         let plan = || plan_impl(&w.app(), &BUFFER, &row.turns, "dc1");
         assert_eq!(plan().unwrap_err().code, "nothing_to_plan", "{name}");
         w.decide(&[("d1", Design), ("d2", Design), ("d3", Built)]);
+        if row.proposes.0 {
+            propose_task(&w);
+        }
         let answer = plan().map(|done| done.planned).map_err(|e| e.code);
         assert_eq!(answer, row.answer.map_err(str::to_string), "{name}");
         let body = row.turns.started.lock().unwrap().pop().expect("a turn");
@@ -468,18 +521,22 @@ fn work_stays_planned_only_with_a_proposal() {
             let mut turn = floor_turn(&w, "another");
             on_turn_ended(&w.app(), &turn);
             assert_eq!(w.states()[..2], [S::Planned; 2], "{name}");
-            if row.proposes {
+            if row.proposes.1 {
                 propose_task(&w);
             }
             turn.id = "turn-1".into();
-            on_turn_ended(&w.app(), &turn);
+            match row.restarts {
+                // This process knows no turn.
+                true => on_project_opened(&w.app()),
+                false => on_turn_ended(&w.app(), &turn),
+            }
         }
         assert_eq!(w.states(), [row.state, row.state, S::Decided], "{name}");
         assert!(w.check().plannings.is_empty(), "{name}");
     }
 }
 
-// DRF-FR-HAVS, DRF-FR-RBJE: only a check of an agent whose run ended by itself tells
+// DRF-FR-HAVS, DRF-FR-AOBZ, DRF-FR-RBJE: only a check of an agent whose run ended by itself tells
 // the agent, and its comment has the counts.
 #[test]
 fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
@@ -517,6 +574,8 @@ fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
     }
     assert_eq!(lines(), 1);
     assert!(w.talk().iter().filter(|c| c.body.starts_with(DRIFT_LEAD)).all(is_for_agent_alone));
+    // DRF-FR-AOBZ: the project has no agent that answers, and the check is as before.
+    assert_eq!(w.states(), [S::Open; 3]);
 }
 
 // DRT-FR-VPGK, DRT-FR-NVXD, DRF-FR-ODFD: a revision replaces what it names, and the

@@ -18,7 +18,7 @@ use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::store::home;
 use crate::factory::FactoryError;
 use crate::fs::RootFs;
-use crate::logging::{LogBuffer, BUFFER};
+use crate::logging::{log_warn, Domain, LogBuffer, BUFFER};
 use crate::project::OpenProject as _;
 
 /// DRF contract surface: the answer of `plan_drift_work`.
@@ -149,6 +149,14 @@ fn end_plannings<R: Runtime>(app: &AppHandle<R>, ends: impl Fn(&Planning) -> boo
         return;
     }
     let Some(store) = app.open_project_state().and_then(|p| p.require_store().ok()) else {
+        // The next start of the project ends them.
+        log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "drift planning could not be ended",
+            crate::log_fields! { "code" => "no_store", "turns" => over.len() },
+        );
         return;
     };
     for (check_id, planning) in over {

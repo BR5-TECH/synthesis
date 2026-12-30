@@ -37,6 +37,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "task-publication-changed",
     "task-statistics-changed",
     "tasks-changed",
+    "drift-changed",
     "edit-redirect-changed",
     "embeddings-status-changed",
     "export-request-changed",

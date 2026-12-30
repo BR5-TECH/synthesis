@@ -247,6 +247,8 @@ fn the_comment_of_an_event_starts_with_the_words_of_the_contract() {
     assert_eq!(super::wake::QUIET_LEAD, contract["quiet"].as_str().unwrap());
     let decided = crate::conversation::answering::DECIDED_LEAD;
     assert_eq!(decided, contract["decided"].as_str().unwrap());
+    let ended = crate::conversation::answering::DRIFT_LEAD;
+    assert_eq!(ended, contract["driftEnded"].as_str().unwrap());
     let floor = crate::comments::FactorySurface::Floor;
     let opening = crate::factory::discussions::opening_line(floor, None);
     assert!(opening.starts_with(contract["opening"].as_str().unwrap()), "{opening}");

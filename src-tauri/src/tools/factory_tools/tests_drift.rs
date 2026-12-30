@@ -52,7 +52,7 @@ fn each_drift_tool_has_the_text_and_the_arguments_of_its_specification() {
     }
 }
 
-// DRT-FR-DOZK, DRT-FR-GQMH, DRT-FR-LEVA: with no id, the checks and what was never
+// DRT-FR-DOZK, DRT-FR-GQMH: with no id, the checks and what was never
 // checked. With a check, its differences without their edits. With a difference, all
 // of it.
 #[test]
@@ -93,7 +93,7 @@ fn read_drift_answers_the_list_a_check_and_a_difference() {
     }
 }
 
-// DRT-FR-VPGK, DRT-FR-NVXD: only a message of the author asks for another text, and a
+// DRT-FR-VPGK, DRT-FR-NVXD, DRT-FR-LEVA: only a message of the author asks for another text, and a
 // refusal says what is wrong with the edit.
 #[test]
 fn revise_drift_works_for_the_author_alone() {
@@ -115,6 +115,12 @@ fn revise_drift_works_for_the_author_alone() {
         assert!(code != "bad_edit" || refusal.message.starts_with("Edit 1"), "{refusal}");
     }
     assert!(revise(author, "merges its branch").unwrap().revised);
+    let filter = crate::logging::LogFilter::default();
+    let (records, _) = BUFFER.export_text(&filter).expect("the records");
+    assert!(records.contains("revise_drift") && records.contains("not_allowed"));
+    for text in ["Secret", "It ends.", "merges its branch"] {
+        assert!(!records.contains(text), "a record holds {text:?}");
+    }
 }
 
 // DRT-FR-FHKP, CMS-FR-DRQX: the card goes to the next comment of the agent, one time.

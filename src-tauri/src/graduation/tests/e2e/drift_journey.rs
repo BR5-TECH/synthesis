@@ -155,7 +155,7 @@ impl crate::graduation::driver::scripted::TurnScript for MockCliDispatch {
 // the proof of the one difference, each step in a process of its own. Its end is one
 // line for the agent alone in the Dashboard conversation.
 #[test]
-fn a_drift_check_runs_from_its_request_to_the_answer_of_the_agent() {
+fn a_drift_check_runs_from_its_request_to_the_comment_that_tells_the_agent() {
     let fx = project_on(codex_fixture(CodexAuthMode::AccessToken));
     let request = Some("Is the end of a run still true?".to_string());
     let id = start::start_impl(&fx.app, &BUFFER, request, None, Cause::Agent).expect("started").id;

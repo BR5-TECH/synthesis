@@ -4,6 +4,7 @@ use super::*;
 
 mod answers;
 mod assist;
+mod branch_update;
 mod checks;
 mod escalation;
 mod ledger;
@@ -16,6 +17,7 @@ mod review;
 mod route;
 pub use answers::*;
 pub use assist::*;
+pub use branch_update::*;
 pub use checks::*;
 pub use escalation::*;
 pub use ledger::*;
@@ -430,6 +432,9 @@ pub struct GraduationCheckpoint {
         skip_serializing_if = "crate::graduation::plan_updates::PlanCheckpoint::is_empty"
     )]
     pub plan: crate::graduation::plan_updates::PlanCheckpoint,
+    /// RBU-FR-LVSE: the branch update state of the run.
+    #[serde(default, skip_serializing_if = "BranchUpdateState::is_empty")]
+    pub branch_update: BranchUpdateState,
 }
 
 // ---------------------------------------------------------------------------
@@ -602,6 +607,9 @@ pub struct GraduationRun {
     /// RNF-FR-HEJN: the follow-ups of the run's agents, in the order of arrival.
     #[serde(default)]
     pub follow_ups: Vec<FollowUp>,
+    /// RBU-FR-MZEC: the performed branch updates, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branch_updates: Vec<BranchUpdate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<GraduationBlocker>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -806,6 +814,7 @@ impl GraduationRun {
             work_backend: None,
             pending_permissions: Vec::new(),
             agent_notes: Vec::new(),
+            branch_updates: Vec::new(),
             follow_ups: Vec::new(),
             blocker: None,
             interruption: None,

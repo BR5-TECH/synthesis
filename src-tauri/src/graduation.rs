@@ -52,6 +52,7 @@ mod archive_candidates;
 mod arrangement;
 pub(crate) mod assist;
 mod branch_names;
+pub(crate) mod branch_update;
 mod cascade;
 pub mod change_runs;
 mod commands;
@@ -83,6 +84,7 @@ mod read_failure;
 mod record;
 pub(crate) mod remote_run;
 mod run_activity;
+mod run_creation;
 mod run_notes;
 mod run_notes_commands;
 mod run_progress;
@@ -320,6 +322,8 @@ fn sweep_abandoned_only<R: tauri::Runtime>(
         {
             continue;
         }
+        // RBU-FR-BVKT: no discard writes while the launch undoes an update.
+        let _write = state.write_guard();
         let Ok(mut run) = load_run(app, &summary.id) else {
             continue;
         };
@@ -336,6 +340,8 @@ fn sweep_abandoned_only<R: tauri::Runtime>(
         // GRS-FR-IOHF: the record was saved at the last turn boundary, and the
         // files hold what the stopped turn wrote after it.
         logs::reconcile_saved(app, &mut run);
+        // RBU-FR-CZWN: a write of a branch update that did not end is undone.
+        branch_update::recover_run(app, &mut run);
         // GXD-FR-ELUF: a run abandoned in the review resumes at the review.
         // GRD-FR-XVUD: a run abandoned in `proving` resumes at the proof step.
         if let Some(part) = driver::phases::resume_part_of(run.state) {

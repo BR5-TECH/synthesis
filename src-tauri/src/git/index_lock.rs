@@ -18,13 +18,23 @@
 //! worktree is `<primary>/.git/worktrees/<name>/`. That is per-worktree, which
 //! is exactly right: so is the index.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use crate::fs as fsa;
 
 /// The lock file this application creates. Named for the index rather than for
 /// any one of its writers, because it excludes all of them.
 const OWN_LOCK: &str = "synthesis-index.lock";
+
+/// The lock files that a live [`IndexLock`] of this process holds. Each change
+/// of such a file and of this set happens under its mutex.
+static LIVE: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
+
+fn live() -> MutexGuard<'static, HashSet<PathBuf>> {
+    LIVE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// A held index. Released when it is dropped.
 pub struct IndexLock {
@@ -55,10 +65,29 @@ impl IndexLock {
         // reports that something already occupies the path, in one operation
         // the filesystem performs rather than two this would race between
         // (FSA-FR-05).
+        let mut held = live();
         match fs.create_file(&path, fsa::CreateMode::Exclusive) {
-            Ok(()) => Ok(Some(IndexLock { fs, path })),
+            Ok(()) => {
+                held.insert(path.clone());
+                Ok(Some(IndexLock { fs, path }))
+            }
             Err(_) => Ok(None),
         }
+    }
+
+    /// RBU-FR-CZWN: remove the lock file of this application that a killed
+    /// process left, since no drop ran for it. A lock that a live writer of
+    /// this process holds stays, and so does Git's own `index.lock`.
+    pub fn discard_stale(repo: &git2::Repository) -> Result<(), String> {
+        let git_dir = repo.path().to_path_buf();
+        let fs =
+            fsa::FsAccess::builder().allow_root(&git_dir).build().map_err(|e| e.to_string())?;
+        let path = git_dir.join(OWN_LOCK);
+        let held = live();
+        if !held.contains(&path) && fs.exists(&path) {
+            fs.delete_path(&path, false).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// Where this lock's file stands, for a caller that reports on it.
@@ -70,7 +99,9 @@ impl IndexLock {
 
 impl Drop for IndexLock {
     fn drop(&mut self) {
+        let mut held = live();
         let _ = self.fs.delete_path(&self.path, false);
+        held.remove(&self.path);
     }
 }
 
@@ -104,6 +135,25 @@ mod tests {
             IndexLock::try_acquire(&repo).expect("the instance builds").is_some(),
             "the lock is free again"
         );
+    }
+
+    // RBU-FR-CZWN
+    #[test]
+    fn only_a_lock_that_no_live_writer_holds_is_discarded() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = repo_at(dir.path());
+
+        let held =
+            IndexLock::try_acquire(&repo).expect("the instance builds").expect("the lock is free");
+        let path = held.path().to_path_buf();
+        IndexLock::discard_stale(&repo).expect("nothing to discard");
+        assert!(path.exists(), "a live writer keeps its lock");
+
+        drop(held);
+        // The file that a killed process left.
+        std::fs::write(&path, b"").unwrap();
+        IndexLock::discard_stale(&repo).expect("discarded");
+        assert!(!path.exists());
     }
 
     #[test]

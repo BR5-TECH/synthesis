@@ -262,6 +262,8 @@ pub fn overlay(run: &mut GraduationRun) {
     super::live_escalation::overlay(run);
     // RNF-FR-MGHE: the notes and the follow-ups of the run's agents.
     super::run_notes::overlay(run);
+    // RBU-FR-LVSE: the branch update the agent of the live turn asked for.
+    super::branch_update::overlay(run);
 }
 
 /// GXD-FR-DMEX: answer one pending permission with `option_id`.

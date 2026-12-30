@@ -2,12 +2,12 @@
 
 use super::corrections::{self, Corrected};
 use super::dispatch::TurnRequest;
+use super::revise::{revise_for_markers, revise_or_rest};
 use super::stops::Stop;
 use super::turns::*;
 use super::verdicts::*;
 use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
-use crate::graduation::ReviewFinding;
 #[cfg(test)]
 use crate::project_scope::ProjectStores;
 
@@ -849,6 +849,16 @@ async fn review_turn<R: tauri::Runtime>(
         return super::plan_turns::route_plan_findings(app, run, &verdict);
     }
     if verdict.verdict == ReviewOutcome::Ready || advisory {
+        // RBU-FR-LCAZ: before the commit, and in the pass that stays open.
+        if crate::graduation::branch_update::handover::return_to_work(app, run) {
+            let _ = transitions::enter_stage(
+                app,
+                run,
+                observability::GraduationVisualStage::Working,
+                observability::StageReason::ReviewRevision,
+            );
+            return Step::Continue;
+        }
         run.observability.settle_pass(&verdict, advisory, None, crate::notes::now_rfc3339());
         // GRD-FR-AQNW: the counterpart of the commit of a task run, for a merge
         // run, is the apply of the merge onto the base branch.
@@ -859,6 +869,11 @@ async fn review_turn<R: tauri::Runtime>(
         // finish.
         if run.is_change_rework() {
             return super::rework_finish::finish(app, run, worktree, summary, &verdict);
+        }
+        // RBU-FR-ATKY: a marker that an update left is handled as `revise`.
+        let marked = crate::graduation::branch_update::parents::unresolved(run, worktree);
+        if !marked.is_empty() {
+            return revise_for_markers(app, run, marked);
         }
         // AWK-FR-PVGT: an attempt commits, pushes and waits again. It makes no
         // proof step (AWK-FR-NEPD).
@@ -883,80 +898,6 @@ async fn review_turn<R: tauri::Runtime>(
         return Step::Stop;
     }
     revise_or_rest(app, run, &verdict)
-}
-
-/// AWK-FR-EDVC: a `ready` review left a conflict marker, so the verdict is one
-/// that asks for the paths to be settled.
-fn revise_for_markers<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    run: &mut GraduationRun,
-    paths: Vec<String>,
-) -> Step {
-    let mut verdict = ReviewVerdict {
-        prior_findings: run
-            .observability
-            .passes
-            .last()
-            .map(|record| record.prior_findings.clone())
-            .unwrap_or_default(),
-        verdict: ReviewOutcome::Revise,
-        rationale: "A conflict marker still stands in a path Git could not merge.".to_string(),
-        findings: vec![ReviewFinding {
-            id: None,
-            kind: None,
-            severity: ReviewSeverity::Critical,
-            description: format!("A conflict marker still stands in {}.", paths.join(", ")),
-            affected_files: paths,
-            correction: "Settle each of these paths so that one version stands and no conflict marker remains."
-                .to_string(),
-        }],
-    };
-    let pass = run.pass();
-    run.checkpoint.record_findings(pass, &mut verdict, false);
-    revise_or_rest(app, run, &verdict)
-}
-
-/// GRL-FR-GQAB / GRL-FR-ARPX: a review that asked for changes starts the next
-/// pass while the budget holds one, and rests the run for the author where it
-/// does not.
-///
-/// A merge run reaches this from a `ready` review too, where the apply found a
-/// conflict marker the review missed (GRL-FR-NDHW). The findings of `verdict`
-/// are in the findings ledger already.
-pub(super) fn revise_or_rest<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    run: &mut GraduationRun,
-    verdict: &ReviewVerdict,
-) -> Step {
-    // GRL-FR-GQAB: the open findings travel whole into the next work turn.
-    let instruction = compose_instruction(run.checkpoint.open_findings());
-    // GXD-FR-WRVH: the findings join the run's review history, with the pass of
-    // the review that found them.
-    let pass = run.pass();
-    run.checkpoint.review_history.extend(
-        verdict
-            .findings
-            .iter()
-            .map(|finding| ReviewHistoryEntry { pass, finding: finding.clone() }),
-    );
-    let at = crate::notes::now_rfc3339();
-    run.observability.settle_pass(verdict, false, Some(instruction.clone()), at);
-    run.checkpoint.loop_instruction = Some(instruction);
-
-    if run.pass() >= run.checkpoint.pass_limit.max(1) {
-        rest_for_author(app, run);
-        return Step::Stop;
-    }
-    // GRL-FR-ARPX: this is the one place a pass advances.
-    run.checkpoint.pass = run.pass() + 1;
-    let _ = crate::graduation::save_run_logged(app, run, "drive::revise_or_rest");
-    let _ = transitions::enter_stage(
-        app,
-        run,
-        observability::GraduationVisualStage::Working,
-        observability::StageReason::ReviewRevision,
-    );
-    Step::Continue
 }
 
 #[cfg(test)]

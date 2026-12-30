@@ -472,5 +472,5 @@ Typed errors of the history and branch operations: `"not a git repository"`, `"u
 
 ## Non-functional requirements
 - Long-running operations (push, pull, network calls) must stream output rather than block the Tauri invoke; the UI Git panel relies on streaming for its push/pull output area.
-- `fetch_remote_branches` is the only operation in this module that reaches a remote without the author having asked for a transfer of their own work, so it is invoked only in response to an explicit request and never on a timer, on window mount, or as a side effect of a listing.
+- `fetch_remote_branches` is the only operation in this module that reaches a remote without the author having asked for a transfer of their own work, so it is invoked only in response to an explicit request and never on a timer, on window mount, or as a side effect of a listing. A request of the agent of a run is such a request (`RBU-run-branch-update.md` RBU-FR-GSKJ).
 - The Git engine choice (gitoxide per the Notion tech-stack) is referenced but not specified here; this spec does not constrain implementation details beyond the contract surface.

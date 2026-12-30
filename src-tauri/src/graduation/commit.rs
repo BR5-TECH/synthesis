@@ -5,6 +5,7 @@
 //! application commits on the host after the turn ends. That is what makes
 //! "run N+1 starts from run N's commit" auditable.
 
+use super::branch_update::parents;
 use super::*;
 
 /// What a commit wrote.
@@ -103,15 +104,18 @@ pub fn run_tree(worktree: &Path, base_commit: &str) -> Result<Option<RunTree>, S
 /// GRD-FR-ARLT: commit the paths that differ from `base_commit`.
 ///
 /// The tree is the one [`run_tree`] derived, which is the tree the review turn
-/// stood in.
+/// stood in. `merged_heads` are the target commits that branch updates of the
+/// run merged, and the commit records them as parents (RBU-FR-SFLC).
 pub fn commit_run_work(
     worktree: &Path,
     base_commit: &str,
     message: &str,
+    merged_heads: &[String],
 ) -> Result<Option<Committed>, String> {
     let derived = run_tree(worktree, base_commit)?;
     let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
     let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
+    let extra = parents::extra(&repo, head.id(), merged_heads)?;
     let derived = match derived {
         Some(derived) => derived,
         // GRD-FR-ARLT: a working copy that holds the base again, after an
@@ -121,15 +125,25 @@ pub fn commit_run_work(
             let base = repo.find_commit(base_oid).map_err(|e| e.to_string())?;
             RunTree {
                 tree: base.tree_id(),
-                paths: paths_between(&repo, head.tree_id(), base.tree_id())?,
+                // RBU-FR-JQXU: a commit that only records the target changes
+                // no path by the work of the run.
+                paths: if extra.is_empty() {
+                    paths_between(&repo, head.tree_id(), base.tree_id())?
+                } else {
+                    Vec::new()
+                },
             }
         }
     };
     // GRD-FR-ARLT / GRD-FR-SWOJ: work the branch head already holds, such as a
     // resumed turn that wrote nothing after its abandoned commit, creates no
     // commit.
-    if head.tree_id() == derived.tree {
+    if head.tree_id() == derived.tree && extra.is_empty() {
         return Ok(None);
+    }
+    // RBU-FR-ATKY: no commit holds an unresolved conflict of an update.
+    if !parents::marked(&repo, head.tree_id(), derived.tree)?.is_empty() {
+        return Err(parents::UNRESOLVED_CONFLICT.to_string());
     }
     // GTC-FR-19: the commit moves `HEAD` and resets the index, so it takes the
     // same hold. `run_tree` above needs none: it walks a scratch index of its
@@ -138,8 +152,9 @@ pub fn commit_run_work(
         .ok_or_else(|| "the repository index is held by another write".to_string())?;
     let tree = repo.find_tree(derived.tree).map_err(|e| e.to_string())?;
     let signature = repo.signature().map_err(|e| e.to_string())?;
+    let all: Vec<&git2::Commit<'_>> = std::iter::once(&head).chain(extra.iter()).collect();
     let oid = repo
-        .commit(Some("HEAD"), &signature, &signature, message, &tree, &[&head])
+        .commit(Some("HEAD"), &signature, &signature, message, &tree, &all)
         .map_err(|e| e.to_string())?;
 
     // The index is brought to what was just committed. Left at the revision
@@ -232,6 +247,9 @@ pub fn commit_author_work(worktree: &Path, message: &str) -> Result<Option<Strin
     let tree_oid = index.write_tree().map_err(|e| e.to_string())?;
     let tree = repo.find_tree(tree_oid).map_err(|e| e.to_string())?;
     let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
+    if !parents::marked(&repo, head.tree_id(), tree_oid)?.is_empty() {
+        return Err(parents::UNRESOLVED_CONFLICT.to_string());
+    }
     let signature = repo.signature().map_err(|e| e.to_string())?;
     let oid = repo
         .commit(Some("HEAD"), &signature, &signature, message, &tree, &[&head])
@@ -348,7 +366,11 @@ pub(super) fn revert_in_memory<'r>(
         let oid = git2::Oid::from_str(revision).map_err(|e| e.to_string())?;
         let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
         let short = &revision[..revision.len().min(12)];
-        let mut index = repo.revert_commit(&commit, &tip, 0, None).map_err(|e| e.to_string())?;
+        let mut index = if commit.parent_count() > 1 {
+            revert_merge(repo, &commit, &tip)?
+        } else {
+            repo.revert_commit(&commit, &tip, 0, None).map_err(|e| e.to_string())?
+        };
         if index.has_conflicts() {
             return Err(format!("{ERR_REVERT_CONFLICT}: {short}"));
         }
@@ -360,6 +382,36 @@ pub(super) fn revert_in_memory<'r>(
         tip = repo.find_commit(next).map_err(|e| e.to_string())?;
     }
     Ok(tip)
+}
+
+/// RBU-FR-IXGU: the revert of a commit that records target commits as parents.
+/// It removes what the commit added to the merge of its parents, and so it
+/// keeps what came from the target. Parents that do not merge give an index
+/// with conflicts.
+fn revert_merge(
+    repo: &git2::Repository,
+    commit: &git2::Commit<'_>,
+    tip: &git2::Commit<'_>,
+) -> Result<git2::Index, String> {
+    let text = |e: git2::Error| e.message().to_string();
+    let mut parents = commit.parents();
+    let mut base = parents.next().ok_or_else(|| ERR_RUN_NOT_REVERTABLE.to_string())?;
+    let signature = repo.signature().map_err(text)?;
+    for parent in parents {
+        let mut merged = repo.merge_commits(&base, &parent, None).map_err(text)?;
+        if merged.has_conflicts() {
+            return Ok(merged);
+        }
+        let tree = merged.write_tree_to(repo).and_then(|id| repo.find_tree(id)).map_err(text)?;
+        let id = repo
+            .commit(None, &signature, &signature, "Parents", &tree, &[&base, &parent])
+            .map_err(text)?;
+        base = repo.find_commit(id).map_err(text)?;
+    }
+    let ancestor = commit.tree().map_err(text)?;
+    let ours = tip.tree().map_err(text)?;
+    let theirs = base.tree().map_err(text)?;
+    repo.merge_trees(&ancestor, &ours, &theirs, None).map_err(text)
 }
 
 /// GRD-FR-TXNE: the one move of the working tree, the index, and the branch,

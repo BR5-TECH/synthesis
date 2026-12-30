@@ -226,6 +226,9 @@ pub struct GraduationTaskInput {
     /// work turn alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review_history: Vec<ReviewHistoryTaskEntry>,
+    /// RBU-FR-PYHM: each branch update of the run, on a work or review turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branch_updates: Vec<serde_json::Value>,
     /// GRL-FR-BNDD: the run's whole decision ledger, in order. It is empty
     /// before the first answer, and it is present on every turn all the same.
     #[serde(default)]
@@ -569,6 +572,12 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         // Set by the answer correction alone.
         prior_findings_refusal: None,
         review_history: review_history_for(run, part),
+        branch_updates: match part {
+            phases::PART_WORK | phases::PART_REVIEW => {
+                crate::graduation::branch_update::turn_input(run)
+            }
+            _ => Vec::new(),
+        },
         decisions: run.checkpoint.decisions.clone(),
         // Set by the caller alone, and only where a turn is asked again.
         correction: None,

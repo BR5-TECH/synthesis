@@ -42,6 +42,7 @@ The part of the run region that shows how one pass of an implementation run lead
 22. **RTL-FR-NVFD** An open earlier pass shows its steps and its review as they ended. The current pass is always open. When the author opens or folds a pass and its header is then outside the visible part of the region, the region scrolls that header into view.
 23. **RTL-FR-HGAS** The work and the review of each open pass offer **Log**, which opens the log window for that phase and that pass (per `GLW-graduation-log-window.md` GLW-FR-ALZI). The queue and the end offer it too. **Log** is enabled by GRU-FR-TQJW of `GRU-graduation-runs.md` alone, and a disabled one says that the phase holds no log yet.
 24. **RTL-FR-MVQK** An open pass offers two disclosures, closed by default: what the pass was asked to do, and, where the review gave one, what the next turn was told. Each shows the whole text of the pass record.
+24. **RTL-FR-BUPD** An open pass lists each branch update of the pass (`../core/RBU-run-branch-update.md` RBU-FR-MZEC): the source branch and, in words, that it merged, that nothing was new, or that it failed with the reason. A merge with conflicts names the conflicting paths.
 25. **RTL-FR-SFJU** While the review of the current pass has given no verdict and the run has not ended, the entry after it says what comes next: the next pass or the end, by the verdict; or, on the last pass of the budget, that the run comes to the author if the review asks again.
 26. **RTL-FR-GJAC** A run that rests on a spent pass budget shows an entry that says so and counts the findings that stand. The entry of the proof holds the proof line of `GRU-graduation-runs.md`. A run with no findings ledger counts those of its last review. The entry of the end holds the commits of the run or, for a pull run, its result.
 
@@ -162,6 +163,7 @@ The part of the run region that shows how one pass of an implementation run lead
 - **Owned by the UI**: which passes and milestones are open, the state each step and each finding shows, the marks and the words of each state, the display ID of a finding that has none, the count sentences, the revision marks, and the control that a strip box and a ledger row are.
 - **Delegated to backend (abstract)**:
   - `read_graduation_logs`, `get_graduation_run`, and the event `"graduation log records appended"`, through `GRU-graduation-runs.md`.
+  - `branchUpdates` of the run record (`../core/RBU-run-branch-update.md`).
 
 ## Non-functional requirements
 - An append event costs at most one read of one record for each reader that shows the turn that works, and never two reads of one reader at the same time.

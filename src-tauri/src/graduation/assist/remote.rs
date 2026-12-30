@@ -105,6 +105,26 @@ pub(crate) fn fetch_tips<R: tauri::Runtime>(
     head: &str,
     base: &str,
 ) -> Result<RemoteTips, String> {
+    fetch(app, site)?;
+    remote_tips(&site.root, head, base)
+}
+
+/// RBU-FR-GSKJ: fetch, then answer the remote tip of one branch.
+pub(crate) fn fetch_branch<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    site: &Site,
+    branch: &str,
+) -> Result<String, String> {
+    fetch(app, site)?;
+    let repo = crate::changes::open_repo(&site.root)?;
+    let remote = crate::changes::primary_remote_name(&repo)
+        .ok_or_else(|| crate::git::ERR_NO_REMOTE_CONFIGURED.to_string())?;
+    repo.refname_to_id(&format!("refs/remotes/{remote}/{branch}"))
+        .map(|oid| oid.to_string())
+        .map_err(|_| "remote_branch_missing".to_string())
+}
+
+fn fetch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, site: &Site) -> Result<(), String> {
     let (Some(store), Some(tokens), Some(registry)) = (
         app.try_state::<crate::global_settings::GlobalSettingsStore>(),
         app.try_state::<crate::github_tokens::GithubTokens>(),
@@ -120,8 +140,7 @@ pub(crate) fn fetch_tips<R: tauri::Runtime>(
         &store,
         &tokens,
         &site.project_key,
-    )?;
-    remote_tips(&site.root, head, base)
+    )
 }
 
 /// The tips of the remote-tracking refs of the primary remote.

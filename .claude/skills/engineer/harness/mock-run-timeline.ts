@@ -223,6 +223,25 @@ const mergeData = (over: Fields = {}) => ({
   ...over,
 });
 
+// RTL-FR-BUPD: the branch updates of `rt-work`, in an earlier and the current pass.
+const update = (pass: number, ago: number, result: string, over: Fields = {}) => ({
+  pass, requestedAt: at(ago), completedAt: at(ago), sourceBranch: "origin/main", result,
+  conflictingPaths: [], updatedPaths: 0, ...over,
+});
+
+const branchUpdates = [
+  update(2, 70, "updated", { updatedPaths: 6 }),
+  update(3, 36, "updated", {
+    updatedPaths: 14,
+    conflictingPaths: [
+      "src/session/refresh.rs",
+      "src/components/SessionSettings/RefreshPolicyEditor/useRefreshPolicyValidationStateWithServerClockSkewCorrection.test.tsx",
+    ],
+  }),
+  update(3, 20, "up_to_date"),
+  update(3, 9, "failed", { failure: "github_token_selection_required" }),
+];
+
 const M = finding("R1.1", "major", "The merged queue drops the timeout that main added.", mergePaths[0], "Keep the timeout of main in the queue of the stream.");
 
 /** The seeded runs. `make` is the stream-run maker of `mock-core.ts`. */
@@ -233,6 +252,7 @@ export function timelineRunSeeds(makeRun: (over: Fields) => Fields): Fields[] {
       id: "rt-work", taskId: "d-rt-work", state: "working", workTurns: 3, reviewTurns: 2,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-work", "Refresh a session"),
+      branchUpdates,
       checkpoint: checkpoint(3, { findings: ledger }),
       observability: observability("working", "active", [firstPass, secondPass, passRecord(3, 40, null)]),
     }),

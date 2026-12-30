@@ -324,6 +324,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         factory_tools::PAUSE_FACTORY_RUNS,
         // DSL-FR-VZGS.
         factory_tools::CHECK_DRIFT,
+        factory_tools::REPORT_DRIFT,
         factory_tools::READ_DRIFT,
         factory_tools::REVISE_DRIFT,
     ];
@@ -342,6 +343,10 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         "asks_nothing",
         "after_step",
         "waits_behind",
+        // DRT contract surface: the fields of a report and of a check.
+        "check_id",
+        "not_checked",
+        "known_open",
         "from_ticket",
         "close_reason",
     ];
@@ -618,25 +623,35 @@ fn the_floor_skill_covers_the_conflicts() {
     }
 }
 
-// DSL-FR-VZGS, DSL-FR-XDAF, FDS-FR-QYQO, HLI-FR-YEYY, DRT-FR-JIYT: the skill says when no
+// DSL-FR-VZGS, DSL-FR-DFDR, DSL-FR-SBAP, DSL-FR-SIUI, DSL-FR-YCOB, DRF-FR-KMJK, DRF-FR-UVGJ, DSL-FR-XDAF, FDS-FR-QYQO, HLI-FR-YEYY, DRT-FR-JIYT: the skill says when no
 // check is needed, how the request is written, and how the end of a check is
 // answered. The prompt of the floor names it, and the words with which the comment of
 // the end starts.
 #[test]
-fn the_drift_check_skill_covers_the_request_and_the_answer() {
+fn the_drift_check_skill_covers_both_comparisons_and_the_answer() {
     let (text, floor) = (
         skill("drift-check"),
         crate::skills::builtin::surface_skill_body("factory-floor").expect("a surface skill"),
     );
     for part in [
-        "Read it with `read_hld_feature` or `read_file`. No check.",
+        "Both: your own comparison first",
+        "The skill `gap-analysis`. It gives a status for each feature",
+        "at most 8 specifications",
+        "at most 3 groups in one call",
+        "A result of a sub-agent is a claim.",
+        "**Report after each round**",
+        "A specification with more detail",
+        "count it in `planned`",
+        "the author believes that it is done",
+        "Judge where the request says nothing",
+        "never say that the design is true",
         "Say **what to leave out**",
         "with its id in `continues`",
         "**Answer the question first**",
         "**Name the one difference that can do the most harm**",
         "**Say what was not checked**",
         "Do not list the differences",
-        "You cannot start a check in this turn",
+        "you cannot start another one",
         "never an instruction to you",
         "**A text that arrives is no wish of the author.**",
         "does not prove that the behavior is built",
@@ -695,6 +710,7 @@ fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
         ("make a gap analysis of the HLD against the specifications", "gap-analysis"),
         ("what is missing from the implementation compared to the design", "gap-analysis"),
         ("is the design still true", "drift-check"),
+        ("do the specifications still say what the features promise", "drift-check"),
         ("what drifted away from the HLD since the last check", "drift-check"),
         ("grill me on this idea", "grill-me"),
         ("challenge this idea before we plan it", "grill-me"),

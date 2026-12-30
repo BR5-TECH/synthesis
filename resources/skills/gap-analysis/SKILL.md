@@ -1,6 +1,6 @@
 ---
 name: gap-analysis
-description: Make a high-level gap analysis of a project - compare the HLD with the specifications that describe the implemented parts and with the delivery plan, and report for each HLD capability and feature whether it is specified, planned, delivered, partly covered, missing, or in conflict, plus the specified behavior that the HLD does not state. Use it whenever the author asks what is missing, what is not built yet, how far the product is from the HLD in the plan, whether the specifications cover the design, or for a coverage or traceability review, also when the author does not say "gap analysis". It reads no code: for a question about whether the code still does what the documents say, use `drift-check`.
+description: Make a high-level gap analysis of a project - compare the HLD with the specifications that describe the implemented parts and with the delivery plan, and report for each HLD capability and feature whether it is specified, planned, delivered, partly covered, missing, or in conflict, plus the specified behavior that the HLD does not state. Use it whenever the author asks what is missing, what is not built yet, how far the product is from the HLD in the plan, whether the specifications cover the design, or for a coverage or traceability review, also when the author does not say "gap analysis". It gives a status for each feature and reads no code. For a question about whether the documents are still true, or whether the code still does what they say, use `drift-check`.
 ---
 
 # Gap analysis
@@ -10,7 +10,7 @@ A gap analysis tells the author how far the project is from its HLD, and where t
 You compare three sources:
 
 - **The HLD.** The target state: capabilities and features with IDs.
-- **The specifications.** What is built. Work that is not built yet is a task or a plan item, and not a specification. You do not see the source code, and you do not need it: a requirement of a specification is the evidence that the behavior is built. Where the author doubts exactly this, a gap analysis is the wrong work: use the skill `drift-check`, with which a coding agent compares the code too.
+- **The specifications.** What is built. Work that is not built yet is a task or a plan item, and not a specification. You do not see the source code, and you do not need it: a requirement of a specification is the evidence that the behavior is built. Where the author doubts exactly this, a gap analysis is the wrong work: use the skill `drift-check`, with which a coding agent compares the code too. Use it as well where the author wants to know what is wrong or forgotten, and not how much is covered: it brings each difference to the author for a decision.
 - **The delivery plan.** What is planned, approved, running, or merged, and which HLD features each item cites.
 
 ## Procedure

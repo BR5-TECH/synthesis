@@ -87,7 +87,7 @@ fn task_of_commit(runs: &[GraduationRun], commit: &str, subject: &str) -> Option
 
 /// DRF-FR-KUOZ, DRF-FR-FDKW: the kind and the decision of a difference. Without
 /// a proof, an old text is a question for the author.
-fn proved(
+pub(super) fn proved(
     found: AgentDifference,
     sources: &Sources,
     runs: &mut dyn FnMut() -> std::rc::Rc<Vec<GraduationRun>>,

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::answers::{check_findings, read_findings, read_scope, Checked, Known};
 use super::history::{changes_quoted_hld, proof_of};
-use super::model::{HldEdit, Level, Side};
+use super::model::{HldEdit, Kind, Level, Side};
 use super::sources::Sources;
 
 const HLD: &str = "docs/HLD.md";
@@ -284,7 +284,7 @@ fn features() -> BTreeSet<String> {
 /// A project with one HLD file, one specification, and one code file.
 fn small_project() -> (Project, Sources) {
     let project = Project::new();
-    let hld = format!("### Runs\n\n- **RUN-1 End.** {OLD_TEXT}\n\n```mermaid\nflowchart TD\n  run --> merge\n```\n");
+    let hld = format!("### Runs\n\n- **RUN-1 End.** {OLD_TEXT}\n\n```mermaid\nflowchart TD\n  run --> merge\n```\n\n```mermaid\nflowchart TD\n  broken --> [before\n```\n");
     project.commit(0, &[(HLD, Some(&hld)), (SPEC, Some(NEW_TEXT)), (CODE, Some("fn end() {}\n"))]);
     let sources = project.sources(&hld);
     (project, sources)
@@ -419,7 +419,7 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
             "an edit that breaks a diagram",
             "/answers/built/edits",
             json!([edit("run --> merge", "run --> [merge"), edit(OLD_TEXT, NEW_TEXT)]),
-            "a diagram does not draw",
+            "edit 2 of the answer `built`: with the edits up to this one, a diagram does not draw",
         ),
         ("an edit of the code", "/answers/built/edits/0/path", json!(CODE), "no HLD file"),
     ] {
@@ -477,6 +477,22 @@ fn an_old_text_is_a_quoted_text_of_the_hld_that_the_answer_changes() {
         ),
     ] {
         assert_eq!(changes_quoted_hld(&sources, &sides, &edits), expected, "{name}");
+    }
+
+    let project = Project::new();
+    let hld = text(OLD_TEXT);
+    project.commit(0, &[(HLD, Some(&hld)), (SPEC, Some("Old.\n"))]);
+    project.commit(1, &[(SPEC, Some(NEW_TEXT))]);
+    let sources = project.sources(&hld);
+    for (edits, kind) in
+        [(good()["answers"]["built"]["edits"].clone(), Kind::OldText), (json!([]), Kind::YourCall)]
+    {
+        let mut given = good();
+        given["answers"]["built"] =
+            json!({ "label": "No", "consequence": "C.", "edits": edits, "work": "Correct it." });
+        let found = serde_json::from_value(given).expect("a difference");
+        let difference = super::run_side::proved(found, &sources, &mut Default::default);
+        assert_eq!((difference.kind, difference.decision.is_some()), (kind, kind == Kind::OldText));
     }
 }
 

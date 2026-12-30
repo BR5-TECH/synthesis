@@ -15,9 +15,6 @@ use crate::prompt_proposals::{list_proposals_impl, PromptProposalState};
 fn a_call_writes_each_of_its_files_or_none() {
     use crate::fs::permission_probe::{skip_without_enforcement, Injection};
     use std::os::unix::fs::PermissionsExt;
-    if skip_without_enforcement("a_call_writes_each_of_its_files_or_none", Injection::Write) {
-        return;
-    }
     const OTHER: &str = "plans/HLD.md";
     const DIAGRAM: &str =
         "# Plan\n\n```mermaid\nflowchart TD\n  a[It waits.] --> b[It stops.]\n```\n";
@@ -46,6 +43,9 @@ fn a_call_writes_each_of_its_files_or_none() {
     let one = [PromptProposalState::Accepted];
     assert_eq!((states(HLD), states(OTHER)), (one.to_vec(), one.to_vec()));
 
+    if skip_without_enforcement("a_call_writes_each_of_its_files_or_none", Injection::Write) {
+        return;
+    }
     let folder = w.h.dir.path().join("plans");
     let restore = std::fs::metadata(&folder).unwrap().permissions();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500)).unwrap();

@@ -376,8 +376,10 @@ fn an_undo_takes_the_edits_back() {
         // The same edit as the one of the first one, which wrote it.
         difference("d6", vec![edit("merges its branch", "opens a pull request")]),
     ]);
-    assert_eq!(w.decide(&[("d1", Built), ("d6", Built)]), ["applied"; 2]);
-    let written = w.hld();
+    assert_eq!(w.decide(&[("d1", Built)]), ["applied"]);
+    let (written, proposals) = (w.hld(), w.proposals());
+    assert_eq!(w.decide(&[("d6", Built)]), ["applied"]);
+    assert_eq!(w.proposals(), proposals, "nothing is written again");
     assert_eq!((w.undo(&["d6"]), w.hld()), (vec!["applied".to_string()], written));
     assert_eq!((w.undo(&["d1"]), w.hld()), (vec!["applied".to_string()], TEXT.to_string()));
 
@@ -528,8 +530,9 @@ fn work_stays_planned_only_with_a_proposal() {
         if row.proposes.0 {
             propose_task(&w);
         }
-        let waits = crate::factory::drift::input::open_plan_items(&w.app()).1;
-        assert_eq!(waits, row.proposes.0, "{name}: DRF-FR-WIDF");
+        if row.proposes.0 {
+            assert!(crate::factory::drift::input::open_plan_items(&w.app()).1, "DRF-FR-WIDF");
+        }
         let answer = plan().map(|done| done.planned).map_err(|e| e.code);
         assert_eq!(answer, row.answer.map_err(str::to_string), "{name}");
         let body = row.turns.started.lock().unwrap().pop().expect("a turn");

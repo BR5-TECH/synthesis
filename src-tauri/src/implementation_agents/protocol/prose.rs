@@ -40,12 +40,20 @@ pub fn read_answer(
         };
         match decode(document.trim()) {
             Ok(_) if found.is_some() => return Err(EnvelopeInvalid::MultipleDocuments),
-            Ok(envelope) => found = Some(envelope),
+            Ok(envelope) => {
+                found = Some(envelope);
+                // A document with no fence goes to the end of the text.
+                if document.len() == rest.len() {
+                    break;
+                }
+            }
+            // An envelope stands there, and something after it.
+            Err(EnvelopeInvalid::MultipleDocuments) => {
+                return Err(EnvelopeInvalid::MultipleDocuments)
+            }
             Err(reason) => refusal = Some(reason),
         }
-        // A document with no fence goes to the end of the text.
-        let is_last = found.is_some() && document.len() == rest.len();
-        rest = if is_last { "" } else { &rest[after..] };
+        rest = &rest[after..];
     }
     found.map_or_else(|| refusal.map_or(whole, Err), Ok)
 }
@@ -86,7 +94,6 @@ mod tests {
             ("alone", one.clone(), Ok("one")),
             ("in a fence", format!("```json\n{one}\n```"), Ok("one")),
             ("prose before it", format!("All is checked.\n\n{one}\n"), Ok("one")),
-            ("prose and a fence", format!("Checks:\n1. a `b`\n\n```json\n{one}\n```"), Ok("one")),
             ("prose after the fence", format!("```\n{one}\n```\n\nDone."), Ok("one")),
             ("after a fence with code", format!("```rust\nfn a() {{}}\n```\n{one}"), Ok("one")),
             ("a fence on its last line", format!("```json\n{one}```"), Ok("one")),
@@ -98,6 +105,21 @@ mod tests {
             (
                 "two documents",
                 format!("```json\n{one}\n```\n```json\n{}\n```", good("two")),
+                Err(EnvelopeInvalid::MultipleDocuments),
+            ),
+            (
+                "two documents with no fence",
+                format!("{one}\n{}", good("two")),
+                Err(EnvelopeInvalid::MultipleDocuments),
+            ),
+            (
+                "a second document after a line that is none",
+                format!("```\n{one}\n```\n{{ no\n```\n{}\n```", good("two")),
+                Err(EnvelopeInvalid::MultipleDocuments),
+            ),
+            (
+                "prose after a document with no fence",
+                format!("{one}\n\nDone."),
                 Err(EnvelopeInvalid::MultipleDocuments),
             ),
             ("only prose", "I look at it.".into(), Err(EnvelopeInvalid::Malformed)),

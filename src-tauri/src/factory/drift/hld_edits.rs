@@ -123,7 +123,19 @@ pub fn compose(
         Some(found) => Some((text.to_string(), Some(found).filter(|found| !has(found)))),
         None => write_edit(text, edit).ok().map(|(text, written)| (text, Some(written))),
     };
+    let before = texts.held.clone();
     let done = try_all(texts, edits.iter(), |edit| edit.path.clone(), &reader(files), step)?;
+    // DRF-FR-MHQC: another change of the file can have moved a diagram under the edit.
+    let written = texts.held.iter().filter(|(path, _)| edits.iter().any(|e| e.path == **path));
+    let known: Vec<_> = written.map(|(path, (first, after))| (path, [&**first], after)).collect();
+    let changed: Vec<WrittenFile<'_>> = known
+        .iter()
+        .map(|(path, first, after)| WrittenFile { path, content: after, known: first })
+        .collect();
+    if broken_file_lines(&changed).is_some() {
+        texts.held = before;
+        return Err(text_changed());
+    }
     Ok(done.into_iter().flatten().collect())
 }
 
@@ -203,7 +215,10 @@ pub fn that_do_not_fit(
     for (path, (before, after, last)) in &texts {
         let file = WrittenFile { path, content: after, known: &[before] };
         if let Some(lines) = broken_file_lines(&[file]) {
-            out.push((*last, format!("with it, a diagram does not draw. {lines}")));
+            out.push((
+                *last,
+                format!("with the edits up to this one, a diagram does not draw. {lines}"),
+            ));
         }
     }
     out

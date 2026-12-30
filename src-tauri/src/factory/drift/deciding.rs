@@ -275,6 +275,8 @@ where
     let op = Op::start(app, buffer, "decide_drift");
     let run = || {
         let root = project_root(app)?;
+        let store = crate::factory::reconcile::proposal_store(app)
+            .ok_or_else(FactoryError::state_unavailable)?;
         let home = home(app)?;
         let lock = act_lock(&home);
         let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
@@ -282,7 +284,7 @@ where
         let check = file.check(check_id).ok_or_else(unknown_check)?;
         let mut texts = Texts::default();
         let (mut taken, mut outcomes) =
-            take(&file, check, answers, &HldFiles::of(&root), &mut texts);
+            take(&file, check, answers, &HldFiles::to_write(&root, &store), &mut texts);
         let words = about_the_author(&Counts::of(&taken).words());
         let proposals = match hld_edits::write(app, "decide_drift", &texts, &words) {
             Ok(proposals) => proposals,
@@ -429,13 +431,15 @@ where
     let op = Op::start(app, buffer, "undo_drift");
     let run = || {
         let root = project_root(app)?;
+        let store = crate::factory::reconcile::proposal_store(app)
+            .ok_or_else(FactoryError::state_unavailable)?;
         let home = home(app)?;
         let lock = act_lock(&home);
         let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
         let file = load(&home)?;
         let check = file.check(check_id).ok_or_else(unknown_check)?;
         let mut texts = Texts::default();
-        let mut done = take_out(&file, check, ids, &HldFiles::of(&root), &mut texts);
+        let mut done = take_out(&file, check, ids, &HldFiles::to_write(&root, &store), &mut texts);
         let with_edits = |id: &str| check.difference(id).is_some_and(|d| !d.written.is_empty());
         let words = "The author took back answers to a drift check, with their changes of the HLD.";
         let proposals = match hld_edits::write(app, "undo_drift", &texts, words) {

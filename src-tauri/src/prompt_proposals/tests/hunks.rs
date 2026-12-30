@@ -63,7 +63,7 @@ fn hunks_are_recorded_as_hunks_with_one_ledger_row_each() {
     assert!(!recorded.legacy);
     assert_eq!(f.artifact_body(), ORIGINAL, "the artifact is not touched");
 
-    let loaded = load_hunks_impl(&f.root, &recorded.id).expect("hunks");
+    let loaded = load_hunks_impl(&f.root, &f.root, &recorded.id).expect("hunks");
     let ids: Vec<&str> = loaded.hunks.iter().map(|h| h.id.as_str()).collect();
     let rows: Vec<&str> = recorded.ledger.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, rows, "the ledger names the hunks in proposal order");
@@ -92,8 +92,10 @@ fn a_content_change_is_converted_into_hunks_that_give_the_same_text() {
     assert!(!whole.legacy);
     assert!(!by_content.dir().join(format!("{}.content", whole.id)).exists(), "no candidate file");
     assert!(by_content.dir().join(format!("{}.hunks", whole.id)).is_file());
-    let built = candidate_for_test(&by_hunks.root, &recorded.id).expect("candidate");
-    let converted = candidate_for_test(&by_content.root, &whole.id).expect("candidate");
+    let built =
+        candidate_for_test(&by_hunks.root, &by_hunks.root, &recorded.id).expect("candidate");
+    let converted =
+        candidate_for_test(&by_content.root, &by_content.root, &whole.id).expect("candidate");
     assert_eq!(built, PROPOSED);
     assert_eq!(converted, PROPOSED);
 }
@@ -107,7 +109,7 @@ fn hunks_resolve_against_the_file_on_disk_with_their_lead() {
     let recorded =
         f.propose_hunks(&[hunk("Same line.", "Other line.", Some("# B\n"))]).expect("recorded");
     assert_eq!(
-        candidate_for_test(&f.root, &recorded.id).expect("candidate"),
+        candidate_for_test(&f.root, &f.root, &recorded.id).expect("candidate"),
         "# A\nSame line.\n# B\nOther line.\n",
     );
 }
@@ -181,7 +183,7 @@ fn a_crlf_file_resolves_its_hunks() {
     let crlf = ORIGINAL.replace('\n', "\r\n");
     write_file(&f.root, PROMPT, &crlf);
     let recorded = f.propose_hunks(&to_proposed()).expect("recorded");
-    let built = candidate_for_test(&f.root, &recorded.id).expect("candidate");
+    let built = candidate_for_test(&f.root, &f.root, &recorded.id).expect("candidate");
     assert_eq!(built, normalise_for_write(&f.root, PROPOSED));
 }
 

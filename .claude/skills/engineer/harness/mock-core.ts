@@ -3,6 +3,7 @@
 import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock-compute";
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
+import { destinationCommand, landingOf, placeStreams } from "./mock-destinations";
 import { externalAgentsCommand } from "./mock-external-agents";
 import { intakeInvoke } from "./mock-intake";
 import { MEMORY_OWNER, memoryCommand } from "./mock-agent-memory";
@@ -9473,6 +9474,8 @@ async function answer(cmd: string, args?: Record<string, any>): Promise<any> {
   // demo change on its stream (see mock-openspec.ts).
   const moves = movesCommand(cmd, args ?? {});
   if (moves) return moves.value;
+  const place = destinationCommand(cmd, args ?? {});
+  if (place) return place.value;
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
   // FIN / RQT: a request from outside (see mock-intake.ts).
@@ -10795,7 +10798,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return undefined;
     }
     case "list_work_streams":
-      return workStreams.map((stream) => ({
+      return [...workStreams, ...placeStreams(workStreams[0])].map((stream) => ({
         // A test sets `__streamListPatch[id]` to override the fields of a row.
         stream: {
           ...stream,
@@ -11956,6 +11959,15 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const row = promptRow(id);
       if (!row) throw "proposal_not_found";
       const prior = promptBody(row.artifactId);
+      // EDN-FR-HICV: an accept for another place writes nothing here.
+      const landed = landingOf(id, a.destination);
+      if (landed) {
+        for (const r of row.ledger) if (a.hunkIds.includes(r.id)) Object.assign(r, { state: "accepted", decidedAt: new Date().toISOString(), landedAt: landed });
+        Object.assign(row, { undoable: [...a.hunkIds], elsewhere: landed });
+        recountProposal(row);
+        fireBus("prompt-change-proposals-changed", { artifactId: row.artifactId, proposal: { ...row }, cause: "decided" });
+        return { proposal: { ...row }, resolved: row.state !== "pending", originKind: "artifact_comment", landedAt: landed };
+      }
       let outcome: any;
       for (const hunkId of a.hunkIds as string[]) {
         outcome = await invoke("accept_prompt_change_hunk", { proposalId: id, hunkId });
@@ -11970,13 +11982,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const row = promptRow(id);
       const kept = promptUndo[id];
       if (!row) throw "proposal_not_found";
-      if (!kept || !row.undoable?.length) throw "nothing_to_undo";
-      if (harnessFlag("promptUndoFails") || promptBody(row.artifactId) !== kept.accepted) throw "file_changed";
-      artifactBodies[row.artifactId] = { body: kept.body, checksum: `sha-applied-${nextArtifactChecksum++}` };
+      if ((!kept && !row.elsewhere) || !row.undoable?.length) throw "nothing_to_undo";
+      if (harnessFlag("promptUndoFails") || (!row.elsewhere && promptBody(row.artifactId) !== kept.accepted)) throw "file_changed";
+      if (!row.elsewhere) artifactBodies[row.artifactId] = { body: kept.body, checksum: `sha-applied-${nextArtifactChecksum++}` };
       for (const r of row.ledger) {
-        if (row.undoable.includes(r.id)) Object.assign(r, { state: "pending", decidedAt: null });
+        if (row.undoable.includes(r.id)) Object.assign(r, { state: "pending", decidedAt: null, landedAt: null });
       }
       row.undoable = null;
+      row.elsewhere = null;
       row.state = "pending";
       recountProposal(row);
       fireBus("prompt-change-proposals-changed", { artifactId: row.artifactId, proposal: { ...row }, cause: "decided" });
@@ -11997,6 +12010,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (ledgerRow.state === "withdrawn") throw "hunk_withdrawn";
       if (ledgerRow.state === "accepted" || (ledgerRow.state === "rejected" && !accepted)) {
         throw "hunk_already_decided";
+      }
+      // EDN-FR-HICV: one edit goes to another place in the same way as many. A batch settled its place before.
+      if (accepted && "destination" in a && landingOf(id, a.destination)) {
+        const { proposal, resolved, originKind, landedAt } = (await invoke("accept_prompt_change_hunks", { proposalId: id, hunkIds: [hunkId], destination: a.destination })) as any;
+        return { proposal, resolved, originKind, landedAt };
       }
       if (accepted && harnessFlag("promptNotAPrompt")) throw "not_a_prompt_artifact";
       if (accepted && harnessFlag("promptAcceptFails")) throw "write_failed";

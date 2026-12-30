@@ -117,7 +117,7 @@ where
                 view("change_edits", id, state)
             }
             Attachment::PromptProposal { proposal_id: id, .. } => {
-                let found = crate::prompt_proposals::read_proposal(synthesis, id).ok();
+                let found = crate::prompt_proposals::read_proposal(store, id).ok();
                 let state = found
                     .map(|p| of_counts(p.state.as_str(), p.counts.accepted, p.counts.rejected));
                 view("file_edits", id, state)

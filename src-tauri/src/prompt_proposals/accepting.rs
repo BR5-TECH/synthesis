@@ -15,6 +15,8 @@ pub(super) fn decision_body(
     counts: &HunkCounts,
     edited: bool,
     feedback: Option<&str>,
+    // EDN-FR-KLLN: where the accepted hunks are, where the agent does not read it.
+    place: Option<String>,
 ) -> String {
     let sentence = match (derive_state(counts), edited) {
         (PromptProposalState::Accepted, false) => {
@@ -28,6 +30,10 @@ pub(super) fn decision_body(
     };
     let sentence =
         format!("{sentence} {} accepted, {} rejected.", counts.accepted, counts.rejected);
+    let sentence = match place {
+        Some(place) => format!("{sentence} {place}"),
+        None => sentence,
+    };
     match feedback.map(str::trim).filter(|f| !f.is_empty()) {
         Some(feedback) => format!("{sentence}\n\n{feedback}"),
         None => sentence,
@@ -50,6 +56,8 @@ pub(super) struct Acceptance<'a> {
     pub(super) by: &'a Participant,
     /// PCP-FR-RSLV, PCP-FR-TFQW: whether the decision comment is appended.
     pub(super) tells: bool,
+    /// EDN-FR-TMEN: where the hunks are written.
+    pub(super) target: &'a Target,
 }
 
 /// PCP-FR-ZQAH / PCP-FR-ZIHB / PCP-FR-14: accept one or more hunks of a
@@ -66,7 +74,8 @@ pub(super) struct Acceptance<'a> {
 /// is returned.
 pub(super) fn accept_locked<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    root: &fs::RootFs,
+    // The active worktree, which the agent of the discussion reads.
+    active: &fs::RootFs,
     store: &fs::RootFs,
     record: &PromptChangeProposal,
     acceptance: Acceptance<'_>,
@@ -75,25 +84,43 @@ pub(super) fn accept_locked<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let Acceptance { hunk_ids, mut stopped, thread_artifact, discussion, feedback, by, tells } =
-        acceptance;
+    let Acceptance {
+        hunk_ids,
+        mut stopped,
+        thread_artifact,
+        discussion,
+        feedback,
+        by,
+        tells,
+        target,
+    } = acceptance;
     let first_id = *hunk_ids.first().ok_or(ERR_HUNK_NOT_FOUND)?;
     // PCP-FR-14: one acceptance of a proposal at a time.
     let Some(_slot) = try_acceptance_slot(&record.id) else {
         return Err(ERR_ACCEPTANCE_IN_PROGRESS.to_string());
     };
 
-    let dir = ensure_folder(root)?;
+    // EDN-FR-BUCE: the start of a task has no file yet.
+    let Some(root) = target.root() else {
+        return Err(edit_destination::ERR_DESTINATION_REQUIRED.to_string());
+    };
+    let dir = ensure_folder(store)?;
     let any_diagram = hunk_ids.iter().any(|id| hunk_is_diagram(record, Some(id)));
     let artifact_path = require_proposable_artifact(root, &record.artifact_id, any_diagram)?;
     let current = root.read_text(&artifact_path).map_err(|_| ERR_ARTIFACT_NOT_FOUND.to_string())?;
-    let (doc, legacy) = read_hunk_document(root, &dir, &record.id, &current)?;
+    let (doc, legacy) = read_hunk_document(store, &dir, &record.id, &current)?;
     let mut accepted_ids: Vec<&str> = Vec::with_capacity(hunk_ids.len());
     let candidate = if legacy {
+        // PCP-FR-LGXQ: the whole text would remove what only that branch has.
+        let here = || active.read_text(active.path().join(&record.artifact_id)).ok();
+        if !target.is_active && here().as_deref() != Some(current.as_str()) {
+            return Err(ERR_ANCHOR_LOST.to_string());
+        }
         // PCP-FR-LGXQ: the whole candidate, verbatim, as it always meant. A
         // legacy proposal holds one hunk.
         accepted_ids.push(first_id);
-        root.read_text(at(&dir, &record.id, CONTENT_EXT))
+        store
+            .read_text(at(&dir, &record.id, CONTENT_EXT))
             .map_err(|_| ERR_PROPOSAL_NOT_FOUND.to_string())?
     } else {
         let mut running = current.clone();
@@ -146,6 +173,7 @@ where
         if accepted_ids.contains(&row.id.as_str()) {
             row.state = HunkState::Accepted;
             row.decided_at = Some(now.clone());
+            row.landed_at = Some(target.landed.clone());
         }
     }
     ledger::resettle(&mut decided);
@@ -166,7 +194,9 @@ where
         event_id: new_note_id(),
         thread_id: record.thread_id.clone(),
         comment_body: if resolves {
-            decision_body(&record.path, &decided.counts, decided.candidate_edited, feedback)
+            let edited = decided.candidate_edited;
+            let places = places_of(&decided, active);
+            decision_body(&record.path, &decided.counts, edited, feedback, places)
         } else {
             String::new()
         },
@@ -186,9 +216,11 @@ where
             .collect(),
         undo: false,
         prior_resolved_at: None,
+        landed_at: Some(target.landed.clone()),
     };
     let transaction = Transaction {
         dir: &dir,
+        target,
         artifact_path: &artifact_path,
         record,
         decided: &decided,
@@ -198,7 +230,7 @@ where
         discussion,
         stopped,
     };
-    commit(app, root, store, transaction, tracker)
+    commit(app, store, transaction, tracker)
 }
 
 /// PCP-FR-14: one prepared write of the artifact, with the record as it stands
@@ -206,6 +238,8 @@ where
 /// (PCP-FR-SEAY).
 pub(super) struct Transaction<'a> {
     pub(super) dir: &'a Path,
+    /// EDN-FR-TMEN: the place of the file. It has a root.
+    pub(super) target: &'a Target,
     pub(super) artifact_path: &'a Path,
     pub(super) record: &'a PromptChangeProposal,
     pub(super) decided: &'a PromptChangeProposal,
@@ -222,7 +256,6 @@ pub(super) struct Transaction<'a> {
 /// artifact and the acceptance slot of the proposal.
 pub(super) fn commit<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    root: &fs::RootFs,
     store: &fs::RootFs,
     transaction: Transaction<'_>,
     tracker: &ContentTracker,
@@ -232,6 +265,7 @@ where
 {
     let Transaction {
         dir,
+        target,
         artifact_path,
         record,
         decided,
@@ -241,23 +275,27 @@ where
         discussion,
         stopped,
     } = transaction;
+    let root = target.root().ok_or(edit_destination::ERR_DESTINATION_REQUIRED)?;
     // Everything from here to the commit point either lands or is undone whole,
     // and the artifact is never written by any of it.
     let prepared = || -> Result<Journal, String> {
         // PCP-FR-14: the artifact's whole current bytes, byte-for-byte and
         // unnormalised, written and then read back and checksummed.
         let prior = root.read_bytes(artifact_path).map_err(|e| e.to_string())?;
-        root.write_bytes_atomic(at(dir, &record.id, PRIOR_EXT), &prior)
+        store
+            .write_bytes_atomic(at(dir, &record.id, PRIOR_EXT), &prior)
             .map_err(|e| e.to_string())?;
         let prior_sha256 =
-            root.sha256_file(at(dir, &record.id, PRIOR_EXT)).map_err(|e| e.to_string())?;
+            store.sha256_file(at(dir, &record.id, PRIOR_EXT)).map_err(|e| e.to_string())?;
         let journal = Journal { prior_sha256, ..journal.clone() };
-        root.write_toml_atomic(at(dir, &record.id, JOURNAL_EXT), &journal)
+        store
+            .write_toml_atomic(at(dir, &record.id, JOURNAL_EXT), &journal)
             .map_err(|e| e.to_string())?;
         // The record moves before the artifact does, so a journal beside a
         // record reading the hunk `accepted` and an artifact still holding its
         // own bytes is exactly the "did not commit" reading of PCP-FR-14.
-        root.write_toml_atomic(at(dir, &record.id, RECORD_EXT), decided)
+        store
+            .write_toml_atomic(at(dir, &record.id, RECORD_EXT), decided)
             .map_err(|e| e.to_string())?;
         Ok(journal)
     };
@@ -267,7 +305,7 @@ where
         Err(reason) => {
             // PCP-FR-14: the artifact was never written, so only this module's
             // own record is put back.
-            let _ = roll_back(root, dir, &journal);
+            let _ = roll_back(store, dir, &journal);
             log_recovery(app, "rollback", record, &reason);
             return Err(ERR_WRITE_FAILED.to_string());
         }
@@ -276,23 +314,29 @@ where
     // ---- THE COMMIT POINT: the artifact write, atomic and last ---------------
     // PCP-FR-12 / PCP-FR-ZQAH: through `crate::artifacts`' own write path, which
     // stays the only write path for an artifact's file.
-    if let Err(reason) =
+    let written = if target.is_active {
         crate::artifacts::save_validated_artifact(root, &record.artifact_id, candidate, tracker)
-    {
-        let _ = roll_back(root, dir, &journal);
+    } else {
+        // The tracker knows the files of the active worktree alone.
+        crate::artifacts::save_validated_untracked(root, &record.artifact_id, candidate)
+    };
+    if let Err(reason) = written {
+        let _ = roll_back(store, dir, &journal);
         log_recovery(app, "rollback", record, &reason);
         return Err(ERR_WRITE_FAILED.to_string());
     }
     // PCP-FR-IYQE, PCP-FR-DVWF: what an undo needs, from the acceptance that
     // just landed; or nothing, where this was the undo.
-    settle_undo(app, root, dir, &journal);
+    settle_undo(app, store, dir, &journal);
+    // EDN-FR-ZWZC, EDN-FR-JNTL.
+    edit_destination::after_write(app, target, &record.artifact_id, journal.undo);
 
     // Past the commit point a read that fails must not answer as a refusal:
     // the record written a moment ago is what the acceptance settled.
-    let accepted = read_proposal(root, &record.id).unwrap_or_else(|_| decided.clone());
+    let accepted = read_proposal(store, &record.id).unwrap_or_else(|_| decided.clone());
     let resolved = accepted.state != PromptProposalState::Pending;
     // PCP-FR-17: emitted **after** the commit point and never before.
-    announce(app, root, &BUFFER, &accepted, PromptProposalChangeCause::Decided);
+    announce(app, store, &BUFFER, &accepted, PromptProposalChangeCause::Decided);
     logging::log_info(
         app,
         &BUFFER,
@@ -308,14 +352,15 @@ where
             "operationId" => &journal.operation_id,
             "resolves" => resolved,
             "undo" => journal.undo,
+            "destination" => target.landed.destination.kind(),
         },
     );
 
     // PCP-FR-RSLV: an acceptance that leaves a hunk undecided appends nothing.
     if !journal.resolves {
-        finish(root, dir, &record.id);
+        finish(store, dir, &record.id);
         return Ok(PromptDecisionOutcome {
-            proposal: served(root, &accepted),
+            proposal: served(app, store, &accepted),
             resolved,
             comment_id: None,
             origin_kind: origin_kind_of(discussion),
@@ -329,9 +374,9 @@ where
             // PCP-FR-14 / PCP-FR-17: the event goes again with the settled
             // record. A listener that only reads events (a decision by tool,
             // PCR-FR-PFOW) then sees no owed comment that stays.
-            let settled = match clear_owed(root, dir, &record.id) {
+            let settled = match clear_owed(store, dir, &record.id) {
                 Ok(cleared) => {
-                    announce(app, root, &BUFFER, &cleared, PromptProposalChangeCause::Decided);
+                    announce(app, store, &BUFFER, &cleared, PromptProposalChangeCause::Decided);
                     cleared
                 }
                 Err(reason) => {
@@ -351,9 +396,9 @@ where
                     accepted
                 }
             };
-            finish(root, dir, &record.id);
+            finish(store, dir, &record.id);
             Ok(PromptDecisionOutcome {
-                proposal: served(root, &settled),
+                proposal: served(app, store, &settled),
                 resolved,
                 comment_id: Some(journal.comment_id),
                 origin_kind: origin_kind_of(discussion),
@@ -376,21 +421,24 @@ where
 /// other hunk exactly as it stands — a whole-proposal rollback here would
 /// destroy decisions that already committed. The rollback is read back and
 /// verified before the journal and `.prior` are removed.
-pub(super) fn roll_back(root: &fs::RootFs, dir: &Path, journal: &Journal) -> Result<(), String> {
-    let mut record = read_proposal(root, &journal.proposal_id)?;
+pub(super) fn roll_back(store: &fs::RootFs, dir: &Path, journal: &Journal) -> Result<(), String> {
+    let mut record = read_proposal(store, &journal.proposal_id)?;
     let hunks = journal.hunks();
     for hunk in &hunks {
         if let Some(row) = record.ledger.iter_mut().find(|row| row.id == hunk.id) {
             row.state = hunk.prior_state;
             row.decided_at =
                 if hunk.prior_state.is_undecided() { None } else { hunk.prior_decided_at.clone() };
+            if hunk.prior_state != HunkState::Accepted {
+                row.landed_at = None;
+            }
         }
     }
     record.comment_owed = false;
     record.decided_at = journal.prior_resolved_at.clone();
     ledger::resettle(&mut record);
-    root.write_toml_atomic(at(dir, &record.id, RECORD_EXT), &record).map_err(|e| e.to_string())?;
-    let verified = read_proposal(root, &record.id)?;
+    store.write_toml_atomic(at(dir, &record.id, RECORD_EXT), &record).map_err(|e| e.to_string())?;
+    let verified = read_proposal(store, &record.id)?;
     let restored = hunks.iter().all(|hunk| {
         verified
             .ledger
@@ -401,29 +449,31 @@ pub(super) fn roll_back(root: &fs::RootFs, dir: &Path, journal: &Journal) -> Res
     if !restored || verified.comment_owed {
         return Err("rollback not verified".to_string());
     }
-    finish(root, dir, &record.id);
+    finish(store, dir, &record.id);
     Ok(())
 }
 
 /// PCP-FR-14: the journal and `.prior` go, the journal **last of all**, so a
 /// folder holding a journal is always a folder with something still to finish.
-pub(super) fn finish(root: &fs::RootFs, dir: &Path, proposal_id: &str) {
-    let _ = root.delete_under(dir, format!("{proposal_id}.{PRIOR_EXT}"), false);
-    let _ = root.delete_under(dir, format!("{proposal_id}.{JOURNAL_EXT}"), false);
+pub(super) fn finish(store: &fs::RootFs, dir: &Path, proposal_id: &str) {
+    let _ = store.delete_under(dir, format!("{proposal_id}.{PRIOR_EXT}"), false);
+    let _ = store.delete_under(dir, format!("{proposal_id}.{JOURNAL_EXT}"), false);
 }
 
 /// PCP-FR-14: `comment_owed` is cleared only once the append has succeeded.
 pub(super) fn clear_owed(
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     dir: &Path,
     proposal_id: &str,
 ) -> Result<PromptChangeProposal, String> {
-    let mut record = read_proposal(root, proposal_id)?;
+    let mut record = read_proposal(store, proposal_id)?;
     if !record.comment_owed {
         return Ok(record);
     }
     record.comment_owed = false;
-    root.write_toml_atomic(at(dir, proposal_id, RECORD_EXT), &record).map_err(|e| e.to_string())?;
+    store
+        .write_toml_atomic(at(dir, proposal_id, RECORD_EXT), &record)
+        .map_err(|e| e.to_string())?;
     Ok(record)
 }
 

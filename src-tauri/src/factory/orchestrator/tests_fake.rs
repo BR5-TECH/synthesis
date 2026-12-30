@@ -26,6 +26,9 @@ pub struct FakeEffects {
     pub refreshes: Mutex<usize>,
     /// FOR-FR-HZAK: the slots of the project; `None` is no limit.
     pub slots: Mutex<Option<usize>>,
+    /// FOR-FR-EXTD: each item and branch that got its waiting edits, with the count
+    /// of the runs that stood then.
+    pub written: Mutex<Vec<(String, String, usize)>>,
 }
 
 impl FakeEffects {
@@ -82,6 +85,11 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
         streams.push(id.clone());
         self.call(format!("branch {item_id}"));
         Ok(TaskBranch { stream_id: id, branch: format!("factory-{item_id}") })
+    }
+
+    fn write_waiting_edits(&self, _app: &AppHandle<R>, item_id: &str, stream_id: &str) {
+        let runs = self.runs.lock().unwrap().len();
+        self.written.lock().unwrap().push((item_id.into(), stream_id.into(), runs));
     }
 
     fn stream_exists(&self, _app: &AppHandle<R>, stream_id: &str) -> bool {

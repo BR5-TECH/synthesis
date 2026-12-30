@@ -9,6 +9,7 @@ import { onDiscussionChanged } from "../../events";
 import { setEditorView, useEditorView, type EditorView } from "../../state/editorViews";
 import type { EditSessionStore } from "../../state/editSessions";
 import type { MessageSubject } from "../../state/messageSubject";
+import { isForAgentAlone } from "../../text/factoryEvent";
 import type { Discussion } from "../../types";
 import { CompactConversation } from "./talk/CompactConversation";
 import { openThing } from "./openThing";
@@ -28,7 +29,7 @@ function useNewMessage(path: string, view: EditorView): boolean {
     const seen = new Set<string>();
     const pending = onDiscussionChanged((thread) => {
       const last = thread.comments[thread.comments.length - 1];
-      if (!last || last.author.kind !== "agent" || seen.has(last.id)) return;
+      if (!last || last.author.kind !== "agent" || isForAgentAlone(last) || seen.has(last.id)) return;
       seen.add(last.id);
       const at = viewOf(thread, path);
       if (at && at !== shown.current) setHeld(at);

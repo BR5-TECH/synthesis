@@ -41,8 +41,8 @@ fn refused(id: &str, reason: &str) -> Refused {
     Refused { item_id: id.into(), reason: reason.into() }
 }
 
-// FOR-FR-OEMA, FOR-FR-EHHU, FOR-FR-GKWB, FOR-FR-XJBO, FOR-FR-BIPY: a start makes a task
-// branch, starts the apply run of the task on it, and records
+// FOR-FR-OEMA, FOR-FR-EHHU, FOR-FR-GKWB, FOR-FR-EXTD, FOR-FR-XJBO, FOR-FR-BIPY: a start
+// makes a task branch, writes the edits that wait for it, starts the apply run of the task on it, and records
 // both; an item that is not `ready` is refused with its status.
 #[test]
 fn start_starts_ready_items_on_a_task_branch() {
@@ -58,6 +58,7 @@ fn start_starts_ready_items_on_a_task_branch() {
         [refused("t2", "waiting"), refused("f1", "waiting"), refused("zz", "unknown_item")]
     );
     assert_eq!(fx.calls(), ["branch t1", "change c-t1 on s-t1-1"]);
+    assert_eq!(*fx.written.lock().unwrap(), [("t1".into(), "s-t1-1".into(), 0)], "before the run");
     assert_eq!(*fx.refreshes.lock().unwrap(), 1, "the base is read before the branch");
     let state = load(&home(&app).unwrap()).unwrap();
     let record = state.task("t1").unwrap();

@@ -21,15 +21,28 @@ const DECIDED_LEAD = "The author decided on a card of this conversation.";
 /** The start of the line that tells the agent the end of a drift check. The backend holds the same words in `DRIFT_LEAD`. */
 const DRIFT_LEAD = "A drift check that you started ended.";
 
+/** The start of the follow-up of a plan proposal. The backend holds the same words in `FOLLOW_UP_LEAD`. */
+const FOLLOW_UP_LEAD = "The author decided every row of the proposal.";
+
+/** The two ends of the re-prepare request of a plan proposal. The backend holds the same words in `REPREPARE_ENDS`. */
+const REPREPARE_ENDS = ["and propose the change again.", "and propose the changes again."];
+
 /**
- * DSH-FR-CCGI, DCC-FR-BFIX, DRF-FR-HAVS: a line that the application writes for the
+ * CMT-FR-QEVB, DSH-FR-CCGI, DCC-FR-BFIX, DRF-FR-HAVS: a line that the application writes for the
  * agent alone: the one that opens the conversation, the one of a decided card, which
- * the card shows itself, and the one of a drift check that ended.
+ * the card shows itself, the one of a drift check that ended, and the two requests of a
+ * plan proposal.
  */
 export const isForAgentAlone = ({ author, body }: Comment): boolean =>
   author.kind === "agent" &&
   author.agentId === SYNTHESIS_AGENT_ID &&
-  [OPENING_LEAD, DECIDED_LEAD, DRIFT_LEAD].some((lead) => body.startsWith(lead));
+  ([OPENING_LEAD, DECIDED_LEAD, DRIFT_LEAD, FOLLOW_UP_LEAD].some((lead) => body.startsWith(lead)) ||
+    REPREPARE_ENDS.some((end) => body.endsWith(end)));
+
+/** CMT-FR-QEVB: the comments that the author sees. The same list where none is hidden. */
+export function shownComments(comments: Comment[]): Comment[] {
+  return comments.some(isForAgentAlone) ? comments.filter((c) => !isForAgentAlone(c)) : comments;
+}
 
 /**
  * FFL-FR-DWCR: why an event needed no turn of the agent, or null where it started one or

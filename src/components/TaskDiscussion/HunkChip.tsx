@@ -134,7 +134,8 @@ export function HunkChip({
             // text. Its foot is the one edge no line of it is on.
             a.bottom - b.top + host.scrollTop - CHIP_H
           : a.top - b.top + host.scrollTop;
-      setBox({ top, left: a.left - b.left });
+      const left = a.left - b.left;
+      setBox((held) => (held?.top === top && held.left === left ? held : { top, left }));
     };
     place();
     // DCR-FR-XNPE: a diagram that settles changes the height of the blocks.
@@ -144,6 +145,10 @@ export function HunkChip({
     }
     const observer = new ResizeObserver(place);
     observer.observe(host);
+    // DCR-FR-NSXS: a diagram or an image above the change that is drawn late
+    // moves the change and keeps the size of the scroller, so the chip follows
+    // the size of what the scroller holds too.
+    for (const child of host.children) if (child !== ref.current) observer.observe(child);
     return () => {
       observer.disconnect();
       host.removeEventListener(DIAGRAM_LAYOUT_EVENT, place);
@@ -198,7 +203,10 @@ export function HunkChip({
             ? "The text this edit alters is no longer in the prompt"
             : "Accept this edit"
         }
-        onClick={onAccept}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          onAccept();
+        }}
       >
         Accept
       </button>

@@ -20,6 +20,8 @@ pub(super) struct DecisionRequest<'a> {
     pub(super) hunk: Option<&'a str>,
     pub(super) feedback: Option<&'a str>,
     pub(super) by: &'a Participant,
+    /// EDN-FR-FWKY: where an accepted hunk is written. An accept needs one.
+    pub(super) target: Option<&'a Target>,
 }
 
 /// One decision, whichever way it went (PCP-FR-ZQAH, PCP-FR-RJHN, PCP-FR-RSLV).
@@ -33,8 +35,8 @@ pub(super) fn decide<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let DecisionRequest { proposal_id, decision, hunk, feedback, by } = request;
-    let held = read_proposal(root, proposal_id)?;
+    let DecisionRequest { proposal_id, decision, hunk, feedback, by, target } = request;
+    let held = read_proposal(store, proposal_id)?;
     // PCP-FR-14: checked before the artifact lock is taken, so a decision made
     // while an acceptance of this proposal is in flight is refused rather than
     // queued behind it.
@@ -45,14 +47,14 @@ where
     let _guard = artifact_lock(&held.artifact_id);
     // PCP-FR-14: reconciled before the proposal is reported in any state.
     reconcile_locked(app, root, store, proposal_id)?;
-    let mut record = read_proposal(root, proposal_id)?;
+    let mut record = read_proposal(store, proposal_id)?;
 
     // PCP-FR-18: a resolved proposal takes no further decision, of either kind.
     // Completing an owed comment is `complete_prompt_change_decision`'s.
     if record.state != PromptProposalState::Pending {
         return Err(ERR_ALREADY_DECIDED.to_string());
     }
-    refuse_while_owed(root, proposal_id)?;
+    refuse_while_owed(store, proposal_id)?;
     // PCP-FR-ZQAH / PCP-FR-RJHN: a rejection settles an undecided hunk, and an
     // acceptance an undecided or a rejected one. An accepted hunk is final.
     if let Some(hunk_id) = hunk {
@@ -71,8 +73,10 @@ where
     // longer a prompt; a rejection clears such a proposal.
     if decision == Decision::Accept {
         // PCP-FR-19 / PCP-FR-BPII: a diagram hunk of an Architecture file is
-        // accepted too.
-        require_proposable_artifact(root, &record.artifact_id, hunk_is_diagram(&record, hunk))?;
+        // accepted too. EDN-FR-BUCE: the start of a task has no file to check.
+        if let Some(root) = target.and_then(Target::root) {
+            require_proposable_artifact(root, &record.artifact_id, hunk_is_diagram(&record, hunk))?;
+        }
     }
 
     let (thread_artifact, discussion) = locate_thread(root, store, &record.thread_id)?;
@@ -86,7 +90,7 @@ where
 
     if decision == Decision::Accept {
         let hunk_id = hunk.ok_or(ERR_HUNK_NOT_FOUND)?;
-        return accept_locked(
+        return accept_at(
             app,
             root,
             store,
@@ -99,6 +103,7 @@ where
                 feedback,
                 by,
                 tells: true,
+                target: target.ok_or(edit_destination::ERR_DESTINATION_REQUIRED)?,
             },
             tracker,
         );
@@ -112,7 +117,7 @@ where
     // not append leaves the decision made and the conversation one line short,
     // rather than a conversation saying the proposal was declined while the
     // record still reads pending.
-    let dir = ensure_folder(root)?;
+    let dir = ensure_folder(store)?;
     let now = now_rfc3339();
     for row in record.ledger.iter_mut() {
         let settles = match hunk {
@@ -126,13 +131,14 @@ where
     }
     record.comment_owed = false;
     ledger::resettle(&mut record);
-    root.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record)
+    store
+        .write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record)
         .map_err(|e| e.to_string())?;
 
     if !resolves {
-        announce(app, root, &BUFFER, &record, PromptProposalChangeCause::Decided);
+        announce(app, store, &BUFFER, &record, PromptProposalChangeCause::Decided);
         return Ok(PromptDecisionOutcome {
-            proposal: served(root, &record),
+            proposal: served(app, store, &record),
             resolved: false,
             comment_id: None,
             origin_kind: origin_kind_of(discussion),
@@ -148,7 +154,13 @@ where
         thread_ref(&thread_artifact, discussion),
         &record.thread_id,
         comment_id.clone(),
-        decision_body(&record.path, &record.counts, record.candidate_edited, feedback),
+        decision_body(
+            &record.path,
+            &record.counts,
+            record.candidate_edited,
+            feedback,
+            places_of(&record, root),
+        ),
         by,
         &now_rfc3339(),
     );
@@ -167,9 +179,9 @@ where
         }
     };
 
-    announce(app, root, &BUFFER, &record, PromptProposalChangeCause::Decided);
+    announce(app, store, &BUFFER, &record, PromptProposalChangeCause::Decided);
     Ok(PromptDecisionOutcome {
-        proposal: served(root, &record),
+        proposal: served(app, store, &record),
         resolved: true,
         comment_id,
         origin_kind: origin_kind_of(discussion),
@@ -177,12 +189,59 @@ where
     })
 }
 
+/// EDN-FR-TMEN, EDN-FR-BUCE: accept at the place of the acceptance: a file, or the
+/// start of a task.
+fn accept_at<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    record: &PromptChangeProposal,
+    acceptance: Acceptance<'_>,
+    tracker: &ContentTracker,
+) -> Result<PromptDecisionOutcome, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    if acceptance.target.root().is_some() {
+        return accept_locked(app, root, store, record, acceptance, tracker);
+    }
+    // EDN-FR-TSRK: the task can have started since the author read the line.
+    let waits = acceptance.target.landed.destination.clone();
+    let now = edit_destination::settled(app, waits.clone());
+    if now == waits {
+        let done = waiting::accept_for_start(app, root, store, record, acceptance)?;
+        return waiting::follow_start(app, root, store, done, &waits, tracker);
+    }
+    let target = edit_destination::target_of(app, root, &now)?;
+    accept_locked(app, root, store, record, Acceptance { target: &target, ..acceptance }, tracker)
+}
+
+/// EDN-FR-KLLN: where the accepted hunks of a proposal are that are not in the active
+/// worktree at `root`. Two accepts can have two places.
+pub(super) fn places_of(record: &PromptChangeProposal, root: &fs::RootFs) -> Option<String> {
+    let active = Target::active(root).landed.destination;
+    let accepted = record.ledger.iter().filter(|row| row.state == HunkState::Accepted);
+    let landed: Vec<&LandedAt> = accepted.filter_map(|row| row.landed_at.as_ref()).collect();
+    let mut places: Vec<(&LandedAt, usize)> = Vec::new();
+    for place in landed.iter().filter(|place| place.destination != active) {
+        match places.iter_mut().find(|(held, _)| held.destination == place.destination) {
+            Some((_, count)) => *count += 1,
+            None => places.push((place, 1)),
+        }
+    }
+    let said: Vec<String> = places
+        .into_iter()
+        .map(|(place, count)| place.sentence((count < landed.len()).then_some(count)))
+        .collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
 /// PCP-FR-14, PCP-FR-SEAY: a journal that a reconciliation left standing holds a
 /// decision comment that could not be appended. No other operation replaces that
 /// journal before the comment is appended. On a pending proposal it is the
 /// comment of an undo.
-pub(super) fn refuse_while_owed(root: &fs::RootFs, proposal_id: &str) -> Result<(), String> {
-    if root.file_info(at(&proposals_dir(root)?, proposal_id, JOURNAL_EXT)).is_ok() {
+pub(super) fn refuse_while_owed(store: &fs::RootFs, proposal_id: &str) -> Result<(), String> {
+    if store.file_info(at(&proposals_dir(store)?, proposal_id, JOURNAL_EXT)).is_ok() {
         return Err(ERR_ACCEPTANCE_INCOMPLETE.to_string());
     }
     Ok(())
@@ -218,6 +277,8 @@ pub(super) struct BatchRequest<'a> {
     pub(super) by: &'a Participant,
     /// PCP-FR-TFQW: whether the acceptance appends its decision comment.
     pub(super) tells: bool,
+    /// EDN-FR-FWKY.
+    pub(super) target: &'a Target,
 }
 
 /// PCP-FR-ZIHB / PCP-FR-XTSA: accept the named hunks, in order, as one
@@ -233,27 +294,30 @@ pub(super) fn accept_batch<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let BatchRequest { proposal_id, hunk_ids, feedback, by, tells } = request;
-    let held = read_proposal(root, proposal_id)?;
+    let BatchRequest { proposal_id, hunk_ids, feedback, by, tells, target } = request;
+    let held = read_proposal(store, proposal_id)?;
     // PCP-FR-14: as for one hunk, a batch is refused while an acceptance runs.
     if is_accepting(proposal_id) {
         return Err(ERR_ACCEPTANCE_IN_PROGRESS.to_string());
     }
     let _guard = artifact_lock(&held.artifact_id);
     reconcile_locked(app, root, store, proposal_id)?;
-    let record = read_proposal(root, proposal_id)?;
+    let record = read_proposal(store, proposal_id)?;
     if record.state != PromptProposalState::Pending {
         return Err(ERR_ALREADY_DECIDED.to_string());
     }
-    refuse_while_owed(root, proposal_id)?;
+    refuse_while_owed(store, proposal_id)?;
     // PCP-FR-XTSA: the hunks are checked in order. The first that is refused
     // ends the list, and a refusal of the first is the call's own error.
     let mut open: Vec<&str> = Vec::with_capacity(hunk_ids.len());
     let mut stopped = None;
     // PCP-FR-12 / PCP-FR-BPII: whether the file takes a text hunk and a diagram
     // hunk, read once for the batch.
-    let for_text = require_proposable_artifact(root, &record.artifact_id, false).map(|_| ());
-    let for_diagram = require_proposable_artifact(root, &record.artifact_id, true).map(|_| ());
+    let suits = |diagram: bool| match target.root() {
+        Some(root) => require_proposable_artifact(root, &record.artifact_id, diagram).map(|_| ()),
+        None => Ok(()),
+    };
+    let (for_text, for_diagram) = (suits(false), suits(true));
     // A hunk named twice is accepted once, where it is first named.
     let mut named = std::collections::HashSet::new();
     for hunk_id in hunk_ids.iter().filter(|id| named.insert(id.as_str())) {
@@ -285,7 +349,7 @@ where
     {
         return Err(comments::ERR_DISCUSSION_RESOLVED.to_string());
     }
-    accept_locked(
+    accept_at(
         app,
         root,
         store,
@@ -298,6 +362,7 @@ where
             feedback,
             by,
             tells,
+            target,
         },
         tracker,
     )
@@ -307,16 +372,16 @@ where
 /// nothing: a held hunk is undecided and still occupies the artifact's one
 /// slot.
 pub fn hold_hunk_impl(
-    root: &fs::RootFs,
+    store: &fs::RootFs,
     proposal_id: &str,
     hunk_id: &str,
     discussing: bool,
 ) -> Result<PromptChangeProposal, String> {
-    let held = read_proposal(root, proposal_id)?;
+    let held = read_proposal(store, proposal_id)?;
     let _guard = artifact_lock(&held.artifact_id);
     // Read again inside the lock, so a decision that landed meanwhile is not
     // overwritten by a copy read before it.
-    let mut record = read_proposal(root, proposal_id)?;
+    let mut record = read_proposal(store, proposal_id)?;
     let row = record.ledger.iter_mut().find(|row| row.id == hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
     // PCP-FR-18: a withdrawn hunk is not held.
     if row.state == HunkState::Withdrawn {
@@ -328,8 +393,9 @@ pub fn hold_hunk_impl(
     row.state = if discussing { HunkState::Discussing } else { HunkState::Pending };
     row.decided_at = None;
     ledger::resettle(&mut record);
-    let dir = ensure_folder(root)?;
-    root.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record)
+    let dir = ensure_folder(store)?;
+    store
+        .write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record)
         .map_err(|e| e.to_string())?;
     Ok(record)
 }

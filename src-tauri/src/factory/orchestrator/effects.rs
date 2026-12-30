@@ -37,6 +37,9 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
         item_id: &str,
     ) -> Result<TaskBranch, FactoryError>;
 
+    /// FOR-FR-EXTD: write each accepted edit that waits for the item to its branch.
+    fn write_waiting_edits(&self, _app: &AppHandle<R>, _item_id: &str, _stream_id: &str) {}
+
     /// Whether the work stream still exists.
     fn stream_exists(&self, app: &AppHandle<R>, stream_id: &str) -> bool;
 
@@ -193,6 +196,10 @@ fn refusal(reason: crate::openspec::Refusal) -> FactoryError {
 pub struct LiveEffects;
 
 impl<R: Runtime> FactoryEffects<R> for LiveEffects {
+    fn write_waiting_edits(&self, app: &AppHandle<R>, item_id: &str, stream_id: &str) {
+        crate::prompt_proposals::write_waiting_edits(app, item_id, stream_id);
+    }
+
     fn runs(&self, app: &AppHandle<R>) -> HashMap<String, RunFact> {
         crate::graduation::project_queue(app)
             .map(|q| q.runs.iter().map(|r| (r.id.clone(), fact_of(r))).collect())

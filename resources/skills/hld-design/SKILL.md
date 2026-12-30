@@ -31,7 +31,7 @@ A document can state the target state of the project while the HLD index finds n
 
 ## Procedure
 
-1. **Read the HLD first.** Read the HLD files of the project and find the capability that the request belongs to. In a Factory discussion, `read_hld_feature` gives one feature with its trace. Do not add a feature that the HLD already holds: change that feature instead.
+1. **Read the HLD first.** Read the HLD files of the project and find the capability that the request belongs to. In a Factory discussion, `read_hld_feature` gives one feature with its trace. Do not add a feature that the HLD already holds: change that feature instead. Work that changes how a feature is built, and not what the system must do, needs no change of the HLD: say so, and offer a task that cites the feature.
 2. **Find the value.** For a new HLD feature, follow the loop of the `grill-me` skill, with the questions of `references/value-mapping.md` in its first round. Ask only what the HLD and the specifications do not already answer. Put the open questions of a round in one set.
 3. **Place the work.** Choose the capability. Make a new capability only when the value is new and no capability holds it.
 4. **Write the HLD features.** Follow the format of `references/feature-format.md` exactly: the HLD index finds a feature only by that format. One feature is one decision. Give each feature a new ID that no HLD file holds, visible or in an ID marker as the file does it.

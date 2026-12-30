@@ -30,6 +30,7 @@ import { resetTaskProposals } from "../../state/taskProposals";
 import { resetNewTaskProposals } from "../../state/newTaskProposals";
 import { resetProposalHunks } from "../../state/proposalHunks";
 import { resetTaskDiscussions } from "../../state/taskDiscussion";
+import { resetEditDestinations } from "../../state/editDestinations";
 import { resetPromptProposals } from "../../state/promptProposals";
 import { resetSharedCommentIdentity } from "../useSharedCommentIdentity";
 import { resetEditorViews } from "../../state/editorViews";
@@ -297,6 +298,7 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     // taken from, so they go with the project and with the worktree — together
     // with the hunk edits held for them (PCR-FR-28).
     resetPromptProposals();
+    resetEditDestinations();
     // DDS-FR-OUBJ, DSH-FR-ODRO: the view of each document tab, and the subject
     // of the next message, name things of the outgoing content root.
     resetEditorViews();

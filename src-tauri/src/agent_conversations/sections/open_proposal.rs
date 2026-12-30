@@ -40,9 +40,12 @@ fn open_hunks(roots: Roots<'_>, target: &DiscussionTarget) -> Option<(String, Ve
             Some((proposal.path, hunks))
         }
         DiscussionTarget::Artifact { artifact_id } => {
-            let open = crate::prompt_proposals::pending_for(roots.worktree, artifact_id)?;
-            let proposal =
-                crate::prompt_proposals::read_prompt_proposal_changes(roots.worktree, &open.id)?;
+            let open = crate::prompt_proposals::pending_for(roots.store, artifact_id)?;
+            let proposal = crate::prompt_proposals::read_prompt_proposal_changes(
+                roots.worktree,
+                roots.store,
+                &open.id,
+            )?;
             let hunks =
                 proposal.changes.into_iter().map(|c| open_hunk(prompt_change_view(c))).collect();
             Some((proposal.path, hunks))
@@ -139,7 +142,7 @@ pub(in crate::agent_conversations) fn carried_proposals(
         if !seen.insert(proposal_id) {
             continue;
         }
-        let pending = crate::prompt_proposals::pending_for(roots.worktree, artifact_id);
+        let pending = crate::prompt_proposals::pending_for(roots.store, artifact_id);
         if pending.is_some_and(|p| p.id == *proposal_id) {
             open.push(DiscussionTarget::Artifact { artifact_id: artifact_id.clone() });
         }

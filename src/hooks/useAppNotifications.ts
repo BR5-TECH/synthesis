@@ -36,6 +36,7 @@ import {
   withdrawForRoot,
 } from "../state/notifications";
 import { clearToasts, releaseToastsForRoot } from "../state/toasts";
+import { showEditPushFailed } from "../state/editPushToast";
 import { logDebug, logInfo } from "../logging";
 import { dockerSocketRaise, onDockerSocketRefusal } from "../state/dockerSocketRefusal";
 import { failedDestroyRaise, onFailedDestroy } from "../state/computeNotices";
@@ -47,6 +48,7 @@ import {
   onTaskChangeProposalsChanged,
   onGithubPollingChanged,
   onModelDowngradeDetected,
+  onEditPushFailed,
   onPromptChangeProposalsChanged,
   onSettingsRehearsalRequested,
   onSettingsWindowChanged,
@@ -671,6 +673,12 @@ export function useAppNotifications(deps: AppNotificationDeps) {
       cancelled = true;
       unlisten?.();
     };
+  }, []);
+
+  // PCR-FR-UPZE: an accepted edit that is on its branch, and not in the pull request yet.
+  useEffect(() => {
+    const pending = onEditPushFailed(showEditPushFailed);
+    return () => void pending.then((un) => un()).catch(() => {});
   }, []);
 
   // GRU-FR-BLSS / NTF-FR-KSAW / NTF-FR-MERG: the raises of runs.

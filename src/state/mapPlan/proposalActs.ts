@@ -111,6 +111,24 @@ export async function runAct(id: string, act: ProposalAct, counts: Record<string
   }
 }
 
+/**
+ * DPR-FR-GLLQ: an act of several calls. The answer of the agent waits until the act
+ * ends, so it knows all of it. An act that cannot say so runs as it is.
+ */
+async function runPlanAct(proposal: MapPlanProposal, act: ProposalAct, counts: Record<string, number>, work: () => Promise<void>): Promise<boolean> {
+  const { id, discussionId } = proposal;
+  if ((states.get(id) ?? IDLE).busy) return false;
+  const unheard = (step: string) => (e: unknown) => logWarn(["frontend"], "the follow-up of a proposal was not told of an act", { step, code: factoryErrorCode(e) });
+  return runAct(id, act, counts, async () => {
+    await api.holdMapPlanFollowUp(id).catch(unheard("hold"));
+    try {
+      await work();
+    } finally {
+      await api.releaseMapPlanFollowUp(discussionId, id).catch(unheard("release"));
+    }
+  });
+}
+
 /** The rows of a package that wait, each with the text and the edits that a Go names. */
 function rowsOf(scope: ReturnType<typeof packageScope>, proposal: MapPlanProposal): Map<string, string> {
   const own = proposal.rows.filter((r) => r.key === scope.rowKey || (r.kind === "new_draft" && r.fields.parentRow === scope.rowKey));
@@ -213,7 +231,7 @@ export interface GoPlan {
 
 /** DPR-FR-YBQI, DPR-FR-TLXD: each package, then each other row with its tasks. */
 export const giveGo = ({ store, proposal, packages, seenOf, tasksOf, at }: GoPlan): Promise<boolean> =>
-  runAct(proposal.id, "go", { packages: packages.length, rows: proposal.rows.length }, async () => {
+  runPlanAct(proposal, "go", { packages: packages.length, rows: proposal.rows.length }, async () => {
     const { discussionId, rows: read } = proposal;
     const own = covered(proposal, "go");
     const held = () => store.proposalOf(discussionId, proposal.id);
@@ -267,7 +285,7 @@ export const giveGo = ({ store, proposal, packages, seenOf, tasksOf, at }: GoPla
 
 /** DPR-FR-MCWG: everything in the plan, and nothing approved. */
 export const addToPlan = (store: MapPlanReviewStore, proposal: MapPlanProposal, tasksOf: TasksOf): Promise<boolean> =>
-  runAct(proposal.id, "plan", { rows: proposal.rows.length }, async () => {
+  runPlanAct(proposal, "plan", { rows: proposal.rows.length }, async () => {
     const own = covered(proposal, "plan");
     await acceptRest(store, proposal);
     await addTasks(store.proposalOf(proposal.discussionId, proposal.id) ?? proposal, tasksOf, own);
@@ -275,14 +293,14 @@ export const addToPlan = (store: MapPlanReviewStore, proposal: MapPlanProposal, 
 
 /** DPR-FR-LWFN: the tasks of a decided proposal that are not in the plan. */
 export const addDecidedTasks = (proposal: MapPlanProposal, tasksOf: TasksOf, approve: boolean): Promise<boolean> =>
-  runAct(proposal.id, approve ? "go" : "plan", {}, () => {
+  runPlanAct(proposal, approve ? "go" : "plan", {}, () => {
     const own = covered(proposal, approve ? "go" : "plan");
     return addTasks(proposal, tasksOf, { ...own, rows: null });
   });
 
 /** DPR-FR-AZKO: accept each row, and approve again what lost its approval. */
 export const acceptAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, approve: readonly string[]): Promise<boolean> =>
-  runAct(proposal.id, approve.length > 0 ? "approve" : "accept", { rows: proposal.rows.length }, async () => {
+  runPlanAct(proposal, approve.length > 0 ? "approve" : "accept", { rows: proposal.rows.length }, async () => {
     await acceptRest(store, proposal);
     // After the accept the rows do not say any more which items need the approval, so the act remembers them.
     for (let left = approve; left.length > 0; left = left.slice(1)) {
@@ -302,14 +320,14 @@ export const stillToApprove = (proposalId: string): readonly string[] => toAppro
 
 /** DPR-FR-RVEH: reject each row that waits, with the reason in `at`, and then say why. */
 export const rejectAll = (store: MapPlanReviewStore, proposal: MapPlanProposal, at: DecisionContext | undefined, say: () => void): Promise<boolean> =>
-  runAct(proposal.id, "reject", { rows: proposal.rows.length }, async () => {
+  runPlanAct(proposal, "reject", { rows: proposal.rows.length }, async () => {
     await store.rejectWaiting(proposal.discussionId, proposal.id, at);
     say();
   });
 
 /** DPR-FR-XRAV: reject or reopen the rows of **Leave out** and **Take it back**. */
 export const decideRows = (store: MapPlanReviewStore, proposal: MapPlanProposal, keys: readonly string[], action: "reject" | "reopen"): Promise<boolean> =>
-  runAct(proposal.id, action === "reject" ? "leave_out" : "take_back", { rows: keys.length }, async () => {
+  runPlanAct(proposal, action === "reject" ? "leave_out" : "take_back", { rows: keys.length }, async () => {
     // A task goes before its feature, and comes back after it.
     for (const key of action === "reject" ? [...keys].reverse() : keys) {
       if (!(await store.decide(proposal.discussionId, proposal.id, key, action, true))) {
@@ -320,7 +338,7 @@ export const decideRows = (store: MapPlanReviewStore, proposal: MapPlanProposal,
 
 /** DPR-FR-DQSY: the rows that failed for a cause that can pass. */
 export const retryRows = (store: MapPlanReviewStore, proposal: MapPlanProposal, keys: readonly string[]): Promise<boolean> =>
-  runAct(proposal.id, "retry", { rows: keys.length }, async () => {
+  runPlanAct(proposal, "retry", { rows: keys.length }, async () => {
     for (const key of keys) {
       await store.decide(proposal.discussionId, proposal.id, key, "retry", true);
       const row = store.proposalOf(proposal.discussionId, proposal.id)?.rows.find((r) => r.key === key);

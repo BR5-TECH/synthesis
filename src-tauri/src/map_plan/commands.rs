@@ -229,6 +229,30 @@ pub async fn request_map_plan_reprepare(
     run_off_thread(move || deciding::request_reprepare(&app, &discussion_id, &proposal_id)).await
 }
 
+/// MPR-FR-IZKL, `"hold map plan follow up (proposal id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn hold_map_plan_follow_up(
+    app: crate::runtime::AppHandle,
+    proposal_id: String,
+) -> Result<(), MapPlanError> {
+    open_store(&app)?;
+    super::follow_up::hold(&proposal_id);
+    Ok(())
+}
+
+/// MPR-FR-IZKL, `"release map plan follow up (discussion id, proposal id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn release_map_plan_follow_up(
+    app: crate::runtime::AppHandle,
+    discussion_id: String,
+    proposal_id: String,
+) -> Result<(), MapPlanError> {
+    super::follow_up::release(&app, &discussion_id, &proposal_id);
+    Ok(())
+}
+
 async fn run_off_thread<F>(work: F) -> Result<MapPlanProposal, MapPlanError>
 where
     F: FnOnce() -> Result<MapPlanProposal, MapPlanError> + Send + 'static,

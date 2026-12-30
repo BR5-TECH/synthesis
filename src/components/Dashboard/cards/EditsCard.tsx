@@ -16,6 +16,9 @@ import type { ProjectAgent, PromptChangeProposal, ProposalHunk } from "../../../
 import type { DecisionContext, DecisionEntry } from "../../../types/conversation";
 import type { SideThing } from "../../../state/dashboardView";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
+import { waitingEdits } from "../../../state/editDestinations";
+import { openLanded } from "../../../state/streamFiles";
+import { DestinationLine } from "../../EditRedirect";
 import { Name, OpenCard, QuietLine } from "./CardParts";
 import { acceptEdits, editRefusal, rejectEdits, undoEdits, type EditDecisionInput } from "./fileEdits";
 import { CANCELLED, useDecision } from "./useDecision";
@@ -111,6 +114,28 @@ export function sectionAt(text: string, at: number): string | null {
 function useDocumentText(artifactId: string): string {
   const load = useCallback(() => api.loadArtifactContentsById(artifactId).then((read) => read.body), [artifactId]);
   return useFactoryLoad("card_document", load, { enabled: true, key: artifactId }).data ?? "";
+}
+
+/** DCC-FR-PSCY: where the edits that wait go. */
+function GoesLine({ proposal, busy }: { proposal: PromptChangeProposal | undefined; busy: boolean }) {
+  return proposal ? (
+    <div className="dash-edits__goes">
+      <DestinationLine edits={waitingEdits(proposal)} disabled={busy} />
+    </div>
+  ) : null;
+}
+
+/** DCC-FR-PSCY: where the accepted edits are, where that is not the active worktree. */
+function Landed({ proposal }: { proposal: PromptChangeProposal | undefined }) {
+  const landed = proposal?.elsewhere;
+  if (!landed) return null;
+  const waits = landed.destination.kind === "task_start";
+  return (
+    <>
+      {waits ? ", for the start of " : ", on "}
+      <Name onOpen={openLanded(landed, proposal.path)}>{landed.name}</Name>
+    </>
+  );
 }
 
 /** The undecided hunks of a proposal, in proposal order. */
@@ -223,6 +248,7 @@ export function EditsCard({
         <QuietLine at={last?.at ?? proposals[proposals.length - 1].decidedAt} action={undo} testId="card-edits-decided">
           {accepted > 0 ? "Accepted" : "Rejected"} {accepted > 0 && accepted < total ? `${accepted} of ` : ""}
           {editsWord(total)} in {files}
+          {accepted > 0 && <Landed proposal={proposals.find((p) => p.elsewhere)} />}
         </QuietLine>
         {error && (
           <p className="dash-card__error" role="alert">
@@ -256,7 +282,10 @@ export function EditsCard({
             type="button"
             className="btn btn--primary btn--sm"
             disabled={busy}
-            onClick={() => void decide("accept_edits", () => each(acceptEdits), editRefusal)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              void decide("accept_edits", () => each(acceptEdits), editRefusal);
+            }}
           >
             {busy ? "Working…" : open === 1 ? "Accept" : `Accept all ${open}`}
           </button>
@@ -275,6 +304,7 @@ export function EditsCard({
         <div key={r.proposalId}>
           {references.length > 1 && <p className="dash-edits__file">{fileName(r.path)}</p>}
           <EditRows reference={r} shows={r.path === shown} onShow={onShow} />
+          <GoesLine proposal={waiting.find((w) => w.proposal.id === r.proposalId && w.ids.length > 0)?.proposal} busy={busy} />
         </div>
       ))}
     </OpenCard>

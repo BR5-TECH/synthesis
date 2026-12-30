@@ -19,6 +19,7 @@ export * from "./embeddings";
 export * from "./conflicts";
 export * from "./drift";
 export * from "./tasks";
+export * from "./editDestination";
 export * from "./editRedirect";
 export * from "./newTaskProposals";
 export * from "./newChangeProposals";

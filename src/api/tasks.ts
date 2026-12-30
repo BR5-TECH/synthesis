@@ -9,6 +9,7 @@ import { invoke } from "./invoke";
 import { decidedOn } from "../types";
 import type {
   DecisionContext,
+  EditDestination,
   DecisionOutcome,
   TaskChangeProposal,
   TaskStatistics,
@@ -409,19 +410,22 @@ export const loadPromptChangeProposalHunks = (proposalId: string) =>
  * PCP-FR-ZQAH / PCR-FR-AXPW: accept one change. The backend resolves it against
  * the file as it stands and writes the file through the project's own write
  * path. `decidedAt` is where the author decided, for the decision record
- * (CTL-FR-FCTC), here and in the decisions below.
+ * (CTL-FR-FCTC), here and in the decisions below. `destination` is the place that
+ * the author saw (EDN-FR-FWKY).
  */
 export const acceptPromptChangeHunk = (
   proposalId: string,
   hunkId: string,
   feedback?: string | null,
   decidedAt?: DecisionContext,
+  destination?: EditDestination,
 ) =>
   invoke<PromptDecisionOutcome>("accept_prompt_change_hunk", {
     proposalId,
     hunkId,
     feedback: feedback ?? null,
     ...decidedOn(decidedAt),
+    ...(destination ? { destination } : {}),
   });
 
 /**
@@ -434,12 +438,14 @@ export const acceptPromptChangeHunks = (
   hunkIds: string[],
   feedback?: string | null,
   decidedAt?: DecisionContext,
+  destination?: EditDestination,
 ) =>
   invoke<PromptDecisionOutcome>("accept_prompt_change_hunks", {
     proposalId,
     hunkIds,
     feedback: feedback ?? null,
     ...decidedOn(decidedAt),
+    ...(destination ? { destination } : {}),
   });
 
 /** PCP-FR-RJHN: reject one change. Writes nothing to the file. */

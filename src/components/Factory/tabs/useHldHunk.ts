@@ -13,7 +13,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../../../api";
 import { onPromptChangeProposalsChanged } from "../../../events";
 import { logInfo, logWarn } from "../../../logging";
-import { runMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWrite";
+import { acceptAtDestination } from "../../../state/editDestinations";
+import { WRITE_CANCELLED } from "../../../state/mainBranchWrite";
 import { notePromptProposalChanged } from "../../../state/promptProposals";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import {
@@ -122,7 +123,11 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
     if (!decidable || !proposalId || !hunkId) return;
     setBusy(true);
     try {
-      const written = await runMainBranchWrite("accept_change", () => api.acceptPromptChangeHunk(proposalId, hunkId));
+      const fileName = path?.split("/").pop() ?? "";
+      // RCT-FR-CLEH, PCR-FR-FGZQ: at the place that the destination line shows.
+      const written = await acceptAtDestination({ proposalId, fileName, count: 1 }, (destination) =>
+        api.acceptPromptChangeHunk(proposalId, hunkId, undefined, undefined, destination),
+      );
       if (written === WRITE_CANCELLED) return;
       settle(written, "accepted");
       showFactoryDone("HLD edit accepted");

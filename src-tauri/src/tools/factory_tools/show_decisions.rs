@@ -13,9 +13,10 @@ use super::queue::{portable, Turn};
 use super::refusal::FactoryToolRefusal;
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
-use crate::comments::{Attachment, DecisionCardItem, Participant};
+use crate::comments::{Attachment, Comment, DecisionCardItem, Participant};
 use crate::factory::inbox::model::InboxItem;
 use crate::factory::orchestrator::effects::LiveEffects;
+use crate::factory::orchestrator::go::model::GoScope;
 use crate::logging::{LogSink, BUFFER};
 
 /// FTL-FR-BXFR: the most items of one call.
@@ -28,11 +29,14 @@ pub struct ShowDecisionsArgs {
     pub inbox_ids: Vec<String>,
 }
 
-/// `{ shown: true, inbox_ids }`.
+/// `{ shown, inbox_ids, already_shown }`. `shown` is false where no item got a card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ShowDecisionsOutput {
     pub shown: bool,
     pub inbox_ids: Vec<String>,
+    /// FTL-FR-XSUR: the items whose card the author sees already.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub already_shown: Vec<String>,
 }
 
 /// `show_decisions` (FTL-FR-BXFR to FTL-FR-CWDG).
@@ -68,6 +72,28 @@ fn cards(
         .collect()
 }
 
+/// FTL-FR-XSUR: whether a comment after the last message of the author holds the
+/// card of this item: the card that the tool shows, or the proposal itself.
+pub(super) fn is_shown(comments: &[Comment], item: &InboxItem) -> bool {
+    let package = match item.go.as_ref().map(|go| &go.scope) {
+        Some(GoScope::Package { proposal_id, .. }) => Some(proposal_id.as_str()),
+        _ => None,
+    };
+    let proposal = package.or(item.proposal_ref.as_ref().map(|r| r.id.as_str()));
+    comments
+        .iter()
+        .rev()
+        .take_while(|c| matches!(c.author, Participant::Agent { .. }))
+        .flat_map(|c| c.attachments.iter())
+        .any(|a| match a {
+            Attachment::DecisionCards { items } => items.iter().any(|i| i.inbox_id == item.id),
+            Attachment::PromptProposal { proposal_id, .. }
+            | Attachment::MapPlanProposal { proposal_id, .. } => proposal == Some(proposal_id),
+            Attachment::DriftCheck { check_id, .. } => proposal == Some(check_id),
+            _ => false,
+        })
+}
+
 impl<R: Runtime> ShowDecisionsTool<R>
 where
     AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -101,20 +127,25 @@ where
         }
         let inbox = crate::factory::inbox::ops::list_impl(app, self.turn.buffer, &LiveEffects)
             .map_err(|e| FactoryToolRefusal::failed(&e))?;
-        let items = cards(&inbox, &args.inbox_ids)?;
-        let inbox_ids = items.iter().map(|item| item.inbox_id.clone()).collect();
+        let named = cards(&inbox, &args.inbox_ids)?;
+        let comments = self.turn.comments();
+        let (already, items): (Vec<_>, Vec<_>) = named.into_iter().partition(|card| {
+            inbox.iter().any(|item| item.id == card.inbox_id && is_shown(&comments, item))
+        });
+        let ids = |cards: &[DecisionCardItem]| cards.iter().map(|c| c.inbox_id.clone()).collect();
+        let (inbox_ids, already_shown): (Vec<String>, _) = (ids(&items), ids(&already));
+        let attachments = match items.is_empty() {
+            true => Vec::new(),
+            false => vec![Attachment::DecisionCards { items }],
+        };
         self.turn
-            .append_with(
-                crate::notes::new_note_id(),
-                reason.to_string(),
-                vec![Attachment::DecisionCards { items }],
-            )
+            .append_with(crate::notes::new_note_id(), reason.to_string(), attachments)
             .map_err(|_| {
                 FactoryToolRefusal::failed(&crate::factory::FactoryError::state_unavailable())
             })?;
         // CVL-FR-15, FTL-FR-PIQM: the turn ends on the call that posted it.
         self.proposed.store(true, Ordering::SeqCst);
-        Ok(ShowDecisionsOutput { shown: true, inbox_ids })
+        Ok(ShowDecisionsOutput { shown: !inbox_ids.is_empty(), inbox_ids, already_shown })
     }
 }
 

@@ -27,8 +27,15 @@ impl Fixture {
         hunk_ids: &[String],
     ) -> Result<PromptDecisionOutcome, String> {
         let by = human();
-        let request =
-            BatchRequest { proposal_id: id, hunk_ids, feedback: None, by: &by, tells: true };
+        let target = Target::active(&self.root);
+        let request = BatchRequest {
+            proposal_id: id,
+            hunk_ids,
+            feedback: None,
+            by: &by,
+            tells: true,
+            target: &target,
+        };
         accept_batch(&self.handle(), &self.root, &self.root, request, &self.tracker)
     }
 
@@ -172,6 +179,7 @@ fn stage_batch(f: &Fixture, recorded: &PromptChangeProposal, ids: &[String], com
         "# Careful review\n\n## Steps\n\nRead the whole file, summarise it and file a note.\n";
     let journal = Journal {
         undo: false,
+        landed_at: None,
         prior_resolved_at: None,
         operation_id: new_note_id(),
         proposal_id: recorded.id.clone(),

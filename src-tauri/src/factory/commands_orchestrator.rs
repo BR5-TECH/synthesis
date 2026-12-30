@@ -370,6 +370,8 @@ pub fn reject_inbox_item(
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_factory_inbox(app: AppHandle) -> Result<Vec<InboxItem>, FactoryError> {
+    // EDN-FR-DLXK: an edit that waited for a task that is gone waits for the author.
+    crate::prompt_proposals::reopen_all_orphans(&app);
     super::inbox::ops::list_impl(&app, &BUFFER, &LiveEffects)
 }
 

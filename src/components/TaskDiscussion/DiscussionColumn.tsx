@@ -42,6 +42,7 @@ import {
   type ColumnKey,
 } from "../../state/discussionColumn";
 import { setDiscussionScroll, useDiscussionSessionPart } from "../../state/discussionSession";
+import { shownComments } from "../../text/factoryEvent";
 import type { DiscussionSurfaceProps } from "../discussion";
 import {
   discussionFragment,
@@ -313,7 +314,9 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
 
   const entry =
     offered.find((d) => d.id === props.selectedThreadId) ?? offered[0];
-  const thread = composingNew ? undefined : entry;
+  // CMT-FR-QEVB: the count and the fold of the column know only what it shows.
+  const seen = useMemo(() => entry && { ...entry, comments: shownComments(entry.comments) }, [entry]);
+  const thread = composingNew ? undefined : seen;
 
   // CMT-FR-DOWZ: the chooser shows its tabs in pages where they do not fit,
   // and the page that shows holds the selected discussion.

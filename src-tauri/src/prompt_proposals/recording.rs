@@ -80,8 +80,8 @@ where
 pub fn record_prompt_proposals<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
-    // CMS-FR-01: the proposal lives in the worktree; the comment announcing it
-    // is a conversation and lives in the repository machine store.
+    // CMS-FR-01, PCP-FR-01: the proposal and the comment that announces it live in
+    // the repository machine store.
     store: &fs::RootFs,
     new: NewPromptProposals<'_>,
 ) -> Result<Vec<PromptChangeProposal>, DocumentRefusal>
@@ -101,7 +101,7 @@ where
 
     let mut planned = Vec::with_capacity(new.documents.len());
     for (index, document) in new.documents.iter().enumerate() {
-        let plan = plan_document(root, document)
+        let plan = plan_document(root, store, document)
             .map_err(|refusal| DocumentRefusal { index: Some(index), refusal })?;
         planned.push(plan);
     }
@@ -117,7 +117,7 @@ where
         return Err(RecordRefusal::ThreadResolved.into());
     }
 
-    let dir = ensure_folder(root).map_err(|_| RecordRefusal::NotRecorded)?;
+    let dir = ensure_folder(store).map_err(|_| RecordRefusal::NotRecorded)?;
     let now = now_rfc3339();
     // PCP-FR-06: the comment id is minted **here**, before any write, so each
     // record can name the comment it will be announced by.
@@ -131,16 +131,16 @@ where
 
     let cleanup = || {
         for record in &records {
-            let _ = root.delete_under(&dir, format!("{}.{HUNKS_EXT}", record.id), false);
-            let _ = root.delete_under(&dir, format!("{}.{RECORD_EXT}", record.id), false);
+            let _ = store.delete_under(&dir, format!("{}.{HUNKS_EXT}", record.id), false);
+            let _ = store.delete_under(&dir, format!("{}.{RECORD_EXT}", record.id), false);
         }
     };
     for (record, plan) in records.iter().zip(&planned) {
         // PCP-FR-CNVT: the hunk bodies beside the record rather than in it,
         // because listing reads records and never a document (PCP-FR-10).
-        let written = root
+        let written = store
             .write_text_atomic(at(&dir, &record.id, HUNKS_EXT), &plan.document.to_toml())
-            .and_then(|()| root.write_toml_atomic(at(&dir, &record.id, RECORD_EXT), record));
+            .and_then(|()| store.write_toml_atomic(at(&dir, &record.id, RECORD_EXT), record));
         if written.is_err() {
             cleanup();
             return Err(RecordRefusal::NotRecorded.into());
@@ -184,7 +184,7 @@ where
     // PCP-FR-17: emitted when a proposal is **recorded**, not only when one is
     // decided.
     for record in &records {
-        announce(app, root, &BUFFER, record, PromptProposalChangeCause::Recorded);
+        announce(app, store, &BUFFER, record, PromptProposalChangeCause::Recorded);
     }
     Ok(records)
 }
@@ -200,6 +200,7 @@ struct PlannedDocument {
 /// nothing. The caller holds the lock of the file.
 fn plan_document(
     root: &fs::RootFs,
+    store: &fs::RootFs,
     new: &ProposedDocument<'_>,
 ) -> Result<PlannedDocument, RecordRefusal> {
     // PCP-FR-BPII: an Architecture file takes diagram hunks alone, and a
@@ -215,7 +216,7 @@ fn plan_document(
                 _ => RecordRefusal::ArtifactNotFound,
             }
         })?;
-    if pending_for(root, new.artifact_id).is_some() {
+    if pending_for(store, new.artifact_id).is_some() {
         return Err(RecordRefusal::ProposalPending);
     }
     let current = root.read_text(&artifact_path).map_err(|_| RecordRefusal::ArtifactNotFound)?;
@@ -261,12 +262,14 @@ fn new_record(
         created_at: now.to_string(),
         decided_at: None,
         undoable: None,
+        elsewhere: None,
         counts: HunkCounts::default(),
         ledger: hunks.iter().map(HunkLedgerRow::new).collect(),
         origin_checksums: hunks
             .iter()
             .map(|h| (h.id.clone(), fs::sha256_bytes(h.after_text().as_bytes())))
             .collect(),
+        destination: None,
         agent: new.agent.clone(),
     };
     ledger::resettle(&mut record);

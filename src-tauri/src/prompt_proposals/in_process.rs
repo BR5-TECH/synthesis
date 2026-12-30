@@ -30,7 +30,10 @@ pub(crate) fn accept_hunk_in_process<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    // DPC-FR-DVFA: the destination that the author sees on the card.
+    let target = target_for(app, root, repo_store, by_tool.proposal_id, None, "accept_hunk")?;
     let request = DecisionRequest {
+        target: Some(&target),
         proposal_id: by_tool.proposal_id,
         decision: Decision::Accept,
         hunk: Some(by_tool.hunk_id),
@@ -63,25 +66,28 @@ where
     use crate::project::OpenProject as _;
     use crate::project_scope::ProjectStores as _;
     use tauri::Manager as _;
-    // PCP-FR-RDSM: the main branch write check, before the file is written.
-    crate::git::write_guard::commands::require_project_branch_write(
-        app,
-        "accept_prompt_change_hunks",
-    )?;
     let no_project = || ERR_NO_PROJECT_OPEN.to_string();
     let settings = app.try_state::<GlobalSettingsStore>().ok_or_else(no_project)?;
     let project = app.open_project_state().ok_or_else(no_project)?;
     let tracker = app.try_project_store::<ContentTracker>().ok_or_else(no_project)?;
     let (root, repo_store) = (require_root(&project)?, require_store(&project)?);
     let by = comments::acting_participant(&settings, &project)?;
-    let hunk_ids: Vec<String> = read_proposal(&root, proposal_id)?
+    let hunk_ids: Vec<String> = read_proposal(&repo_store, proposal_id)?
         .ledger
         .into_iter()
         .filter(|row| row.state == HunkState::Pending)
         .map(|row| row.id)
         .collect();
-    let request =
-        BatchRequest { proposal_id, hunk_ids: &hunk_ids, feedback: None, by: &by, tells: true };
+    // DIB-FR-DPSC.
+    let target = target_for(app, &root, &repo_store, proposal_id, None, "accept_hunks")?;
+    let request = BatchRequest {
+        proposal_id,
+        hunk_ids: &hunk_ids,
+        feedback: None,
+        by: &by,
+        tells: true,
+        target: &target,
+    };
     let outcome = accept_batch(app, &root, &repo_store, request, &tracker)
         .inspect_err(|e| log_refusal(app, "accept_hunks", e))?;
     // CTL-FR-XMCN: the author accepts them in the inbox.
@@ -112,6 +118,7 @@ where
     let (root, repo_store) = (require_root(&project)?, require_store(&project)?);
     let by = comments::acting_participant(&settings, &project)?;
     let request = DecisionRequest {
+        target: None,
         proposal_id,
         decision: Decision::Decline,
         hunk: None,
@@ -135,6 +142,7 @@ where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
     let request = DecisionRequest {
+        target: None,
         proposal_id: by_tool.proposal_id,
         decision: Decision::Decline,
         hunk: Some(by_tool.hunk_id),
@@ -150,8 +158,13 @@ where
 /// PCP-FR-LDHK (as DCP-FR-BMLX): whether one hunk resolves nowhere in the
 /// file as it stands. A hunk that the document does not hold reads as not
 /// lost, so the caller refuses it for the reason that applies to it.
-pub(crate) fn hunk_is_lost(root: &fs::RootFs, proposal_id: &str, hunk_id: &str) -> bool {
-    let Ok(read) = load_hunks_impl(root, proposal_id) else {
+pub(crate) fn hunk_is_lost(
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    proposal_id: &str,
+    hunk_id: &str,
+) -> bool {
+    let Ok(read) = load_hunks_impl(root, store, proposal_id) else {
         return false;
     };
     read.hunks

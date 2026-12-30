@@ -156,27 +156,27 @@ where
             _ => UpdateRefusal::ArtifactNotFound,
         })?;
     // PCP-FR-14: an interrupted acceptance is settled before the update plans.
-    if let Some(open) = pending_for(root, update.artifact_id) {
+    if let Some(open) = pending_for(store, update.artifact_id) {
         reconcile_locked(app, root, store, &open.id).map_err(|_| UpdateRefusal::NotRecorded)?;
     }
     // PCP-FR-RVSN: only the pending proposal is updated, and a closed one never.
-    let mut record = pending_for(root, update.artifact_id).ok_or(UpdateRefusal::NoOpenProposal)?;
+    let mut record = pending_for(store, update.artifact_id).ok_or(UpdateRefusal::NoOpenProposal)?;
     if update.updates.is_empty() {
         return Err(UpdateRefusal::NoUpdates);
     }
     let current = root.read_text(&artifact_path).map_err(|_| UpdateRefusal::ArtifactNotFound)?;
-    let dir = ensure_folder(root).map_err(|_| UpdateRefusal::NotRecorded)?;
+    let dir = ensure_folder(store).map_err(|_| UpdateRefusal::NotRecorded)?;
     let proposal_id = record.id.clone();
 
     // PCP-FR-RKJI: the bytes a failed append puts back.
     let rollback = super::rollback::UpdateRollback::capture(
-        root,
+        store,
         [at(&dir, &proposal_id, HUNKS_EXT), at(&dir, &proposal_id, RECORD_EXT)],
     );
 
     // PCP-FR-FDBD: a legacy proposal names its one hunk `legacy`.
     ledger::backfill_legacy_ledger(&mut record);
-    let (doc, _legacy) = read_hunk_document(root, &dir, &proposal_id, &current)
+    let (doc, _legacy) = read_hunk_document(store, &dir, &proposal_id, &current)
         .map_err(|_| UpdateRefusal::NotRecorded)?;
 
     let standing = |id: &str| {
@@ -236,8 +236,8 @@ where
     ledger::resettle(&mut record);
 
     let restore = || rollback.restore(app, "prompt_proposals::update");
-    if root.write_text_atomic(at(&dir, &proposal_id, HUNKS_EXT), &plan.doc.to_toml()).is_err()
-        || root.write_toml_atomic(at(&dir, &proposal_id, RECORD_EXT), &record).is_err()
+    if store.write_text_atomic(at(&dir, &proposal_id, HUNKS_EXT), &plan.doc.to_toml()).is_err()
+        || store.write_toml_atomic(at(&dir, &proposal_id, RECORD_EXT), &record).is_err()
     {
         restore();
         return Err(UpdateRefusal::NotRecorded);
@@ -292,6 +292,6 @@ where
         },
     );
     // PCP-FR-17: once per update, after its comment.
-    announce(app, root, &BUFFER, &record, PromptProposalChangeCause::Updated);
+    announce(app, store, &BUFFER, &record, PromptProposalChangeCause::Updated);
     Ok(record)
 }

@@ -37,6 +37,11 @@ const STREAM: EditRedirect = {
   streamBranch: "synthesis-work/stream/docs-pass",
 };
 
+const typedRequest = () => {
+  const open = currentEditRedirectRequest();
+  return open?.form === "typed" ? open.request : null;
+};
+
 async function primed(streamId?: string, redirectable = true) {
   primeEditGate({ key: "specs/a.md", redirectable, streamId });
   await vi.waitFor(() => expect(isEditGateReading()).toBe(false));
@@ -54,8 +59,8 @@ describe("the choice before the confirmation (EDR-FR-JZVG, MBW-FR-NKWT)", () => 
     await primed();
     expect(isEditHeld()).toBe(true);
     expect(holdEdit()).toBe(true);
-    expect(currentEditRedirectRequest()?.branch).toBe("main");
-    expect(currentEditRedirectRequest()?.fileName).toBe("a.md");
+    expect(typedRequest()?.branch).toBe("main");
+    expect(typedRequest()?.fileName).toBe("a.md");
     expect(currentMainBranchWrite()).toBeNull();
   });
 
@@ -69,11 +74,11 @@ describe("the choice before the confirmation (EDR-FR-JZVG, MBW-FR-NKWT)", () => 
   it("EDR-FR-YEHB: a cancel records no choice, and the next change asks again", async () => {
     await primed();
     holdEdit();
-    const first = currentEditRedirectRequest()?.id;
+    const first = typedRequest()?.id;
     settleEditRedirectRequest(null);
     await vi.waitFor(() => {
       expect(holdEdit()).toBe(true);
-      expect(currentEditRedirectRequest()?.id).not.toBe(first);
+      expect(typedRequest()?.id).not.toBe(first);
     });
     expect(calls.filter(([c]) => c === "set_edit_redirect")).toEqual([]);
     settleEditRedirectRequest(null);

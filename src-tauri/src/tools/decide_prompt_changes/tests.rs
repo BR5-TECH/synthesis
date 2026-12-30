@@ -450,9 +450,43 @@ fn an_entry_is_refused_on_the_codes_of_ddc() {
         ("artifact_not_found", false),
         ("not_a_prompt_artifact", false),
         ("hunk_already_decided", false),
+        ("destination_required", false),
     ] {
         assert_eq!(backend.retryable_error(error), retryable, "{error}");
     }
+}
+
+// DPC-FR-DVFA, EDN-FR-FWKY: on the default branch with no choice of the author an accept
+// writes nothing and says who chooses. After the choice, the row names the branch.
+#[test]
+fn an_accept_goes_to_the_place_that_the_author_chose() {
+    let f = Fixture::new();
+    let repo = git2::Repository::init_opts(
+        &f.path,
+        git2::RepositoryInitOptions::new().initial_head("main"),
+    )
+    .unwrap();
+    let by = git2::Signature::now("Test Author", "test@example.com").unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+    repo.commit(Some("HEAD"), &by, &by, "seed", &tree, &[]).unwrap();
+    let output = f.call(&[(f.hunk(1), "accept")]).expect("answers");
+    let refusal = output.decisions[0].refusal.as_ref().expect("refused");
+    assert!(refusal.message.contains("The author must choose"), "{}", refusal.message);
+    assert_eq!((f.state_of(1), f.body().as_str()), (HunkState::Pending, ORIGINAL));
+
+    let folder = TempDir::new().unwrap();
+    let path = std::fs::canonicalize(folder.path()).unwrap().join("hld-update");
+    repo.worktree("hld-update", &path, None).unwrap();
+    let place =
+        crate::edit_destination::EditDestination::Worktree { path: path.display().to_string() };
+    prompt_proposals::set_destination(&f.open.handle(), &f.root(), &f.proposal_id, place).unwrap();
+    let output = f.call(&[(f.hunk(1), "accept")]).expect("answers");
+    let landed = output.decisions[0].landed_at.as_deref().expect("a place");
+    assert!(landed.contains("`hld-update`"), "{landed}");
+    assert_eq!((f.state_of(1), f.body().as_str()), (HunkState::Accepted, ORIGINAL));
 }
 
 // DPC-FR-NXZF — the confirmed rule: a lost hunk is refused for every action.

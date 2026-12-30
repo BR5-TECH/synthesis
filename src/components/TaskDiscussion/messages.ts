@@ -7,7 +7,8 @@
  * a tone: a refusal is legible without colour discrimination (DCR-FR-28).
  */
 import { rateLimitMessage } from "../../rateLimitError";
-import { COMMENT_IDENTITY_ERRORS, PROMPT_PROPOSAL_ERRORS, PROPOSAL_ERRORS } from "../../types";
+import { COMMENT_IDENTITY_ERRORS, EDIT_DESTINATION_ERRORS,
+  PROMPT_PROPOSAL_ERRORS, PROPOSAL_ERRORS } from "../../types";
 import type { TaskChangeProposal } from "../../types";
 
 /** The proposing agent, as the surface names it. */
@@ -67,6 +68,12 @@ export function decisionMessage(error: string): string {
  */
 export function fileDecisionMessage(error: string): string {
   const E = PROMPT_PROPOSAL_ERRORS;
+  if (error.includes(E.notOnBranch)) {
+    return "The text that this edit changes is not on that branch. Use Change… to choose another place. Nothing was changed.";
+  }
+  if (error.includes(EDIT_DESTINATION_ERRORS.missing) || error.includes(EDIT_DESTINATION_ERRORS.unknown)) {
+    return "The place of this edit is not there any more. Use Change… to choose another one. Nothing was changed.";
+  }
   if (error.includes(E.anchorLost)) {
     return "The text this edit alters is no longer in the file. Reject it to clear it, or undo your rewrite to bring it back.";
   }

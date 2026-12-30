@@ -14,6 +14,7 @@ use crate::project_scope::ProjectStores;
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::edit_destination::EditDestination;
 
 /// GSU-FR-MZGD: what the active worktree says about a direct start.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +166,12 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
             "queue" => if run.stream_id.is_empty() { "worktree" } else { "stream" },
         },
     );
+    // EDN-FR-XHOI: the run then works on the text that the author accepted.
+    let place = match run.stream_id.as_str() {
+        "" => EditDestination::Active,
+        id => EditDestination::Stream { stream_id: id.to_string() },
+    };
+    crate::prompt_proposals::write_edits_of_task(&app, &task_id, &place);
     events::announce_queue(&app, &run);
     crate::tasks::announce(&app, crate::tasks::TaskChange::to(&task_id, Vec::new()));
     crate::synthesis_store::state::share_task(&app, &task_id);

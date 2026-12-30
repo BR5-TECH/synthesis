@@ -329,6 +329,16 @@ pub fn steer_from_maintainer<R: tauri::Runtime>(
     steer(app.clone(), run_id.into(), text.into(), mode, SteeringSender::Maintainer)
 }
 
+/// EDN-FR-JNTL: a message that follows from an act of the author on another surface.
+pub fn steer_from_author<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    text: &str,
+    mode: SteeringMode,
+) -> Result<SteeringEntry, String> {
+    steer(app.clone(), run_id.into(), text.into(), mode, SteeringSender::Author)
+}
+
 /// The one way into the steering log, for each sender.
 fn steer<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

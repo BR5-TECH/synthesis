@@ -38,6 +38,8 @@ impl Texts {
 /// The HLD files of the active worktree, as a call reads them.
 pub struct HldFiles<'a> {
     root: &'a RootFs,
+    /// PCP-FR-01: the store that holds the proposals, for a call that writes.
+    store: Option<&'a RootFs>,
     paths: Vec<String>,
 }
 
@@ -46,7 +48,12 @@ impl<'a> HldFiles<'a> {
         let paths = read_record(root)
             .map(|record| crate::factory::hld::index::hld_paths(root, &record))
             .unwrap_or_default();
-        Self { root, paths }
+        Self { root, store: None, paths }
+    }
+
+    /// The files for an act that writes them.
+    pub fn to_write(root: &'a RootFs, store: &'a RootFs) -> Self {
+        Self { store: Some(store), ..Self::of(root) }
     }
 
     /// The text of an HLD file. `None` for each other path.
@@ -56,7 +63,7 @@ impl<'a> HldFiles<'a> {
 
     /// DRF-FR-FGMR: why a file takes no edit now.
     fn refusal(&self, path: &str) -> Option<FactoryError> {
-        proposals::pending_for(self.root, path).map(|_| proposal_pending())
+        proposals::pending_for(self.store?, path).map(|_| proposal_pending())
     }
 }
 

@@ -455,7 +455,7 @@ fn the_follow_up_names_edited_rows_and_rows_without_effect() {
     );
     accept_with(&plan, &proposal, "d", json!({ "prompt": "Edited prompt text" })).unwrap();
     let decided = accept_with(&plan, &proposal, "m", json!({ "title": "Issue 2" })).unwrap();
-    let body = crate::map_plan::follow_up::follow_up_body(&decided, "planner");
+    let body = crate::map_plan::follow_up::follow_up_body(&decided, "planner", &|_| None);
     assert!(body.contains("Accepted with author edits"), "{body}");
     assert!(body.contains("(fields: prompt)"), "{body}");
     assert!(body.contains("no effect"), "{body}");

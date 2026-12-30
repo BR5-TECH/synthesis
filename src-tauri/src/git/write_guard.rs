@@ -338,6 +338,29 @@ pub(crate) fn guard_for<S: LogSink + Clone + Send + 'static>(
     guard
 }
 
+/// EDN-FR-PHMD: whether `branch` is a main branch as far as the session and the
+/// local repository know. It reaches no network, so a protection that nobody read
+/// yet is not known. The check of the write reads it.
+pub(crate) fn is_known_main(
+    session: Option<&WriteGuardSession>,
+    root: &Path,
+    branch: &str,
+) -> bool {
+    let known = session.zip(repository_key(root)).map(|(session, key)| {
+        session.with(&key, |m| {
+            let default = match &m.github {
+                Some(GithubView::Repository { default_branch }) => default_branch.clone(),
+                _ => None,
+            };
+            let protected =
+                m.protection.get(branch).is_some_and(|r| r.protection == PROTECTION_PROTECTED);
+            (default, protected)
+        })
+    });
+    let (default, protected) = known.unwrap_or_default();
+    protected || default.or_else(|| local_default_branch(root)).as_deref() == Some(branch)
+}
+
 /// GTC-FR-JWOL / GTC-FR-LRNB: the main branch write check. `branch` is the
 /// branch the write lands on, and `operation` names the write in the record.
 ///

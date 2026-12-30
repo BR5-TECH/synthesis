@@ -69,7 +69,7 @@ fn attachment_waits<R: Runtime>(
     match attachment {
         Attachment::DecisionCards { items } => card_waits(factory, items, entries),
         Attachment::PromptProposal { proposal_id, artifact_id, .. } => {
-            crate::prompt_proposals::pending_for(roots.worktree, artifact_id)
+            crate::prompt_proposals::pending_for(roots.store, artifact_id)
                 .is_some_and(|p| p.id == *proposal_id)
         }
         Attachment::Proposal { proposal_id, task_id, .. } => {

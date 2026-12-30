@@ -17,6 +17,8 @@ Do not propose a `create_issue` row for a task of a feature. The action of the a
 
 Each row must belong to its feature. In the discussion of the feature, or of one of its tasks, an accepted row becomes a task of that feature. In every other conversation, for example in the Dashboard conversation or on the roadmap, name the feature in the `parent_issue` of the row. A row with no feature makes a task that belongs to no feature.
 
+Work that improves something that exists often needs no new feature. Name the open feature that it belongs to, or make it a task with no feature. Its text cites the HLD feature that covers it now. Do not make a feature or an HLD feature only to give one task a parent.
+
 A defect, or a task of the plan with no text, takes the text itself: name it in `parent_issue`. The accept then links the new task to that plan item, and there is nothing to add to the plan.
 
 ## Procedure

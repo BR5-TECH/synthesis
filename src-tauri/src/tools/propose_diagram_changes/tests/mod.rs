@@ -316,7 +316,7 @@ impl Fixture {
             Subject::Artifact => crate::prompt_proposals::list_proposals_impl(&root, self.artifact)
                 .into_iter()
                 .map(|p| Standing {
-                    hunks: crate::prompt_proposals::load_hunks_impl(&root, &p.id)
+                    hunks: crate::prompt_proposals::load_hunks_impl(&root, &root, &p.id)
                         .expect("hunks")
                         .hunks,
                     rows: p

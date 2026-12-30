@@ -23,6 +23,15 @@ pub const DECIDED_LEAD: &str = "The author decided on a card of this conversatio
 /// `src/text/factoryEvent.ts` holds the same words.
 pub const DRIFT_LEAD: &str = "A drift check that you started ended.";
 
+/// MPR-FR-VVSF: the start of the follow-up of a plan proposal.
+/// `src/text/factoryEvent.ts` holds the same words.
+pub const FOLLOW_UP_LEAD: &str = "The author decided every row of the proposal.";
+
+/// MPR-FR-VVSF: the two ends of the request to prepare changes again.
+/// `src/text/factoryEvent.ts` holds the same words.
+pub const REPREPARE_ENDS: [&str; 2] =
+    ["and propose the change again.", "and propose the changes again."];
+
 /// DCC-FR-OURQ: how long the first decision waits for the next ones.
 #[cfg(not(test))]
 const TOGETHER: Duration = Duration::from_secs(3);
@@ -65,14 +74,18 @@ pub fn request_body(decisions: &[String]) -> String {
     format!("{DECIDED_LEAD}\n\n{}", lines.join("\n"))
 }
 
-/// Whether a comment is a line that the application wrote for the agent alone: the
-/// opening line of the discussion, the line of a decided card, or the end of a drift
-/// check.
+/// CMT-FR-QEVB: whether a comment is a line that the application wrote for the agent
+/// alone: the opening line of the discussion, the line of a decided card, the end of a
+/// drift check, or one of the two requests of a plan proposal.
 pub fn is_for_agent_alone(comment: &Comment) -> bool {
     let by_app = matches!(&comment.author, Participant::Agent { agent_id, .. }
         if agent_id == comments::SYNTHESIS_AGENT_ID);
     crate::factory::discussions::is_opening_line(comment)
-        || (by_app && [DECIDED_LEAD, DRIFT_LEAD].iter().any(|lead| comment.body.starts_with(lead)))
+        || (by_app
+            && ([DECIDED_LEAD, DRIFT_LEAD, FOLLOW_UP_LEAD]
+                .iter()
+                .any(|lead| comment.body.starts_with(lead))
+                || REPREPARE_ENDS.iter().any(|end| comment.body.ends_with(end))))
 }
 
 /// DCC-FR-BFIX: whether the agent answers this decision. It is a decision on a card

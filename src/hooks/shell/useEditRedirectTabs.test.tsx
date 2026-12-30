@@ -7,13 +7,18 @@ import { EditSessionStore } from "../../state/editSessions";
 import { applyRedirect, resetMainBranchWriteForTest } from "../../state/mainBranchWrite";
 import { isStreamRemoved, resetEditRedirectForTest } from "../../state/editRedirect";
 import { streamDocKey } from "../../state/streamDocKey";
+import { openLanded } from "../../state/streamFiles";
 import { otherCommand } from "../../test/invokeMocks";
 import type { EditRedirect, Tab } from "../../types";
 
 const live = vi.hoisted(() => ({ streams: [] as unknown[] }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string) =>
-    cmd === "list_work_streams" ? Promise.resolve(live.streams) : otherCommand(cmd),
+    cmd === "list_work_streams"
+      ? Promise.resolve(live.streams)
+      : cmd === "open_artifact_by_id"
+        ? Promise.resolve({ artifactType: "spec" })
+        : otherCommand(cmd),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
@@ -77,6 +82,17 @@ describe("the tabs of the edit redirect (EDR-FR-XKWB, EDR-FR-HVLA, EDR-FR-SIZE)"
     await waitFor(() => expect(hook.result.current.tabs).toHaveLength(1));
     expect(hook.result.current.tabs[0].artifactId).toBe(key);
     expect(activate).toHaveBeenCalledWith(`art:${key}`);
+  });
+
+  it("PCR-FR-ZSVJ, EDR-FR-HVLA, TAB-FR-SZGD: the file of an accepted edit opens in a typed tab of its stream, one time", async () => {
+    const { hook, activate } = setup([]);
+    const open = openLanded({ name: "docs-pass", branch: "b", destination: { kind: "stream", streamId: "s1" } }, "specs/a.md")!;
+    act(open);
+    act(open);
+    const key = streamDocKey("s1", "specs/a.md");
+    await waitFor(() => expect(hook.result.current.tabs[0].type).toBe("spec"));
+    expect(hook.result.current.tabs.map((t) => t.artifactId)).toEqual([key]);
+    expect(activate).toHaveBeenLastCalledWith(`art:${key}`);
   });
 
   it("EDR-FR-SIZE: a tab whose stream the project no longer lists says so in words and keeps its stream", async () => {

@@ -76,6 +76,9 @@ pub struct HunkLedgerRow {
     /// PCP-FR-QRVD: true for a diagram hunk. Absent when false.
     #[serde(default, skip_serializing_if = "crate::text_hunks::hunks::is_false")]
     pub diagram: bool,
+    /// EDN-FR-HICV: where the accepted hunk is. A table, so it stands last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed_at: Option<LandedAt>,
 }
 
 fn pending() -> HunkState {
@@ -92,6 +95,7 @@ impl HunkLedgerRow {
             revision: hunk.revision,
             decided_at: None,
             diagram: hunk.diagram,
+            landed_at: None,
         }
     }
 }
@@ -182,6 +186,7 @@ pub(super) fn backfill_legacy_ledger(record: &mut PromptChangeProposal) {
         revision: 0,
         decided_at: if state.is_undecided() { None } else { record.decided_at.clone() },
         diagram: false,
+        landed_at: None,
     }];
     record.counts = HunkCounts::of(record.ledger.iter().map(|row| row.state));
     record.hunk_count = 1;

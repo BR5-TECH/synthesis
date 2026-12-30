@@ -456,9 +456,8 @@ pub fn remount_content_root<R: tauri::Runtime>(
     // no longer holds are swept. Run against the incoming root and after the
     // root has been set, so both reach the tree the window is about to show.
     if let Ok(rooted) = project.require_root() {
-        // The sweep needs the worktree alone, so it runs whatever the store
-        // does. Only the reconciliation writes a decision comment, and only it
-        // is bound to a store that resolved.
+        // PCP-FR-01: the proposals stand in the store, so with no store there is
+        // nothing to settle.
         match project.require_store() {
             Ok(store) => crate::prompt_proposals::on_content_root_mounted(app, &rooted, &store),
             Err(reason) => {
@@ -473,7 +472,6 @@ pub fn remount_content_root<R: tauri::Runtime>(
                      and statistics are unavailable for this project",
                     crate::log_fields! { "reason" => reason },
                 );
-                crate::prompt_proposals::sweep_on_content_root_mounted(app, &rooted);
             }
         }
     }

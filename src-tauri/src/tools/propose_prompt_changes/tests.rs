@@ -284,19 +284,19 @@ fn a_successful_call_records_one_proposal_and_changes_no_file() {
     assert_eq!(proposals.len(), 1);
     assert_eq!(proposals[0].id, output.proposal_id);
     assert_eq!(
-        crate::prompt_proposals::candidate_for_test(&f.root(), &output.proposal_id)
+        crate::prompt_proposals::candidate_for_test(&f.root(), &f.root(), &output.proposal_id)
             .expect("candidate"),
         PROPOSED,
         "the candidate is the content byte-for-byte",
     );
     assert_eq!(f.artifact_body(), ORIGINAL, "the artifact is untouched");
 
-    // PPC-FR-20 / side effects: the only new files are the candidate, its
-    // record, and the folder's own ignore rules.
+    // PPC-FR-20 / side effects: the only new files are the hunks and the record, in
+    // the repository store, which is this tree here.
     let after = f.tree();
     let added: Vec<&String> = after.iter().filter(|p| !before.contains(p)).collect();
     for path in &added {
-        assert!(path.starts_with(".synthesis/"), "nothing outside .synthesis/ was created: {path}",);
+        assert!(path.starts_with("proposals/"), "only the proposal was created: {path}");
     }
     assert!(before.iter().all(|p| after.contains(p)), "and nothing was deleted, renamed, or moved",);
 }
@@ -312,7 +312,7 @@ fn any_content_is_recorded_as_the_whole_new_file() {
         let f = Fixture::new();
         let output = f.call_with(PROMPT, content, RATIONALE).expect(name);
         assert_eq!(
-            crate::prompt_proposals::candidate_for_test(&f.root(), &output.proposal_id)
+            crate::prompt_proposals::candidate_for_test(&f.root(), &f.root(), &output.proposal_id)
                 .expect("candidate"),
             content,
             "{name}",
@@ -550,8 +550,9 @@ fn a_candidate_that_cannot_be_written_is_the_retryable_other_refusal() {
     // PPC-FR-12: the candidate and the comment are one act, and a
     // failure of either produces neither.
     let f = Fixture::new();
-    let synthesis = f.path.join(".synthesis");
-    let restore = std::fs::metadata(&synthesis).expect("dir").permissions();
+    let folder = f.path.join("proposals");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    let restore = std::fs::metadata(&folder).expect("dir").permissions();
     let mut sealed = restore.clone();
     #[cfg(unix)]
     {
@@ -560,10 +561,10 @@ fn a_candidate_that_cannot_be_written_is_the_retryable_other_refusal() {
     }
     #[cfg(not(unix))]
     sealed.set_readonly(true);
-    std::fs::set_permissions(&synthesis, sealed).expect("seal");
+    std::fs::set_permissions(&folder, sealed).expect("seal");
 
     let refusal = f.call().expect_err("refused");
-    std::fs::set_permissions(&synthesis, restore).expect("unseal");
+    std::fs::set_permissions(&folder, restore).expect("unseal");
 
     assert_eq!(refusal, ToolRefusal::ProposalNotRecorded);
     assert_eq!(refusal.kind(), ToolErrorKind::Other);

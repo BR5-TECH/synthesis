@@ -8,10 +8,12 @@ import {
   currentEditRedirectRequest,
   subscribeEditRedirectRequest,
 } from "../../state/editRedirectRequests";
+import { DestinationDialog } from "./DestinationDialog";
 import { EditRedirectDialog } from "./EditRedirectDialog";
 
 export function EditRedirectHost() {
-  const request = useSyncExternalStore(subscribeEditRedirectRequest, currentEditRedirectRequest);
-  if (!request) return null;
-  return <EditRedirectDialog key={request.id} request={request} />;
+  const open = useSyncExternalStore(subscribeEditRedirectRequest, currentEditRedirectRequest);
+  if (!open) return null;
+  if (open.form === "proposal") return <DestinationDialog key={open.request.id} request={open.request} />;
+  return <EditRedirectDialog key={open.request.id} request={open.request} />;
 }

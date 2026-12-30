@@ -48,7 +48,7 @@ fn a_legacy_record_is_served_with_one_ledger_row() {
 fn a_legacy_proposal_reads_as_one_hunk_over_the_whole_file_and_takes_no_edit() {
     let f = Fixture::new();
     let id = stage_legacy(&f, PROPOSED);
-    let loaded = load_hunks_impl(&f.root, &id).expect("hunks");
+    let loaded = load_hunks_impl(&f.root, &f.root, &id).expect("hunks");
     assert!(loaded.legacy);
     assert_eq!(loaded.hunks.len(), 1);
     assert_eq!(loaded.hunks[0].id, LEGACY_HUNK_ID);
@@ -57,7 +57,8 @@ fn a_legacy_proposal_reads_as_one_hunk_over_the_whole_file_and_takes_no_edit() {
     assert_eq!(loaded.resolutions[0], HunkPlacement::Resolved { start: 0, end: ORIGINAL.len() });
 
     assert_eq!(
-        edit_hunk_impl(&f.root, &id, LEGACY_HUNK_ID, "mine", &loaded.checksum).unwrap_err(),
+        edit_hunk_impl(&f.root, &f.root, &id, LEGACY_HUNK_ID, "mine", &loaded.checksum)
+            .unwrap_err(),
         ERR_WRITE_FAILED,
     );
     assert_eq!(

@@ -25,6 +25,11 @@ const CODE_TEXT: Record<string, string> = {
   flow_invalid: "The change makes the plan not valid.",
   factory_settings_invalid: "The Factory setting is not valid.",
   limit_invalid: "The limit is not valid.",
+  // PCR-FR-XKKQ, EDN-FR-TSRK: the refusals of the accept of an HLD edit.
+  anchor_lost: "The text that this edit changes is not at the place where it goes. Use Change… to choose another place.",
+  destination_required: "Choose where this edit goes with Change….",
+  destination_missing: "The place of this edit is not there any more. Choose another one with Change….",
+  unknown_destination: "The place of this edit is not there any more. Choose another one with Change….",
   limit_scope_unsupported: "The project has no limit. Set the limit of a milestone or of a release.",
 };
 

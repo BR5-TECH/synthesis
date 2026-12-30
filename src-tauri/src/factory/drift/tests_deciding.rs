@@ -180,7 +180,7 @@ impl World {
     }
 
     fn proposals(&self) -> Vec<PromptProposalState> {
-        list_proposals_impl(&self.h.root(), HLD).iter().map(|p| p.state).collect()
+        list_proposals_impl(&self.h.machine_store(), HLD).iter().map(|p| p.state).collect()
     }
 }
 

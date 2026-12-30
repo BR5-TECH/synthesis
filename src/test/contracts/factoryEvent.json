@@ -3,5 +3,7 @@
   "quiet": "Nothing to do: ",
   "opening": "This is the discussion of",
   "decided": "The author decided on a card of this conversation.",
-  "driftEnded": "A drift check that you started ended."
+  "driftEnded": "A drift check that you started ended.",
+  "followUp": "The author decided every row of the proposal.",
+  "reprepareEnds": ["and propose the change again.", "and propose the changes again."]
 }

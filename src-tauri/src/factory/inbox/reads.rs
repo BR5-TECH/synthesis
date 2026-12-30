@@ -260,7 +260,13 @@ pub fn tasks_and_titles(snapshot: &Snapshot) -> Tasks {
 /// that wait. DIB-FR-FSBB: each
 /// hunk names the project-relative path of its HLD file, as the settings
 /// give it. An HLD file that is there and does not read is a fault.
-pub fn hld(snapshot: &Snapshot) -> Result<Vec<HunkFact>, &'static str> {
+pub fn hld<R: Runtime>(
+    app: &AppHandle<R>,
+    snapshot: &Snapshot,
+) -> Result<Vec<HunkFact>, &'static str> {
+    use crate::project::OpenProject as _;
+    let store = app.open_project_state().and_then(|project| project.require_store().ok());
+    let Some(store) = store else { return Ok(Vec::new()) };
     let (index, unreadable) = read_index(&snapshot.root, &snapshot.settings);
     if !unreadable.is_empty() {
         return Err("unreadable");
@@ -270,7 +276,7 @@ pub fn hld(snapshot: &Snapshot) -> Result<Vec<HunkFact>, &'static str> {
         .iter()
         .filter(|f| !f.missing)
         .filter_map(|f| {
-            crate::prompt_proposals::pending_for(&snapshot.root, &f.path).map(|p| HunkFact {
+            crate::prompt_proposals::pending_for(&store, &f.path).map(|p| HunkFact {
                 waiting: p.counts.pending + p.counts.discussing,
                 discussing: p.counts.discussing,
                 basis: crate::prompt_proposals::pending_basis(&p),

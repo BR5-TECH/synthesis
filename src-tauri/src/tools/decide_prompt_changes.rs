@@ -202,6 +202,19 @@ fn view_of(record: prompt_proposals::PromptChangeProposal) -> ProposalView {
     }
 }
 
+impl<R: tauri::Runtime> PromptBackend<'_, R> {
+    /// DPC-FR-DVFA: where the accepted hunk is, where that is not the active worktree.
+    fn landed_at(
+        &self,
+        record: &prompt_proposals::PromptChangeProposal,
+        hunk_id: &str,
+    ) -> Option<String> {
+        let landed = record.ledger.iter().find(|row| row.id == hunk_id)?.landed_at.as_ref()?;
+        let active = crate::edit_destination::Target::active(&self.tool.roots.worktree).landed;
+        (landed.destination != active.destination).then(|| landed.sentence(None))
+    }
+}
+
 impl<R: tauri::Runtime> ProposalBackend for PromptBackend<'_, R>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -216,18 +229,19 @@ where
 
     fn open_proposal(&self) -> Option<ProposalView> {
         // DPC-FR-RGGP: the artifact's `pending` proposal (PCP-FR-04).
-        prompt_proposals::pending_for(&self.tool.roots.worktree, self.artifact_id).map(view_of)
+        prompt_proposals::pending_for(&self.tool.roots.store, self.artifact_id).map(view_of)
     }
 
     fn proposal(&self, proposal_id: &str) -> Option<ProposalView> {
-        prompt_proposals::read_proposal(&self.tool.roots.worktree, proposal_id)
+        prompt_proposals::read_proposal(&self.tool.roots.store, proposal_id)
             .ok()
             .filter(|record| record.artifact_id == self.artifact_id)
             .map(view_of)
     }
 
     fn is_lost(&self, proposal_id: &str, hunk_id: &str) -> bool {
-        prompt_proposals::hunk_is_lost(&self.tool.roots.worktree, proposal_id, hunk_id)
+        let roots = &self.tool.roots;
+        prompt_proposals::hunk_is_lost(&roots.worktree, &roots.store, proposal_id, hunk_id)
     }
 
     fn accept(&self, proposal_id: &str, hunk_id: &str) -> Result<Accepted, String> {
@@ -249,7 +263,10 @@ where
             &tracker,
         );
         match accepted {
-            Ok(outcome) => Ok(Accepted { comment_owed: Some(outcome.proposal.comment_owed) }),
+            Ok(outcome) => Ok(Accepted {
+                comment_owed: Some(outcome.proposal.comment_owed),
+                landed_at: self.landed_at(&outcome.proposal, hunk_id),
+            }),
             // DPC-FR-WNHU: the change has landed and the comment is owed. Ask
             // for the completion once.
             Err(error) if error == prompt_proposals::ERR_ACCEPTANCE_INCOMPLETE => {
@@ -262,7 +279,9 @@ where
                     Ok(outcome) => outcome.proposal.comment_owed,
                     Err(_) => true,
                 };
-                Ok(Accepted { comment_owed: Some(owed) })
+                let record = prompt_proposals::read_proposal(store, proposal_id).ok();
+                let landed_at = record.and_then(|r| self.landed_at(&r, hunk_id));
+                Ok(Accepted { comment_owed: Some(owed), landed_at })
             }
             Err(error) => Err(error),
         }
@@ -294,7 +313,7 @@ where
     fn open_discussion(&self, proposal_id: &str, hunk_id: &str) -> Result<String, String> {
         // DPC-FR-WCBF / DPC-FR-AFVA: a new discussion of the artifact, opened
         // as the turn's agent, whose opening comment names the hunk.
-        let path = prompt_proposals::read_proposal(&self.tool.roots.worktree, proposal_id)
+        let path = prompt_proposals::read_proposal(&self.tool.roots.store, proposal_id)
             .map(|record| record.path)
             .unwrap_or_else(|_| self.artifact_id.to_string());
         let target = self.target();
@@ -318,7 +337,7 @@ where
         // DPC-FR-QPNB: "hold prompt change hunk" (PCP-FR-HLDQ).
         prompt_proposals::hold_in_process(
             &self.tool.app,
-            &self.tool.roots.worktree,
+            &self.tool.roots.store,
             proposal_id,
             hunk_id,
             true,
@@ -328,6 +347,16 @@ where
 
     fn retryable_error(&self, error: &str) -> bool {
         RETRYABLE_ERRORS.contains(&error)
+    }
+
+    fn error_words(&self, error: &str) -> Option<&'static str> {
+        // DPC-FR-DVFA: only the author can clear these two.
+        if error == crate::edit_destination::ERR_DESTINATION_REQUIRED {
+            return Some("The author must choose where this edit goes. Ask the author to select Change on the card of the edit.");
+        }
+        crate::git::write_guard::is_write_guard_refusal(error).then_some(
+            "This edit goes to a main branch, and the author must confirm that on the card of the edit.",
+        )
     }
 }
 

@@ -20,6 +20,7 @@ import type { DecisionCardsReference, RunStartProposalReference } from "./factor
 import type { DriftCheckReference } from "./drift";
 import type { MapNodeAttachment, MapNodeRef, MapPlanProposalReference } from "./mapPlan";
 import type { FactoryDiscussionTarget } from "./factory";
+import type { LandedAt } from "./editDestination";
 export type {
   PendingQuestion,
   PendingQuestionSet,
@@ -444,6 +445,8 @@ export interface HunkLedgerRow {
   decidedAt?: string | null;
   /** DCP-FR-QRVD: true for a diagram hunk. Absent when false. */
   diagram?: boolean;
+  /** EDN-FR-HICV: where an accepted change of a file is. */
+  landedAt?: LandedAt | null;
 }
 
 /**
@@ -700,6 +703,8 @@ export interface PromptChangeProposal {
   createdAt: string;
   /** PCP-FR-NTEQ: the changes of the last acceptance, while it can be taken back. */
   undoable?: string[] | null;
+  /** EDN-FR-HICV: where the last accepted change is, where that is not the active worktree. */
+  elsewhere?: LandedAt | null;
   /** RFC 3339 UTC; absent while pending. */
   decidedAt?: string | null;
 }

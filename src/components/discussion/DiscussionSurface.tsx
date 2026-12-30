@@ -32,6 +32,7 @@ import { StreamMessages } from "../TaskDiscussion/stream";
 import { VoiceSessionBar } from "./VoiceSessionBar";
 import { agentVoiceOptions } from "../../voice/voiceOptions";
 import { useLiveBubbleNode } from "./LiveBubble";
+import { shownComments } from "../../text/factoryEvent";
 import { visibleBody } from "../../text/spokenPart";
 import { commentErrorMessage, turnFailureMessage } from "./messages";
 import { pairedHalves } from "./questionPairs";
@@ -192,7 +193,12 @@ function openDefaultAgent(): void {
 
 export function DiscussionSurface(props: DiscussionSurfaceProps) {
   const participantLabel = useParticipantLabel();
-  const { discussion: thread, owner, agents } = props;
+  const { discussion, owner, agents } = props;
+  // CMT-FR-QEVB: a line for the agent alone shows on no surface.
+  const thread = useMemo(() => {
+    const comments = shownComments(discussion.comments);
+    return comments === discussion.comments ? discussion : { ...discussion, comments };
+  }, [discussion]);
   // DLC-FR-MQMI: the delegated work of this discussion, by its place.
   const delegated = useDelegationCards(thread.id, thread.comments, props.visibleFrom ?? 0);
   // MMU-FR-AXXS: what the default agent remembered, after the comment of its turn.

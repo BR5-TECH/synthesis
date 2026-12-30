@@ -30,6 +30,8 @@ import {
   removedStreamLabel,
   streamDocKey,
 } from "../../state/streamDocKey";
+import { setStreamFileOpener } from "../../state/streamFiles";
+import { resolveTabType } from "./tabType";
 import { showToast } from "../../state/toasts";
 import type { EditRedirect, Tab } from "../../types";
 
@@ -132,6 +134,25 @@ export function useEditRedirectTabs(deps: EditRedirectTabsDeps): void {
       })();
     });
     return () => setRedirectApplier(null);
+  }, []);
+
+  // PCR-FR-ZSVJ, EDR-FR-HVLA: the file of a stream that holds an accepted edit.
+  useEffect(() => {
+    setStreamFileOpener(({ path, streamId, name, branch }) => {
+      const { tabs, setTabs, activateTab, sessions } = live.current;
+      const redirect: EditRedirect = { kind: "stream", streamId, streamName: name, streamBranch: branch };
+      const known = tabs.find((t) => isEditorTab(t) && t.artifactId === path);
+      const base: Tab = known ?? { id: tabIdOf(path), label: baseName(path), kind: "editor", artifactId: path };
+      const next = redirectedTab(base, path, redirect, null);
+      if (!tabs.some((t) => t.id === next.id)) {
+        setTabs((ts) => [...ts, next]);
+        if (next.type === undefined) resolveTabType(setTabs, next.id, path);
+      }
+      sessions.openTab(next.artifactId as string);
+      activateTab(next.id);
+      logInfo(["frontend"], "file of a stream opened", { streamId });
+    });
+    return () => setStreamFileOpener(null);
   }, []);
 
   // EDR-FR-SIZE: the tabs name their streams, and the store checks them.

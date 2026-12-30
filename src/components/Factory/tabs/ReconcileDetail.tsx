@@ -6,6 +6,8 @@
  */
 import type { FactoryItem, ReconcileFinding } from "../../../types";
 import { routeFactoryFromTab } from "../../../state/factoryTabs";
+import { waitingEdits } from "../../../state/editDestinations";
+import { DestinationLine } from "../../EditRedirect";
 import type { HldHunk } from "./useHldHunk";
 import { BADGES, effectLine, findingRef, hunkLines } from "./rctModel";
 
@@ -100,7 +102,11 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
           </div>
         ) : (
           <div className="fac-rct__actions">
-            <button type="button" className="btn btn--primary btn--sm" disabled={busy || !h || !hunk.undecided} onClick={() => void hunk.accept()}>
+            {hunk.proposal && hunk.undecided && <DestinationLine edits={waitingEdits(hunk.proposal)} disabled={busy} />}
+            <button type="button" className="btn btn--primary btn--sm" disabled={busy || !h || !hunk.undecided} onClick={(event) => {
+                event.currentTarget.focus();
+                void hunk.accept();
+              }}>
               Accept edit
             </button>
             <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !h || !hunk.undecided} onClick={() => void hunk.reject()}>

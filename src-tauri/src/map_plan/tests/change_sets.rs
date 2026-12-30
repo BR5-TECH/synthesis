@@ -230,7 +230,7 @@ fn the_follow_up_names_the_reworked_tasks() {
     let plan = setup();
     let mut proposal = record(&plan, vec![task_row("a", "A", "x")]);
     proposal.rows = rows;
-    let text = crate::map_plan::follow_up::follow_up_body(&proposal, "planner");
+    let text = crate::map_plan::follow_up::follow_up_body(&proposal, "planner", &|_| None);
     assert!(text.contains("the task d-1 \"Change\", which was updated"), "{text}");
     assert!(text.contains("the task d-2 \"Change\", which was archived"), "{text}");
 }

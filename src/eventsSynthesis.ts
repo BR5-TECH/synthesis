@@ -3,6 +3,7 @@
  */
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listenProject } from "./projectEvents";
+import type { EditPushFailedPayload } from "./types/editDestination";
 import type { EditRedirectChangedPayload } from "./types/editRedirect";
 import type { SynthesisStatus, SynthesisStatusChangedPayload } from "./types";
 
@@ -28,6 +29,11 @@ export const onEditRedirectChanged = (
   listenProject<EditRedirectChangedPayload>(EDIT_REDIRECT_CHANGED, (event) =>
     handler(event.payload),
   );
+
+/** EDN-FR-DZOC: an accepted edit is on its branch, and not in the pull request yet. */
+export const EDIT_PUSH_FAILED = "edit-push-failed";
+export const onEditPushFailed = (handler: (payload: EditPushFailedPayload) => void): Promise<UnlistenFn> =>
+  listenProject<EditPushFailedPayload>(EDIT_PUSH_FAILED, (event) => handler(event.payload));
 
 /** CFR-FR-NZAS: the list of the conflicts of the project changed. */
 export const SYNTHESIS_CONFLICTS_CHANGED = "synthesis-conflicts-changed";

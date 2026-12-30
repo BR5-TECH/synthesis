@@ -772,7 +772,8 @@ export const MermaidDiagrams = Extension.create<MermaidDiagramsOptions>({
               requestRenders();
               if (drawn !== announced) {
                 announced = drawn;
-                updated.dom.dispatchEvent(new CustomEvent(DIAGRAM_LAYOUT_EVENT));
+                // DCR-FR-NSXS: it bubbles, because what stands over the text listens on the scroller.
+                updated.dom.dispatchEvent(new CustomEvent(DIAGRAM_LAYOUT_EVENT, { bubbles: true }));
               }
             },
             destroy() {

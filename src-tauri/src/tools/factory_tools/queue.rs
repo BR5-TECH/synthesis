@@ -141,6 +141,14 @@ impl<R: Runtime> Turn<R> {
         Ok(())
     }
 
+    /// The comments of the discussion now, in order of time.
+    pub(super) fn comments(&self) -> Vec<comments::Comment> {
+        let (store, target) = (&self.roots.store, &self.origin.target);
+        comments::locate_discussion_of(store, target, self.origin.discussion_id())
+            .map(|thread| thread.comments)
+            .unwrap_or_default()
+    }
+
     pub(super) fn agent_id(&self) -> String {
         match &self.author {
             Participant::Agent { agent_id, .. } => agent_id.clone(),

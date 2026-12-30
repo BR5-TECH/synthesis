@@ -14,7 +14,7 @@
  * accelerators, and Accept the rest — so what a decision does, what it reports, and
  * what it leaves standing is one behaviour rather than three.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { participantName } from "../../types";
 import type { BatchStop, HunkCounts, HunkLedgerRow, Participant } from "../../types";
@@ -112,6 +112,8 @@ export interface ProposalReviewKind<P extends ReviewableProposal> {
   decline: (proposal: P) => Promise<void>;
   /** DCR-FR-16: a typed refusal in words. */
   message: (error: string) => string;
+  /** PCR-FR-KDGK: the line that says where an accepted change goes. A task has none. */
+  destination?: (proposal: P, busy: boolean) => ReactNode;
 }
 
 export function useProposalReview<P extends ReviewableProposal>({
@@ -647,6 +649,7 @@ export function useProposalReview<P extends ReviewableProposal>({
         error={decisionError}
         conflict={conflict}
         standing={standing}
+        destination={undecidedRows.length > 0 ? kind.destination?.(pendingProposal, deciding || locked) : null}
         title={reviewHunks.find((h) => h.id === focusedHunkId)?.title ?? null}
         undrawn={undrawnHunkId !== null && undrawnHunkId === focusedHunkId}
         canPrevious={stepTo(movable, focusedHunkId, -1) !== null}

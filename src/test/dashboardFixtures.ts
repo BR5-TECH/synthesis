@@ -15,6 +15,7 @@ import { resetDashboardViewForTest } from "../state/dashboardView";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetEditorViews } from "../state/editorViews";
+import { resetEditDestinationsForTest } from "../state/editDestinations";
 import { resetFactoryTabsForTest } from "../state/factoryTabs";
 import { setMessageSubject } from "../state/messageSubject";
 import { resetPromptProposals } from "../state/promptProposals";
@@ -89,6 +90,7 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
   resetDiscussionFocus();
   clearAllDiscussionSessions();
   resetEditorViews();
+  resetEditDestinationsForTest();
   resetFactoryTabsForTest();
   setMessageSubject(null);
   resetPromptProposals();

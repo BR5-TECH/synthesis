@@ -532,9 +532,12 @@ fn attachment_reads(
         if hunks.contains_key(&key) {
             continue;
         }
-        if let Some(change) =
-            crate::prompt_proposals::read_proposal_change(roots.worktree, proposal_id, hunk_id)
-        {
+        if let Some(change) = crate::prompt_proposals::read_proposal_change(
+            roots.worktree,
+            roots.store,
+            proposal_id,
+            hunk_id,
+        ) {
             hunks.insert(key, prompt_change_view(change));
         }
     }
@@ -554,9 +557,11 @@ fn attachment_reads(
         if task.is_none() {
             // AGC-FR-CGCI: read from the prompt proposal store, on the same
             // terms — no reconciliation, no write.
-            let Some(proposal) =
-                crate::prompt_proposals::read_prompt_proposal_changes(roots.worktree, proposal_id)
-            else {
+            let Some(proposal) = crate::prompt_proposals::read_prompt_proposal_changes(
+                roots.worktree,
+                roots.store,
+                proposal_id,
+            ) else {
                 continue;
             };
             let counts = proposal.counts;

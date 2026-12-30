@@ -337,6 +337,30 @@ pub(crate) fn merge_run_pull_request<R: tauri::Runtime>(
     Ok(())
 }
 
+/// EDN-FR-DZOC: push `branch` of the open project, with no force, for a commit that
+/// no run made. The log has the code of a refusal, with no credential in it.
+pub(crate) fn push_stream_branch_now<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    branch: &str,
+) -> Result<(), PullRequestNote> {
+    use crate::project::OpenProject as _;
+    let pushed = app
+        .open_project_state()
+        .and_then(|project| Some(Site { root: project.root()?, project_key: project.slot_key() }))
+        .ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())
+        .and_then(|site| gateway::resolve(app).push(app, &site, branch));
+    pushed.map_err(|reason| {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "accepted edit could not be pushed",
+            log_fields! { "branch" => branch, "code" => loggable_code(&reason) },
+        );
+        note_for(&reason, PullRequestNote::PushFailed)
+    })
+}
+
 /// RPR-FR-PVKG, RPR-FR-JOEU: push the stream branch. It never forces.
 fn push_step<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

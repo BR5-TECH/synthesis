@@ -20,7 +20,7 @@ There are two comparisons, and one wish can need both.
 | What one document says about a subject | Read it. No check. |
 | How far the project is from its HLD, or a report of the coverage | The skill `gap-analysis`. It gives a status for each feature, for planning. A drift check gives only what is wrong or forgotten, for a decision of the author. |
 
-Start at once: a check changes nothing and needs no yes of the author. The request of the author also says what to look for. "Only what is really wrong" leaves out missing tests and unfinished work. "Are the tests complete?" makes missing tests the subject, and "what is still open?" makes unfinished work the subject.
+Start at once: a check changes nothing and needs no yes of the author. The request of the author also says what to look for. "Only what is really wrong" leaves out missing tests and unfinished work. "Are the tests complete?" makes the tests the only subject, and "what is still open?" makes unfinished work the subject.
 
 ## Compare the documents yourself
 
@@ -59,7 +59,7 @@ Write one request for `check_drift` in plain words. The coding agent sees this t
 - Say **what to compare**, with the words of the author. Add an HLD id or a path only where you know it from this turn. The agent finds the parts itself.
 - Say **what to leave out**. An exclusion that is not in the request is checked, against the wish of the author. Read the message of the author again before the call: each "leave out", "not", "only", and "never mind" of it is a sentence of the request, in the form "Leave out …".
 - Say **what the author suspects** only where the author said it. A question is no suspicion, so invent none: it would lead the agent to an answer.
-- Do not make it larger or smaller than the wish. "Everything" is the whole HLD, all the specifications, and the code and the tests behind them.
+- Do not make it larger or smaller than the wish. A wish about one thing, such as the tests, also says what to leave out: "Leave out where only the code and the documents disagree." "Everything" is the whole HLD, all the specifications, and the code and the tests behind them.
 - Do not ask the author to describe the scope better first. The check divides the work itself.
 
 Example. The author writes: "I think we changed how invoices are sent. Is it built like that? Never mind the PDF." The request: "Does the code still send an invoice to a customer as the HLD and the specifications say, from its approval to its delivery? The author suspects that this changed. Leave out how the PDF is made."

@@ -195,11 +195,9 @@ fn written_in_order(file: &DriftFile) -> Vec<&WrittenEdit> {
 /// DRF-FR-BXQE: `text_changed`, with what changed the text.
 fn text_changed_by(answer: bool) -> FactoryError {
     match answer {
-        true => FactoryError {
-            by: Some("answer"),
-            ..FactoryError::new(ERR_TEXT_CHANGED, "Another answer of yours changed this text.")
-        },
-        false => FactoryError { by: Some("other"), ..hld_edits::text_changed() },
+        true => FactoryError::new(ERR_TEXT_CHANGED, "Another answer of yours changed this text.")
+            .changed_by("answer"),
+        false => hld_edits::text_changed().changed_by("other"),
     }
 }
 

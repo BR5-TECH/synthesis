@@ -645,7 +645,7 @@ fn a_restart_or_a_pause_of_a_check_blocks_no_other_run() {
         assert_eq!(state, expected, "{name}");
 
         let own = fx.enqueue(&fx.stream("work"), "The work of the author");
-        assert_eq!(pass(&fx), [own.id.clone()], "{name}");
+        assert_eq!(pass(&fx), [own.id.as_str()], "{name}");
         super::scheduler::finish(&fx, &own);
         let mut offered = Vec::new();
         crate::graduation::scheduler::dispatch_drift_with(&fx.app, |id, _| {

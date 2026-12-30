@@ -280,7 +280,7 @@ fn a_drift_run_at_rest_holds_nothing_and_its_discard_removes_nothing() {
         let resting = rest(&fx, &held, state);
         assert!(!resting.holds_queue() && !resting.holds_slot(), "{}", state.as_str());
         assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);
-        assert_eq!(started(), [behind.id.clone()], "{}: the next check", state.as_str());
+        assert_eq!(started(), [behind.id.as_str()], "{}: the next check", state.as_str());
     }
     let own = fx.enqueue_for(&fx.stream("editor"), "own", "d1");
     assert_eq!(offers(&fx), [own.id], "the run of the author");

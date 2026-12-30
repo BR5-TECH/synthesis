@@ -576,12 +576,15 @@ fn the_agent_writes_a_new_text_where_two_answers_edit_one_sentence() {
         let basis = w.check().difference(id).unwrap().basis.clone();
         let answer = DriftAnswer { id: id.into(), answer: Built, basis, reason: None };
         let done = decide_impl(&w.app(), &BUFFER, "dc1", &[answer]).unwrap().remove(0);
-        done.error.map(|e| (e.code, e.by))
+        done.error.map(|e| {
+            let shown = serde_json::to_value(&e).unwrap();
+            (e.code, shown["by"].as_str().map(str::to_string))
+        })
     };
     assert_eq!(refusal("d1"), None);
-    assert_eq!(refusal("d2"), Some(("text_changed".into(), Some("answer"))));
+    assert_eq!(refusal("d2"), Some(("text_changed".into(), Some("answer".into()))));
     w.h.write(HLD, &w.hld().replace("It waits.", "It sleeps."));
-    assert_eq!(refusal("d3"), Some(("text_changed".into(), Some("other"))));
+    assert_eq!(refusal("d3"), Some(("text_changed".into(), Some("other".into()))));
 
     let rewrite = |turns: &FakeTurns, id: &str| {
         rewrite_impl(&w.app(), &BUFFER, turns, "dc1", id).map_err(|e| e.code)

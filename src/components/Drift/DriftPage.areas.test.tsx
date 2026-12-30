@@ -99,13 +99,13 @@ describe("Small corrections", () => {
 });
 
 it("DRV-FR-PZRR: a missing test has choices of its own, and its statement opens the behaviors", async () => {
-  const behaviors = [{ text: "A late refund is refused.", ref: "CAP-FR-31", path: "specifications/CAP.md", quote: "It is refused." }];
+  const behaviors = [{ text: "A late refund is refused.", ref: "FA-31", path: "specifications/CAP.md", quote: "It is refused." }];
   await show(checkOf([differenceOf("t", "missing_test", { behaviors })]));
   const choices = within(screen.getByRole("radiogroup", { name: "Statement t." }));
   expect(choices.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Add tests", "Not needed", "Later"]);
   expect(screen.queryByTestId("drift-behaviors")).toBeNull();
   await press("Statement t.");
-  expect(screen.getByTestId("drift-behaviors")).toHaveTextContent("A late refund is refused.It is refused.CAP-FR-31 in CAP.md");
+  expect(screen.getByTestId("drift-behaviors")).toHaveTextContent("A late refund is refused.It is refused.FA-31 in CAP.md");
   await userEvent.click(choices.getByRole("radio", { name: "Not needed" }));
   expect(screen.getByText("no tests for 1 part")).toBeInTheDocument();
   await press("Continue");

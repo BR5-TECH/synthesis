@@ -33,7 +33,7 @@
 .drift-left dd { margin: 5px 0 0; color: var(--fg-2); }
 .drift-left small { display: block; font-size: inherit; color: var(--fg-3); }
 
-.drift :is(b, span, p, h3, dd, small, .drift-promise__name) > code { font-family: var(--font-source-family, var(--font-mono)); font-size: .92em; }
+.drift :is(b, span, p, dd, small, .drift__title, .drift-promise__name) > code { font-family: var(--font-source-family, var(--font-mono)); font-size: .92em; }
 
 .drift-link { padding: 0; border: 0; background: none; font: inherit; color: var(--accent-text); text-align: left; cursor: pointer; }
 .drift-link:hover { text-decoration: underline; text-underline-offset: 3px; }

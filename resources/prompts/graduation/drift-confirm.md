@@ -41,7 +41,7 @@ Open the files yourself, and read more than the quote.
 - Is it only a name inside the code that no user and no other system can notice? Then it is no difference.
 - Does an item of `open_plan_items` hold the work? Then it is no difference.
 - Is it a known difference? Then answer it with `same_as` and the id of the known one.
-- For `old_text`: is there a commit that is newer than the text of the HLD, and does it show a decision and not only a repair? Does the answer `built` change the quoted text of the HLD? If not, the kind is `your_call`.
+- For `old_text`: is there a commit that is newer than the text of the HLD, and does it show a decision, and not only a repair, a move, or other names for the same thing? Read the change with `git show`. Does the answer `built` change the quoted text of the HLD? If not, the kind is `your_call`.
 - For `missing_work`: search again for the behavior, under other names.
 - Do both answers say what really follows, and do the edits of the HLD keep its other promises true?
 

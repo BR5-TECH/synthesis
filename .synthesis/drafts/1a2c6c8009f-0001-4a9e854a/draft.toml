@@ -1,0 +1,6 @@
+id = "1a2c6c8009f-0001-4a9e854a"
+name = "Let the agent list the GitHub issues that are not in the delivery plan"
+promptPath = "Let the agent list the GitHub issues that are not in the delivery plan.md"
+status = "active"
+createdAt = "2026-12-30T11:48:45Z"
+updatedAt = "2026-12-30T11:48:45Z"

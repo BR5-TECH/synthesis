@@ -157,7 +157,7 @@ where
     }
     let id = done.proposal.id.clone();
     let target = edit_destination::target_of(app, root, &now).ok();
-    write_one(app, root, store, &id, &[item_id.clone()], target.as_ref(), tracker)?;
+    write_one(app, root, store, &id, std::slice::from_ref(item_id), target.as_ref(), tracker)?;
     let record = read_proposal(store, &id)?;
     let resolved = record.state != PromptProposalState::Pending;
     Ok(PromptDecisionOutcome { proposal: served(app, store, &record), resolved, ..done })

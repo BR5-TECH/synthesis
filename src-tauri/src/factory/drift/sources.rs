@@ -1,6 +1,7 @@
-//! The files that a drift check reads (DRF-FR-TYFD), for the application: the
-//! tree of the pinned commit, and the texts of the HLD files as they were copied
-//! into the checkout.
+//! The files that a drift check reads, for the application. In the area `built`
+//! (DRF-FR-TYFD): the tree of the pinned commit, and the texts of the HLD files as they
+//! were copied into the checkout. In the area `design` (DRF-FR-AUSK): the files of the
+//! active worktree, which the default agent reads.
 //!
 //! The agent can write into the checkout, so the application never proves an
 //! answer against the files there. A path is looked up in the tree of the
@@ -13,6 +14,8 @@ use std::rc::Rc;
 use git2::{ObjectType, Oid, Repository};
 
 use super::text::Normalized;
+use crate::factory::FactoryError;
+use crate::fs::RootFs;
 
 /// A larger file is no text that a difference quotes.
 const MAX_FILE: usize = 4 * 1024 * 1024;
@@ -24,6 +27,8 @@ pub struct Sources {
     prefix: String,
     /// The HLD files by their project path.
     hld: BTreeMap<String, String>,
+    /// The active worktree, for the area `design`.
+    worktree: Option<RootFs>,
     normalized: RefCell<BTreeMap<String, Option<Rc<Normalized>>>>,
 }
 
@@ -58,6 +63,14 @@ pub(super) fn blob_text(
     String::from_utf8(blob.content().to_vec()).ok().map(|text| (entry.id(), text))
 }
 
+/// HLI-FR-MNWL: the HLD files of the active worktree, by their project path.
+pub fn hld_texts(root: &RootFs) -> Result<BTreeMap<String, String>, FactoryError> {
+    let record = crate::factory::settings::read_record(root)?;
+    let paths = crate::factory::hld::index::hld_paths(root, &record);
+    let text = |path: String| root.read_text(&path).ok().map(|text| (path, text));
+    Ok(paths.iter().filter_map(|path| clean_path(path)).filter_map(text).collect())
+}
+
 impl Sources {
     /// `offset` is where the project stands in its repository.
     pub fn new(
@@ -69,7 +82,18 @@ impl Sources {
         let offset = offset.to_string_lossy().replace('\\', "/");
         let offset = offset.trim_matches('/');
         let prefix = if offset.is_empty() { String::new() } else { format!("{offset}/") };
-        Self { repo, commit, prefix, hld, normalized: RefCell::default() }
+        Self { repo, commit, prefix, hld, worktree: None, normalized: RefCell::default() }
+    }
+
+    /// The same, with each text from the active worktree. Its agent stands in the project
+    /// folder, and not at the root of a checkout.
+    pub fn in_worktree(self, worktree: RootFs) -> Self {
+        Self { worktree: Some(worktree), ..self }
+    }
+
+    /// The commit that the history is read from.
+    pub fn head(&self) -> String {
+        self.commit.to_string()
     }
 
     /// The path of a project file as the agent sees it, from the root of the
@@ -81,7 +105,7 @@ impl Sources {
     /// The project path of a path that the agent answered.
     pub fn project_path(&self, path: &str) -> Option<String> {
         let path = clean_path(path)?;
-        match self.prefix.is_empty() {
+        match self.prefix.is_empty() || self.worktree.is_some() {
             true => Some(path),
             false => path.strip_prefix(&self.prefix).map(str::to_string),
         }
@@ -104,11 +128,17 @@ impl Sources {
         if let Some(text) = self.hld.get(path) {
             return Some(text.clone());
         }
+        if let Some(worktree) = &self.worktree {
+            return worktree.read_text(path).ok();
+        }
         blob_text(&self.repo, &self.tree()?, &self.agent_path(path)).map(|(_, text)| text)
     }
 
     /// DRF-FR-EUAP: whether a file or a folder stands at the path.
     pub fn exists(&self, path: &str) -> bool {
+        if let Some(worktree) = &self.worktree {
+            return worktree.file_info(path).is_ok();
+        }
         self.is_hld(path)
             || self.tree().is_some_and(|tree| {
                 tree.get_path(std::path::Path::new(&self.agent_path(path))).is_ok()

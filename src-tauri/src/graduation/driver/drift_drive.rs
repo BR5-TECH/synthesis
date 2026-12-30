@@ -19,7 +19,7 @@ use crate::factory::drift::answers::{
     check_findings, read_findings, read_scope, Checked, Findings, Known,
 };
 use crate::factory::drift::input::{to_test, CheckInput};
-use crate::factory::drift::model::EndReason;
+use crate::factory::drift::model::{Area, EndReason};
 use crate::factory::drift::progress::Next;
 use crate::factory::drift::run_side;
 use crate::factory::FactoryError;
@@ -149,6 +149,12 @@ pub(super) async fn drive<R: tauri::Runtime>(
     }
 }
 
+/// What an answer of a turn can name.
+fn known_of<'a, R: tauri::Runtime>(work: &'a Work<'_, R>) -> Known<'a> {
+    let (sources, features) = (&work.checkout.sources, &work.input.feature_ids);
+    Known { area: Area::Built, sources, features, plan: None }
+}
+
 /// DRF-FR-UNEL: one record for the end of a step.
 fn note_step<R: tauri::Runtime>(
     work: &Work<'_, R>,
@@ -219,7 +225,7 @@ async fn scope_step<R: tauri::Runtime>(
         part: phases::PART_DRIFT_SCOPE,
         context: work.input.context(&file, &work.check_id, None, sources),
     };
-    let known = Known { sources, features: &work.input.feature_ids };
+    let known = known_of(work);
     let read = |result: &serde_json::Value| match read_scope(result, &known) {
         Ok(parts) => Read { usable: Some(parts), problems: Vec::new() },
         Err(problems) => Read { usable: None, problems },
@@ -259,7 +265,7 @@ async fn part_step<R: tauri::Runtime>(
     at: usize,
 ) -> Result<Step, FactoryError> {
     let sources = &work.checkout.sources;
-    let known = Known { sources, features: &work.input.feature_ids };
+    let known = known_of(work);
     let (_, file) = crate::factory::drift::load_home(work.app)?;
     let context = work.input.context(&file, &work.check_id, Some(at), sources);
     let earlier: BTreeSet<String> =
@@ -285,7 +291,7 @@ async fn part_step<R: tauri::Runtime>(
         Ok(answer) => answer,
         Err(step) => return Ok(step),
     };
-    let mut dropped = found.wrong;
+    let (mut dropped, mut same) = (found.wrong, found.same);
     let mut confirmed = Vec::new();
     if !found.good.is_empty() {
         let mut context = context;
@@ -303,6 +309,7 @@ async fn part_step<R: tauri::Runtime>(
             Err(step) => return Ok(step),
         };
         dropped += tested.wrong;
+        same.extend(tested.same);
         confirmed = tested.good;
     }
     let report = run_side::part_checked(
@@ -310,7 +317,7 @@ async fn part_step<R: tauri::Runtime>(
         &work.check_id,
         at,
         &findings,
-        confirmed,
+        (confirmed, same),
         dropped,
         sources,
     )?;
@@ -349,7 +356,7 @@ async fn turn<R: tauri::Runtime>(
             "ok".to_string(),
             log_fields! {
                 "differences" => checked.good.len(),
-                "same" => checked.same,
+                "same" => checked.same.len(),
                 "wrong" => checked.wrong,
                 "read_paths" => findings.read_paths.len(),
                 "not_checked" => findings.not_checked.len(),

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::answers::{check_findings, read_findings, read_scope, Checked, Known};
 use super::history::{changes_quoted_hld, proof_of};
-use super::model::{HldEdit, Kind, Level, Side};
+use super::model::{Area, HldEdit, Kind, Level, Side};
 use super::sources::Sources;
 
 const HLD: &str = "docs/HLD.md";
@@ -296,7 +296,8 @@ fn small_project() -> (Project, Sources) {
 #[test]
 fn a_scope_answer_names_what_the_project_has() {
     let (_project, sources) = small_project();
-    let known = Known { sources: &sources, features: &features() };
+    let features = &features();
+    let known = Known { area: Area::Built, sources: &sources, features, plan: None };
     let part = |title: &str, features: &[&str], specs: &[&str], code: &[&str]| json!({ "title": title, "feature_ids": features, "specifications": specs, "code_paths": code });
     let good =
         json!({ "parts": [part(" Runs ", &["RUN-1"], &["./specs/run.md"], &["src/", CODE])] });
@@ -359,16 +360,20 @@ fn good() -> Value {
 }
 
 fn checked(answer: Vec<Value>, tested: Option<&BTreeSet<String>>) -> Checked {
+    checked_in(Area::Built, answer, tested)
+}
+
+fn checked_in(area: Area, answer: Vec<Value>, tested: Option<&BTreeSet<String>>) -> Checked {
     let (_project, sources) = small_project();
     let answer =
         json!({ "differences": answer, "read_paths": [], "not_checked": [], "more": false });
     let findings = read_findings(&answer).expect("the shape");
-    let known = Known { sources: &sources, features: &features() };
+    let known = Known { area, sources: &sources, features: &features(), plan: None };
     let earlier = BTreeSet::from(["dc0-1".to_string()]);
     check_findings(findings.differences, &known, &earlier, tested)
 }
 
-// DRF-FR-OCRO, DRF-FR-OOVH, DRF-FR-ZHQV, DRF-FR-LZMS, DRF-FR-YBXV, DRF-FR-MHQC, DRF-FR-XTBT,
+// DRF-FR-HOOL, DRF-FR-NZVF, DRF-FR-OCRO, DRF-FR-OOVH, DRF-FR-ZHQV, DRF-FR-LZMS, DRF-FR-YBXV, DRF-FR-MHQC, DRF-FR-XTBT,
 // DRF-FR-WIDF: a difference holds where
 // each name, quote, and edit does. A wrong one is counted, with its problem.
 #[test]
@@ -398,7 +403,22 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
             "2 to 6",
         ),
         ("7 sides", "/sides", json!(vec![json!({ "level": "code" }); 7]), "2 to 6"),
+        (
+            "no code and no test",
+            "/sides/2",
+            json!({ "level": "specification" }),
+            "`code` or `test`",
+        ),
+        (
+            "an item of the plan",
+            "/sides/2",
+            json!({ "level": "feature", "ref": "f1", "quote": "x" }),
+            "no level `feature`",
+        ),
         ("a blank label", "/answers/built/label", json!(" "), "blank label"),
+        ("a long label", "/answers/built/label", json!("é".repeat(81)), "81 characters, and 80"),
+        ("a long statement", "/statement", json!("x".repeat(601)), "601 characters, and 600"),
+        ("a long work", "/answers/design/work", json!("x".repeat(4001)), "4001 characters"),
         ("no quote at all", "/sides", json!([{ "level": "hld" }, { "level": "code" }]), "no side"),
         ("an unknown feature", "/feature_ids", json!(["RUN-9"]), "`RUN-9`"),
         ("a blank statement", "/statement", json!(" "), "blank"),
@@ -442,7 +462,8 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
     };
     // DRF-FR-WIDF: a known difference is not a second one.
     let known = checked(vec![with("same_as", "dc0-1"), with("same_as", "dc0-9")], None);
-    assert_eq!((known.good.len(), known.same, known.wrong), (0, 1, 1));
+    assert_eq!((known.good.len(), known.wrong), (0, 1));
+    assert_eq!(known.same, BTreeSet::from(["dc0-1".to_string()]), "DRF-FR-BVEA");
 
     // DRF-FR-YGBV: a confirm turn answers the tested ones alone, each one once.
     let tested = BTreeSet::from(["1".to_string(), "2".to_string()]);
@@ -450,6 +471,85 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
         checked(vec![with("id", "2"), with("id", "2"), with("id", "3"), good()], Some(&tested));
     assert_eq!((confirmed.good.len(), confirmed.wrong), (1, 3));
     assert_eq!(confirmed.good[0].id.as_deref(), Some("2"));
+}
+
+/// Two behaviors with no test, as an agent gives them.
+fn missing_test() -> Value {
+    let mut out = good();
+    (out["kind"], out["sides"]) = (json!("missing_test"), json!([]));
+    out["answers"]["built"] = json!({ "label": "No", "consequence": "It stays.", "work": "None" });
+    out["behaviors"] = json!([
+        { "text": "It opens one.", "ref": "RUN-1", "path": SPEC, "quote": NEW_TEXT },
+        { "text": "It merges.", "path": HLD, "quote": OLD_TEXT },
+    ]);
+    out
+}
+
+// DRF-FR-OBXQ, DRF-FR-ELTI, DRF-FR-YBOV: a missing test names behaviors of the design in place of
+// sides. A part has one of them, and only a check of the code.
+#[test]
+fn a_missing_test_names_what_has_none() {
+    let test_side = {
+        let mut out = good();
+        out["sides"][2] = json!({ "level": "test", "path": CODE, "quote": "fn end() {}" });
+        out
+    };
+    let held = checked(vec![missing_test(), test_side, missing_test()], None);
+    assert_eq!((held.good.len(), held.wrong), (2, 1), "{:?}", held.problems);
+    assert!(held.problems[0].contains("one `missing_test`"), "{:?}", held.problems);
+    assert_eq!(held.good[0].behaviors.len(), 2);
+    assert_eq!(held.good[0].answers.built.work, None, "the answer has no effect");
+    let behavior = missing_test()["behaviors"][0].clone();
+    for (name, at, value, problem) in [
+        ("no behavior", "/behaviors", json!([]), "holds 0"),
+        ("21 behaviors", "/behaviors", json!(vec![behavior; 21]), "holds 21"),
+        ("a quote that is not there", "/behaviors/1/quote", json!("It ends."), "behavior 2"),
+        ("a blank text", "/behaviors/0/text", json!(" "), "blank text"),
+        ("no work", "/answers/design/work", json!(null), "`work` alone"),
+    ] {
+        let mut wrong = missing_test();
+        *wrong.pointer_mut(at).unwrap() = value;
+        let found = checked(vec![wrong], None);
+        assert!(found.problems[0].contains(problem), "{name}: {:?}", found.problems);
+    }
+    let design = checked_in(Area::Design, vec![missing_test()], None);
+    assert!(design.problems[0].contains("compares no tests"), "{:?}", design.problems);
+}
+
+// DRF-FR-TESQ: the application proves the terms of a small difference. The mark of the
+// agent alone gives none.
+#[test]
+fn a_difference_is_small_only_on_its_terms() {
+    let small = || {
+        let mut out = good();
+        (out["kind"], out["minor"]) = (json!("your_call"), json!(true));
+        out["sides"] = json!([
+            { "level": "hld" },
+            { "level": "specification", "path": SPEC, "quote": NEW_TEXT },
+            { "level": "code", "path": CODE, "quote": "fn end() {}" },
+        ]);
+        out["answers"]["built"] = json!({ "label": "No", "consequence": "C.", "work": "Say it." });
+        out["recommended"] = json!({ "answer": "built", "reason": "It works." });
+        out
+    };
+    let edit = json!([{ "path": HLD, "old": OLD_TEXT, "new": NEW_TEXT }]);
+    let hld = json!({ "level": "hld", "path": HLD, "quote": OLD_TEXT });
+    for (name, at, value, kind) in [
+        ("each term holds", "/minor", json!(true), Kind::Small),
+        ("no mark", "/minor", json!(null), Kind::YourCall),
+        ("no recommendation", "/recommended", json!(null), Kind::YourCall),
+        ("an edit of the HLD", "/answers/built/edits", edit, Kind::YourCall),
+        ("the HLD speaks", "/sides/0", hld, Kind::YourCall),
+    ] {
+        let mut given = small();
+        given["answers"]["built"]["edits"] = json!([]);
+        *given.pointer_mut(at).unwrap() = value;
+        let held = checked(vec![given], None);
+        let found = held.good.into_iter().next().unwrap_or_else(|| panic!("{:?}", held.problems));
+        let (_project, sources) = small_project();
+        let found = super::run_side::proved(found, &sources, &mut Default::default);
+        assert_eq!(found.kind, kind, "{name}");
+    }
 }
 
 // DRF-FR-KUOZ: only an edit of a quoted HLD text shows that this text is the old one.
@@ -519,23 +619,8 @@ fn the_unsettled_differences_of_earlier_checks_are_known() {
     use super::model::{Cause, DifferenceState as S, DriftFile, StoredCheck};
     let (_project, sources) = small_project();
     let mut file = DriftFile::default();
-    file.checks.push(StoredCheck {
-        id: "dc0".into(),
-        request: "Q".into(),
-        cause: Cause::Agent,
-        continues: None,
-        run_id: "g0".into(),
-        created_at: String::new(),
-        commit: None,
-        scoped: true,
-        parts: Vec::new(),
-        differences: Vec::new(),
-        end: None,
-        started_at: None,
-        ended_at: None,
-        found_at: None,
-        plannings: Vec::new(),
-    });
+    file.checks
+        .push(StoredCheck { id: "dc0".into(), ..StoredCheck::of_design("Q".into(), Cause::Agent) });
     for (id, state, quote) in [
         ("open", S::Open, NEW_TEXT),
         ("kept", S::Kept, NEW_TEXT),
@@ -552,7 +637,7 @@ fn the_unsettled_differences_of_earlier_checks_are_known() {
     }
     // Proposed work is known while a proposal for the plan waits, and the plan holds it after.
     let known = |waits: bool| -> Vec<String> {
-        let entries = super::input::earlier(&file, &sources, waits);
+        let entries = super::input::earlier(&file, &sources, None, waits);
         entries.into_iter().map(|entry| entry.id).collect()
     };
     assert_eq!(known(false), ["open", "kept", "to plan"]);
@@ -572,8 +657,9 @@ fn the_open_items_of_the_plan_are_known() {
         Ok(())
     })
     .unwrap();
-    let (open, waits) = super::input::open_plan_items(&h.handle());
-    assert!(!waits, "no proposal");
+    let plan = super::input::read_plan(&h.handle());
+    let open = plan.open_items;
+    assert!(!plan.proposal_waits, "no proposal");
     let t1 = open.iter().find(|item| item.id == "t1").expect("an open task");
     assert_eq!((t1.name.as_str(), &*t1.feature_ids), ("T1", &["A-1".to_string()][..]));
     assert!(open.iter().all(|item| item.id != "d1"), "merged: {open:?}");

@@ -28,11 +28,17 @@ fn each_drift_tool_has_the_text_and_the_arguments_of_its_specification() {
     let (app, author) = (w.app(), Some(ActionCause::Author));
     let definitions = [
         rig::tool::tool_definition(&CheckDriftTool::new(app.clone(), "d", gerald(), author)),
+        rig::tool::tool_definition(&ReportDriftTool::new(app.clone(), "d", gerald(), author)),
         rig::tool::tool_definition(&ReadDriftTool::new(app.clone())),
         rig::tool::tool_definition(&ReviseDriftTool::new(app, author)),
     ];
-    let arguments: [(&str, &[&str], &[&str]); 3] = [
+    let arguments: [(&str, &[&str], &[&str]); 4] = [
         ("check_drift", &["continues", "request"], &[]),
+        (
+            "report_drift",
+            &["check_id", "differences", "ended", "parts", "planned", "request"],
+            &["parts", "differences"],
+        ),
         ("read_drift", &["changed", "check_id", "difference_id"], &[]),
         (
             "revise_drift",
@@ -71,6 +77,9 @@ fn read_drift_answers_the_list_a_check_and_a_difference() {
     assert_eq!(list["checks"][0]["parts"], json!({ "total": 2, "checked": 1, "left": 1 }));
     assert_eq!((&list["never"], &list["changed"]), (&json!(2), &json!(0)));
     assert!(list.get("paths").is_none());
+    // DRT-FR-OSWS.
+    let known: Vec<_> = list["known"].as_array().unwrap().iter().map(|k| k["id"].clone()).collect();
+    assert_eq!(known, ["d1", "d2", "d3"]);
     let list = read(json!({ "changed": true })).unwrap();
     assert_eq!(list["paths"], json!(["specifications/a.md", "specifications/b.md"]));
 
@@ -121,6 +130,47 @@ fn revise_drift_works_for_the_author_alone() {
     for text in ["Secret", "It ends.", "merges its branch"] {
         assert!(!records.contains(text), "a record holds {text:?}");
     }
+}
+
+// DRT-FR-MFZP, DRT-FR-XCRM: the agent reports for the author alone. The first valid call
+// of the turn gives the card to its next comment, and a refused one gives none.
+#[test]
+fn report_drift_records_for_the_author_and_shows_one_card() {
+    let w = World::new(Vec::new());
+    w.h.write("specifications/a.md", "# A\n\n**HLD:** A-1\n\nThe run waits.\n");
+    let call = |cause, args: serde_json::Value| {
+        let tool = ReportDriftTool::new(w.app(), "report-talk", gerald(), cause);
+        tool.run(serde_json::from_value(args).unwrap())
+    };
+    let author = Some(ActionCause::Author);
+    let answer = json!({ "label": "L", "consequence": "C.", "work": "W." });
+    let good = json!({ "question": "Q?", "statement": "It waits.", "feature_ids": ["A-1"],
+        "kind": "your_call", "answers": { "design": answer, "built": answer }, "sides": [
+            { "level": "hld", "path": "docs/HLD.md", "quote": "The run merges its branch." },
+            { "level": "specification", "path": "specifications/a.md", "quote": "The run waits." }] });
+    let part = json!({ "title": "Runs", "features": ["A-1"], "specifications": ["specifications/a.md"],
+        "state": "checked" });
+    let first = json!({ "request": "Is it said?", "parts": [part], "differences": [good, {}] });
+    for (cause, args, code) in [
+        (Some(ActionCause::Event), first.clone(), "not_allowed"),
+        (None, first.clone(), "not_allowed"),
+        (author, json!({ "parts": [], "differences": [] }), "bad_request"),
+        (author, json!({ "check_id": "dc9", "parts": [], "differences": [] }), "unknown_check"),
+        // The check of a coding agent takes no report.
+        (author, json!({ "check_id": "dc1", "parts": [], "differences": [] }), "unknown_check"),
+    ] {
+        assert_eq!(call(cause, args).unwrap_err().code, code);
+    }
+    let cards = || comments::take_turn_cards("report-talk", &gerald());
+    assert!(cards().is_empty());
+    let done = call(author, first).expect("reported");
+    assert_eq!((done.stored, done.refused[0].index, done.left), (1, 1, 0));
+    let last = json!({ "check_id": done.check_id, "parts": [], "differences": [], "ended": true });
+    assert_eq!(call(author, last).expect("reported").check_id, done.check_id);
+    assert_eq!(
+        cards(),
+        [Attachment::DriftCheck { check_id: done.check_id, request: "Is it said?".into() }]
+    );
 }
 
 // DRT-FR-FHKP, CMS-FR-DRQX: the card goes to the next comment of the agent, one time.

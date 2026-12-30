@@ -72,11 +72,12 @@ const PAUSE: [&str; 8] = [
 
 /// FTL-FR-CWDG, CFT-FR-YXYG, DRT-FR-DDAA: the tools that only the surface `floor`
 /// takes.
-const CARDS: [&str; 6] = [
+const CARDS: [&str; 7] = [
     "show_decisions",
     "read_conflicts",
     "suggest_conflict_answers",
     "check_drift",
+    "report_drift",
     "read_drift",
     "revise_drift",
 ];

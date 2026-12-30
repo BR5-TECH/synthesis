@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
 use super::answers::AgentDifference;
-use super::model::{DifferenceState, DriftFile, Part};
+use super::model::{DifferenceState, DriftFile, Level, Part, Side};
+use super::plan_items::PlanItems;
 use super::sources::Sources;
 use crate::factory::hld::parse::parse_features;
 use crate::factory::orchestrator::effects::LiveEffects;
@@ -50,6 +51,9 @@ pub struct EarlierEntry {
     pub id: String,
     pub question: String,
     pub state: DifferenceState,
+    /// DRF-FR-OBXQ: the behaviors of a missing test, so that they are not named again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub behaviors: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,8 +101,8 @@ pub struct CheckInput {
     pub feature_ids: BTreeSet<String>,
 }
 
-/// The features of the HLD files of the checkout.
-fn features(sources: &Sources) -> Vec<FeatureEntry> {
+/// The features of the HLD files.
+pub(super) fn features(sources: &Sources) -> Vec<FeatureEntry> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for (path, text) in sources.hld_files() {
@@ -117,10 +121,19 @@ fn features(sources: &Sources) -> Vec<FeatureEntry> {
     out
 }
 
-/// DRF-FR-WIDF: the open items of the plan, and whether a proposal for the plan waits
-/// for the author. A plan that cannot be read gives no item, and the check goes on: it
-/// is advice. A proposal can then wait, so work that was proposed is not found again.
-pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> (Vec<PlanEntry>, bool) {
+/// What a check reads of the plan.
+pub(super) struct PlanNow {
+    pub open_items: Vec<PlanEntry>,
+    /// Whether a proposal for the plan waits for the author.
+    pub proposal_waits: bool,
+    /// DRF-FR-JSID. `None` where the plan cannot be read.
+    pub items: Option<PlanItems>,
+}
+
+/// DRF-FR-WIDF: the plan as a check reads it. A plan that cannot be read gives no item,
+/// and the check goes on: it is advice. A proposal can then wait, so work that was
+/// proposed is not found again.
+pub(super) fn read_plan<R: Runtime>(app: &AppHandle<R>) -> PlanNow {
     let snapshot = match Snapshot::take(app, &LiveEffects) {
         Ok(snapshot) => snapshot,
         Err(e) => {
@@ -131,13 +144,13 @@ pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> (Vec<PlanEntry>
                 "drift check runs without the plan",
                 crate::log_fields! { "code" => &e.code },
             );
-            return (Vec::new(), true);
+            return PlanNow { open_items: Vec::new(), proposal_waits: true, items: None };
         }
     };
-    let waits = crate::factory::inbox::reads::plan_proposals(app, &snapshot)
+    let proposal_waits = crate::factory::inbox::reads::plan_proposals(app, &snapshot)
         .map_or(true, |found| !found.is_empty());
     let open = snapshot.view.items.iter().filter(|i| !i.status.is_finished());
-    let items = open
+    let open_items = open
         .take(MAX_LISTED)
         .map(|item| PlanEntry {
             id: item.item_id.clone(),
@@ -151,7 +164,7 @@ pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> (Vec<PlanEntry>
             feature_ids: item.hld.clone(),
         })
         .collect();
-    (items, waits)
+    PlanNow { open_items, proposal_waits, items: PlanItems::of(&snapshot) }
 }
 
 impl CheckInput {
@@ -172,7 +185,7 @@ impl CheckInput {
             })
             .collect();
         let features = features(sources);
-        let (open_plan_items, proposal_waits) = open_plan_items(app);
+        let PlanNow { open_items: open_plan_items, proposal_waits, .. } = read_plan(app);
         Self {
             request: request.to_string(),
             feature_ids: features.iter().map(|f| f.id.clone()).collect(),
@@ -198,7 +211,7 @@ impl CheckInput {
             features: self.features.clone(),
             specifications: self.specifications.clone(),
             open_plan_items: self.open_plan_items.clone(),
-            earlier_differences: earlier(file, sources, self.proposal_waits),
+            earlier_differences: earlier(file, sources, None, self.proposal_waits),
             part: part.and_then(|at| {
                 let parts = &check?.parts;
                 Some(part_entry(parts.get(at)?, at, parts.len(), sources))
@@ -228,15 +241,23 @@ fn part_entry(part: &Part, at: usize, of: usize, sources: &Sources) -> PartEntry
 pub(super) fn earlier(
     file: &DriftFile,
     sources: &Sources,
+    plan: Option<&PlanItems>,
     proposal_waits: bool,
 ) -> Vec<EarlierEntry> {
     use DifferenceState as S;
     let stands = |found: &super::model::Difference| {
-        found
-            .sides
-            .iter()
-            .filter_map(|side| side.quoted())
-            .all(|(path, quote)| sources.line_of(path, quote).is_some())
+        let behaviors = found.behaviors.iter();
+        let quoted = behaviors.filter_map(|b| Some((b.path.as_deref()?, b.quote.as_deref()?)));
+        let mut quoted = quoted.chain(found.sides.iter().filter_map(|side| side.quoted()));
+        // A plan that cannot be read says nothing, so its quotes count as standing.
+        let item_stands = |side: &Side| match (plan, &side.reference, &side.quote) {
+            (Some(plan), Some(id), Some(quote)) if side.level == Level::Feature => {
+                plan.find(id).is_some_and(|(_, item)| item.holds(quote))
+            }
+            _ => true,
+        };
+        quoted.all(|(path, quote)| sources.line_of(path, quote).is_some())
+            && found.sides.iter().all(item_stands)
     };
     file.checks
         .iter()
@@ -254,6 +275,7 @@ pub(super) fn earlier(
             id: found.id.clone(),
             question: found.question.clone(),
             state: found.state,
+            behaviors: found.behaviors.iter().map(|b| b.text.clone()).collect(),
         })
         .collect()
 }
@@ -266,6 +288,9 @@ pub fn to_test(found: &[AgentDifference], sources: &Sources) -> Vec<AgentDiffere
         difference.id = Some(format!("{}", at + 1));
         for side in &mut difference.sides {
             side.path = side.path.take().map(|path| sources.agent_path(&path));
+        }
+        for behavior in &mut difference.behaviors {
+            behavior.path = behavior.path.take().map(|path| sources.agent_path(&path));
         }
         for answer in [&mut difference.answers.design, &mut difference.answers.built] {
             for edit in &mut answer.edits {

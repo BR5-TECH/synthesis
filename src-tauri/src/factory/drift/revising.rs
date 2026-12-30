@@ -3,9 +3,10 @@
 
 use tauri::{AppHandle, Runtime};
 
+use super::answers::texts_too_long;
 use super::deciding::act_lock;
 use super::hld_edits::first_that_does_not_fit;
-use super::model::{Answer, AnswerKey, DifferenceState, Recommended};
+use super::model::{Answer, AnswerKey, DifferenceState, Kind, Recommended};
 use super::{emit_changed, unknown_check, unknown_difference, update};
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::store::home;
@@ -51,7 +52,14 @@ fn checked(mut revision: Revision) -> Result<Revision, FactoryError> {
             return Err(bad("The `answer` needs an effect: `edits` of the HLD, `work`, or both."));
         }
     }
-    Ok(revision)
+    let answer = revision.answer.as_ref().map(|(_, answer)| answer);
+    let reason = revision.recommended.as_ref().map(|r| r.reason.as_str()).unwrap_or_default();
+    let statement = revision.statement.as_deref().unwrap_or_default();
+    let long = texts_too_long(("", statement), answer.as_slice(), reason);
+    match long.first() {
+        Some(problem) => Err(bad(format!("Write less: {problem}."))),
+        None => Ok(revision),
+    }
 }
 
 /// DRT-FR-VPGK: change one open difference.
@@ -92,6 +100,10 @@ pub fn revise_impl<R: Runtime>(
             }
             if let Some(recommended) = revision.recommended.take() {
                 found.recommended = Some(recommended);
+            }
+            // DRF-FR-TESQ: an answer that now edits the HLD is not small any more.
+            if found.kind == Kind::Small && !found.can_be_small() {
+                found.kind = Kind::YourCall;
             }
             // DRF-FR-ODFD: the author decides on the new text.
             found.refresh_basis();

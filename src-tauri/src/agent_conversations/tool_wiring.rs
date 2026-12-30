@@ -390,6 +390,12 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             cause,
         )));
+        tools.push(erase_tool(ftl::ReportDriftTool::new(
+            app.clone(),
+            origin.discussion_id(),
+            author.clone(),
+            cause,
+        )));
         tools.push(erase_tool(ftl::ReadDriftTool::new(app.clone())));
         tools.push(erase_tool(ftl::ReviseDriftTool::new(app.clone(), cause)));
     }

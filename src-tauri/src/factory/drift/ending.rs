@@ -36,14 +36,18 @@ pub fn end_body(check: &StoredCheck, run: GraduationRunState) -> String {
          - Check: `{}`\n\
          - The request that you wrote: \"{request}\"\n\
          - End: `{end}`\n\
-         - Differences that wait for the author: {} old_text, {} missing_work, {} your_call\n\
+         - Differences that wait for the author: {} old_text, {} missing_work, {} missing_test, {} your_call, {} small\n\
+         - Promises that open work of the plan holds: {}\n\
          - Parts: {} of {} checked, {} left\n\n\
          Answer the author now. The author sees the differences on a card of this conversation. \
          Read them with `read_drift`, and follow \"When a check ended\" of the built-in skill `drift-check`.",
         check.id,
         open.old_text,
         open.missing_work,
+        open.missing_test,
         open.your_call,
+        open.small,
+        check.planned,
         parts.checked,
         parts.total,
         parts.left,

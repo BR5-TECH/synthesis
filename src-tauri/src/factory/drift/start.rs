@@ -2,7 +2,10 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::model::{Cause, CheckState, DriftCheckSummary, DriftFile, StoredCheck, MAX_REQUEST};
+use super::model::{
+    Area, Cause, CheckState, DriftCheckSummary, DriftFile, StoredCheck, MAX_REQUEST,
+};
+use super::planning::LivePlanTurns;
 use super::progress::parts_left;
 use super::{
     home, load, run_states, unknown_check, update, ERR_AGENT_UNAVAILABLE, ERR_NOTHING_LEFT,
@@ -19,6 +22,13 @@ use crate::logging::LogBuffer;
 /// DRF-FR-WQHM: an HLD file that Git ignores does not reach an agent that reads
 /// a pushed branch.
 pub const CAUSE_HLD_IGNORED: &str = "hld_ignored";
+
+/// DRF-FR-SZBL: the default agent asked for a run that does its own work.
+pub const ERR_OWN_WORK: &str = "own_work";
+
+pub(super) fn new_check_id() -> String {
+    format!("dc{:x}", crate::stamp::unique_nanos())
+}
 
 /// DRF-FR-VGRB: `agent_unavailable`. The `key` of the error is the cause.
 fn unavailable(cause: &str) -> FactoryError {
@@ -105,7 +115,7 @@ fn compose(
         None => Vec::new(),
         Some(check) => {
             // A check that goes on works on its parts itself.
-            if CheckState::of(run_state(&check.run_id), check.end.is_some()).goes_on() {
+            if check.state(run_state).goes_on() {
                 return Err(nothing_left());
             }
             let left = parts_left(check, exists);
@@ -115,22 +125,18 @@ fn compose(
             left
         }
     };
+    let area = earlier.map(|check| check.area).unwrap_or_default();
+    // DRF-FR-SZBL: the agent goes on with its own comparison in its own turn.
+    if area == Area::Design && cause == Cause::Agent {
+        let message = "That check compares the documents, which is your own work. Go on with it in this turn: compare the parts that are left, and call `report_drift` with its id.";
+        return Err(FactoryError::new(ERR_OWN_WORK, message));
+    }
     Ok(StoredCheck {
-        id: format!("dc{:x}", crate::stamp::unique_nanos()),
-        request,
-        cause,
+        area,
         continues: continues.map(str::to_string),
-        run_id: String::new(),
-        created_at: crate::notes::now_rfc3339(),
-        commit: None,
         scoped: earlier.is_some(),
         parts,
-        differences: Vec::new(),
-        end: None,
-        started_at: None,
-        ended_at: None,
-        found_at: None,
-        plannings: Vec::new(),
+        ..StoredCheck::of_design(request, cause)
     })
 }
 
@@ -157,12 +163,15 @@ pub fn start_impl<R: Runtime>(
             states,
             |path| root.file_info(path).is_ok(),
         )?;
+        if check.area == Area::Design {
+            return super::report::start_next(app, &home, &LivePlanTurns, check);
+        }
         require_agent(app, &home.project_key, &root)?;
         // The run names the check, so the check is stored first. A run that
         // cannot be stored takes its check with it.
         let mut run = crate::graduation::new_drift_run(app, &check.id, &check.request)
             .map_err(|e| FactoryError::passed_on(&e))?;
-        check.run_id = run.id.clone();
+        check.run_id = Some(run.id.clone());
         update(&home, |file| {
             file.checks.push(check.clone());
             Ok(())
@@ -179,13 +188,17 @@ pub fn start_impl<R: Runtime>(
     let check = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! {
         "check_id" => &check.id,
-        "run_id" => &check.run_id,
+        "run_id" => check.run_id.as_deref().unwrap_or_default(),
+        "area" => check.area.as_str(),
         "cause" => check.cause.as_str(),
         "continues" => check.continues.is_some(),
         "parts" => check.parts.len(),
         "request_chars" => check.request.chars().count(),
     });
     super::emit_changed(app, &check.id);
+    if check.area == Area::Design {
+        return Ok(check.summary(CheckState::Running, 0));
+    }
     crate::graduation::advance_all_queues(app);
-    Ok(check.summary(Some(GraduationRunState::Queued)))
+    Ok(check.summary(CheckState::Waiting, 0))
 }

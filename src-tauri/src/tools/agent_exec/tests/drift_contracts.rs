@@ -38,7 +38,15 @@ fn the_drift_documents_admit_their_answers_alone() {
     let difference = json!({"question": "Q?", "statement": "S.", "feature_ids": [],
         "kind": "old_text", "sides": [side, side],
         "answers": {"design": answer, "built": answer}});
-    let findings = json!({ "differences": [difference], "read_paths": [], "more": false,
+    let missing_test = {
+        let mut one = difference.clone();
+        (one["kind"], one["sides"], one["minor"]) =
+            (json!("missing_test"), json!([]), json!(false));
+        one["behaviors"] =
+            json!([{"text": "It waits.", "path": "docs/HLD.md", "quote": "It waits."}]);
+        one
+    };
+    let findings = json!({ "differences": [difference], "read_paths": [], "more": false, "planned": 2,
         "not_checked": [{"what": "The cloud", "why": "No account"}] });
     let escalation = json!({"escalate_to_user": {"reason": "r", "questions": []}});
     let first = "/differences/0";
@@ -65,7 +73,6 @@ fn the_drift_documents_admit_their_answers_alone() {
             false,
             with(&findings, "/differences", json!(vec![difference.clone(); 101])),
         ),
-        ("one side", false, with(&findings, "/differences/0/sides", json!([side]))),
         ("7 sides", false, with(&findings, "/differences/0/sides", json!(vec![side; 7]))),
         ("an unknown kind", false, with(&findings, "/differences/0/kind", json!("other"))),
         ("a blank question", false, with(&findings, "/differences/0/question", json!("\n"))),
@@ -74,6 +81,17 @@ fn the_drift_documents_admit_their_answers_alone() {
         ("one more field", false, plus(&findings, first, "severity")),
         ("a difference with same_as", true, plus(&findings, first, "same_as")),
         ("a tested difference", true, plus(&findings, first, "id")),
+        ("a test with no side", true, with(&findings, first, missing_test.clone())),
+        ("the application's kind", false, with(&findings, "/differences/0/kind", json!("small"))),
+        (
+            "a plan item as a side",
+            false,
+            with(&findings, "/differences/0/sides/0/level", json!("feature")),
+        ),
+        ("a behavior with no quote", false, {
+            let one = with(&findings, first, missing_test);
+            without(&one, "/differences/0/behaviors/0", "quote")
+        }),
         ("a decision commit", true, plus(&findings, first, "decision_commit")),
         ("no more", false, without(&findings, "", "more")),
         ("an entry with no reason", false, without(&findings, "/not_checked/0", "why")),

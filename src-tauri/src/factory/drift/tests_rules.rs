@@ -115,20 +115,13 @@ fn part(state: PartState) -> Part {
 fn check(states: &[PartState], differences: usize) -> StoredCheck {
     StoredCheck {
         id: "dc1".into(),
-        request: "Is it true?".into(),
-        cause: Cause::Author,
-        continues: None,
-        run_id: "g1".into(),
-        created_at: String::new(),
+        area: Area::Built,
+        run_id: Some("g1".into()),
         commit: Some("c".into()),
-        scoped: true,
         parts: states.iter().map(|s| part(*s)).collect(),
         differences: (0..differences).map(|n| difference(&format!("S{n}"), None, "e")).collect(),
-        end: None,
-        started_at: None,
         ended_at: Some("t".into()),
-        found_at: None,
-        plannings: Vec::new(),
+        ..StoredCheck::of_design("Is it true?".into(), Cause::Author)
     }
 }
 
@@ -146,6 +139,8 @@ fn difference(statement: &str, commit: Option<&str>, edit: &str) -> Difference {
         statement: statement.into(),
         feature_ids: vec![format!("F-{edit}")],
         sides: Vec::new(),
+        behaviors: Vec::new(),
+        gap: None,
         decision: commit.map(|c| Decision { name: "D".into(), commit: c.into(), at: "t".into() }),
         answers: Answers {
             design: answer(Vec::new(), Some("W")),
@@ -278,8 +273,9 @@ fn a_follow_up_takes_the_parts_that_are_left() {
         .all(|p| p.state == PartState::Waiting && p.cause.is_none() && p.dropped == 0));
 }
 
-// DRF contract surface: the state of a check is that of its run, and the run is
-// the one truth of it.
+// DRF contract surface, DRF-FR-JDDW: the state of a check is that of its run, and the run
+// is the one truth of it. A check with no run works until its end is stored. A check of an
+// older version compared with the code.
 #[test]
 fn the_state_of_a_check_is_that_of_its_run() {
     use CheckState::{Ended, Failed, Running, Stopped, Waiting};
@@ -297,6 +293,37 @@ fn the_state_of_a_check_is_that_of_its_run() {
     ] {
         assert_eq!(CheckState::of(run, ended), expected, "{run:?} {ended}");
     }
+    let mut design = StoredCheck { run_id: None, ..check(&[], 0) };
+    assert_eq!(design.state(|_| None), Running);
+    design.end = Some(EndReason::TurnEnd);
+    assert_eq!(design.state(|_| None), Ended);
+    let old = serde_json::json!({ "id": "dc0", "request": "Q", "cause": "author", "runId": "g0",
+        "createdAt": "" });
+    let old: StoredCheck = serde_json::from_value(old).expect("a check of an older version");
+    assert_eq!((old.area, old.run_id.as_deref()), (Area::Built, Some("g0")));
+}
+
+// DRF-FR-XTBT, DRF-FR-GPXI: the author reads the kinds in one order, and a closed feature
+// with missing work first in its kind.
+#[test]
+fn the_differences_stand_in_the_order_of_what_they_need() {
+    let mut page = check(&[], 6);
+    let kinds = [
+        (Kind::Small, None),
+        (Kind::YourCall, None),
+        (Kind::MissingTest, None),
+        (Kind::MissingWork, None),
+        (Kind::MissingWork, Some(Gap::NoTask)),
+        (Kind::MissingWork, Some(Gap::Closed)),
+    ];
+    for (found, (kind, gap)) in page.differences.iter_mut().zip(kinds) {
+        (found.kind, found.gap) = (kind, gap);
+    }
+    let shown = page.view(CheckState::Ended, 0);
+    let order: Vec<_> = shown.differences.iter().map(|d| (d.kind, d.gap)).collect();
+    assert_eq!(order, kinds.into_iter().rev().collect::<Vec<_>>());
+    let open = page.open_counts();
+    assert_eq!((open.missing_work, open.missing_test, open.small, open.total()), (3, 1, 1, 6));
 }
 
 // DRF-FR-YIMS: the newest 50 checks are kept, and each older one with something

@@ -336,7 +336,8 @@ fn drift_difference() -> Value {
     };
     json!({
         "id": null, "same_as": null, "question": "Q?", "statement": "S.", "feature_ids": [],
-        "kind": "your_call", "recommended": null, "decision_commit": null,
+        "kind": "your_call", "recommended": null, "decision_commit": null, "minor": null,
+        "behaviors": null,
         "sides": [
             {"level": "hld", "path": "docs/HLD.md", "line": 3, "ref": "FA-6", "quote": "Text"},
             {"level": "code", "path": null, "line": null, "ref": null, "quote": null},
@@ -373,7 +374,7 @@ fn every_contract_s_strict_schema_accepts_a_good_answer_and_refuses_a_bad_one() 
             ResultContract::DriftScope => json!({"parts": [{"title": "Runs",
                 "feature_ids": ["FA-6"], "specifications": [], "code_paths": []}]}),
             ResultContract::DriftFindings => json!({"differences": [drift_difference()],
-                "read_paths": ["docs/HLD.md"], "not_checked": [], "more": false}),
+                "read_paths": ["docs/HLD.md"], "not_checked": [], "more": false, "planned": null}),
         };
         let good = json!({
             "protocol_version": 1, "outcome": "success", "summary": "done", "result": result,

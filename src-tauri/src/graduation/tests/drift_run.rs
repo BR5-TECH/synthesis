@@ -51,7 +51,7 @@ impl Fixture {
     }
 
     fn drift_run(&self, id: &str) -> GraduationRun {
-        self.reload(&self.drift_check(id).summary.run_id)
+        self.reload(&self.drift_check(id).summary.run_id.expect("a run"))
     }
 
     fn drive_drift(&self, id: &str, turns: Vec<Turn>) -> (GraduationRun, Arc<ScriptedDispatch>) {
@@ -101,7 +101,8 @@ pub(super) fn difference(statement: &str) -> Value {
         "feature_ids": ["RUN-1"], "kind": "old_text",
         "sides": [
             { "level": "hld", "path": HLD, "quote": OLD_TEXT },
-            { "level": "specification", "path": "specifications/run.md", "quote": NEW_TEXT }
+            { "level": "specification", "path": "specifications/run.md", "quote": NEW_TEXT },
+            { "level": "code" }
         ],
         "answers": {
             "design": { "label": "Yes", "consequence": "It merges.", "edits": [], "work": "Merge." },

@@ -41,7 +41,12 @@ pub fn list_impl<R: Runtime>(
         let (_, file) = load_home(app)?;
         let state = run_states(app);
         Ok(DriftChecks {
-            checks: file.checks.iter().rev().map(|c| c.summary(state(&c.run_id))).collect(),
+            checks: file
+                .checks
+                .iter()
+                .rev()
+                .map(|c| c.summary(c.state(&state), file.known_open(c)))
+                .collect(),
             specifications: specifications(app, &project_root(app)?, &file),
         })
     };
@@ -66,7 +71,7 @@ pub fn read_impl<R: Runtime>(
     let run = || {
         let (_, file) = load_home(app)?;
         let check = file.check(check_id).ok_or_else(unknown_check)?;
-        Ok(check.view(run_states(app)(&check.run_id)))
+        Ok(check.view(check.state(run_states(app)), file.known_open(check)))
     };
     let found: DriftCheck = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! {

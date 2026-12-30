@@ -228,6 +228,11 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     crate::factory::intake::turns::on_project_opened(app);
     // DRF-FR-CWCD.
     crate::factory::drift::planning::on_project_opened(app);
+    // DRF-FR-QEZN.
+    crate::factory::drift::report::on_project_opened(
+        app,
+        &crate::factory::drift::planning::LivePlanTurns,
+    );
     schedule(app);
 }
 

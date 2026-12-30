@@ -73,11 +73,16 @@ fn example_of(name: &str) -> serde_json::Value {
     serde_json::from_str(text.expect("an example")).expect("the example is JSON")
 }
 
-// GRL-FR-NJRS, GRL-FR-CUCL, EAC-FR-FVMZ, EAC-FR-TOMQ: each field of `input.drift`
+// GRL-FR-NJRS, GRL-FR-CUCL, EAC-FR-FVMZ, EAC-FR-TOMQ, DRF-FR-TRMT, DRF-FR-KMJK: each field of `input.drift`
 // that an instruction of a drift run names is one that its turn has, and the
 // example of the instruction is an answer that its contract admits.
 #[test]
 fn the_drift_instructions_name_what_their_turns_have() {
+    let (_, compare) =
+        prompt_sources().into_iter().find(|(name, _)| *name == "drift-compare.md").unwrap();
+    for part in ["sub-agents of your own", "It decides what you look for."] {
+        assert!(compare.contains(part), "{part}");
+    }
     use crate::implementation_agents::protocol::ResultContract;
     for (name, part, contract) in [
         ("drift-scope.md", driver::PART_DRIFT_SCOPE, ResultContract::DriftScope),

@@ -159,7 +159,8 @@ fn a_drift_check_runs_from_its_request_to_the_comment_that_tells_the_agent() {
     let fx = project_on(codex_fixture(CodexAuthMode::AccessToken));
     let request = Some("Is the end of a run still true?".to_string());
     let id = start::start_impl(&fx.app, &BUFFER, request, None, Cause::Agent).expect("started").id;
-    let run = fx.reload(&read::read_impl(&fx.app, &BUFFER, &id).unwrap().summary.run_id);
+    let summary = read::read_impl(&fx.app, &BUFFER, &id).unwrap().summary;
+    let run = fx.reload(&summary.run_id.expect("a run"));
 
     let part = |title: &str| {
         json!({ "title": title, "feature_ids": ["RUN-1"],
@@ -217,5 +218,9 @@ fn a_drift_check_runs_from_its_request_to_the_comment_that_tells_the_agent() {
         .filter(|body| body.starts_with(DRIFT_LEAD))
         .collect();
     assert_eq!(told.len(), 1);
-    assert!(told[0].contains("1 old_text, 0 missing_work, 0 your_call"), "{}", told[0]);
+    assert!(
+        told[0].contains("1 old_text, 0 missing_work, 0 missing_test, 0 your_call"),
+        "{}",
+        told[0]
+    );
 }

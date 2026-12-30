@@ -12,7 +12,7 @@ use std::sync::{LazyLock, Mutex};
 
 use super::throwaway_checkout::Throwaway;
 use super::*;
-use crate::factory::drift::sources::{clean_path, Sources};
+use crate::factory::drift::sources::{hld_texts, Sources};
 use crate::project::OpenProject as _;
 
 /// The checkout that this process made for a run, with the HLD texts that it
@@ -97,7 +97,8 @@ fn make<R: tauri::Runtime>(
     let (_, directory) = throwaway.make(fs, main, commit)?;
     // DRF-FR-TYFD: no agent stood in the checkout yet, so each write goes where
     // the commit put the folder.
-    let hld = hld_files(app)?;
+    let root = crate::factory::settings::project_root(app).map_err(|e| e.code)?;
+    let hld = hld_texts(&root).map_err(|e| e.code)?;
     let project = directory.join(offset(app));
     for (path, text) in &hld {
         fs.write_text_atomic(project.join(path), text).map_err(|e| e.to_string())?;
@@ -114,20 +115,6 @@ fn make<R: tauri::Runtime>(
         },
     );
     Ok(Held { directory, hld })
-}
-
-/// HLI-FR-MNWL: the HLD files of the active worktree, by their project path.
-fn hld_files<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-) -> Result<BTreeMap<String, String>, String> {
-    let root = crate::factory::settings::project_root(app).map_err(|e| e.code)?;
-    let record = crate::factory::settings::read_record(&root).map_err(|e| e.code)?;
-    let paths = crate::factory::hld::index::hld_paths(&root, &record);
-    Ok(paths
-        .iter()
-        .filter_map(|path| clean_path(path))
-        .filter_map(|path| root.read_text(&path).ok().map(|text| (path, text)))
-        .collect())
 }
 
 /// Forget the checkout, so the next dispatch makes a new one. For a container

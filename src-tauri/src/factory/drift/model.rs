@@ -1,7 +1,7 @@
 //! The shapes of a drift check (`DRF-drift-checks.md` contract surface), as the
 //! Factory state keeps them and as a surface reads them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,8 @@ pub const KEPT_CHECKS: usize = 50;
 pub const FAILED_IN_A_ROW: usize = 3;
 /// DRF-FR-OCRO: the sides of one difference.
 pub const MAX_SIDES: usize = 6;
+/// DRF-FR-OBXQ: the behaviors of one missing test.
+pub const MAX_BEHAVIORS: usize = 20;
 
 /// DRF-FR-RBJE: who started a check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,27 @@ impl Cause {
         match self {
             Self::Author => "author",
             Self::Agent => "agent",
+        }
+    }
+}
+
+/// DRF-FR-HOOL: what a check compares. A check of an older version has none: it
+/// compared with the code.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Area {
+    /// The HLD and the features with the specifications.
+    Design,
+    /// The HLD and the specifications with the code and the tests.
+    #[default]
+    Built,
+}
+
+impl Area {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Design => "design",
+            Self::Built => "built",
         }
     }
 }
@@ -67,13 +90,14 @@ impl CheckState {
     }
 }
 
-/// DRF-FR-NYEK: why the run of a check ended.
+/// DRF-FR-NYEK, DRF-FR-QEZN: why a check ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EndReason {
     AllChecked,
     PageFull,
     TimeLimit,
+    TurnEnd,
 }
 
 impl EndReason {
@@ -82,6 +106,7 @@ impl EndReason {
             Self::AllChecked => "all_checked",
             Self::PageFull => "page_full",
             Self::TimeLimit => "time_limit",
+            Self::TurnEnd => "turn_end",
         }
     }
 }
@@ -131,13 +156,40 @@ pub struct Part {
     pub not_checked: Vec<NotChecked>,
 }
 
-/// DRF-FR-XTBT: what a difference needs from the author.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// DRF-FR-XTBT: what a difference needs from the author, in the order of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     OldText,
     MissingWork,
+    /// DRF-FR-OBXQ: no drift, but a suggestion.
+    MissingTest,
     YourCall,
+    /// DRF-FR-TESQ: the application alone gives this kind.
+    Small,
+}
+
+/// DRF-FR-GPXI: why the author can believe that missing work is done or planned. The
+/// application alone gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Gap {
+    /// The feature is closed.
+    Closed,
+    /// The feature is open, and no open task holds the promise.
+    NoTask,
+}
+
+/// DRF-FR-OBXQ: one behavior that has no test.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Behavior {
+    pub text: String,
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub quote: Option<String>,
 }
 
 /// DRF-FR-OOVH: the level of a side.
@@ -145,12 +197,15 @@ pub enum Kind {
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     Hld,
+    /// An item of the plan.
+    Feature,
     Specification,
     Code,
+    Test,
 }
 
 /// DRF-FR-OOVH: what one level says. A level that says nothing about the
-/// subject has no path and no quote.
+/// subject has no path and no quote. A feature has no path: `reference` names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Side {
     pub level: Level,
@@ -172,7 +227,12 @@ fn line_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<usiz
 }
 
 impl Side {
-    /// The path and the quote of a side that speaks.
+    /// Whether the level says something about the subject.
+    pub fn speaks(&self) -> bool {
+        self.quote.is_some()
+    }
+
+    /// The path and the quote of a side that speaks in a file.
     pub fn quoted(&self) -> Option<(&str, &str)> {
         Some((self.path.as_deref()?, self.quote.as_deref()?))
     }
@@ -256,6 +316,12 @@ pub struct Difference {
     pub statement: String,
     pub feature_ids: Vec<String>,
     pub sides: Vec<Side>,
+    /// DRF-FR-OBXQ: for a missing test alone.
+    #[serde(default)]
+    pub behaviors: Vec<Behavior>,
+    /// DRF-FR-GPXI: for missing work of a feature alone.
+    #[serde(default)]
+    pub gap: Option<Gap>,
     #[serde(default)]
     pub decision: Option<Decision>,
     pub answers: Answers,
@@ -306,6 +372,16 @@ impl Difference {
         Difference { written: Vec::new(), act: None, ..self.clone() }
     }
 
+    /// DRF-FR-TESQ: whether the terms of a small difference hold, beside the mark of
+    /// the agent.
+    pub fn can_be_small(&self) -> bool {
+        let of_design = |side: &Side| matches!(side.level, Level::Hld | Level::Feature);
+        self.recommended.is_some()
+            && self.kind != Kind::MissingTest
+            && self.answers.both().iter().all(|(_, answer)| answer.edits.is_empty())
+            && !self.sides.iter().any(|side| of_design(side) && side.speaks())
+    }
+
     /// DRF-FR-KNXC: as it was before the author decided it.
     pub fn reopen(&mut self) {
         self.state = DifferenceState::Open;
@@ -323,16 +399,21 @@ impl Difference {
 }
 
 /// One check as the Factory state keeps it. The state of the check is not in
-/// it: it is that of the run ([`CheckState::of`]).
+/// it: it is that of the run ([`StoredCheck::state`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredCheck {
     pub id: String,
+    /// DRF-FR-HOOL.
+    #[serde(default)]
+    pub area: Area,
     pub request: String,
     pub cause: Cause,
     #[serde(default)]
     pub continues: Option<String>,
-    pub run_id: String,
+    /// `None` for a check of the area `design` (DRF-FR-JDDW).
+    #[serde(default)]
+    pub run_id: Option<String>,
     pub created_at: String,
     /// DRF-FR-TYFD: the commit of the checkout, from the first dispatch.
     #[serde(default)]
@@ -353,9 +434,34 @@ pub struct StoredCheck {
     /// DIB-FR-UZID: when the check got its newest difference.
     #[serde(default)]
     pub found_at: Option<String>,
+    /// DRF-FR-BVEA: the earlier differences that the agent found again.
+    #[serde(default)]
+    pub known: BTreeSet<String>,
+    /// DRF-FR-VTMV: how many promises the agent found in the open work of the plan.
+    #[serde(default)]
+    pub planned: usize,
+    /// DRF-FR-JDDW: the turn of the default agent that does a check of the area
+    /// `design`, until the check ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<DesignTurn>,
     /// DRF-FR-TASY: the turns that plan the work, each one until it ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plannings: Vec<Planning>,
+}
+
+/// DRF-FR-JDDW, DRF-FR-SZBL: who does a check of the area `design`. A follow-up check
+/// has the comment that starts its turn, and each check has the agent that reported
+/// to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesignTurn {
+    pub discussion_id: String,
+    #[serde(default)]
+    pub agent_id: Option<String>,
+    #[serde(default)]
+    pub comment_id: Option<String>,
+    #[serde(default)]
+    pub turn_id: Option<String>,
 }
 
 /// DRF-FR-TASY, DRF-FR-CWCD: the turn of the agent that plans the work of a
@@ -405,6 +511,15 @@ impl DriftFile {
     pub fn check_mut(&mut self, id: &str) -> Option<&mut StoredCheck> {
         self.checks.iter_mut().find(|c| c.id == id)
     }
+
+    /// DRF-FR-BVEA: how many of the differences that `check` found again still wait for
+    /// the author.
+    pub fn known_open(&self, check: &StoredCheck) -> usize {
+        use DifferenceState as S;
+        let all = self.checks.iter().flat_map(|c| &c.differences);
+        all.filter(|d| check.known.contains(&d.id) && matches!(d.state, S::Open | S::ToPlan))
+            .count()
+    }
 }
 
 /// The counts of the parts of a check. `left` is what a follow-up check
@@ -422,12 +537,14 @@ pub struct PartCounts {
 pub struct OpenCounts {
     pub old_text: usize,
     pub missing_work: usize,
+    pub missing_test: usize,
     pub your_call: usize,
+    pub small: usize,
 }
 
 impl OpenCounts {
     pub fn total(self) -> usize {
-        self.old_text + self.missing_work + self.your_call
+        self.old_text + self.missing_work + self.missing_test + self.your_call + self.small
     }
 }
 
@@ -436,15 +553,18 @@ impl OpenCounts {
 #[serde(rename_all = "camelCase")]
 pub struct DriftCheckSummary {
     pub id: String,
+    pub area: Area,
     pub request: String,
     pub cause: Cause,
     pub continues: Option<String>,
-    pub run_id: String,
+    pub run_id: Option<String>,
     pub state: CheckState,
     pub end: Option<EndReason>,
     pub parts: PartCounts,
     pub open: OpenCounts,
     pub to_plan: usize,
+    pub planned: usize,
+    pub known_open: usize,
     pub started_at: Option<String>,
     pub ended_at: Option<String>,
 }
@@ -503,35 +623,56 @@ impl StoredCheck {
             match found.kind {
                 Kind::OldText => counts.old_text += 1,
                 Kind::MissingWork => counts.missing_work += 1,
+                Kind::MissingTest => counts.missing_test += 1,
                 Kind::YourCall => counts.your_call += 1,
+                Kind::Small => counts.small += 1,
             }
         }
         counts
     }
 
-    pub fn summary(&self, run: Option<GraduationRunState>) -> DriftCheckSummary {
+    /// DRF contract surface: the state of the check, from the states of the runs. A
+    /// check with no run works until its end is stored.
+    pub fn state(&self, runs: impl Fn(&str) -> Option<GraduationRunState>) -> CheckState {
+        match &self.run_id {
+            Some(run_id) => CheckState::of(runs(run_id), self.end.is_some()),
+            None if self.end.is_some() => CheckState::Ended,
+            None => CheckState::Running,
+        }
+    }
+
+    /// `known_open` is that of [`DriftFile::known_open`].
+    pub fn summary(&self, state: CheckState, known_open: usize) -> DriftCheckSummary {
         DriftCheckSummary {
             id: self.id.clone(),
+            area: self.area,
             request: self.request.clone(),
             cause: self.cause,
             continues: self.continues.clone(),
             run_id: self.run_id.clone(),
-            state: CheckState::of(run, self.end.is_some()),
+            state,
             end: self.end,
             parts: self.part_counts(),
             open: self.open_counts(),
             to_plan: self.count_in(DifferenceState::ToPlan),
+            planned: self.planned,
+            known_open,
             started_at: self.started_at.clone(),
             ended_at: self.ended_at.clone(),
         }
     }
 
-    pub fn view(&self, run: Option<GraduationRunState>) -> DriftCheck {
+    pub fn view(&self, state: CheckState, known_open: usize) -> DriftCheck {
+        // DRF-FR-XTBT, DRF-FR-GPXI: a closed feature with work that is missing stands
+        // first in its kind.
+        let mut differences: Vec<Difference> =
+            self.differences.iter().map(Difference::shown).collect();
+        differences.sort_by_key(|found| (found.kind, found.gap.is_none(), found.gap));
         DriftCheck {
-            summary: self.summary(run),
+            summary: self.summary(state, known_open),
             commit: self.commit.clone(),
             parts: self.parts.clone(),
-            differences: self.differences.iter().map(Difference::shown).collect(),
+            differences,
         }
     }
 

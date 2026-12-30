@@ -1,11 +1,14 @@
-//! `DRF-drift-checks.md`: the drift check. A coding agent compares the HLD, the
-//! specifications, and the code, and the application keeps the differences that
-//! it can prove. A check changes nothing and blocks nothing.
+//! `DRF-drift-checks.md`: the drift check. An agent compares two parts of the
+//! project, and the application keeps the differences that it can prove. A coding
+//! agent compares with the code (the area `built`), and the default agent compares
+//! the documents (the area `design`). A check changes nothing and blocks nothing.
 //!
 //! - [`start`], [`read`], and [`commands`] are the operations.
 //! - [`run_side`] is what the drift run writes (`crate::graduation::driver`).
 //! - [`answers`], [`text`], [`sources`], and [`history`] check what an agent
 //!   answers against the pinned commit.
+//! - [`report`] is what the default agent writes, for the area `design`, with
+//!   [`plan_items`] for the texts of the plan.
 //! - [`progress`] holds the rules of the parts and the limits.
 //! - [`deciding`], [`hld_edits`], and [`planning`] are the answers of the author.
 //! - [`ending`] tells the agent that started a check about its end, and
@@ -22,9 +25,11 @@ pub mod history;
 pub mod hld_edits;
 pub mod input;
 pub mod model;
+pub mod plan_items;
 pub mod planning;
 pub mod progress;
 pub mod read;
+pub mod report;
 pub mod revising;
 pub mod run_side;
 pub mod sources;
@@ -35,6 +40,8 @@ pub mod text;
 mod tests_answers;
 #[cfg(test)]
 pub(crate) mod tests_deciding;
+#[cfg(test)]
+mod tests_report;
 #[cfg(test)]
 mod tests_rules;
 
@@ -47,7 +54,7 @@ use crate::factory::FactoryError;
 use crate::graduation::GraduationRunState;
 use crate::project_scope::events::EmitToProject as _;
 
-use model::{CheckState, DriftChanged, DriftFile, StoredCheck, KEPT_CHECKS};
+use model::{DriftChanged, DriftFile, StoredCheck, KEPT_CHECKS};
 
 /// DRF-FR-VBVF: `"drift changed"`.
 pub const DRIFT_CHANGED: &str = "drift-changed";
@@ -159,7 +166,7 @@ pub(super) fn run_states<R: Runtime>(
 pub fn emit_changed<R: Runtime>(app: &AppHandle<R>, check_id: &str) {
     let Ok((_, file)) = load_home(app) else { return };
     let Some(check) = file.check(check_id) else { return };
-    let state = CheckState::of(run_states(app)(&check.run_id), check.end.is_some());
+    let state = check.state(run_states(app));
     let payload = DriftChanged {
         check_id: check_id.to_string(),
         running: state.goes_on(),

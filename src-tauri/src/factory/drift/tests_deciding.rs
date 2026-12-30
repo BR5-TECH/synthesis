@@ -10,10 +10,10 @@ use super::deciding::{
 };
 use super::ending::{end_body, tells_the_agent};
 use super::model::{
-    Answer, AnswerKey, Answers, Cause, Difference, DifferenceState as S, EndReason, HldEdit, Kind,
-    Level, Part, PartState, Recommended, Side, StoredCheck,
+    Answer, AnswerKey, Answers, Area, Behavior, Cause, Difference, DifferenceState as S, EndReason,
+    HldEdit, Kind, Level, Part, PartState, Recommended, Side, StoredCheck,
 };
-use super::planning::{on_project_opened, on_turn_ended, plan_impl, PlanTurns};
+use super::planning::{on_project_opened, on_turn_ended, plan_body, plan_impl, PlanTurns};
 use super::revising::{revise_impl, Revision};
 use super::run_side::on_run_changed;
 use super::{load_home, read::read_impl, update};
@@ -63,6 +63,8 @@ pub(crate) fn difference(id: &str, edits: Vec<HldEdit>) -> Difference {
             reference: None,
             quote: Some("fn end()".into()),
         }],
+        behaviors: Vec::new(),
+        gap: None,
         decision: None,
         answers: Answers {
             design: answer(Vec::new(), Some("Secret work.")),
@@ -86,20 +88,13 @@ pub(crate) fn stored(id: &str, cause: Cause, differences: Vec<Difference>) -> St
     let part = |state| Part { title: "P".into(), state, ..Part::default() };
     StoredCheck {
         id: id.into(),
-        request: "Is it\n true?".into(),
-        cause,
-        continues: None,
-        run_id: "g1".into(),
-        created_at: String::new(),
-        commit: None,
-        scoped: true,
+        area: Area::Built,
+        run_id: Some("g1".into()),
         parts: vec![part(PartState::Checked), part(PartState::Waiting)],
         differences,
         end: Some(EndReason::TimeLimit),
-        started_at: None,
-        ended_at: None,
         found_at: Some("2026-12-29T10:00:00Z".into()),
-        plannings: Vec::new(),
+        ..StoredCheck::of_design("Is it\n true?".into(), cause)
     }
 }
 
@@ -426,10 +421,11 @@ fn a_questioned_difference_is_for_the_author_alone() {
 }
 
 /// Turns that start with the id `turn-1`, or not at all.
-struct FakeTurns {
-    refuses: bool,
-    over: bool,
-    started: Mutex<Vec<String>>,
+#[derive(Default)]
+pub(crate) struct FakeTurns {
+    pub(crate) refuses: bool,
+    pub(crate) over: bool,
+    pub(crate) started: Mutex<Vec<String>>,
 }
 
 impl PlanTurns<Mock> for FakeTurns {
@@ -454,7 +450,7 @@ impl PlanTurns<Mock> for FakeTurns {
 }
 
 /// A turn of the Dashboard conversation.
-fn floor_turn(w: &World, id: &str) -> AgentTurn {
+pub(crate) fn floor_turn(w: &World, id: &str) -> AgentTurn {
     let floor = DiscussionTarget::floor();
     let thread = crate::factory::discussions::open_impl(&w.app(), &BUFFER, &floor).unwrap();
     let calls = serde_json::json!([]);
@@ -531,7 +527,10 @@ fn work_stays_planned_only_with_a_proposal() {
             propose_task(&w);
         }
         if row.proposes.0 {
-            assert!(crate::factory::drift::input::open_plan_items(&w.app()).1, "DRF-FR-WIDF");
+            assert!(
+                crate::factory::drift::input::read_plan(&w.app()).proposal_waits,
+                "DRF-FR-WIDF"
+            );
         }
         let answer = plan().map(|done| done.planned).map_err(|e| e.code);
         assert_eq!(answer, row.answer.map_err(str::to_string), "{name}");
@@ -559,6 +558,36 @@ fn work_stays_planned_only_with_a_proposal() {
     }
 }
 
+// DRF-FR-OBXQ, DRF-FR-TASY: the answer that no test is needed keeps the difference, so it
+// does not come back. The other one plans the tests by their behaviors, and the work of a
+// feature names its plan item.
+#[test]
+fn a_missing_test_is_kept_or_planned() {
+    let mut test = difference("d1", Vec::new());
+    test.kind = Kind::MissingTest;
+    test.sides[0].level = Level::Feature;
+    (test.sides[0].path, test.sides[0].reference) = (None, Some("f1".into()));
+    test.behaviors = vec![Behavior {
+        text: "It waits.".into(),
+        reference: None,
+        path: Some(HLD.into()),
+        quote: Some("It waits.".into()),
+    }];
+    let w = World::new(vec![test]);
+    assert_eq!(w.decide(&[("d1", GivenAnswer::Built)]), ["applied"]);
+    assert_eq!(
+        (w.states(), w.check().differences[0].answer.as_deref()),
+        (vec![S::Kept], Some("keep"))
+    );
+    assert_eq!(w.undo(&["d1"]), ["applied"]);
+    w.decide(&[("d1", GivenAnswer::Design)]);
+    assert_eq!(w.states(), [S::ToPlan]);
+    let body = plan_body(&w.check(), &["d1".to_string()]);
+    for text in ["No test: It waits.", "Plan items: f1", "Files: docs/HLD.md"] {
+        assert!(body.contains(text), "{text}: {body}");
+    }
+}
+
 // DRF-FR-HAVS, DRF-FR-AOBZ, DRF-FR-RBJE: only a check of an agent whose run ended by itself tells
 // the agent, and its comment has the counts.
 #[test]
@@ -581,7 +610,7 @@ fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
         "- Check: `dc1`",
         "\"Is it true?\"",
         "- End: `time_limit`",
-        "3 old_text, 0 missing_work, 0 your_call",
+        "3 old_text, 0 missing_work, 0 missing_test, 0 your_call, 0 small",
         "1 of 2 checked, 1 left",
     ] {
         assert!(body.contains(part), "{part}: {body}");
@@ -624,6 +653,7 @@ fn a_revision_changes_the_text_and_decides_nothing() {
     for (name, id, revision, code) in [
         ("nothing", "d1", Revision::default(), "bad_revision"),
         ("blank", "d1", statement(" "), "bad_revision"),
+        ("too long", "d1", statement(&"x".repeat(601)), "bad_revision"),
         ("no effect", "d1", answer(Vec::new(), Some(" ")), "bad_revision"),
         ("no such text", "d1", answer(vec![edit("Nothing", "x")], None), "bad_edit"),
         (
@@ -641,6 +671,11 @@ fn a_revision_changes_the_text_and_decides_nothing() {
         assert_eq!(revise(id, revision).unwrap_err().code, code, "{name}");
     }
     assert_eq!(w.check().differences[0].basis, old);
+    update(&home(&w.app()).unwrap(), |file| {
+        file.checks[0].differences[0].kind = Kind::Small;
+        Ok(())
+    })
+    .unwrap();
     let mut revision = answer(vec![edit("merges its branch", "ends")], None);
     revision.statement = Some(" New. ".into());
     revision.recommended =
@@ -649,6 +684,7 @@ fn a_revision_changes_the_text_and_decides_nothing() {
     let found = w.check().differences[0].clone();
     assert_eq!((found.statement.as_str(), found.state), ("New.", S::Open));
     assert_eq!(found.answers.built.label, "N");
+    assert_eq!(found.kind, Kind::YourCall, "DRF-FR-TESQ: it edits the HLD now");
     assert!(found.recommended.is_some() && found.basis != old);
     assert_eq!(w.hld(), TEXT);
     w.decide(&[("d1", GivenAnswer::Keep)]);
@@ -680,7 +716,8 @@ fn a_check_waits_in_the_inbox_until_nothing_is_left() {
         ("since", "2026-12-29T10:00:00Z".into()),
         (
             "drift",
-            serde_json::json!({ "oldText": 3, "missingWork": 0, "yourCall": 0, "toPlan": 0 }),
+            serde_json::json!({ "oldText": 3, "missingWork": 0, "missingTest": 0, "yourCall": 0,
+                "small": 0, "toPlan": 0 }),
         ),
     ] {
         assert_eq!(item[field], value, "{field}");

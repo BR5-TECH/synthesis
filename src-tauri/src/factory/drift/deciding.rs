@@ -112,6 +112,15 @@ fn open_difference<'a>(
     }
 }
 
+/// DRF-FR-OBXQ: the answer that no test is needed keeps the difference, so that it does
+/// not come back.
+fn settled_as(found: &Difference, answer: GivenAnswer) -> GivenAnswer {
+    match answer {
+        GivenAnswer::Built if !found.behaviors.is_empty() => GivenAnswer::Keep,
+        other => other,
+    }
+}
+
 fn effect_of(found: &Difference, answer: GivenAnswer) -> Option<&Answer> {
     match answer {
         GivenAnswer::Design => Some(&found.answers.design),
@@ -123,6 +132,7 @@ fn effect_of(found: &Difference, answer: GivenAnswer) -> Option<&Answer> {
 /// What one entry that fits does.
 struct Taken<'a> {
     entry: &'a DriftAnswer,
+    answer: GivenAnswer,
     state: State,
     written: Vec<WrittenEdit>,
 }
@@ -195,16 +205,17 @@ fn take<'a>(
             if !seen.insert(&entry.id) {
                 return Err(difference_changed());
             }
-            let Some(effect) = effect_of(found, entry.answer) else {
-                let keeps = entry.answer == GivenAnswer::Keep;
+            let answer = settled_as(found, entry.answer);
+            let Some(effect) = effect_of(found, answer) else {
+                let keeps = answer == GivenAnswer::Keep;
                 let state = if keeps { State::Kept } else { State::Open };
-                return Ok(Taken { entry, state, written: Vec::new() });
+                return Ok(Taken { entry, answer, state, written: Vec::new() });
             };
             let mine = taken.iter().flat_map(|one| &one.written);
             let held: Vec<&WrittenEdit> = earlier.iter().copied().chain(mine).collect();
             let written = compose(texts, files, &effect.edits, &held)?;
             let state = if effect.work.is_some() { State::ToPlan } else { State::Decided };
-            Ok(Taken { entry, state, written })
+            Ok(Taken { entry, answer, state, written })
         };
         let done = one().map(|one| taken.push(one));
         outcomes.push((entry.id.clone(), done));
@@ -218,7 +229,7 @@ fn settle(found: &mut Difference, one: &Taken<'_>, act: Act, now: &str) {
         return;
     }
     found.state = one.state;
-    found.answer = Some(one.entry.answer.as_str().to_string());
+    found.answer = Some(one.answer.as_str().to_string());
     // DRF-FR-JFGW: only a kept difference has a reason of the author.
     let reason = one.entry.reason.as_deref().map(str::trim).filter(|text| !text.is_empty());
     found.reason = reason
@@ -323,13 +334,14 @@ pub fn question_impl<R: Runtime>(
             open_difference(check, id, None)?;
             let found = check.difference_mut(id).ok_or_else(unknown_difference)?;
             found.kind = Kind::YourCall;
-            Ok(check.clone())
+            let check = check.clone();
+            Ok((file.known_open(&check), check))
         })
     };
-    let check = run().map_err(|e| op.refuse(e))?;
+    let (known_open, check) = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! { "check_id" => check_id });
     emit_changed(app, check_id);
-    Ok(check.view(run_states(app)(&check.run_id)))
+    Ok(check.view(check.state(run_states(app)), known_open))
 }
 
 /// Whether a later edit that still stands was written over the text of `found`. The

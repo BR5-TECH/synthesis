@@ -1,6 +1,8 @@
 //! The rules of a check over its parts (DRF-FR-QDRM to DRF-FR-SNGH,
 //! DRF-FR-QBZE). Pure: they read and change one [`StoredCheck`].
 
+use std::collections::BTreeSet;
+
 use super::model::{
     Difference, DifferenceState, EndReason, NotChecked, Part, PartState, StoredCheck,
     FAILED_IN_A_ROW, MAX_DIFFERENCES, MAX_SIDES,
@@ -28,6 +30,20 @@ pub struct PartOutcome {
     pub more: bool,
     pub dropped: usize,
     pub not_checked: Vec<NotChecked>,
+    /// DRF-FR-VTMV.
+    pub planned: usize,
+    /// DRF-FR-BVEA.
+    pub known: BTreeSet<String>,
+}
+
+/// What became of a difference that a check gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Added {
+    New,
+    /// DRF-FR-QBZE.
+    Joined,
+    /// DRF-FR-QDRM: the check has 100 differences.
+    Full,
 }
 
 impl StoredCheck {
@@ -91,22 +107,18 @@ impl StoredCheck {
     pub fn finish_part(&mut self, at: usize, outcome: PartOutcome) -> usize {
         let mut cut = false;
         let mut added = 0;
-        for mut found in outcome.differences {
-            if self.join(&found) {
-                continue;
+        for found in outcome.differences {
+            match self.add(found) {
+                Added::New => added += 1,
+                Added::Joined => {}
+                Added::Full => {
+                    cut = true;
+                    break;
+                }
             }
-            if self.room() == 0 {
-                cut = true;
-                break;
-            }
-            found.id = format!("{}-{}", self.id, self.differences.len() + 1);
-            found.refresh_basis();
-            self.differences.push(found);
-            added += 1;
         }
-        if added > 0 {
-            self.found_at = Some(crate::notes::now_rfc3339());
-        }
+        self.planned += outcome.planned;
+        self.known.extend(outcome.known);
         if let Some(part) = self.parts.get_mut(at) {
             let whole = !(outcome.more || cut);
             part.state = if whole { PartState::Checked } else { PartState::PartlyChecked };
@@ -115,6 +127,21 @@ impl StoredCheck {
             part.not_checked = outcome.not_checked;
         }
         added
+    }
+
+    /// Keep one difference, with an id and a basis.
+    pub fn add(&mut self, mut found: Difference) -> Added {
+        if self.join(&found) {
+            return Added::Joined;
+        }
+        if self.room() == 0 {
+            return Added::Full;
+        }
+        found.id = format!("{}-{}", self.id, self.differences.len() + 1);
+        found.refresh_basis();
+        self.differences.push(found);
+        self.found_at = Some(crate::notes::now_rfc3339());
+        Added::New
     }
 
     /// DRF-FR-QBZE: put a difference into an open one with the same decision and

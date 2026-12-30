@@ -92,9 +92,15 @@ pub(super) fn proved(
     sources: &Sources,
     runs: &mut dyn FnMut() -> std::rc::Rc<Vec<GraduationRun>>,
 ) -> Difference {
-    let named = found.decision_commit.clone();
+    let (named, minor) = (found.decision_commit.clone(), found.minor);
     let mut difference = found.into_difference();
     if difference.kind != Kind::OldText {
+        // DRF-FR-TESQ: the application proves the terms of a small one.
+        if minor && difference.can_be_small() {
+            difference.kind = Kind::Small;
+        } else if difference.kind == Kind::Small {
+            difference.kind = Kind::YourCall;
+        }
         return difference;
     }
     // Without such an edit, the text that is behind is no text of the HLD.
@@ -113,6 +119,20 @@ pub(super) fn proved(
     difference
 }
 
+/// The runs of the project, read one time and only where a decision asks for them.
+pub(super) fn runs_of<R: Runtime>(
+    app: &AppHandle<R>,
+) -> impl FnMut() -> std::rc::Rc<Vec<GraduationRun>> + '_ {
+    let mut held: Option<std::rc::Rc<Vec<GraduationRun>>> = None;
+    move || {
+        held.get_or_insert_with(|| {
+            let queue = crate::graduation::project_queue(app);
+            std::rc::Rc::new(queue.map(|q| q.runs).unwrap_or_default())
+        })
+        .clone()
+    }
+}
+
 /// What one part left, for the record of the step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PartReport {
@@ -121,24 +141,18 @@ pub struct PartReport {
 }
 
 /// DRF-FR-CDVO: keep what a part gave after its last turn, with the specifications
-/// that were read for it (DRF-FR-DMRS).
+/// that were read for it (DRF-FR-DMRS). `known` are the earlier ones that it found again
+/// (DRF-FR-BVEA).
 pub fn part_checked<R: Runtime>(
     app: &AppHandle<R>,
     check_id: &str,
     at: usize,
     compared: &Findings,
-    confirmed: Vec<AgentDifference>,
+    (confirmed, known): (Vec<AgentDifference>, BTreeSet<String>),
     dropped: usize,
     sources: &Sources,
 ) -> Result<PartReport, FactoryError> {
-    let mut held: Option<std::rc::Rc<Vec<GraduationRun>>> = None;
-    let mut runs = || {
-        held.get_or_insert_with(|| {
-            let queue = crate::graduation::project_queue(app);
-            std::rc::Rc::new(queue.map(|q| q.runs).unwrap_or_default())
-        })
-        .clone()
-    };
+    let mut runs = runs_of(app);
     let differences: Vec<Difference> =
         confirmed.into_iter().map(|found| proved(found, sources, &mut runs)).collect();
     let old_text = differences.iter().filter(|d| d.kind == Kind::OldText).count();
@@ -149,6 +163,8 @@ pub fn part_checked<R: Runtime>(
         more: compared.more,
         dropped,
         not_checked: compared.not_checked.clone(),
+        planned: compared.planned,
+        known,
     };
     let home = super::home(app)?;
     let added = super::update(&home, |file| {

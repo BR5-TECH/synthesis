@@ -1,6 +1,6 @@
 //! `DRT-drift-tools.md`: `check_drift`, `read_drift`, and `revise_drift`. A coding
-//! agent does the check in the background (`DRF-drift-checks.md`), so the agent that
-//! talks reads no source code. No tool of the set decides a difference.
+//! agent does a check of the code in the background (`DRF-drift-checks.md`), so the agent
+//! that talks reads no source code. No tool of the set decides a difference.
 
 use std::time::Instant;
 
@@ -29,23 +29,28 @@ pub const READ_DRIFT: &str = "read_drift";
 pub const REVISE_DRIFT: &str = "revise_drift";
 
 /// DRT contract surface: the fixed descriptions.
-pub const CHECK_DRIFT_DESCRIPTION: &str = "Start a drift check: a coding agent compares the HLD, the specifications, and the code, and finds where they do not agree. Use it when the author asks if the design is still true, what moved away, or if something is really built. Write the request in plain words: what to compare, what to leave out, and what the author suspects. A check gives at most 100 differences, starts with what can do the most harm, and remembers what it did not check: give its id in `continues` to go on. It runs in the background and changes nothing. You get a message when it ends. For a question that the HLD and the specifications answer alone, read them yourself.";
+pub const CHECK_DRIFT_DESCRIPTION: &str = "Start a drift check of the code: a coding agent compares the HLD and the specifications with the code and the tests, and finds where they do not agree. Use it when the author asks if something is really built, if the code still does what the documents say, or for a check of everything. Write the request in plain words: what to compare, what to leave out, and what the author suspects. A check gives at most 100 differences, starts with what can do the most harm, and remembers what it did not check: give its id in `continues` to go on. It runs in the background and changes nothing. You get a message when it ends. The HLD and the features against the specifications are your own work: compare them yourself and use `report_drift`.";
 pub const READ_DRIFT_DESCRIPTION: &str = "Read the drift checks of the project: with no argument, what was checked, what is left, and what changed since then. With a check id, its differences. With a difference id, its sides, its two answers, and what follows from each. Use it before you answer a question of the author about a difference.";
 pub const REVISE_DRIFT_DESCRIPTION: &str = "Change the text of one open difference after the author asked for it: its statement, one of its two answers with the HLD edits or the work that follow from it, or your recommendation. It decides nothing: the author sees the new text on the page and decides there.";
 
 /// CMS-FR-DRQX: the longest request on the card, in characters.
-const MAX_CARD_REQUEST: usize = 200;
-/// DRT-FR-DOZK: the most specifications that `changed` names.
-const MAX_PATHS: usize = 200;
+pub(super) const MAX_CARD_REQUEST: usize = 200;
+/// DRT-FR-DOZK, DRT-FR-OSWS: the most specifications that `changed` names, and the most
+/// known differences.
+const MAX_LISTED: usize = 200;
 
-/// DRT refusals: the errors of `DRF-drift-checks.md` in words for the agent.
-fn refusal_of(error: &FactoryError) -> FactoryToolRefusal {
-    let invalid = |code, message: &str| FactoryToolRefusal {
+/// A refusal that another call with corrected arguments can repair.
+pub(super) fn invalid(code: &'static str, message: &str) -> FactoryToolRefusal {
+    FactoryToolRefusal {
         code,
         message: message.to_string(),
         kind: ToolErrorKind::InvalidArgs,
         retryable: true,
-    };
+    }
+}
+
+/// DRT refusals: the errors of `DRF-drift-checks.md` in words for the agent.
+pub(super) fn refusal_of(error: &FactoryError) -> FactoryToolRefusal {
     let last = |code, message: String| FactoryToolRefusal {
         code,
         message,
@@ -58,6 +63,7 @@ fn refusal_of(error: &FactoryError) -> FactoryToolRefusal {
             "bad_request",
             "Give a `request` of 1 to 4000 characters, or the id of an earlier check in `continues`.",
         ),
+        drift::start::ERR_OWN_WORK => invalid("bad_request", &error.message),
         drift::ERR_UNKNOWN_CHECK => {
             invalid("unknown_check", "No drift check has this id. Read the ids with `read_drift`.")
         }
@@ -90,7 +96,7 @@ fn refusal_of(error: &FactoryError) -> FactoryToolRefusal {
 }
 
 /// DRT-FR-JIYT, DRT-FR-VPGK: **not allowed**, in a turn that the author did not start.
-fn only_the_author(what: &str) -> FactoryToolRefusal {
+pub(super) fn only_the_author(what: &str) -> FactoryToolRefusal {
     FactoryToolRefusal {
         code: "not_allowed",
         message: format!(
@@ -172,7 +178,10 @@ where
         let worker = resolver::selection_of(app, AgentRole::DriftCheck);
         Ok(CheckDriftOutput {
             started: true,
-            waits_behind: crate::graduation::runs_before_drift(app, &check.run_id),
+            waits_behind: crate::graduation::runs_before_drift(
+                app,
+                check.run_id.as_deref().unwrap_or_default(),
+            ),
             check_id: check.id,
             agent: worker.agent,
             model: worker.model,
@@ -266,10 +275,11 @@ where
             "checks": listed.checks,
             "never": in_state(never).count(),
             "changed": in_state(changed).count(),
+            "known": drift::report::known_now(&self.app)?.into_iter().take(MAX_LISTED).collect::<Vec<_>>(),
         });
         if args.changed == Some(true) {
             let paths = in_state(changed).chain(in_state(never)).map(|row| &row.path);
-            out["paths"] = paths.take(MAX_PATHS).cloned().collect();
+            out["paths"] = paths.take(MAX_LISTED).cloned().collect();
         }
         Ok(out)
     }

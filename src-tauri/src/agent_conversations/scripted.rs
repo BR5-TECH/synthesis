@@ -675,6 +675,7 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,
             // DRT-FR-DDAA.
             crate::tools::factory_tools::CHECK_DRIFT,
+            crate::tools::factory_tools::REPORT_DRIFT,
             crate::tools::factory_tools::READ_DRIFT,
             crate::tools::factory_tools::REVISE_DRIFT,
         ]);

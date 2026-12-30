@@ -16,6 +16,7 @@
 
 mod coverage;
 mod drift;
+mod drift_report;
 mod focus;
 mod follow_up;
 mod maintainer;
@@ -45,6 +46,7 @@ pub use coverage::{ReadTaskCoverageTool, ReportTaskCoverageTool};
 pub use drift::{
     CheckDriftTool, ReadDriftTool, ReviseDriftTool, CHECK_DRIFT, READ_DRIFT, REVISE_DRIFT,
 };
+pub use drift_report::{ReportDriftTool, REPORT_DRIFT};
 pub use focus::{ProposeFocusTool, ReadFactoryBriefTool};
 pub use follow_up::ReviseFollowUpTool;
 pub use maintainer::{HoldItemTool, MessageRunTool, ReadRunActivityTool, RestartRunTurnTool};

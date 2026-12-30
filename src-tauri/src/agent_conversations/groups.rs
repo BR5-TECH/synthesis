@@ -30,7 +30,7 @@ const CLASSIFIER_INSTRUCTIONS_CHARS: usize = 2_000;
 
 /// CVL-FR-HNGB: the tools an advisor turn does not carry — the tools that end a
 /// turn on a contribution, and the tools that decide a proposal.
-pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 28] = [
+pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 29] = [
     crate::tools::ask_user_comment::NAME,
     crate::tools::request_document_export::NAME,
     // CVL-FR-HNGB / SSF-FR-DNZK: a panel ends a turn on a contribution.
@@ -68,6 +68,7 @@ pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 28] = [
     crate::tools::factory_tools::REVISE_FOLLOW_UP,
     // DRT-FR-DDAA.
     crate::tools::factory_tools::CHECK_DRIFT,
+    crate::tools::factory_tools::REPORT_DRIFT,
     crate::tools::factory_tools::REVISE_DRIFT,
 ];
 

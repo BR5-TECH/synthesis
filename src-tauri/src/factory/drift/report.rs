@@ -181,19 +181,23 @@ fn close(check: &mut StoredCheck, by_agent: bool) {
         _ => EndReason::TurnEnd,
     });
     check.ended_at = Some(crate::notes::now_rfc3339());
-    check.turn = None;
 }
 
-/// DRF-FR-CKDX: the check that a call reports to: a new one, or the one that it names. An
-/// ended one is open again until the call or the turn ends it (DRF-FR-EDXA).
+/// DRF-FR-CKDX: the check that a call reports to: the one that it names, the one of this
+/// turn, or a new one. An ended one is open again until the call or the turn ends it
+/// (DRF-FR-EDXA).
 fn check_for<'a>(
     file: &'a mut DriftFile,
     report: &Report,
     by: &Reporter,
 ) -> Result<(&'a mut StoredCheck, bool), FactoryError> {
     let now = crate::notes::now_rfc3339;
-    let id = match report.check_id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
-        Some(id) => id.to_string(),
+    let mine = |turn: &DesignTurn| turn.agent_id.as_deref() == Some(&by.agent_id);
+    let named = report.check_id.as_deref().map(str::trim).filter(|id| !id.is_empty());
+    let of_this_turn = || file.checks.iter().find(|check| check.turn.as_ref().is_some_and(mine));
+    let id = named.map(str::to_string).or_else(|| of_this_turn().map(|check| check.id.clone()));
+    let id = match id {
+        Some(id) => id,
         None => {
             let request = report.request.as_deref().unwrap_or_default().trim().to_string();
             if request.is_empty() || request.chars().count() > MAX_REQUEST {
@@ -208,7 +212,6 @@ fn check_for<'a>(
     };
     let check = file.check_mut(&id).filter(|check| check.area == Area::Design);
     let check = check.ok_or_else(unknown_check)?;
-    let mine = |turn: &DesignTurn| turn.agent_id.as_deref() == Some(&by.agent_id);
     let first = !check.turn.as_ref().is_some_and(mine);
     let turn = check.turn.get_or_insert_default();
     turn.discussion_id.clone_from(&by.discussion_id);
@@ -470,12 +473,15 @@ fn end_turns<R: Runtime>(app: &AppHandle<R>, is_over: impl Fn(&DesignTurn) -> bo
         let ended = update(&home, |file| {
             // A call that came between has another turn, or ended the check.
             if let Some(check) = file.check_mut(&id).filter(|check| over(&&**check)) {
-                close(check, false);
+                if check.end.is_none() {
+                    close(check, false);
+                }
+                check.turn = None;
             }
             Ok(())
         });
         match ended {
-            Ok(()) => op.done(crate::log_fields! { "check_id" => &id, "end" => "turn_end" }),
+            Ok(()) => op.done(crate::log_fields! { "check_id" => &id }),
             Err(e) => drop(op.refuse(e)),
         }
         emit_changed(app, &id);

@@ -180,6 +180,18 @@ fn the_default_agent_reports_its_own_comparison() {
     assert_eq!((shown.state, shown.end), (CheckState::Ended, Some(EndReason::AllChecked)));
     assert_eq!((shown.parts.total, shown.planned, shown.known_open), (1, 3, 0));
 
+    // A call that forgets the id reports to the check of its turn, and not to a new one.
+    let again = Report { planned: 1, ended: true, ..Report::default() };
+    let again = report(&w, again).expect("reported");
+    assert_eq!(
+        (again.check.id.as_str(), again.first, again.check.planned),
+        (id.as_str(), false, 4)
+    );
+    let mut turn = floor_turn(&w, "t1");
+    turn.agent_id = "gerald".into();
+    on_turn_ended(&w.app(), &turn);
+    assert_eq!(check(&w, &id).summary.end, Some(EndReason::AllChecked), "it ended before");
+
     // Another check knows them, and says that they are still open.
     let known = known_now(&w.app()).expect("the known ones");
     assert_eq!(

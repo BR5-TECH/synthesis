@@ -258,7 +258,9 @@ impl EmbeddingsService {
             st.model.state = ModelState::Loading;
         }
         self.emit(app);
+        let started = Instant::now();
         let loaded = self.factory.load(&spec);
+        let load_ms = started.elapsed().as_millis() as u64;
         let mut st = self.lock();
         // The settings may have moved on while the model loaded.
         if !still_wanted(&mut st, id) {
@@ -283,7 +285,7 @@ impl EmbeddingsService {
                     &BUFFER,
                     &[Domain::Backend],
                     "embedding model loaded",
-                    crate::log_fields! { "model" => id },
+                    crate::log_fields! { "model" => id, "durationMs" => load_ms },
                 );
                 self.emit(app);
             }
@@ -545,7 +547,7 @@ impl EmbeddingsService {
             &BUFFER,
             &[Domain::Backend],
             "embedding job started",
-            crate::log_fields! { "job" => job_name(kind) },
+            crate::log_fields! { "job" => job_name(kind), "model" => model_id.as_str() },
         );
 
         let root_reader = |tip: &str, prefix: &str| -> Result<layers::RootRead, String> {
@@ -598,6 +600,7 @@ impl EmbeddingsService {
                 }
                 let fields = crate::log_fields! {
                     "job" => job_name(kind),
+                    "model" => model_id.as_str(),
                     "compared" => outcome.compared,
                     "embedded" => outcome.embedded,
                     "removed" => outcome.removed,

@@ -10,8 +10,10 @@ use super::layers::{self, Chunks, Desired, GitFacts, Want};
 use super::store::{Entries, LayerChange, LayerKind, Store, View};
 
 /// EMB-FR-JLRR: how many chunks one batch embeds. A query embedding waits for
-/// at most one batch.
-pub const BATCH_SIZE: usize = 16;
+/// at most one batch. On the CPU, a batch of 4 embeds as many chunks in a second
+/// as a batch of 16, and a query waits a quarter of the time for it: about one
+/// second in place of more than four with BGE-M3.
+pub const BATCH_SIZE: usize = 4;
 
 /// EMB-FR-HRYV: what a Reindex removes before it embeds again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -267,7 +269,11 @@ pub fn evaluate(
             }
         }
     }
-    let missing: Vec<&String> = texts_by_hash.keys().copied().collect();
+    // EMB-FR-SEVZ: a batch is padded to its longest text, so texts of similar
+    // length go together. The sort is stable, so equal lengths stay in the order
+    // of their hash.
+    let mut missing: Vec<&String> = texts_by_hash.keys().copied().collect();
+    missing.sort_by_key(|hash| std::cmp::Reverse(texts_by_hash[*hash].len()));
     let goal = missing.len() as u64;
     let mut vectors: Vec<(String, Vec<f32>)> = Vec::with_capacity(missing.len());
     for batch in missing.chunks(BATCH_SIZE) {

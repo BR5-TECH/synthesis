@@ -211,11 +211,8 @@ impl EmbedderFactory for FastEmbedFactory {
             ModelSource::Onnx { model, .. } => {
                 // `ort` allows one environment per process, and the voice
                 // detector needs it too.
-                let options = fastembed::TextInitOptions::new(model.clone())
-                    .with_environment(crate::onnx_runtime::shared_environment()?)
-                    .with_cache_dir(cache_dir)
-                    .with_max_length(MAX_TOKENS)
-                    .with_show_download_progress(false);
+                let options = onnx_options(model.clone(), cache_dir)
+                    .with_environment(crate::onnx_runtime::shared_environment()?);
                 let model =
                     fastembed::TextEmbedding::try_new(options).map_err(|e| format!("load: {e}"))?;
                 Ok(Box::new(OnnxEmbedder(model)))
@@ -239,6 +236,18 @@ impl EmbedderFactory for FastEmbedFactory {
             }
         }
     }
+}
+
+/// The options every ONNX model is loaded with.
+fn onnx_options(
+    model: fastembed::EmbeddingModel,
+    cache_dir: PathBuf,
+) -> fastembed::TextInitOptions {
+    fastembed::TextInitOptions::new(model)
+        .with_cache_dir(cache_dir)
+        .with_max_length(MAX_TOKENS)
+        .with_show_download_progress(false)
+        .with_auto_device(crate::onnx_runtime::DEVICE_POLICY)
 }
 
 struct OnnxEmbedder(fastembed::TextEmbedding);
@@ -377,7 +386,7 @@ pub(crate) mod fake {
 }
 
 #[cfg(test)]
-mod no_cache_folder {
+mod factory_tests {
     use super::*;
 
     // EMB-FR-LYKW: the query string of a URL in a failure reason is removed;
@@ -391,6 +400,14 @@ mod no_cache_folder {
             "model.onnx: https://cdn.example/x/model.onnx status 403"
         );
         assert_eq!(without_url_queries("network unreachable? retry"), "network unreachable? retry");
+    }
+
+    // EMB-FR-ICYM: an ONNX model names the CPU. With no policy, `ort` selects
+    // CoreML on macOS.
+    #[test]
+    fn an_onnx_model_asks_for_the_cpu() {
+        let options = onnx_options(fastembed::EmbeddingModel::BGEM3, PathBuf::from("models"));
+        assert_eq!(options.auto_device, Some(fastembed::AutoDevicePolicy::PreferCPU));
     }
 
     fn factory() -> FastEmbedFactory {

@@ -105,18 +105,21 @@ describe("the words of the parts", () => {
   it("DRV-FR-WSFY: each part and each thing that was not checked stands with its cause under its part", () => {
     const failed = (cause: string | null) => partOf("Trust", { state: "not_checked", cause });
     expect(
-      notCheckedIn([partOf("Merges", { notChecked: [{ what: "the key", why: "It is not in the repository." }] }), failed("execution_timeout"), failed("drift_escalated"), failed("some_new_code"), partOf("Runs", waiting)]),
+      notCheckedIn([partOf("Merges", { notChecked: [{ what: "the key", why: "It is not in the repository." }] }), failed("execution_timeout"), failed("drift_escalated"), failed("some_new_code"), failed(null), partOf("Refunds", { state: "not_checked", notChecked: [{ what: "The full part", why: "I had no steps left." }] }), partOf("Runs", waiting)]),
     ).toEqual([
       { title: "Merges", things: [{ what: "the key", why: "It is not in the repository." }] },
       { title: "Trust", things: [{ what: "The full part", why: "Because the turn reached its time limit." }] },
       { title: "Trust", things: [{ what: "The full part", why: "Because the agent asked a question in place of an answer." }] },
       { title: "Trust", things: [{ what: "The full part", why: "Because the agent gave no answer that can be used." }] },
+      { title: "Trust", things: [{ what: "The full part", why: "Because the agent gave no reason." }] },
+      { title: "Refunds", things: [{ what: "The full part", why: "I had no steps left." }] },
     ]);
   });
 
   it("DRV-FR-TJEM: one line counts the parts that are checked and left", () => {
     const { summary } = checkOf([], {}, [partOf("A"), partOf("B", waiting), partOf("C", waiting)]);
     expect(partsWords(summary, "Gerald")).toBe("1 of 3 parts is checked, and 2 are left.");
+    expect(partsWords({ ...summary, parts: { total: 1, checked: 0, left: 1 } }, "Gerald")).toBe("0 of 1 part is checked, and 1 is left.");
     // DRF-FR-QEZN.
     expect(partsWords({ ...summary, end: "turn_end" }, "Gerald")).toBe("Gerald stopped before the end. 1 of 3 parts is checked, and 2 are left.");
   });

@@ -372,7 +372,9 @@ fn the_end_of_the_turn_ends_the_check() {
         }
         let ended = check(&w, &id);
         assert_eq!(ended.summary.end, Some(EndReason::TurnEnd));
-        assert_eq!(ended.parts[0].cause.as_deref(), Some("No time"));
+        let (cause, left_out) = (&ended.parts[0].cause, &ended.parts[0].not_checked[0]);
+        assert_eq!((cause, left_out.what.as_str()), (&None, "The full part"));
+        assert_eq!(left_out.why, "No time");
 
         let goes_on = Report {
             check_id: Some(id.clone()),
@@ -438,14 +440,16 @@ fn the_author_goes_on_with_a_turn_of_the_default_agent() {
     assert_eq!(check(&w, &started.id).summary.state, CheckState::Running);
     on_project_opened(&w.app(), &turns);
     assert_eq!(check(&w, &started.id).summary.state, CheckState::Running, "its turn still runs");
-    // The agent ends the check with a part that it does not name.
+    // The agent names no check, and ends it with a part that it does not have.
     let other = Report {
-        check_id: Some(started.id.clone()),
+        request: Some("Is it said?".into()),
         parts: vec![part("Another subject", PartState::Checked)],
         ended: true,
         ..Report::default()
     };
-    let done = report(&w, other).expect("reported");
+    let thread = stored_check(&w, &started.id).turn.expect("a turn").discussion_id;
+    let done = report_impl(&w.app(), &BUFFER, &gerald(&thread), other).expect("reported");
+    assert_eq!(done.check.id, started.id, "the result goes to the check that the author opened");
     assert!(done.first, "the turn shows the card of the next part");
     assert_eq!((done.check.end, done.check.parts.left), (Some(EndReason::TurnEnd), 1));
     let mut turn = floor_turn(&w, "turn-1");

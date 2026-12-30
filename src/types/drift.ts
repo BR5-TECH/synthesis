@@ -116,6 +116,8 @@ export interface DriftCheckSummary {
   planned: number;
   /** The differences of earlier checks that this one found again and that are still open. */
   knownOpen: number;
+  /** The newest check that holds one of them. */
+  knownIn: string | null;
   startedAt: string | null;
   endedAt: string | null;
 }

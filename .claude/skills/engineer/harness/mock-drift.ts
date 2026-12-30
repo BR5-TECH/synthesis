@@ -96,6 +96,7 @@ const summary = (c: Check) => ({
   toPlan: count(c, "to_plan"),
   planned: c.planned,
   knownOpen: c.knownOpen,
+  knownIn: c.knownOpen > 0 ? (checks.find((other) => other.id !== c.id)?.id ?? null) : null,
   startedAt: ago(39),
   endedAt: c.endedAt,
 });

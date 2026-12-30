@@ -21,7 +21,7 @@ import { onMapPlanProposalsChanged } from "../events";
 import { onDriftChanged } from "../factoryEvents";
 import { logInfo, logWarn } from "../logging";
 import type { DriftCheck, DriftDecision, DriftDifference, DriftOutcome } from "../types";
-import { editsOf, openTotal, settle, stepOf, toAnswer, type DriftPlace, type DriftStep } from "./driftRules";
+import { editsOf, settle, stepOf, toAnswer, type DriftPlace, type DriftStep } from "./driftRules";
 import { saveFiles } from "./driftFiles";
 import { factoryErrorCode, factoryErrorMessage } from "./factoryErrors";
 import { ERR_UNCONFIRMED, runMainBranchWrite, WRITE_CANCELLED, type WriteCancelled } from "./mainBranchWrite";
@@ -438,11 +438,11 @@ export function continueDrift(id: string, runId: string): Promise<void> {
   });
 }
 
-/** DRV-FR-PUZE: the newest other check with an open difference or with work to plan (DRF-FR-BVEA). A check that found known ones alone leads there. */
+/** DRV-FR-PUZE: the check that holds the known differences (DRF-FR-BVEA). The author can have decided them since the page read the check. */
 export async function findKnownCheck(id: string): Promise<string | null> {
   let found: string | null = null;
-  await act(id, "known", [], listDriftChecks, async ({ checks }) => {
-    found = checks.find((c) => c.id !== id && (openTotal({ summary: c }) > 0 || c.toPlan > 0))?.id ?? null;
+  await act(id, "known", [], () => readDriftCheck(id), async ({ summary }) => {
+    found = summary.knownIn;
     if (found === null) set(id, { failed: "No other check has an open difference any more." });
   });
   return found;

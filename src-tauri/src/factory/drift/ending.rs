@@ -23,7 +23,7 @@ pub fn tells_the_agent(check: &StoredCheck, run: GraduationRunState) -> bool {
 }
 
 /// DRF-FR-HAVS: the comment. It holds counts, and the words of the request. `known_open`
-/// is that of `DriftFile::known_open` (DRF-FR-BVEA).
+/// is the count of `DriftFile::known_open` (DRF-FR-BVEA).
 pub fn end_body(check: &StoredCheck, known_open: usize, run: GraduationRunState) -> String {
     let (open, parts) = (check.open_counts(), check.part_counts());
     let end = match check.end {
@@ -72,7 +72,7 @@ pub fn tell_later<R: Runtime>(app: &AppHandle<R>, check: &StoredCheck, run: Grad
         let tell = || {
             let floor = DiscussionTarget::floor();
             let thread = crate::factory::discussions::open_impl(&app, &BUFFER, &floor)?;
-            let known_open = super::load_home(&app)?.1.known_open(&check);
+            let known_open = super::load_home(&app)?.1.known_open(&check).count;
             let body = end_body(&check, known_open, run);
             let (thread, comment_id) = write_request(&app, &thread.id, body)
                 .ok_or_else(FactoryError::state_unavailable)?;

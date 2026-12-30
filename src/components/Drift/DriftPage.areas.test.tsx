@@ -201,9 +201,8 @@ describe("the end", () => {
   });
 
   it("DRV-FR-PUZE: a check that found known differences alone never says that the HLD is true, and leads to them", async () => {
-    await show(checkOf([], { knownOpen: 3 }));
+    await show(checkOf([], { knownOpen: 3, knownIn: "dc4" }));
     expect(await title("Nothing new")).toBeInTheDocument();
-    core.others = [{ ...checkOf([small("x")]).summary, id: "dc4" }];
     await press("Show them");
     await waitFor(() => expect(onShowCheck).toHaveBeenCalledWith("dc4"));
   });

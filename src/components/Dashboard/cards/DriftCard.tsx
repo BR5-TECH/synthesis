@@ -75,7 +75,7 @@ function GoOn({ check, stop, onShow }: { check: DriftCheck; stop: DriftStop | nu
           {act.name}
         </button>
       )}
-      <span>{[stop?.words, parts.total > 0 ? partsWords(check.summary, agent) : `Ask ${agent} to start it again.`].filter(Boolean).join(" ")}</span>
+      <span>{[stop?.words, parts.total > 0 ? partsWords(check.summary, agent) : stop?.runId ? null : `Ask ${agent} to start it again.`].filter(Boolean).join(" ")}</span>
     </div>
   );
 }

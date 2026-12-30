@@ -63,6 +63,7 @@ export function checkOf(differences: DriftDifference[], over: Partial<DriftCheck
       toPlan: differences.filter((d) => d.state === "to_plan").length,
       planned: 0,
       knownOpen: 0,
+      knownIn: null,
       startedAt: "2026-12-28T10:00:00Z",
       endedAt: "2026-12-28T10:40:00Z",
       ...over,

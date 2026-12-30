@@ -381,8 +381,15 @@ impl Difference {
         let of_design = |side: &Side| matches!(side.level, Level::Hld | Level::Feature);
         self.recommended.is_some()
             && self.kind != Kind::MissingTest
+            && !self.gives_up_a_promise()
             && self.answers.both().iter().all(|(_, answer)| answer.edits.is_empty())
             && !self.sides.iter().any(|side| of_design(side) && side.speaks())
+    }
+
+    /// Whether the recommendation drops something that a specification promises.
+    fn gives_up_a_promise(&self) -> bool {
+        let built = |found: &Recommended| found.answer == AnswerKey::Built;
+        self.kind == Kind::MissingWork && self.recommended.as_ref().is_some_and(built)
     }
 
     /// DRF-FR-KNXC: as it was before the author decided it.
@@ -529,14 +536,26 @@ impl DriftFile {
         self.checks.iter_mut().find(|c| c.id == id)
     }
 
-    /// DRF-FR-BVEA: how many of the differences that `check` found again still wait for
-    /// the author.
-    pub fn known_open(&self, check: &StoredCheck) -> usize {
+    /// DRF-FR-BVEA: the differences that `check` found again and that still wait for the
+    /// author.
+    pub fn known_open(&self, check: &StoredCheck) -> KnownOpen {
         use DifferenceState as S;
-        let all = self.checks.iter().flat_map(|c| &c.differences);
-        all.filter(|d| check.known.contains(&d.id) && matches!(d.state, S::Open | S::ToPlan))
-            .count()
+        let waits =
+            |d: &Difference| check.known.contains(&d.id) && matches!(d.state, S::Open | S::ToPlan);
+        let holds = |c: &&StoredCheck| c.id != check.id && c.differences.iter().any(waits);
+        KnownOpen {
+            count: self.checks.iter().flat_map(|c| &c.differences).filter(|d| waits(d)).count(),
+            held_by: self.checks.iter().rev().find(holds).map(|c| c.id.clone()),
+        }
     }
+}
+
+/// DRF-FR-BVEA: the known differences that still wait for the author.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KnownOpen {
+    pub count: usize,
+    /// The newest check that holds one of them.
+    pub held_by: Option<String>,
 }
 
 /// The counts of the parts of a check. `left` is what a follow-up check
@@ -582,6 +601,7 @@ pub struct DriftCheckSummary {
     pub to_plan: usize,
     pub planned: usize,
     pub known_open: usize,
+    pub known_in: Option<String>,
     pub started_at: Option<String>,
     pub ended_at: Option<String>,
 }
@@ -658,8 +678,8 @@ impl StoredCheck {
         }
     }
 
-    /// `known_open` is that of [`DriftFile::known_open`].
-    pub fn summary(&self, state: CheckState, known_open: usize) -> DriftCheckSummary {
+    /// `known` is that of [`DriftFile::known_open`].
+    pub fn summary(&self, state: CheckState, known: KnownOpen) -> DriftCheckSummary {
         DriftCheckSummary {
             id: self.id.clone(),
             area: self.area,
@@ -673,20 +693,21 @@ impl StoredCheck {
             open: self.open_counts(),
             to_plan: self.count_in(DifferenceState::ToPlan),
             planned: self.planned,
-            known_open,
+            known_open: known.count,
+            known_in: known.held_by,
             started_at: self.started_at.clone(),
             ended_at: self.ended_at.clone(),
         }
     }
 
-    pub fn view(&self, state: CheckState, known_open: usize) -> DriftCheck {
+    pub fn view(&self, state: CheckState, known: KnownOpen) -> DriftCheck {
         // DRF-FR-XTBT, DRF-FR-GPXI: a closed feature with work that is missing stands
         // first in its kind.
         let mut differences: Vec<Difference> =
             self.differences.iter().map(Difference::shown).collect();
         differences.sort_by_key(|found| (found.kind, found.gap.is_none(), found.gap));
         DriftCheck {
-            summary: self.summary(state, known_open),
+            summary: self.summary(state, known),
             commit: self.commit.clone(),
             parts: self.parts.clone(),
             differences,

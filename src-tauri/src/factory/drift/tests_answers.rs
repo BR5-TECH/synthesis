@@ -609,7 +609,7 @@ fn a_difference_is_small_only_on_its_terms() {
     for (name, at, value, kind) in [
         ("each term holds", "/minor", json!(true), Kind::Small),
         ("no mark", "/minor", json!(null), Kind::YourCall),
-        ("missing work with the mark", "/kind", json!("missing_work"), Kind::Small),
+        ("a promise that is dropped", "/kind", json!("missing_work"), Kind::MissingWork),
         ("the kind of an agent alone", "", json!("small"), Kind::YourCall),
         ("missing work with no mark", "", json!("missing_work"), Kind::MissingWork),
         ("no recommendation", "/recommended", json!(null), Kind::YourCall),

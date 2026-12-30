@@ -151,17 +151,18 @@ export function runningWords(check: DriftCheck, agent: string): string {
 
 /** The cause of a part that was not checked, in words. */
 function causeWords(cause: string | null): string {
+  if (cause === null) return "the agent gave no reason";
   if (cause === "drift_escalated") return "the agent asked a question in place of an answer";
   if (cause === "agent_reported_failure") return "the agent could not do it";
   return interruptionCause(cause as Parameters<typeof interruptionCause>[0]) ?? "the agent gave no answer that can be used";
 }
 
-/** DRV-FR-WSFY: what was not checked, by the part it belongs to. */
+/** DRV-FR-WSFY: what was not checked, by the part it belongs to. The words of the agent say more than a missing cause. */
 export const notCheckedIn = (parts: readonly DriftPart[]): { title: string; things: { what: string; why: string }[] }[] =>
   parts
     .map(({ title, state, cause, notChecked }) => ({
       title,
-      things: [...(state === "not_checked" ? [{ what: "The full part", why: `Because ${causeWords(cause)}.` }] : []), ...notChecked],
+      things: [...(state === "not_checked" && (cause !== null || notChecked.length === 0) ? [{ what: "The full part", why: `Because ${causeWords(cause)}.` }] : []), ...notChecked],
     }))
     .filter(({ things }) => things.length > 0);
 
@@ -176,5 +177,5 @@ export function partsWords({ parts, end }: Pick<DriftCheckSummary, "parts" | "en
   if (parts.left === 0) return parts.total === 1 ? "The one part of the check is compared." : `All ${parts.total} parts of the check are compared.`;
   // DRF-FR-QEZN.
   const early = end === "turn_end" ? `${agent} stopped before the end. ` : "";
-  return `${early}${parts.checked} of ${count(parts.total, "part")} ${parts.checked === 1 ? "is" : "are"} checked, and ${parts.left} ${parts.left === 1 ? "is" : "are"} left.`;
+  return `${early}${parts.checked} of ${count(parts.total, "part")} ${parts.checked === 1 || parts.total === 1 ? "is" : "are"} checked, and ${parts.left} ${parts.left === 1 ? "is" : "are"} left.`;
 }

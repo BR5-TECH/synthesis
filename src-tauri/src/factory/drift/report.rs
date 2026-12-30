@@ -11,7 +11,7 @@ use super::answers::{check_difference, known_as, AgentDifference, Known};
 use super::input::{earlier, features, read_plan, EarlierEntry, PlanNow};
 use super::model::{
     Area, Cause, CheckState, DesignTurn, Difference, DriftCheckSummary, DriftFile, EndReason, Kind,
-    Part, PartState, StoredCheck, MAX_REQUEST,
+    NotChecked, Part, PartState, StoredCheck, MAX_REQUEST,
 };
 use super::plan_items::PlanItems;
 use super::planning::PlanTurns;
@@ -149,7 +149,19 @@ impl Project {
             feature_ids: keep(given.features, &feature),
             specifications: keep(given.specifications, &specification),
             state: given.state,
-            cause: given.why.filter(|_| given.state != PartState::Checked),
+            // `cause` holds the code of a run, and the words of an agent are no code.
+            not_checked: given
+                .why
+                .filter(|why| given.state != PartState::Checked && !why.trim().is_empty())
+                .map(|why| NotChecked {
+                    what: match given.state {
+                        PartState::PartlyChecked => "The rest of the part".into(),
+                        _ => "The full part".into(),
+                    },
+                    why,
+                })
+                .into_iter()
+                .collect(),
             ..Part::default()
         }
     }
@@ -197,9 +209,16 @@ fn check_for<'a>(
     by: &Reporter,
 ) -> Result<(&'a mut StoredCheck, bool), FactoryError> {
     let now = crate::notes::now_rfc3339;
+    // DRF-FR-SZBL: the turn that the author started for a check has reported nothing yet,
+    // so it has no agent.
+    let started =
+        |turn: &DesignTurn| turn.agent_id.is_none() && turn.discussion_id == by.discussion_id;
     let mine = |turn: &DesignTurn| turn.agent_id.as_deref() == Some(&by.agent_id);
     let named = report.check_id.as_deref().map(str::trim).filter(|id| !id.is_empty());
-    let of_this_turn = || file.checks.iter().find(|check| check.turn.as_ref().is_some_and(mine));
+    let of_turn = |is: &dyn Fn(&DesignTurn) -> bool| {
+        file.checks.iter().find(|check| check.turn.as_ref().is_some_and(is))
+    };
+    let of_this_turn = || of_turn(&mine).or_else(|| of_turn(&started));
     let id = named.map(str::to_string).or_else(|| of_this_turn().map(|check| check.id.clone()));
     let id = match id {
         Some(id) => id,

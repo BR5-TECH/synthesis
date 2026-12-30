@@ -3,7 +3,7 @@
 use tauri::{AppHandle, Runtime};
 
 use super::model::{
-    Area, Cause, CheckState, DriftCheckSummary, DriftFile, StoredCheck, MAX_REQUEST,
+    Area, Cause, CheckState, DriftCheckSummary, DriftFile, KnownOpen, StoredCheck, MAX_REQUEST,
 };
 use super::planning::LivePlanTurns;
 use super::progress::parts_left;
@@ -200,8 +200,8 @@ pub fn start_impl<R: Runtime>(
         // The turn can be over already.
         let (_, file) = super::load_home(app)?;
         let stored = file.check(&check.id).unwrap_or(&check);
-        return Ok(stored.summary(stored.state(run_states(app)), 0));
+        return Ok(stored.summary(stored.state(run_states(app)), KnownOpen::default()));
     }
     crate::graduation::advance_all_queues(app);
-    Ok(check.summary(CheckState::Waiting, 0))
+    Ok(check.summary(CheckState::Waiting, KnownOpen::default()))
 }

@@ -267,7 +267,8 @@ fn the_parts_add_up_what_is_known_and_planned() {
     page.finish_part(1, part(2, &["dc0-0", "dc0-1", "dc0-4", "dc1-1"], Vec::new()));
     assert_eq!((page.planned, page.known.len()), (3, 5), "{:?}", page.known);
     let file = DriftFile { checks: vec![earlier, page.clone()], ..DriftFile::default() };
-    assert_eq!(file.known_open(&page), 2);
+    let known = file.known_open(&page);
+    assert_eq!((known.count, known.held_by.as_deref()), (2, Some("dc0")));
 }
 
 // DRF-FR-IPTN, DRF-FR-LMSC: a follow-up takes each part that is not checked, in
@@ -343,7 +344,7 @@ fn the_differences_stand_in_the_order_of_what_they_need() {
     for (found, (kind, gap)) in page.differences.iter_mut().zip(kinds) {
         (found.kind, found.gap) = (kind, gap);
     }
-    let shown = page.view(CheckState::Ended, 0);
+    let shown = page.view(CheckState::Ended, Default::default());
     let order: Vec<_> = shown.differences.iter().map(|d| (d.kind, d.gap)).collect();
     assert_eq!(order, kinds.into_iter().rev().collect::<Vec<_>>());
     let open = page.open_counts();

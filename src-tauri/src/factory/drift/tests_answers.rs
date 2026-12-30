@@ -534,9 +534,13 @@ fn the_unsettled_differences_of_earlier_checks_are_known() {
         found.sides[1].quote = Some(quote.to_string());
         file.checks[0].differences.push(found);
     }
-    let known: Vec<String> =
-        super::input::earlier(&file, &sources).into_iter().map(|entry| entry.id).collect();
-    assert_eq!(known, ["open", "kept", "to plan"]);
+    // Proposed work is known while a proposal for the plan waits, and the plan holds it after.
+    let known = |waits: bool| -> Vec<String> {
+        let entries = super::input::earlier(&file, &sources, waits);
+        entries.into_iter().map(|entry| entry.id).collect()
+    };
+    assert_eq!(known(false), ["open", "kept", "to plan"]);
+    assert_eq!(known(true), ["open", "kept", "to plan", "planned"]);
 }
 
 // DRF-FR-WIDF, GRL-FR-NJRS: the agent is told the open items of the plan. An item
@@ -552,7 +556,8 @@ fn the_open_items_of_the_plan_are_known() {
         Ok(())
     })
     .unwrap();
-    let open = super::input::open_plan_items(&h.handle());
+    let (open, waits) = super::input::open_plan_items(&h.handle());
+    assert!(!waits, "no proposal");
     let t1 = open.iter().find(|item| item.id == "t1").expect("an open task");
     assert_eq!((t1.name.as_str(), &*t1.feature_ids), ("T1", &["A-1".to_string()][..]));
     assert!(open.iter().all(|item| item.id != "d1"), "merged: {open:?}");

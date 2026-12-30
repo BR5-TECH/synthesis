@@ -91,6 +91,8 @@ pub struct CheckInput {
     features: Vec<FeatureEntry>,
     specifications: Vec<SpecificationEntry>,
     open_plan_items: Vec<PlanEntry>,
+    /// DRF-FR-WIDF: whether a plan proposal waits for the author.
+    proposal_waits: bool,
     /// The ids of the features, for the check of an answer.
     pub feature_ids: BTreeSet<String>,
 }
@@ -115,9 +117,10 @@ fn features(sources: &Sources) -> Vec<FeatureEntry> {
     out
 }
 
-/// DRF-FR-WIDF: the open items of the plan. A plan that cannot be read gives
-/// none, and the check goes on: it is advice.
-pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> Vec<PlanEntry> {
+/// DRF-FR-WIDF: the open items of the plan, and whether a proposal for the plan waits
+/// for the author. A plan that cannot be read gives no item, and the check goes on: it
+/// is advice. A proposal can then wait, so work that was proposed is not found again.
+pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> (Vec<PlanEntry>, bool) {
     let snapshot = match Snapshot::take(app, &LiveEffects) {
         Ok(snapshot) => snapshot,
         Err(e) => {
@@ -128,11 +131,14 @@ pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> Vec<PlanEntry> 
                 "drift check runs without the plan",
                 crate::log_fields! { "code" => &e.code },
             );
-            return Vec::new();
+            return (Vec::new(), true);
         }
     };
+    let waits = crate::factory::inbox::reads::plan_proposals(app, &snapshot)
+        .map_or(true, |found| !found.is_empty());
     let open = snapshot.view.items.iter().filter(|i| !i.status.is_finished());
-    open.take(MAX_LISTED)
+    let items = open
+        .take(MAX_LISTED)
         .map(|item| PlanEntry {
             id: item.item_id.clone(),
             name: snapshot
@@ -144,7 +150,8 @@ pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> Vec<PlanEntry> 
             status: item.status.as_str().to_string(),
             feature_ids: item.hld.clone(),
         })
-        .collect()
+        .collect();
+    (items, waits)
 }
 
 impl CheckInput {
@@ -165,12 +172,14 @@ impl CheckInput {
             })
             .collect();
         let features = features(sources);
+        let (open_plan_items, proposal_waits) = open_plan_items(app);
         Self {
             request: request.to_string(),
             feature_ids: features.iter().map(|f| f.id.clone()).collect(),
             features,
             specifications,
-            open_plan_items: open_plan_items(app),
+            open_plan_items,
+            proposal_waits,
         }
     }
 
@@ -189,7 +198,7 @@ impl CheckInput {
             features: self.features.clone(),
             specifications: self.specifications.clone(),
             open_plan_items: self.open_plan_items.clone(),
-            earlier_differences: earlier(file, sources),
+            earlier_differences: earlier(file, sources, self.proposal_waits),
             part: part.and_then(|at| {
                 let parts = &check?.parts;
                 Some(part_entry(parts.get(at)?, at, parts.len(), sources))
@@ -216,7 +225,11 @@ fn part_entry(part: &Part, at: usize, of: usize, sources: &Sources) -> PartEntry
 /// DRF-FR-WIDF, DRF-FR-JFGW: the earlier differences of all checks that are not
 /// settled, the newest first. A kept one whose quote no longer stands in its
 /// file is left out, so the agent gives it again.
-pub(super) fn earlier(file: &DriftFile, sources: &Sources) -> Vec<EarlierEntry> {
+pub(super) fn earlier(
+    file: &DriftFile,
+    sources: &Sources,
+    proposal_waits: bool,
+) -> Vec<EarlierEntry> {
     use DifferenceState as S;
     let stands = |found: &super::model::Difference| {
         found
@@ -232,7 +245,9 @@ pub(super) fn earlier(file: &DriftFile, sources: &Sources) -> Vec<EarlierEntry> 
         .filter(|found| match found.state {
             S::Open | S::ToPlan => true,
             S::Kept => stands(found),
-            S::Decided | S::Planned => false,
+            // The plan does not hold proposed work until the author accepts it.
+            S::Planned => proposal_waits,
+            S::Decided => false,
         })
         .take(MAX_LISTED)
         .map(|found| EarlierEntry {

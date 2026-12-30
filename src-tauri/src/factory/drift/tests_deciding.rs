@@ -488,7 +488,7 @@ fn propose_task(w: &World) {
         .expect("a proposal");
 }
 
-// DRF-FR-TASY, DRF-FR-CWCD: the work goes to the agent in one comment, and stays
+// DRF-FR-TASY, DRF-FR-CWCD, DRF-FR-WIDF: the work goes to the agent in one comment, and stays
 // planned only where its turn made a proposal.
 #[test]
 fn work_stays_planned_only_with_a_proposal() {
@@ -528,6 +528,8 @@ fn work_stays_planned_only_with_a_proposal() {
         if row.proposes.0 {
             propose_task(&w);
         }
+        let waits = crate::factory::drift::input::open_plan_items(&w.app()).1;
+        assert_eq!(waits, row.proposes.0, "{name}: DRF-FR-WIDF");
         let answer = plan().map(|done| done.planned).map_err(|e| e.code);
         assert_eq!(answer, row.answer.map_err(str::to_string), "{name}");
         let body = row.turns.started.lock().unwrap().pop().expect("a turn");

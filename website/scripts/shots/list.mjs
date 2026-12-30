@@ -225,7 +225,7 @@ export const SHOTS = {
     },
   },
   drift: {
-    query: { drift: "1", side: "0", activeBranch: "feature/partial-refunds" },
+    query: { drift: "small", side: "0", activeBranch: "feature/partial-refunds" },
     width: 1240,
     height: 800,
     async steps(page) {
@@ -233,7 +233,7 @@ export const SHOTS = {
     },
   },
   "drift-question": {
-    query: { drift: "1", side: "0", activeBranch: "feature/partial-refunds" },
+    query: { drift: "small", side: "0", activeBranch: "feature/partial-refunds" },
     width: 1300,
     height: 800,
     async steps(page) {

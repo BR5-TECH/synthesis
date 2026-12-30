@@ -59,7 +59,7 @@ export const SETTING_TEXTS = {
   "project/graduation/pr-maintenance-agent":
     "The coding agent that writes the text of a pull request. Same as project uses the agent of this project.",
   "project/graduation/drift-check-agent":
-    "The coding agent that compares the HLD, the specifications, and the code, and lists where they differ. It changes no file. Same as project uses the agent of this project.",
+    "The coding agent that compares the HLD and the specifications with the code and the tests, and lists where they differ. It changes no file. Same as project uses the agent of this project.",
   "project/graduation/assisted-work":
     "Synthesis watches the pull request of a run. It updates the branch, and starts an agent to correct a failed check or a merge conflict. It never merges, and it does not react to comments. The default is off.",
   "project/graduation/assist-attempts":

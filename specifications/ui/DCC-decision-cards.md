@@ -1,7 +1,7 @@
 # Decision cards
 
 **Spec code:** `DCC`
-**HLD:** FA-5, FA-7, FA-14
+**HLD:** FA-5, FA-7, FA-14, FA-22
 
 ## Intent
 A decision in the Dashboard conversation is a card: the question, the facts that the decision needs, and the click of the author. The author decides where the talk is, and does not leave it for another tab. The agent can bring a card and explain it, but it never decides: each button of a card is an act of the author, and it calls the same operation as the tab of that work. After the decision the card becomes one quiet line, so the talk stays easy to read. A box is only for a thing that the author can act on. A card never hides a fact that would stop the author. Where the facts do not fit on it, it opens the full surface. Out of scope: the rules of each decision, which their modules own.
@@ -48,6 +48,11 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 27. **DCC-FR-WDHZ** The card of a request question whose set does not wait any more is the quiet line `Closed` with `The questions are answered or closed.` The thread of the request says who answered.
 27. **DCC-FR-OGOR** The card of a go shows the fact **From** where its item has `from`.
 27. **DCC-FR-NLUZ** The card of a **conflict** has the title `N conflicts with <name>` and one row for each conflict with its question and the answer of the agent. Its actions are **Use the N answers** (per `CFP-conflict-panel.md` CFP-FR-PUSD) and **Open the conflicts**, which is the primary one where no answer exists. A row opens the panel at its conflict.
+27. **DCC-FR-LSPZ** The card of a **drift check** shows, while the check runs, its request, its part, its agent, and **Stop**, which discards its run and no other one. After the end it shows one row for each kind that has a difference: the count, `The HLD is behind`, `Work is missing`, `Only you can say`, or `Small corrections`, and one sentence that says what the author does. A missing test counts as work that is missing. Where open tasks hold promises, the foot says `N more promises are in open tasks.`
+27. **DCC-FR-VZRU** Its primary action is **Start**, which opens the page of `DRV-drift-review.md`. While the page shows, the card is one line. A decided check becomes a quiet line with the count of its differences and of the changed places of the HLD, with **Undo**, and with **Check the next part** where parts are left (per `DRV-drift-review.md` DRV-FR-TJEM).
+27. **DCC-FR-RKJG** The card names what was compared: `HLD and features with the specifications`, or `HLD and specifications with the code and the tests`. A check of the area `design` has no **Stop**: the author stops the turn of the agent.
+27. **DCC-FR-MGIY** A check with no difference is one quiet line after its end: `The check found no difference.`, `The check compared nothing.` where no part has a result, or `Nothing new. N known differences are still open.` with a link to the check that holds them (per `DRV-drift-review.md` DRV-FR-PUZE).
+27. **DCC-FR-NWSK** A check whose run the author paused, that failed, or that was stopped says so in one sentence with its reason, and says how many parts are checked and how many are left. It offers **Continue**, which goes on in the same run, where the run accepts it, and **Check the next part** otherwise. What it found can be decided before that. A card of a check never goes away without a word.
 27. **DCC-FR-FMRI** **Dismiss…** on a follow-up, and **Reject…** on a queue proposal and on a focus proposal, show the same form in place of the actions, with **Dismiss** or **Reject**, and **Cancel**. The reason goes with the decision (per `../core/CTL-conversation-timeline.md` CTL-FR-YLZL).
 28. **DCC-FR-PVGX** A question set of the agent (per `DQA-discussion-question-answering.md`) for a topic that was open before (per `../core/TPL-conversation-topics.md` TPL-FR-QHKG) adds the line `From` with the day of the topic, and the action **Not needed any more**, which invokes `"drop conversation topic (topic_id)"` and closes the set.
 29. **DCC-FR-DHZH** Each decision on a card logs its kind and its outcome through `LOG-logs.md`, with no name and no text.
@@ -83,7 +88,7 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 - **Owned by the UI**: the form of each card, the current card, the folding, the texts of the results, focus, and the routing of each link.
 - **Delegated to backend (abstract)**:
   - `"list factory inbox"`, `"reject inbox item (id, basis)"`, and the event `"factory inbox changed"` — owned by `../core/DIB-decision-inbox.md`.
-  - `"answer graduation escalation"`, `"decide follow up (run_id, follow_up_id, decision)"`, `"discard graduation run (run id)"`, and the event `"graduation run changed"` — owned by `../core/GRD-graduation.md`.
+  - `"answer graduation escalation"`, `"decide follow up (run_id, follow_up_id, decision)"`, `"discard graduation run (run id)"`, `"continue graduation run (run id)"`, `"list graduation queue"`, and the event `"graduation run changed"` — owned by `../core/GRD-graduation.md`.
   - `"merge factory item (item_id, expected_head, accept_reasons)"` — owned by `../core/FMR-factory-merge-rule.md`.
   - `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"preview factory go (scope, order)"`, `"send back factory item (item_id, instruction)"`, `"restart factory item (item_id)"`, `"resume factory"`, `"get run change facts (run_id)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"drop conversation topic (topic_id)"` — owned by `../core/TPL-conversation-topics.md`.

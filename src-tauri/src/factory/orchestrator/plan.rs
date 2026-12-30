@@ -37,6 +37,9 @@ pub struct Plan {
     /// FOR-FR-DQWM: the ids of the items of a GitHub plan whose issue is
     /// closed or whose Project `Status` is `Done`. A Flow plan has none.
     pub done_on_tracker: HashSet<String>,
+    /// DRF-FR-GPXI: the ids of the items of a GitHub plan whose issue is closed as not
+    /// planned. A Flow plan has none.
+    pub not_planned: HashSet<String>,
     /// FOR-FR-PQUQ: what holds an item of a GitHub plan from outside the plan.
     pub outside_waits: OutsideWaits,
 }
@@ -74,6 +77,7 @@ impl Plan {
             states: Vec::new(),
             updated_at: Vec::new(),
             done_on_tracker: HashSet::new(),
+            not_planned: HashSet::new(),
             outside_waits: OutsideWaits::default(),
         }
     }
@@ -88,6 +92,7 @@ impl Plan {
             states,
             updated_at: Vec::new(),
             done_on_tracker: HashSet::new(),
+            not_planned: HashSet::new(),
             outside_waits: OutsideWaits::default(),
         }
     }
@@ -129,6 +134,12 @@ pub fn read_plan<R: Runtime>(app: &AppHandle<R>) -> Result<Plan, FactoryError> {
                 .filter(|t| is_done_on_tracker(t.state, t.status.as_deref()))
                 .map(|t| t.item_id.clone())
                 .collect();
+            let not_planned = plan
+                .tracker
+                .iter()
+                .filter(|t| t.close_reason == Some("not_planned"))
+                .map(|t| t.item_id.clone())
+                .collect();
             let outside_waits = OutsideWaits {
                 blockers: plan
                     .tracker
@@ -157,6 +168,7 @@ pub fn read_plan<R: Runtime>(app: &AppHandle<R>) -> Result<Plan, FactoryError> {
                 states: plan.states,
                 updated_at,
                 done_on_tracker,
+                not_planned,
                 outside_waits,
             })
         }

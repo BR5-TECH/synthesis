@@ -104,7 +104,7 @@ fn debug_executor<R: Runtime>(app: &AppHandle<R>, message: &'static str, run_id:
 /// where no executor can take it, so the run stays queued (EXP-FR-WAIT).
 pub(super) fn place<R: Runtime>(app: &AppHandle<R>, run: &GraduationRun) -> Option<Placed> {
     // EXP-FR-HERE.
-    if run.is_pr_summary() || run.attempt().is_some() {
+    if run.is_taskless() || run.attempt().is_some() {
         return Some(Placed(None));
     }
     let held = hold();

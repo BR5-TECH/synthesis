@@ -67,6 +67,11 @@ function belowFoot(el: HTMLElement): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight > 0.5;
 }
 
+/** The largest offset that the content allows. */
+function lastTop(el: HTMLElement): number {
+  return el.scrollHeight - el.clientHeight;
+}
+
 export function useDiscussionFollow({
   discussionId,
   enabled,
@@ -81,7 +86,8 @@ export function useDiscussionFollow({
    * event that reads it, or an offset below it, was not caused by the author:
    * at the foot there is nothing below, so only growth above the foot, for
    * which the browser corrects the offset, moves the list down. The browser
-   * corrects no offset of zero.
+   * corrects no offset of zero. An offset that is out of reach now was not left
+   * by the author either: the content became smaller, and the browser moved it.
    */
   const pinnedTop = useRef<number | null>(null);
 
@@ -98,7 +104,8 @@ export function useDiscussionFollow({
     // after the content grew again. It does not take the list off the foot.
     const pinned = pinnedTop.current;
     const ownMove =
-      pinned !== null && (el.scrollTop === pinned || (pinned > 0 && el.scrollTop > pinned));
+      pinned !== null &&
+      (el.scrollTop === pinned || (pinned > 0 && el.scrollTop > pinned) || pinned > lastTop(el) + 0.5);
     if (ownMove && getDiscussionSession(discussionId).atTail) {
       if (belowFoot(el)) pin(el);
       setDiscussionScroll(discussionId, el.scrollTop, true);
@@ -203,7 +210,9 @@ export function useDiscussionFollow({
     const el = ref.current;
     if (!enabled || !el || typeof ResizeObserver === "undefined") return;
     const follow = () => {
-      if (getDiscussionSession(discussionId).atTail && belowFoot(el)) pin(el);
+      if (!getDiscussionSession(discussionId).atTail) return;
+      if (belowFoot(el)) pin(el);
+      else pinnedTop.current = el.scrollTop;
     };
     const observer = new ResizeObserver(follow);
     observer.observe(el);

@@ -23,6 +23,13 @@ static MERGE_REVIEW_SOURCE: &str =
 /// GRL-FR-TZKR: the instruction the one turn of a PR summary run carries.
 static PR_SUMMARY_SOURCE: &str =
     include_str!("../../../../resources/prompts/graduation/pr-summary.md");
+/// GRL-FR-CUCL: the instructions of the three parts of a drift run.
+static DRIFT_SCOPE_SOURCE: &str =
+    include_str!("../../../../resources/prompts/graduation/drift-scope.md");
+static DRIFT_COMPARE_SOURCE: &str =
+    include_str!("../../../../resources/prompts/graduation/drift-compare.md");
+static DRIFT_CONFIRM_SOURCE: &str =
+    include_str!("../../../../resources/prompts/graduation/drift-confirm.md");
 /// GXD-FR-KOEX / POD-FR-KCGG: the instruction the proof turn carries.
 static PROOF_SOURCE: &str = include_str!("../../../../resources/prompts/graduation/proof.md");
 /// AWK-FR-LHBF, GRL-FR-QMTV: the blocks a turn of a maintainer attempt carries
@@ -64,6 +71,12 @@ pub static OPENSPEC_REWORK: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(OPENSPEC_REWORK_SOURCE));
 pub static PROOF_PROMPT: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(PROOF_SOURCE));
+pub static DRIFT_SCOPE_PROMPT: LazyLock<String> =
+    LazyLock::new(|| crate::prompts::instruction_text(DRIFT_SCOPE_SOURCE));
+pub static DRIFT_COMPARE_PROMPT: LazyLock<String> =
+    LazyLock::new(|| crate::prompts::instruction_text(DRIFT_COMPARE_SOURCE));
+pub static DRIFT_CONFIRM_PROMPT: LazyLock<String> =
+    LazyLock::new(|| crate::prompts::instruction_text(DRIFT_CONFIRM_SOURCE));
 static MAINTAINER: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(MAINTAINER_SOURCE));
 pub static REFUSALS: LazyLock<String> =
@@ -79,6 +92,10 @@ pub fn instruction_for(part: &str) -> &'static str {
         super::phases::PART_REVIEW => &REVIEW_PROMPT,
         super::phases::PART_SEMANTIC_MERGE => &REBASE_PROMPT,
         super::phases::PART_PROOF => &PROOF_PROMPT,
+        // GRL-FR-GADT: a drift run compiles these three files alone.
+        super::phases::PART_DRIFT_SCOPE => &DRIFT_SCOPE_PROMPT,
+        super::phases::PART_DRIFT_COMPARE => &DRIFT_COMPARE_PROMPT,
+        super::phases::PART_DRIFT_CONFIRM => &DRIFT_CONFIRM_PROMPT,
         _ => &WORK_PROMPT,
     }
 }

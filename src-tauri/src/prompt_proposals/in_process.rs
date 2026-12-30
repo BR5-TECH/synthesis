@@ -80,7 +80,8 @@ where
         .filter(|row| row.state == HunkState::Pending)
         .map(|row| row.id)
         .collect();
-    let request = BatchRequest { proposal_id, hunk_ids: &hunk_ids, feedback: None, by: &by };
+    let request =
+        BatchRequest { proposal_id, hunk_ids: &hunk_ids, feedback: None, by: &by, tells: true };
     let outcome = accept_batch(app, &root, &repo_store, request, &tracker)
         .inspect_err(|e| log_refusal(app, "accept_hunks", e))?;
     // CTL-FR-XMCN: the author accepts them in the inbox.

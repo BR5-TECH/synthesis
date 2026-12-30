@@ -1,14 +1,14 @@
 # Decision inbox
 
 **Spec code:** `DIB`
-**HLD:** FA-7
+**HLD:** FA-7, FA-22
 
 ## Intent
-The backend of the decision inbox: one list of everything in the Factory that waits for a decision of the author. It holds run questions, failed runs, the cost gate, questions about requests from outside, work that waits for a Go, merges that need the author, HLD hunks, queue and focus proposals of agents, and follow-ups that run agents propose. One feature is one item, from its approval to its start. A fact that asks for no decision is a reminder of the brief (per `FBR-factory-brief.md`) and never an item. The list puts first what blocks work. Each source feeds the list through one **inbound adapter**, so a new source of decisions adds one adapter and changes no other. The list is derived from the modules that own each decision, so it is never a second source of truth. The author can reject what an agent proposes and work that is not needed, with a reason that the default agent learns from. The desktop and the phone read the same list.
+The backend of the decision inbox: one list of everything in the Factory that waits for a decision of the author. It holds run questions, failed runs, the cost gate, questions about requests from outside, work that waits for a Go, merges that need the author, HLD hunks, differences of a drift check, queue and focus proposals of agents, and follow-ups that run agents propose. One feature is one item, from its approval to its start. A fact that asks for no decision is a reminder of the brief (per `FBR-factory-brief.md`) and never an item. The list puts first what blocks work. Each source feeds the list through one **inbound adapter**, so a new source of decisions adds one adapter and changes no other. The list is derived from the modules that own each decision, so it is never a second source of truth. The author can reject what an agent proposes and work that is not needed, with a reason that the default agent learns from. The desktop and the phone read the same list.
 
 ## Functional requirements
 1. **DIB-FR-RPGJ** `list_factory_inbox()` derives the inbox from its sources on each call. It stores no inbox item and writes nothing.
-1. **DIB-FR-YAIQ** The inbox is the union of its **inbound adapters**. An adapter reads one source and returns items of its own kinds. They are `run_questions` (run question), `failed_runs` (failed run), `cost_gate` (cost gate), `intake` (request question), `approvals` (go), `hld` (HLD hunk), `queue_proposals` (queue proposal), `focus_proposals` (focus proposal), `merges` (merge), `follow_ups` (follow-up), and `conflicts` (conflict).
+1. **DIB-FR-YAIQ** The inbox is the union of its **inbound adapters**. An adapter reads one source and returns items of its own kinds. They are `run_questions` (run question), `failed_runs` (failed run), `cost_gate` (cost gate), `intake` (request question), `approvals` (go), `hld` (HLD hunk), `queue_proposals` (queue proposal), `focus_proposals` (focus proposal), `merges` (merge), `follow_ups` (follow-up), `conflicts` (conflict), and `drift` (drift).
 1. **DIB-FR-BWMG** Each kind has exactly one adapter. An adapter stores nothing, writes nothing, and performs no decision. The core gives each item its group (DIB-FR-JBAS), its place in the order (DIB-FR-WQQN), and its id (DIB-FR-SHUT), so no adapter decides them.
 1. **DIB-FR-VUWC** An adapter that cannot read its source contributes no item, and the call answers with the items of the other adapters. The failure logs one `WARN` record that names the adapter and the error kind, and no item name.
 2. **DIB-FR-VRDP** A **run question** item exists for each item of `FOR-factory-orchestrator.md` in `awaiting_author`, and for each item whose run holds an open tool-form escalation (per `GXD-graduation-execution.md` GXD-FR-QPXW). It names the run, the item, and the agent that asked (per `GRD-graduation.md` GRD-FR-WKMD), and carries `live_until` while the escalation is live.
@@ -26,15 +26,16 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 10. **DIB-FR-HEOW** A **queue proposal** item exists for each queue proposal of `FOR-factory-orchestrator.md` FOR-FR-STSU, and a **focus proposal** item for a focus proposal of `FBR-factory-brief.md`. Each names the agent and the change.
 11. **DIB-FR-PGHP** A **follow-up** item exists for each follow-up in the state `proposed` of a run of a Factory item (per `RNF-run-notes-and-follow-ups.md`). It names the run, the item, and the follow-up id in `proposal_ref`. Its title is the title of the follow-up, and its instant is the instant of the follow-up.
 11. **DIB-FR-QWEN** One **conflict** item exists while the project has an open conflict of `CFR-synthesis-conflicts.md`. It carries their count, the count of those with a suggestion, and the names of the other persons. Its instant is the instant of the oldest one.
-12. **DIB-FR-JBAS** Each item has a **group**: `blocks_work` for a run question, a failed run, and the cost gate; `approvals` for a request question, a go, an HLD hunk, a queue proposal, a focus proposal, a follow-up, and a conflict; and `merges` for a merge.
-13. **DIB-FR-WQQN** The list is ordered by group in the order of DIB-FR-JBAS, then by kind in this order: run question, failed run, cost gate, request question, go, HLD hunk, queue proposal, focus proposal, follow-up, conflict, merge. Items of one kind that name an item of the focus come first. The others are ordered by the instant since which they wait, the oldest first.
+11. **DIB-FR-UZID** A **drift** item exists for each drift check that holds an open difference or work to plan (per `DRF-drift-checks.md`). It names the check in `proposal_ref`, and carries the counts of its kinds. Its title is the request of the check, and its instant is that of its newest difference.
+12. **DIB-FR-JBAS** Each item has a **group**: `blocks_work` for a run question, a failed run, and the cost gate; `approvals` for a request question, a go, an HLD hunk, a queue proposal, a focus proposal, a follow-up, a conflict, and a drift item; and `merges` for a merge.
+13. **DIB-FR-WQQN** The list is ordered by group in the order of DIB-FR-JBAS, then by kind in this order: run question, failed run, cost gate, request question, go, HLD hunk, queue proposal, focus proposal, follow-up, conflict, drift, merge. Items of one kind that name an item of the focus come first. The others are ordered by the instant since which they wait, the oldest first.
 13. **DIB-FR-FSBB** The instant of a go item is the newest instant of its proposal, its approval, and its unpublished tasks where one exists, and the instant of the call otherwise. The title of an HLD hunk item is the project-relative path of its HLD file. A go item of a package has the title of the feature row.
 14. **DIB-FR-SHUT** Each item carries a stable `id` derived from its kind and its source, so the same decision keeps the same id from one call to the next.
 15. **DIB-FR-ODMQ** The author decides each item through the operation that owns its source, and the item leaves the list when that source changes. `accept_inbox_recommendations` (DIB-FR-EEKX) calls those operations and adds no rule of its own.
 15. **DIB-FR-ZAAZ** An item of the kinds HLD hunk, queue proposal, and focus proposal, and some follow-ups, carry a **recommendation**: the answer `accept` or `dismiss`, and one line with the reason. The answer is `accept`, because an agent proposes the item. A go of a plan proposal has one on the terms of DIB-FR-NPYY. A follow-up carries a recommendation only where its title equals that of an open plan item or an active task, and the answer is `dismiss`. Each other follow-up becomes work, so the author reads its text and decides on its page (per `../ui/DPR-dashboard-proposal-review.md` DPR-FR-OZTN).
 15. **DIB-FR-MPTN** The reason of a queue proposal says what its change does, with the names of its items. An HLD hunk item carries no recommendation while the author holds a hunk of its proposal for a discussion.
 15. **DIB-FR-MBPG** The `basis` of a recommendation is a hash of what its answer changes: the reason, and the hunks with their revisions, the steps, the focus, the rows of the plan proposal, or the follow-up. So a change that an agent makes after the author read the list is not accepted with it.
-15. **DIB-FR-DWWK** No other item carries a recommendation: each other go, a merge, a run question, a request question, a failed run, a conflict, and the cost gate always need a decision of their own.
+15. **DIB-FR-DWWK** No other item carries a recommendation: each other go, a merge, a run question, a request question, a failed run, a conflict, a drift item, and the cost gate always need a decision of their own.
 15. **DIB-FR-NPYY** A go item of a plan proposal has the recommendation `dismiss` where the work of each of its waiting rows is over: a new task of a plan item that is `merged`, `dropped`, or delivered outside the Factory, or a change or a drop of a task that is not `active`. The reason names the work.
 15. **DIB-FR-EEKX** `accept_inbox_recommendations(items)` applies the recommendation of each named item, one after the other, through the operation that owns it. Each entry names the item, the answer, and the `basis` that the author saw. The answer names the result of each: `applied`, or `refused` with the error. A refusal stops no other item. An item that has no such recommendation now is `refused` with `not_recommended`.
 15. **DIB-FR-GBVX** Only the author's surface calls `accept_inbox_recommendations` and `reject_inbox_item`. No agent tool reaches them.
@@ -45,7 +46,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
     - *Why:* the author can restore an archived task and take an item off the shelf, so no rejection loses work.
 15. **DIB-FR-VDFX** A rejection that stops in the middle keeps what is done, writes the entry of DIB-FR-LQZG for that part, and answers with the error of the operation that stopped. The item then names what is left, so the same act continues.
 15. **DIB-FR-LQZG** A rejection is one act of the author with one entry in the decision record, with the outcome `refused` and the reason (per `CTL-conversation-timeline.md` CTL-FR-YLZL). A dismissal of a go through `accept_inbox_recommendations` does the same, with no reason.
-16. **DIB-FR-YWOK** `"factory inbox changed"` is emitted after each `"factory changed"`, `"graduation run changed"`, `"hld index changed"`, `"intake changed"`, `synthesis-conflicts-changed`, change of a plan proposal, and change of a proposal to an HLD file, where the derived list differs from the list of the last emission.
+16. **DIB-FR-YWOK** `"factory inbox changed"` is emitted after each `"factory changed"`, `"graduation run changed"`, `"hld index changed"`, `"intake changed"`, `"drift changed"`, `synthesis-conflicts-changed`, change of a plan proposal, and change of a proposal to an HLD file, where the derived list differs from the list of the last emission.
 17. **DIB-FR-IJHY** Each call logs the count of items of each kind, the duration of each adapter, and its duration through `LGC-logging.md`. No record carries an item name, a question, or an agent message.
 18. **DIB-FR-ECNU** `list_factory_inbox` refuses with `no_project_open` when no project is open, and logs the refusal.
 
@@ -62,7 +63,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 InboxItem {
   id,                // DIB-FR-SHUT
   kind,              // "run_question" | "failed_run" | "cost_gate" | "request_question" | "go" | "hld_hunk"
-                     // | "queue_proposal" | "focus_proposal" | "follow_up" | "conflict" | "merge"
+                     // | "queue_proposal" | "focus_proposal" | "follow_up" | "conflict" | "drift" | "merge"
   group,             // "blocks_work" | "approvals" | "merges"
   go,                // { scope: GoScope, approves: id[], starts: id[], without_task: integer, makes: "feature" | "defect" | "task" | null, ticket: integer | null } for a go, else absent; absent for rows outside each package (DIB-FR-UJNE)
   merge,             // MergeState of FMR-factory-merge-rule.md for a merge, else null
@@ -73,9 +74,10 @@ InboxItem {
   item_ids,          // the items it names, or empty
   feature_ids,       // HLD feature ids that those items cite
   run_id,            // or null
-  proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up", id, discussion_id? } | null (DIB-FR-PGHP); discussion_id for a plan proposal alone
+  proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up" | "drift", id, discussion_id? } | null (DIB-FR-PGHP); discussion_id for a plan proposal alone
   from,              // the name of the source of a request, or null (DIB-FR-HYGC, DIB-FR-LREH)
   request,           // { id, discussion_id, questions: integer } for a request question, else absent
+  drift,             // { old_text, missing_work, your_call, small, to_plan: integer } for a drift item, else absent (DIB-FR-UZID)
   asked_by,          // agent id or agent profile name, or null
   waiting_count,     // items that wait on a failed run; else 0
   live_until,        // RFC 3339 UTC while the agent of a run question waits (DIB-FR-VRDP), else null
@@ -85,7 +87,7 @@ InboxItem {
 
 Errors are typed: `no_project_open`, `not_recommended`, `item_gone`, `item_changed`, and each error of the operation that owns a decision.
 
-This module reads `FOR-factory-orchestrator.md`, `GRD-graduation.md`, `SPL-spend-and-limits.md`, `MPR-map-plan-proposals.md`, the prompt change proposals of `PCP-prompt-change-proposals.md`, `HLI-hld-index.md`, `FIN-factory-intake.md`, and `POD-proof-of-delivery.md`.
+This module reads `FOR-factory-orchestrator.md`, `GRD-graduation.md`, `SPL-spend-and-limits.md`, `MPR-map-plan-proposals.md`, the prompt change proposals of `PCP-prompt-change-proposals.md`, `HLI-hld-index.md`, `FIN-factory-intake.md`, `DRF-drift-checks.md`, and `POD-proof-of-delivery.md`.
 
 ## Non-functional requirements
 - The list is derived from data that is on the machine, so it answers with no network request.

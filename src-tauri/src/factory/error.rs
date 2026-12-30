@@ -108,7 +108,8 @@ pub struct FactoryError {
     pub merge: Option<Box<MergeRefusal>>,
 }
 
-/// The part of a refusal beside its code: the guard of a main branch write.
+/// The part of a refusal beside its code: the guard of a main branch write, or what
+/// changed a text.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeRefusal {
@@ -116,6 +117,9 @@ pub struct MergeRefusal {
     /// confirmation, on `main_branch_write_unconfirmed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard: Option<crate::git::write_guard::BranchWriteGuard>,
+    /// DRF-FR-BXQE: what changed the text, on `text_changed`: `answer` or `other`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<&'static str>,
 }
 
 impl FactoryError {
@@ -132,6 +136,12 @@ impl FactoryError {
     /// MBW-FR-YSMC: the guard of a refused write.
     pub fn guard(&self) -> Option<&crate::git::write_guard::BranchWriteGuard> {
         self.merge.as_ref()?.guard.as_ref()
+    }
+
+    /// DRF-FR-BXQE: the same error, with what changed the text.
+    pub fn changed_by(self, by: &'static str) -> Self {
+        let merge = MergeRefusal { by: Some(by), ..MergeRefusal::default() };
+        Self { merge: Some(Box::new(merge)), ..self }
     }
 
     pub fn no_project() -> Self {
@@ -201,7 +211,7 @@ impl FactoryError {
             .then(|| reason.split_once(": "))
             .flatten()
             .and_then(|(_, json)| serde_json::from_str(json).ok());
-        let merge = guard.map(|guard| Box::new(MergeRefusal { guard: Some(guard) }));
+        let merge = guard.map(|guard| Box::new(MergeRefusal { guard: Some(guard), by: None }));
         Self { merge, ..Self::new(code, reason.to_string()) }
     }
 }

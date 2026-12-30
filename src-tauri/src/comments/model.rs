@@ -326,6 +326,15 @@ pub enum Attachment {
     /// decision, and an input of the author that carries one is refused.
     #[serde(rename_all = "camelCase")]
     DecisionCards { items: Vec<DecisionCardItem> },
+    /// CMS-FR-DRQX: a drift check that the agent started (`DRT-drift-tools.md`
+    /// DRT-FR-FHKP). It holds no state, and an input of the author that carries one
+    /// is refused.
+    #[serde(rename_all = "camelCase")]
+    DriftCheck {
+        check_id: String,
+        /// Cut to 200 characters.
+        request: String,
+    },
     /// CMS-FR-OIUO: a node reference of the Map. As the attachment of a human
     /// comment it is the **focus** of the turn the comment triggers
     /// (`MPR-map-plan-proposals.md` MPR-FR-PMLX). Stored as appended; this module
@@ -519,6 +528,8 @@ pub enum AttachmentInput {
     /// CMS-FR-LHGM: decision cards come from a tool of the agent alone. The
     /// input exists so that the append refuses it as `malformed_attachment`.
     DecisionCards {},
+    /// CMS-FR-DRQX: as for decision cards.
+    DriftCheck {},
     /// CMS-FR-KAXQ: stored verbatim as an [`Attachment::NewTaskSubject`].
     #[serde(rename_all = "camelCase")]
     #[serde(rename = "newDraftSubject")]

@@ -17,15 +17,16 @@ import type {
   RunPullRequest,
   RunPullRequestState,
 } from "../../types/runPullRequest";
+import { isTasklessRun } from "./drift";
 import { changeRunPhase } from "./openspecRuns";
 
 /**
  * RPR-FR-SOHA: whether the run has a pull request end. A run with no stream, a
- * pull run, a rework run and a PR summary run have none (GRU-FR-UUPT).
+ * pull run, a rework run, a PR summary run and a drift run have none (GRU-FR-UUPT).
  */
 export function hasPullRequestEnd(run: GraduationRun): boolean {
   if (!run.streamId) return false;
-  if (run.merge || run.prSummary) return false;
+  if (run.merge || isTasklessRun(run)) return false;
   return changeRunPhase(run) !== "rework";
 }
 

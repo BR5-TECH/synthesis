@@ -439,11 +439,11 @@ fn aic_ts12_a_refresh_prunes_the_default_and_every_override_it_dropped() {
     assert_eq!(rec.effort_overrides.get("review").map(String::as_str), Some("low"),);
 }
 
-/// AIC-FR-TGJV (AIC-FR-10): `pr_maintenance` is a kind a selection may name.
-/// With no override it follows the default model and the default effort, and
-/// an override of it moves no other kind.
+/// AIC-FR-TGJV (AIC-FR-10): `pr_maintenance` and `drift_check` are kinds a
+/// selection may name. With no override each follows the default model and the
+/// default effort, and an override of it moves no other kind.
 #[test]
-fn a_pr_maintenance_selection_follows_the_defaults_until_it_is_overridden() {
+fn a_kind_without_an_override_follows_the_defaults_until_it_has_one() {
     let h = claude_harness();
     verify_integration_impl(&h.store, &h.ai, "claude_code", &claude_config(Some(SAMPLE_TOKEN)))
         .unwrap();
@@ -454,20 +454,24 @@ fn a_pr_maintenance_selection_follows_the_defaults_until_it_is_overridden() {
             other => panic!("a CLI vendor resolved to {other:?}"),
         }
     };
-    assert!(TURN_KINDS.contains(&"pr_maintenance"), "the kind is in the closed set");
-
+    let defaults = (Some("opus".to_string()), Some("high".to_string()));
+    let own = (Some("sonnet".to_string()), Some("low".to_string()));
     set_model_impl(&h.store, &h.ai, "claude_code", None, Some("opus")).unwrap();
     set_effort_impl(&h.store, &h.ai, "claude_code", None, Some("high")).unwrap();
-    assert_eq!(resolve("pr_maintenance"), (Some("opus".into()), Some("high".into())));
 
-    let record =
-        set_model_impl(&h.store, &h.ai, "claude_code", Some("pr_maintenance"), Some("sonnet"))
-            .unwrap();
-    assert_eq!(record.model_overrides.get("pr_maintenance").map(String::as_str), Some("sonnet"));
-    set_effort_impl(&h.store, &h.ai, "claude_code", Some("pr_maintenance"), Some("low")).unwrap();
-    assert_eq!(resolve("pr_maintenance"), (Some("sonnet".into()), Some("low".into())));
-    for kind in ["work", "review", "semantic_rebase"] {
-        assert_eq!(resolve(kind), (Some("opus".into()), Some("high".into())), "untouched: {kind}");
+    for kind in ["pr_maintenance", "drift_check"] {
+        assert!(TURN_KINDS.contains(&kind), "{kind} is in the closed set");
+        assert_eq!(resolve(kind), defaults, "{kind}");
+        let record =
+            set_model_impl(&h.store, &h.ai, "claude_code", Some(kind), Some("sonnet")).unwrap();
+        assert_eq!(record.model_overrides.get(kind).map(String::as_str), Some("sonnet"));
+        set_effort_impl(&h.store, &h.ai, "claude_code", Some(kind), Some("low")).unwrap();
+        for other in TURN_KINDS {
+            let expected = if *other == kind { &own } else { &defaults };
+            assert_eq!(&resolve(other), expected, "{kind} is set: {other}");
+        }
+        set_model_impl(&h.store, &h.ai, "claude_code", Some(kind), None).unwrap();
+        set_effort_impl(&h.store, &h.ai, "claude_code", Some(kind), None).unwrap();
     }
 
     // A kind outside the set is still refused.

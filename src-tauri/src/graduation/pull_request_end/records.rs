@@ -46,7 +46,7 @@ pub(super) fn stream_runs<R: tauri::Runtime>(
             entry.stream_id == stream_id
                 && entry.work_is_done()
                 && !entry.merge
-                && !entry.pr_summary
+                && !entry.is_taskless()
         })
         .filter_map(|entry| runs::load_run(app, &entry.run_id).ok())
         .filter(super::applies)

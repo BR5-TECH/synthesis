@@ -321,6 +321,8 @@ export function raiseStatement(run: GraduationRun): string {
     case "completed":
       // GRU-FR-DQSA: a PR summary run commits nothing; it writes its result.
       if (run.prSummary) return `“${title}” wrote the pull request summary.`;
+      // GRU-FR-YREV: a drift run commits nothing either.
+      if (run.drift) return `“${title}” ended.`;
       return `“${title}” is committed on ${run.directTarget ? run.directTarget.branch : run.streamName}.`;
     case "discarded":
       return `“${title}” was discarded.`;

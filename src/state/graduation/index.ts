@@ -13,6 +13,7 @@ export * from "./runState";
 export * from "./merge";
 export * from "./openspecRuns";
 export * from "./prSummary";
+export * from "./drift";
 export * from "./blockers";
 export * from "./escalations";
 export * from "./messages";

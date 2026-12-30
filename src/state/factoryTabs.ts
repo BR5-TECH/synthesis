@@ -61,6 +61,8 @@ export function factoryTabId(target: FactoryTabTarget): string {
       return `factory:request:${target.requestId}`;
     case "conflicts":
       return "factory:conflicts";
+    case "drift":
+      return `factory:drift:${target.checkId}`;
   }
 }
 
@@ -84,6 +86,8 @@ export function factoryTabLabel(target: FactoryTabTarget): string {
       return "Request";
     case "conflicts":
       return "Conflicts";
+    case "drift":
+      return "Drift";
   }
 }
 

@@ -6,11 +6,13 @@ use serde_json::{json, Value};
 use super::*;
 use crate::tools::agent_exec::cli_agents::{codex, ArgvRequest, LaunchFile};
 
-const ALL_CONTRACTS: [ResultContract; 4] = [
+const ALL_CONTRACTS: [ResultContract; 6] = [
     ResultContract::ReviewVerdict,
     ResultContract::GraduationVerdict,
     ResultContract::PullRequestSummary,
     ResultContract::WorkResult,
+    ResultContract::DriftScope,
+    ResultContract::DriftFindings,
 ];
 
 fn request<'a>(
@@ -193,6 +195,8 @@ fn codex_launch_files_are_one_fixed_set_for_every_turn() {
             "output-schema-graduation_verdict.json",
             "output-schema-pull_request_summary.json",
             "output-schema-work_result.json",
+            "output-schema-drift_scope.json",
+            "output-schema-drift_findings.json",
             "milestone-reminder.sh",
         ]
     );
@@ -201,7 +205,7 @@ fn codex_launch_files_are_one_fixed_set_for_every_turn() {
         assert_eq!(file.contents, codex::output_schema(contract).into_bytes());
     }
 
-    assert_eq!(files[4].contents, super::super::milestone::reminder_script().into_bytes());
+    assert_eq!(files[6].contents, super::super::milestone::reminder_script().into_bytes());
     assert_eq!(files, cli_agents::CODEX.launch_files());
 
     // Every file a vector names is in the set.
@@ -323,6 +327,29 @@ fn every_contract_s_strict_schema_keeps_the_strict_rules() {
     }
 }
 
+/// EAC-FR-TOMQ: a difference as a CLI with a strict schema writes it, each
+/// optional field that says nothing as `null`.
+fn drift_difference() -> Value {
+    let answer = |work: Value, edits: Value| {
+        json!({"label": "Yes", "consequence": "It changes.",
+        "edits": edits, "work": work})
+    };
+    json!({
+        "id": null, "same_as": null, "question": "Q?", "statement": "S.", "feature_ids": [],
+        "kind": "your_call", "recommended": null, "decision_commit": null, "minor": null,
+        "behaviors": null,
+        "sides": [
+            {"level": "hld", "path": "docs/HLD.md", "line": 3, "ref": "FA-6", "quote": "Text"},
+            {"level": "code", "path": null, "line": null, "ref": null, "quote": null},
+        ],
+        "answers": {
+            "design": answer(json!("Build it."), json!([])),
+            "built": answer(json!(null), json!([{"path": "docs/HLD.md", "heading": null,
+                "old": "Text", "new": "New"}])),
+        },
+    })
+}
+
 /// CDX-FR-XIGW, CDX-FR-TPFM — the strict schema of each contract accepts a well-formed envelope
 /// whose optional fields are `null`, and refuses one with a missing key or an undeclared key.
 #[test]
@@ -344,6 +371,10 @@ fn every_contract_s_strict_schema_accepts_a_good_answer_and_refuses_a_bad_one() 
             }
             ResultContract::PullRequestSummary => json!({"title": "T", "description": "D"}),
             ResultContract::WorkResult => json!({"checks": [], "no_checks_reason": "none"}),
+            ResultContract::DriftScope => json!({"parts": [{"title": "Runs",
+                "feature_ids": ["FA-6"], "specifications": [], "code_paths": []}]}),
+            ResultContract::DriftFindings => json!({"differences": [drift_difference()],
+                "read_paths": ["docs/HLD.md"], "not_checked": [], "more": false, "planned": null}),
         };
         let good = json!({
             "protocol_version": 1, "outcome": "success", "summary": "done", "result": result,

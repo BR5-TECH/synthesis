@@ -48,6 +48,9 @@ pub fn bucket_for_part(part: &str) -> Bucket {
     match part {
         crate::graduation::driver::PART_REVIEW => Bucket::Reviews,
         crate::graduation::driver::PART_SEMANTIC_MERGE => Bucket::Reconciliation,
+        // GRL-FR-VCTL: a drift turn judges what stands. A drift run has no task, so
+        // no line is written for it (GRD-FR-KAKU).
+        part if crate::graduation::driver::is_drift_part(part) => Bucket::Reviews,
         // A work turn is Authoring. The Implementation and
         // Validation / hand-off / publication buckets stay readable, because a
         // task's committed statistics log holds events written under them, but

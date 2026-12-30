@@ -64,6 +64,7 @@ mod decoding;
 mod devcontainer;
 mod docker_cli_exit;
 mod docker_in_docker;
+mod drift_contracts;
 mod durable;
 mod env_values;
 mod envelope;

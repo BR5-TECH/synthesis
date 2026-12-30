@@ -14,9 +14,10 @@ import { listen } from "@tauri-apps/api/event";
 
 import { actionsFor } from "../../state/graduation";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
+import { takeDashboardRequest } from "../../state/dashboardRequests";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
-import { makeLogPage, makeQueue, makeRun } from "../../test/graduationFixtures";
+import { makeDriftRun, makeLogPage, makeQueue, makeRun } from "../../test/graduationFixtures";
 import type { GraduationQueue } from "../../types";
 import { pickSelector } from "../../test/selectors";
 import { GraduationRuns } from ".";
@@ -659,4 +660,11 @@ describe("the selected run's action row", () => {
       ),
     );
   });
+});
+
+it("GRU-FR-YREV: a drift run offers Open the differences, which opens the page of its check on the Dashboard", async () => {
+  queue = makeQueue([makeDriftRun("d1", "working", { drift: { checkId: "dc7" } })]);
+  await open();
+  await userEvent.click(await screen.findByRole("button", { name: "Open the differences" }));
+  expect(takeDashboardRequest()).toEqual({ kind: "thing", thing: { kind: "drift", checkId: "dc7" } });
 });

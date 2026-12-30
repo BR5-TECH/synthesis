@@ -10,9 +10,10 @@ const by = (agentId: string, body: string) => ({ id: "c", author: { kind: "agent
 it.each<[string, Comment, boolean]>([
   ["the opening line", by("synthesis", `${contract.opening} the project.`), true],
   ["the line of a decided card", by("synthesis", `${contract.decided}\n\n- The author merged Card vault`), true],
+  ["the end of a drift check", by("synthesis", `${contract.driftEnded}\n\n- The request was: is it true?`), true],
   ["an event", by("synthesis", `${contract.lead}\n\n- The run stopped.`), false],
   ["the same words of another agent", by("gerald", `${contract.decided}`), false],
-])("DSH-FR-CCGI, DCC-FR-BFIX: %s", (_name, comment, hidden) => {
+])("DSH-FR-CCGI, DCC-FR-BFIX, DRF-FR-HAVS: %s", (_name, comment, hidden) => {
   expect(isForAgentAlone(comment)).toBe(hidden);
 });
 

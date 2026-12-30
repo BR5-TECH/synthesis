@@ -43,7 +43,8 @@ export type DecisionKind =
   | "follow_up"
   | "limit"
   | "resume"
-  | "topic";
+  | "topic"
+  | "drift";
 
 export type AuthorDecisionOutcome = "done" | "refused" | "undone";
 

@@ -35,6 +35,7 @@ it.each<[SideThing, string | null]>([
   [{ kind: "milestone", itemId: "m1" }, null],
   [{ kind: "waits" }, null],
   [{ kind: "conflicts" }, null],
+  [{ kind: "drift", checkId: "dc1" }, null],
 ])("DSD-FR-CBFB, DSD-FR-YRMU: %o shows the content of its tab with no discussion column, or that of the page", (thing, tab) => {
   show(thing);
   if (tab) expect(screen.getByTestId("tab")).toHaveTextContent(`${tab} with no discussion column`);

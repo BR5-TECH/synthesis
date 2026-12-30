@@ -321,6 +321,7 @@ export type InboxKind =
   | "queue_proposal"
   | "focus_proposal"
   | "follow_up"
+  | "drift"
   | "merge";
 
 /** DIB-FR-JBAS. */
@@ -380,13 +381,15 @@ export interface InboxItem {
   featureIds: string[];
   runId: string | null;
   /** DIB-FR-PGHP: a follow-up names its id here. */
-  proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up"; id: string; /** For a plan proposal alone. */ discussionId?: string | null } | null;
+  proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up" | "drift"; id: string; /** For a plan proposal alone. */ discussionId?: string | null } | null;
   /** DIB-FR-HYGC, DIB-FR-LREH: the name of the source of a request from outside. */
   from?: string | null;
   /** DIB-FR-HYGC: on a request question alone. */
   request?: { id: string; discussionId: string; questions: number };
   /** DIB-FR-QWEN: on a conflict alone. */
   conflict?: { open: number; suggested: number };
+  /** DIB-FR-UZID: on a drift item alone. */
+  drift?: { oldText: number; missingWork: number; missingTest: number; yourCall: number; small: number; toPlan: number };
   askedBy: string | null;
   waitingCount: number;
   since: string;
@@ -594,7 +597,9 @@ export type FactoryTabTarget =
   /** RQT-request-tab.md: one request from outside. */
   | { kind: "request"; requestId: string }
   /** CFP-conflict-panel.md: the one tab of the conflicts. */
-  | { kind: "conflicts" };
+  | { kind: "conflicts" }
+  /** DRV-drift-review.md: the differences of one drift check. */
+  | { kind: "drift"; checkId: string };
 
 /** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
 /** CMS-FR-LHGM: the inbox items that the agent shows as decision cards. */

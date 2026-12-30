@@ -57,6 +57,7 @@ export function ProjectLine({
   onClear,
   onOpenMap,
   onReconcile,
+  onDrift,
   onSettings,
 }: {
   data: DashboardData;
@@ -72,6 +73,7 @@ export function ProjectLine({
   onClear?: () => void;
   onOpenMap: () => void;
   onReconcile: () => void;
+  onDrift: () => void;
   onSettings?: () => void;
 }) {
   const state = data.state.state.data;
@@ -190,6 +192,7 @@ export function ProjectLine({
             onWaits={() => view.openSide({ kind: "waits" })}
             onOpenMap={onOpenMap}
             onReconcile={onReconcile}
+            onDrift={onDrift}
             onSettings={onSettings}
           />
         </div>

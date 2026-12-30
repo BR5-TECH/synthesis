@@ -30,6 +30,7 @@ The backend end-to-end suite for graduation, and the scenario language it is wri
 19. **GTE-FR-GBLI** A scenario proves that a resumed run uses the values active at each resumed dispatch, by changing a setting while the run rests and asserting the resumed turn carried the changed value.
 20. **GTE-FR-WUAP** The suite covers the journeys of the coverage matrix, one scenario each at least. A journey with no scenario is a gap the matrix names.
 21. **GTE-FR-DKMF** One scenario launches the `../infra/ACM-agentic-cli-mock.md` executable through the production executor. It proves the mock refuses an invalid argument vector and invalid stdin, and that a valid protocol response is replayed and read, so the integration uses the declared protocol rather than a test-only shortcut.
+21. **GTE-FR-QNXD** One scenario runs a drift check (per `../core/DRF-drift-checks.md`) from its request to its end. Each step goes through the production executor to a process of the `ACM-agentic-cli-mock.md` executable: the scope, two parts, and the proof of one difference. The scenario asserts the check, its difference with the decision that the history proves, and the comment that tells the agent.
 21. **GTE-FR-EYCY** The suite runs one graduation run on each protocol, `a2a` and `acp`, through the production executors of `../tools/EAA-execute-a2a-agent.md` and `../tools/EAP-execute-acp-agent.md`, against a server mode of the `ACM-agentic-cli-mock.md` executable (ACM-FR-TKDQ). The A2A run exchanges code through a repository that the harness serves as the exchange remote.
 21. **GTE-FR-TLJT** Each protocol run takes one steering message in `interrupt` mode while its turn is live, and asserts that the mock received it and that the entry is `delivered`. The ACP run also answers one permission prompt under `ask_author` through `answer_graduation_permission`, and asserts that the mock received the chosen option.
 21. **GTE-FR-UXLZ** A protocol scenario reaches the mock on the loopback interface alone and starts no container. It waits for a state that the run or the mock reports, never for a time, and the mock's exit status is part of its assertion (per `ACM-agentic-cli-mock.md` ACM-FR-UOIL).
@@ -224,6 +225,7 @@ driving_the_merge(scripts)    the answers of the merge_work and merge_review tur
 62  prompt snapshot           a task edit after the start changes neither the captured input nor a later dispatch
 63  kept answer               the answer of a completed work turn whose container was left is settled at Continue with no second
                               turn, its questions reach the author, a review and a stopped turn run again
+64  drift check              scope, two parts and one proof in processes of the mock, one line tells the agent at the end
 ```
 
 ## Non-functional requirements

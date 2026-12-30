@@ -48,6 +48,8 @@ pub(super) struct Acceptance<'a> {
     pub(super) discussion: bool,
     pub(super) feedback: Option<&'a str>,
     pub(super) by: &'a Participant,
+    /// PCP-FR-RSLV, PCP-FR-TFQW: whether the decision comment is appended.
+    pub(super) tells: bool,
 }
 
 /// PCP-FR-ZQAH / PCP-FR-ZIHB / PCP-FR-14: accept one or more hunks of a
@@ -73,7 +75,7 @@ pub(super) fn accept_locked<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let Acceptance { hunk_ids, mut stopped, thread_artifact, discussion, feedback, by } =
+    let Acceptance { hunk_ids, mut stopped, thread_artifact, discussion, feedback, by, tells } =
         acceptance;
     let first_id = *hunk_ids.first().ok_or(ERR_HUNK_NOT_FOUND)?;
     // PCP-FR-14: one acceptance of a proposal at a time.
@@ -127,11 +129,12 @@ where
     };
 
     // PCP-FR-RSLV: this acceptance resolves the proposal when no hunk that it
-    // does not accept is still undecided.
-    let resolves = !record
-        .ledger
-        .iter()
-        .any(|row| !accepted_ids.contains(&row.id.as_str()) && row.state.is_undecided());
+    // does not accept is still undecided. The act of PCP-FR-TFQW owes no comment.
+    let resolves = tells
+        && !record
+            .ledger
+            .iter()
+            .any(|row| !accepted_ids.contains(&row.id.as_str()) && row.state.is_undecided());
     let prior_rows = accepted_ids
         .iter()
         .map(|id| record.ledger.iter().find(|row| row.id == *id).ok_or(ERR_HUNK_NOT_FOUND))

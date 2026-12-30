@@ -62,7 +62,7 @@ fn id_marker(line: &str) -> Option<(&str, std::ops::Range<usize>)> {
 }
 
 /// HLI-FR-PRNP: `line` with no ID marker and no space before it.
-fn without_marker(line: &str) -> Cow<'_, str> {
+pub(crate) fn without_marker(line: &str) -> Cow<'_, str> {
     match id_marker(line) {
         None => line.into(),
         Some((_, at)) => format!("{}{}", line[..at.start].trim_end(), &line[at.end..]).into(),
@@ -189,6 +189,22 @@ fn fenced_lines(lines: &[&str]) -> Vec<bool> {
         }
     }
     out
+}
+
+/// DRF-FR-YBXV: the headings of `text` outside fenced code blocks: the 0-based
+/// line and the text of each one with no ID marker.
+pub(crate) fn headings(text: &str) -> Vec<(usize, String)> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let fenced = fenced_lines(&lines);
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| !fenced[*at])
+        .filter_map(|(at, line)| {
+            let line = without_marker(line);
+            heading(&line).map(|(_, text)| (at, text.to_string()))
+        })
+        .collect()
 }
 
 /// HLI-FR-GGAY: the sha256 of the lines with each ID marker and the trailing

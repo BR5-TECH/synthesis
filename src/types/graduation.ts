@@ -608,6 +608,19 @@ export interface PrSummaryData {
   result?: RunSummary | null;
 }
 
+/** GRD-FR-VVZH: what makes a run a drift run, and what it records. */
+export interface DriftRunData {
+  /** The start of the request: the run's title. */
+  name: string;
+  checkId: string;
+  /** DRF-FR-TYFD: pinned at the first dispatch. */
+  commit?: string | null;
+  /** The part in work, counted from one, and 0 before the first one. */
+  part: number;
+  /** How many parts the check has, and 0 before the scope is known. */
+  parts: number;
+}
+
 /** GRD-FR-PXQN: the work of a completed run is on a branch. */
 export interface Landing {
   branch: string;
@@ -748,6 +761,8 @@ export interface GraduationRun {
   merge?: GraduationMergeData | null;
   /** GRD-FR-KAKU: present on a PR summary run alone. */
   prSummary?: PrSummaryData | null;
+  /** GRD-FR-VVZH: present on a drift run alone. */
+  drift?: DriftRunData | null;
   /** GRD-FR-LKGC: present on a propose run alone. */
   openspec?: GraduationOpenspec | null;
   /** GRD-FR-UUGP: the run summary of a completed task run's `ready` review. */

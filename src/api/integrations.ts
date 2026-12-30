@@ -223,7 +223,7 @@ export const getProjectAgenticStageIntegrations = () =>
   invoke<ProjectAgenticStageIntegrations>("get_project_agentic_stage_integrations");
 
 /**
- * AIC-FR-STRK: give one stage its own CLI or, for `work` and `review`, a protocol backend
+ * AIC-FR-STRK: give one stage its own CLI or, for `work`, `review`, and `drift_check`, a protocol backend
  * (`protocol:<backend id>`), or `null` to follow the project's agentic
  * integration again. Rejects `not_verified`, `unknown_backend`,
  * `stage_not_served`, and `unknown_stage`.

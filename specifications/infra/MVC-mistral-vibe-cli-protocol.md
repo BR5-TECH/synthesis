@@ -38,7 +38,7 @@ The wire contract for driving the Mistral Vibe CLI non-interactively: the argume
 21. **MVC-FR-IDBL** The CLI cancels a call of an MCP tool after 60 seconds, whatever `tool_timeout_sec` says (observed). The limit is fixed in the CLI. The longest served call of this vendor is therefore 60 seconds (per `../tools/EAC-execute-agent-cli.md` EAC-FR-OPPF).
 22. **MVC-FR-ZGCL** This vendor has no milestone reminder.
     - *Why:* The CLI reads a hook only from a file in its home, in the project, or in a system directory, and no argument and no variable carries one.
-23. **MVC-FR-UKQP** The envelope is read from the last history entry of `type` `message` with `role` `assistant` that the session of the run wrote and whose `outcome.type` is not `discarded`. The text is that of its `text` blocks, joined with one blank line, and it is parsed as one JSON document. No other entry is read for an envelope.
+23. **MVC-FR-UKQP** The envelope is read from the last history entry of `type` `message` with `role` `assistant` that the session of the run wrote and whose `outcome.type` is not `discarded`. The text is that of its `text` blocks, joined with one blank line, and the envelope is read from it on the terms of `../tools/EAC-execute-agent-cli.md` EAC-FR-PWXD. No other entry is read for an envelope.
 24. **MVC-FR-IWES** A stream with no such entry, or one whose text is not a well-formed envelope, is a protocol failure.
 25. **MVC-FR-RCRE** The CLI takes no answer schema, so no part of the CLI validates the envelope. The task document states the contract to the agent (`../tools/EAC-execute-agent-cli.md` EAC-FR-35).
 26. **MVC-FR-UFGL** A line that is not a JSON object, and an entry of an unknown `type`, are ignored for the answer.

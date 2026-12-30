@@ -444,6 +444,8 @@ fn the_slot_prompts_name_the_factory_skills() {
         "`feature-decomposition` for a new feature",
         "`task-planning` for a new task",
         "use `gap-analysis`",
+        // FDS-FR-QYQO.
+        "what moved away, or if something is really built or tested, use `drift-check`",
         "Read the skill before you propose",
     ] {
         assert!(floor.contains(needle), "the floor prompt lacks {needle}");

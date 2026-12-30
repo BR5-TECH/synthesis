@@ -4,14 +4,15 @@
  */
 
 import type { GraduationRun } from "../../types/graduation";
+import { isTasklessRun } from "./drift";
 import { isMergeRun, runTitle } from "./merge";
 import { changeRunPhase } from "./openspecRuns";
 
 /** GRT-FR-CTNO: Restart is offered for a discarded run and no other state. */
 export function canRestart(run: GraduationRun): boolean {
-  // GRU-FR-WDWB / GRU-FR-LJUY: a merge run and a PR summary run have no
-  // captured task to restart over.
-  return run.state === "discarded" && !isMergeRun(run) && !run.prSummary;
+  // GRU-FR-WDWB / GRU-FR-LJUY: a merge run, a PR summary run, and a
+  // drift run (GRD-FR-DWAQ) have no captured task to restart over.
+  return run.state === "discarded" && !isMergeRun(run) && !isTasklessRun(run);
 }
 
 /**

@@ -150,6 +150,7 @@ const DONE_WORDS: Record<DecisionEntry["kind"], string> = {
   limit: "Limit set",
   resume: "Resumed",
   topic: "Decided",
+  drift: "Decided",
 };
 
 /** DCC-FR-PBFN: the result of a decision in one word. */

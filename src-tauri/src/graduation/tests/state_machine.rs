@@ -55,6 +55,7 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         failure: None,
         merge: None,
         pr_summary: None,
+        drift: None,
         openspec: None,
         run_summary: None,
         behaviors: Vec::new(),

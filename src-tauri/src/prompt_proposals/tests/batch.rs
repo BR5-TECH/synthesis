@@ -27,7 +27,8 @@ impl Fixture {
         hunk_ids: &[String],
     ) -> Result<PromptDecisionOutcome, String> {
         let by = human();
-        let request = BatchRequest { proposal_id: id, hunk_ids, feedback: None, by: &by };
+        let request =
+            BatchRequest { proposal_id: id, hunk_ids, feedback: None, by: &by, tells: true };
         accept_batch(&self.handle(), &self.root, &self.root, request, &self.tracker)
     }
 

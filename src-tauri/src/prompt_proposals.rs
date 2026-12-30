@@ -400,6 +400,9 @@ fn origin_kind_of(discussion: bool) -> &'static str {
 
 /// The one-hunk acceptance transaction and the decision comment.
 mod accepting;
+
+mod author_texts;
+pub(crate) use author_texts::*;
 /// The hunks a change is recorded as.
 mod candidate;
 /// The `#[tauri::command]` surface.

@@ -39,6 +39,8 @@ export function turnStageWord(turnKind: string): string {
       return "Rebase";
     case "pr_maintenance":
       return "Pull request";
+    case "drift_check":
+      return "Drift check";
     default: {
       const words = turnKind.replace(/_/g, " ");
       return words.charAt(0).toUpperCase() + words.slice(1);

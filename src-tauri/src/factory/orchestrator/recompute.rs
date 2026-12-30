@@ -196,6 +196,8 @@ pub fn recompute_impl<R: Runtime>(
     if let Err(e) = super::start::start_due(app, buffer, effects) {
         warn("start", &e.code);
     }
+    // GRD-FR-LFVP: a drift run is the last one to get a slot.
+    crate::graduation::dispatch_drift(app);
     match Snapshot::take(app, effects) {
         Ok(snapshot) => {
             crate::factory::brief::journal::note(app, buffer, &snapshot);
@@ -224,6 +226,13 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     crate::factory::discussions::on_project_opened(app);
     // FIN-FR-DIMN.
     crate::factory::intake::turns::on_project_opened(app);
+    // DRF-FR-CWCD.
+    crate::factory::drift::planning::on_project_opened(app);
+    // DRF-FR-QEZN.
+    let turns = &crate::factory::drift::planning::LivePlanTurns;
+    crate::factory::drift::report::on_project_opened(app, turns);
+    // DRF-FR-CXFU.
+    crate::factory::drift::rewriting::on_project_opened(app, turns);
     schedule(app);
 }
 
@@ -246,6 +255,7 @@ pub const SOURCE_EVENTS: &[&str] = &[
     crate::factory::hld::HLD_INDEX_CHANGED,
     crate::map_plan::MAP_PLAN_PROPOSALS_CHANGED,
     crate::prompt_proposals::PROMPT_PROPOSALS_CHANGED,
+    crate::factory::drift::DRIFT_CHANGED,
 ];
 
 /// The project an event payload names (PWN-FR-AINZ).

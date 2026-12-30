@@ -220,6 +220,10 @@ pub(super) async fn execute<R: tauri::Runtime>(
     // Where a later dispatch of the run began meanwhile, the live turn and
     // the queued messages are of that dispatch, and nothing changes.
     if began && crate::graduation::live_turn::end(&run.id, generation) {
+        // RBU-FR-TRVF: a stop leaves them undelivered, as each queued message.
+        if part == phases::PART_REVIEW && !cancellation.is_cancelled() {
+            crate::graduation::branch_update::handover::deliver_rest(app, run);
+        }
         // RST-FR-KCPL: a message the turn did not take is not delivered.
         crate::graduation::undeliver_queued(app, &run.id);
     } else if began {

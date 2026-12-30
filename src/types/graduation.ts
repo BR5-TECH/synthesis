@@ -713,6 +713,20 @@ export interface SteeringEntry {
   deliveredAt?: string | null;
 }
 
+/** RBU-FR-MZEC: one performed update of the branch of a run. */
+export interface BranchUpdate {
+  pass: number;
+  requestedAt: string;
+  completedAt: string;
+  sourceBranch: string;
+  targetCommit?: string | null;
+  result: "updated" | "up_to_date" | "failed";
+  /** RBU-FR-OMEF: the typed code of a failed update. */
+  failure?: string | null;
+  conflictingPaths: string[];
+  updatedPaths: number;
+}
+
 export interface GraduationRun {
   id: string;
   /**
@@ -813,6 +827,8 @@ export interface GraduationRun {
   agentNotes?: AgentNote[];
   /** RNF-FR-HEJN: the follow-ups of the run agents, in the order of arrival. */
   followUps?: FollowUp[];
+  /** RBU-FR-MZEC: each branch update of the run, in order. */
+  branchUpdates?: BranchUpdate[];
   createdAt: string;
   updatedAt: string;
 }

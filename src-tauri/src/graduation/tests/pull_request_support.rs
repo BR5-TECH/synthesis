@@ -103,7 +103,7 @@ impl Remote {
         self.heads.lock().unwrap().insert(branch.to_string(), head.to_string());
     }
 
-    /// Run `act` during the next call of `call`: `push`, `logs` or `detail`.
+    /// Run `act` during the next call of `call`: `push`, `logs`, `detail` or `fetch`.
     /// A `detail` call answers the state from before `act`.
     pub(super) fn during(&self, call: &'static str, act: impl FnOnce() + Send + 'static) {
         *self.during.lock().unwrap() = Some((call, Box::new(act)));
@@ -272,6 +272,19 @@ impl PullRequestGateway<Runtime> for Remote {
             return Err(error);
         }
         Ok(RemoteTips { head: self.head(head), base: tip_of(site, base).unwrap_or_default() })
+    }
+
+    fn fetch_branch(
+        &self,
+        _app: &tauri::AppHandle<Runtime>,
+        site: &Site,
+        branch: &str,
+    ) -> Result<String, String> {
+        self.run_during("fetch");
+        if let Some(error) = self.fetch_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        tip_of(site, branch).ok_or_else(|| "remote_branch_missing".to_string())
     }
 
     fn watch_read(

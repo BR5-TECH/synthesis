@@ -456,6 +456,30 @@ pub(crate) fn undeliver_queued<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run
     );
 }
 
+/// RBU-FR-TRVF: deliver the queued messages that the author submitted during a
+/// turn of `turn_kind`. The caller writes the run next.
+pub(crate) fn deliver_queued_of_author<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    turn_kind: &str,
+) {
+    let delivered: Vec<SteeringEntry> = {
+        let mut held = logs();
+        let Some(log) = held.get_mut(run_id) else { return };
+        let ids: Vec<String> = log
+            .entries
+            .iter()
+            .filter(|e| e.state == STATE_QUEUED && !log.is_staged(&e.id))
+            .filter(|e| e.by == SteeringSender::Author && e.turn_kind == turn_kind)
+            .map(|e| e.id.clone())
+            .collect();
+        ids.iter().filter_map(|id| move_queued(log, id, STATE_DELIVERED)?.ok()).collect()
+    };
+    for entry in &delivered {
+        announce(app, run_id, entry);
+    }
+}
+
 /// EAC-FR-KDWQ / RST: the steering inbox of one run's turn.
 pub struct GraduationSteeringInbox<R: tauri::Runtime> {
     pub app: tauri::AppHandle<R>,

@@ -254,6 +254,8 @@ pub struct GraduationAuthorDesk<R: tauri::Runtime> {
     /// of this turn records.
     pub turn_kind: &'static str,
     pub pass: u32,
+    /// RBU-FR-HWTC: a work turn of a run that can update its branch.
+    branch_update: bool,
     /// RNF-FR-TJVW: the notes and the follow-ups this turn recorded.
     notes: std::sync::atomic::AtomicUsize,
     follow_ups: std::sync::atomic::AtomicUsize,
@@ -276,6 +278,8 @@ impl<R: tauri::Runtime> GraduationAuthorDesk<R> {
             clock: WaitClock::default(),
             turn_kind: origin.decision_turn(run.is_merge()),
             pass: run.pass(),
+            branch_update: origin == GraduationEscalationOrigin::Work
+                && super::branch_update::run_can_update(run),
             notes: Default::default(),
             follow_ups: Default::default(),
         })
@@ -631,6 +635,18 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
             return 0;
         }
         super::steering::queued_count(&self.run_id)
+    }
+
+    fn offers_branch_update(&self) -> bool {
+        self.branch_update
+    }
+
+    fn request_branch_update(&self) -> Result<String, String> {
+        // GXD-FR-IOWL: a desk of an earlier dispatch records nothing.
+        if !super::live_turn::is_of(&self.run_id, self.generation) {
+            return Err(super::branch_update::NOT_KEPT_REFUSAL.to_string());
+        }
+        super::branch_update::request(&self.app, &self.run_id)
     }
 
     fn tools_attached(&self) {

@@ -1,7 +1,7 @@
 ---
 title: Implement a task
 description: Give a task to a coding agent, follow its work, answer its questions, and correct it while it runs.
-specs: [GSD, GRU, GRT, RTL, RPV, GEA, RSG, GLW, GRH, RUN, GRD, GRL, POD, RPR, SET]
+specs: [GSD, GRU, GRT, RTL, RPV, GEA, RSG, GLW, GRH, RUN, GRD, GRL, POD, RPR, SET, RST, RBU]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -103,6 +103,21 @@ With most agents, the run has a field **Tell the agent what to change…**. Writ
 An agent that is connected through ACP or A2A has two buttons. **Send now** stops its current step, and **Send after current step** waits for it. Such an agent can also ask before it runs a command: select one of the buttons below **The agent asks for permission**.
 
 If there is no field, wait for the review, or discard the run.
+
+If you send a message while the second agent reviews, the agent of the run gets it after the review. A new review then follows.
+
+## Get new code into a run
+
+The branch of a run does not get the commits that arrive on its target branch while it works. The target branch is the branch that the pull request goes to. To get them, ask the agent: enter, for example, `pull main` in the field **Tell the agent what to change…** and select **Send**. The agent also asks by itself when it needs new code.
+
+Synthesis then gets the target branch from `origin` and merges it into the folder of the run, and the run continues.
+
+- The work that the run did stays. Synthesis makes no commit for the merge: the merge is part of the commit of the run.
+- If the two sides do not fit, the agent corrects the conflicts, and the review checks them.
+- The update does not use a pass.
+- The pass shows each update: merged, nothing new, or failed with the reason. After a failure, your files are as they were.
+
+This works for a task run and for an OpenSpec **Apply** run on a work stream. It does not work for a run with **Work directly**, or with an agent that is connected through ACP or A2A. While you use Assisted work on the pull request, the source is its base branch.
 
 ## Decide the follow-ups
 

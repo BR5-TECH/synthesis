@@ -53,7 +53,10 @@ pub(crate) use lookup::{fresh_id, streams_of, uncommitted_paths, worktree_with};
 pub use lookup::{live_streams, stream_at_path, stream_by_id, stream_on_branch};
 pub use merge_apply::{merge_tips_moved, MergeApplied, MergeApplyFailure};
 pub use merge_carry::{restart_merge, CarriedMerge, MergeRestartFailure, MergeRestarted};
-pub(crate) use merge_snapshot::{has_ref as has_snapshot_ref, release_ref as release_snapshot_ref};
+pub(crate) use merge_snapshot::{
+    has_ref as has_snapshot_ref, merge_with_markers, release_ref as release_snapshot_ref,
+    ConflictLabels,
+};
 pub use pull_apply::apply_pull_run;
 pub use pull_reconcile::{begin_pull, reconcile_pull_blocking};
 pub use removal::*;

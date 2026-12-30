@@ -15,6 +15,7 @@ use super::drive::{pass_task, pending_correction, settings_for_dispatch, Step};
 use super::stops::Stop;
 use super::turns::*;
 use super::*;
+use crate::graduation::branch_update;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
 use crate::graduation::plan_updates::PlanCorrectionStep;
 use crate::graduation::{
@@ -76,6 +77,10 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
                 merge_restart::Tips::Stopped => return Step::Stop,
             }
         }
+        // RBU-FR-TJOG: a pending branch update comes before the turn.
+        if kept.is_none() && !update_branch(app, run, worktree, cancellation).await {
+            return Step::Stop;
+        }
         let kind = next_kind(run);
         // GRD-FR-VTQS: a kept answer is settled in place of a turn.
         let (corrected, tree) = if kept.is_some() {
@@ -104,6 +109,9 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
                 continue;
             }
         };
+        // RBU-FR-NBXR
+        let outcome = branch_update::without_answer(run, outcome);
+        let updating = run.checkpoint.branch_update.requested.is_some();
         // OPU-FR-QKLX: a plan correction turn records no ordinary escalation.
         let escalations = kind != TurnKind::Plan(PlanCorrectionStep::Plan);
         let origin = GraduationEscalationOrigin::Work;
@@ -116,7 +124,8 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         let escalated = settled.is_none()
             && run.state == GraduationRunState::AwaitingAuthor
             && run.escalation.is_some();
-        if matches!(kind, TurnKind::Continued(_)) && (settled.is_some() || escalated) {
+        let spends = !updating && (settled.is_some() || escalated);
+        if matches!(kind, TurnKind::Continued(_)) && spends {
             run.checkpoint.continue_check_correction = None;
             if escalated {
                 let _ = crate::graduation::save_run_logged(app, run, "work_turn::work_turn");
@@ -139,6 +148,18 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         // OPU-FR-DTYE: a plan correction turn resumes the last work session.
         if let Some(session) = session_of(&execution).filter(|_| run.is_change_apply()) {
             run.checkpoint.plan.last_work_session = Some(session);
+        }
+        // RBU-FR-NBXR, RBU-FR-CMYD: the update comes next, then a work turn
+        // that continues this session.
+        if updating {
+            super::check_tree::after_answer(app, run, worktree, None, &tree);
+            record_turn_end(app, run, worktree);
+            run.checkpoint.resume = session_of(&execution);
+            if let Some(gate) = run.checkpoint.check_gate.as_mut() {
+                gate.resume = session_of(&execution);
+            }
+            let _ = crate::graduation::save_run_logged(app, run, "work_turn::branch_update");
+            continue;
         }
         // GRL-FR-XWNQ: every completed answer passes the gate, on every vendor.
         let kept = run.checkpoint.check_trees.is_some();
@@ -196,6 +217,52 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         run.checkpoint.check_gate =
             Some(GraduationCheckGate { cause, step, resume: session_of(&execution) });
         let _ = crate::graduation::save_run_logged(app, run, "work_turn::work_turn");
+    }
+}
+
+/// RBU-FR-TJOG: perform the pending branch update of a run. `false` where the
+/// loop goes no further.
+async fn update_branch<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    worktree: &PathBuf,
+    cancellation: &CancellationToken,
+) -> bool {
+    if run.checkpoint.branch_update.requested.is_none()
+        || cancellation_reason(app, &run.id, cancellation).is_some()
+    {
+        // `prepare` ends a stopped loop, and the request stays.
+        return true;
+    }
+    // RBU-FR-PWXD: a run that Continue queued can be paused during the fetch
+    // only when it works.
+    if run.state != GraduationRunState::Working && !enter_working(app, run) {
+        return false;
+    }
+    match branch_update::perform(app, run, worktree, cancellation).await {
+        branch_update::Performed::Done => {
+            run.checkpoint.changed_paths = changed_paths(worktree, run);
+            true
+        }
+        branch_update::Performed::Stopped => {
+            if let Some(reason) = cancellation_reason(app, &run.id, cancellation) {
+                abandon(app, run, worktree, Stop::of_reason(reason));
+            }
+            false
+        }
+        branch_update::Performed::Unrestored => {
+            let code = "branch_update_not_restored";
+            note_blocked(app, run, code);
+            let _ = transitions::block(
+                app,
+                run,
+                code,
+                "An update of the run's branch did not end, and its files were not restored.",
+                "Remove a stale Git index.lock if there is one, then continue the run.",
+                phases::PART_WORK,
+            );
+            false
+        }
     }
 }
 
@@ -277,6 +344,7 @@ fn prepare<'a, R: tauri::Runtime>(
     }
     // GRL-FR-BOHV: each correction of the gate is one more work turn.
     run.work_turns += 1;
+    branch_update::handover::carried(run);
     let escalate = matches!(kind, TurnKind::Gate(GraduationCheckGateStep::Escalate, _));
     // GLG-FR-ZJTP / GLG-FR-WLFB: the record that starts the turn says what it is.
     let started = StructuredEvent::new(GraduationLogProducer::WorkTurn, "work turn started")
@@ -407,6 +475,7 @@ fn accept<R: tauri::Runtime>(
         );
     }
     run.checkpoint.agent_account = account_of(execution);
+    branch_update::handover::accepted(run, session_of(execution));
     let _ = crate::graduation::save_run_logged(app, run, "work_turn::accept");
     if !logs::emit(
         app,

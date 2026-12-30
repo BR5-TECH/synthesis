@@ -32,6 +32,7 @@ export * from "./currentTurn";
 export * from "./snapshot";
 export * from "./findings";
 export * from "./timeline";
+export * from "./branchUpdates";
 export * from "./liveTurn";
 export * from "./liveEscalation";
 export * from "./steering";

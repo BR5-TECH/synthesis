@@ -1,6 +1,6 @@
 ---
 name: hld-design
-description: Write and change the high-level design (HLD) of a project - turn a vague business value, a business goal, or a business feature into HLD capabilities and HLD features with stable IDs, and then into the technical features and components that deliver them. Use it whenever the author talks about what the product must achieve, asks to add something to the HLD, edits an HLD file, asks what the design is missing, or asks how a business need maps to the architecture, also when the author does not say "HLD".
+description: Write and change the high-level design (HLD) of a project, or onboard an existing design document - use it for an empty HLD outline, an HLD with no features, or the use of an existing design document as the HLD. Turn a business value, goal, or feature into HLD features with stable IDs, and then into technical features and components. Use it whenever the author talks about what the product must achieve, asks to add something to the HLD, edits an HLD file, asks what the design is missing, or asks how a business need maps to the architecture, also when the author does not say "HLD".
 ---
 
 # HLD design
@@ -20,12 +20,21 @@ Each HLD change connects four levels. Keep each level in its place:
 
 A request of the author can start at any level. "Customers wait too long for refunds" starts at level 1. "Add an audit log" starts at level 3 or 4. Find the level, and then fill in the levels above and below it, so that each HLD feature has a value above it and a technical feature below it.
 
+## An existing document
+
+A document can state the target state of the project while the HLD index finds no feature in it: the HLD outline is empty, or the document is not an HLD file of the project. Do this also when the author does not name the case. Read `references/onboarding.md` and follow it in place of the procedure below. Its main rules:
+
+- Name the cause. Where the document is not an HLD file, tell the author to add it in **HLD files** of the project settings.
+- Before you offer an edit, ask how much you can change: structure and IDs only, or a rewrite into the full HLD form. Ask for each document.
+- With structure and IDs only, the meaning and the sentences stay. Report each part that you cannot make a feature without a rewrite.
+- After the author accepts the features, offer to connect the tickets to them.
+
 ## Procedure
 
 1. **Read the HLD first.** Read the HLD files of the project and find the capability that the request belongs to. In a Factory discussion, `read_hld_feature` gives one feature with its trace. Do not add a feature that the HLD already holds: change that feature instead.
 2. **Find the value.** For a new HLD feature, follow the loop of the `grill-me` skill, with the questions of `references/value-mapping.md` in its first round. Ask only what the HLD and the specifications do not already answer. Put the open questions of a round in one set.
 3. **Place the work.** Choose the capability. Make a new capability only when the value is new and no capability holds it.
-4. **Write the HLD features.** Follow the format of `references/feature-format.md` exactly: the HLD index finds a feature only by that format. One feature is one decision. Give each feature a new ID that no HLD file holds.
+4. **Write the HLD features.** Follow the format of `references/feature-format.md` exactly: the HLD index finds a feature only by that format. One feature is one decision. Give each feature a new ID that no HLD file holds, visible or in an ID marker as the file does it.
 5. **Add the technical features.** Name the components, the interfaces, the data, and the qualities that each feature needs. Read `references/technical-features.md`.
 6. **State the open decisions.** A question that the author must answer before the work can start goes to the open decisions of the HLD. Do not decide it alone.
 7. **Offer the edit.** When no HLD file holds this part of the system yet, make one with `create_document` and `hld` true: for the whole system, or for one component. In an HLD file that exists, offer each change as a hunk with the tool for text edits (`propose_prompt_changes`). You have it in the discussion of an HLD file and in each Factory discussion. The author decides each hunk. Where your turn has no tool that edits the file, write the new text in your reply and tell the author to open the discussion of the HLD file.
@@ -35,6 +44,7 @@ A request of the author can start at any level. "Customers wait too long for ref
 
 | File | Read it when |
 | --- | --- |
+| `references/onboarding.md` | A document states the target state and the HLD index finds no feature in it: an empty HLD outline, or the use of an existing design document. |
 | `references/value-mapping.md` | The request is a business goal or a vague need, and you must find the value, the users, and the outcome. |
 | `references/feature-format.md` | You write or change an HLD feature or a capability. |
 | `references/technical-features.md` | You add the components, interfaces, data, and qualities of an HLD feature. |
@@ -42,7 +52,7 @@ A request of the author can start at any level. "Customers wait too long for ref
 
 ## Rules that keep the chain intact
 
-- **Never change an existing ID.** Plan items, tasks, specifications, and commits cite it. A new ID makes all of them point to nothing.
+- **Never change an existing ID**, visible or in an ID marker. Plan items, tasks, specifications, and commits cite it. A new ID makes all of them point to nothing.
 - **State the what, not the how.** An HLD feature says what the system does and which qualities it has. The class names, the files, and the algorithms belong to the specifications and to the implementation.
 - **Keep the HLD a target state.** Write in the present tense, as if the system already exists. Do not write a history of the design or a log of changes.
 - **An HLD change never stops the work.** A changed feature shows as "changed since planned" in the gap analysis. The author decides what to plan again.

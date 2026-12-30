@@ -18,6 +18,7 @@ use crate::delivery::github::tests::fake::Harness;
 use crate::factory::orchestrator::model::PauseReason;
 use crate::factory::orchestrator::store::{home, load};
 use crate::factory::orchestrator::tests_fake::{flow_harness, FLOW};
+use crate::factory::settings::{set_settings_impl, FactorySettings};
 use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
 
 const HLD: &str = "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nThe user signs in with a token.\n";
@@ -147,8 +148,9 @@ fn read_hld_feature_returns_text_and_trace() {
     );
 }
 
-// FTL-FR-CKYE: every feature of the HLD with its file and gap state, and the
-// plan items that cite no HLD feature.
+// FTL-FR-CKYE, FTL-FR-JVQH: every feature of the HLD with its file and gap state,
+// the plan items that cite no HLD feature, and the HLD files with their counts,
+// also a file in which the index finds no feature.
 #[test]
 fn list_hld_features_returns_each_feature_with_its_gap_state() {
     let h = harness();
@@ -166,6 +168,25 @@ fn list_hld_features_returns_each_feature_with_its_gap_state() {
     assert!(wire["offHld"].is_array());
     assert!(wire["unknownCitations"].is_array());
     assert!(wire.get("planNote").is_none(), "the plan was read");
+    let file = |count: usize| serde_json::json!([{ "path": "docs/HLD.md", "featureCount": count, "missing": false }]);
+    assert_eq!(wire["hldFiles"], file(1));
+
+    h.write("docs/HLD.md", "# Target state\n\nA customer asks for a refund.\n");
+    let plain = serde_json::to_value(tool.run(ListHldFeaturesArgs {}).unwrap()).unwrap();
+    assert_eq!(plain["features"], serde_json::json!([]));
+    assert_eq!(plain["hldFiles"], file(0));
+
+    let settings = FactorySettings {
+        hld_paths: Some(vec!["gone/HLD.md".into()]),
+        proof_of_delivery: true,
+        ..FactorySettings::default()
+    };
+    set_settings_impl(&h.handle(), &BUFFER, settings).unwrap();
+    let gone = serde_json::to_value(tool.run(ListHldFeaturesArgs {}).unwrap()).unwrap();
+    assert_eq!(
+        gone["hldFiles"],
+        serde_json::json!([{ "path": "gone/HLD.md", "featureCount": 0, "missing": true }])
+    );
 }
 
 // FTL-FR-CKYE: a project with an HLD no plan item cites reports each of its

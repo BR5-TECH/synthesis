@@ -1,7 +1,7 @@
 # Factory tools
 
 **Spec code:** `FTL`
-**HLD:** FA-9, FA-14
+**HLD:** FA-9, FA-14, FA-23
 
 ## Intent
 The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-factory-discussions.md`). The three HLD read tools belong to the agent of every discussion, so that each agent can compare the HLD with the plan. They are the Factory operations that the desktop uses, seen from an agent: the agent reads the state of the Factory, the decision inbox, the HLD, the spend, and the facts of a run, and it proposes changes to the work queue and the start of ready items. The author decides each proposal. The writes that need no decision are the actions of the Maintainer (per `../core/MNT-maintainer.md`): a pause of new runs, a message to a running agent, a restart of a live turn, and a hold of an item. Out of scope: an approval, the creation of an ad-hoc item, a start, a resume, an autonomy level, a limit, the merge of a pull request, and a write to a main branch. No tool of this set can do them, and no other tool of the conversation loop can do them either.
@@ -19,6 +19,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 9. **FTL-FR-LIFX** `read_run_facts` never returns the text of a source file, a diff, a log line of agent output, or the text of a proof page. An unknown run id is the **unknown run** refusal.
    - *Why:* a Factory agent has no access to the source code (per `../core/FDS-factory-discussions.md` FDS-FR-QVZL).
 6. **FTL-FR-CKYE** `list_hld_features` takes no argument. It returns each feature of the HLD files in file order, with its id, title, capability, file, line, the paths of the specifications that cite it, and whether it is unplanned, specified, or changed since planned. It also returns the plan items that cite no HLD feature, and the unknown HLD ids that plan items cite (per `../core/HLI-hld-index.md` HLI-FR-KMWT).
+6. **FTL-FR-JVQH** `list_hld_features` also returns `hldFiles`: each HLD file of the project in the order of the settings, with its path, its count of features, and whether it is missing. An agent thus sees a file with no feature, and a document that is no HLD file.
 6. **FTL-FR-WZKD** Where the plan or the state of the Factory can not be read, `read_hld_feature` and `list_hld_features` still answer with the HLD and the specifications. `planNote` then says that the state of the plan is not in the answer. Each value that needs the plan is null, and the lists of plan items are empty. Otherwise the answer has no `planNote`, also in a project with no plan.
    - *Why:* the HLD and the specifications are files of the project. An agent can read and compare them while the computer is offline, or while the tracker has no token.
 9. **FTL-FR-HEZJ** `list_specifications` returns each specification of the project in path order with its path, its title, the HLD ids of its HLD line, and whether it has such a line (per `../core/HLI-hld-index.md` HLI-FR-WOLK). An optional `off_hld` argument limits the answer to the specifications with no HLD line.
@@ -64,7 +65,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 
 > `read_factory_state`: Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, the id of its task, its runs, and what it waits for. You can limit the answer to one milestone.
 
-> `list_hld_features`: List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan and with the specifications.
+> `list_hld_features`: List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature, and the HLD files of the project with the count of features in each one. Use it to compare the HLD with the plan and with the specifications, and to see why an HLD outline is empty.
 
 > `list_specifications`: List every specification of the project with its path, its title, and the HLD features that it states. A specification with no HLD line names no feature yet. Use it to find what is specified and is not in the HLD. It gives no text: read a specification with `read_file`.
 
@@ -113,7 +114,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 - `pause_factory_runs`: `{ reason: string }`.
 
 ### Output
-Data per TLC-FR-08. `list_hld_features` returns `{ features: { id, title, capability, path, line, specifications: path[], unplanned, specified, changedSincePlanned }[], offHld: item_id[], unknownCitations: { featureId, items }[], planNote?: string }`. `read_hld_feature` has the same optional `planNote`. `list_specifications` returns `{ specifications: { path, title, hld: string[], hasHldLine }[] }`. `propose_queue_change` returns `{ proposed: true, proposal_id }`. `propose_run_start` returns `{ proposed: true, item_ids }`. `pause_factory_runs` returns `{ paused: true }` or `{ paused: true, already_paused: true }`. Each other action tool returns `{ done, actions_left }`. `done` is false only for a restart that stopped the turn and could not start it again. `actions_left` is the rest of the budget of the run, or null where none applies.
+Data per TLC-FR-08. `list_hld_features` returns `{ features: { id, title, capability, path, line, specifications: path[], unplanned, specified, changedSincePlanned }[], offHld: item_id[], unknownCitations: { featureId, items }[], hldFiles: { path, featureCount, missing }[], planNote?: string }`. `read_hld_feature` has the same optional `planNote`. `list_specifications` returns `{ specifications: { path, title, hld: string[], hasHldLine }[] }`. `propose_queue_change` returns `{ proposed: true, proposal_id }`. `propose_run_start` returns `{ proposed: true, item_ids }`. `pause_factory_runs` returns `{ paused: true }` or `{ paused: true, already_paused: true }`. Each other action tool returns `{ done, actions_left }`. `done` is false only for a restart that stopped the turn and could not start it again. `actions_left` is the rest of the budget of the run, or null where none applies.
 
 ### Refusals
 **no open project**, **unknown feature**, **unknown run**, **unknown milestone**, **invalid change** (with the step index and the cause), **not ready** (with the item and its status), **bad items**, **focus too long**, **unknown decision** (with the id), **blank reason**, **text too long**, **not allowed**, **budget spent**, **not a work turn**, **run state**, **hold refused**, **bad follow-up**, **follow-up decided**, **unknown follow-up**.

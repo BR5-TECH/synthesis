@@ -100,6 +100,18 @@ mod tests {
         assert_eq!(skill_index(Vec::new()), "");
     }
 
+    // DSL-FR-WVRX: the cut description of `hld-design` still names the onboarding.
+    #[test]
+    fn the_index_line_of_hld_design_names_the_onboarding() {
+        let empty = crate::tools::tests::empty_project();
+        let indexer = tauri::Manager::state::<crate::bm25_index::Bm25Indexer>(&empty.app);
+        let index = skill_index(crate::skills::list_skills(&indexer, &SkillFilter::empty()));
+        let line = index.lines().find(|l| l.starts_with("- hld-design ")).expect("a line");
+        for words in ["empty HLD outline", "existing design document"] {
+            assert!(line.contains(words), "{words}: {line}");
+        }
+    }
+
     // DSL-FR-KKYO: the size limit, and the line that says what was left out.
     #[test]
     fn a_long_index_names_how_to_find_the_rest() {

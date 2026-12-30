@@ -26,7 +26,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 10. **DIB-FR-HEOW** A **queue proposal** item exists for each queue proposal of `FOR-factory-orchestrator.md` FOR-FR-STSU, and a **focus proposal** item for a focus proposal of `FBR-factory-brief.md`. Each names the agent and the change.
 11. **DIB-FR-PGHP** A **follow-up** item exists for each follow-up in the state `proposed` of a run of a Factory item (per `RNF-run-notes-and-follow-ups.md`). It names the run, the item, and the follow-up id in `proposal_ref`. Its title is the title of the follow-up, and its instant is the instant of the follow-up.
 11. **DIB-FR-QWEN** One **conflict** item exists while the project has an open conflict of `CFR-synthesis-conflicts.md`. It carries their count, the count of those with a suggestion, and the names of the other persons. Its instant is the instant of the oldest one.
-11. **DIB-FR-UZID** A **drift** item exists for each drift check that holds an open difference or work to plan (per `DRF-drift-checks.md`). It names the check in `proposal_ref`, and carries the counts of the three kinds. Its title is the request of the check, and its instant is that of its newest difference.
+11. **DIB-FR-UZID** A **drift** item exists for each drift check that holds an open difference or work to plan (per `DRF-drift-checks.md`). It names the check in `proposal_ref`, and carries the counts of its kinds. Its title is the request of the check, and its instant is that of its newest difference.
 12. **DIB-FR-JBAS** Each item has a **group**: `blocks_work` for a run question, a failed run, and the cost gate; `approvals` for a request question, a go, an HLD hunk, a queue proposal, a focus proposal, a follow-up, a conflict, and a drift item; and `merges` for a merge.
 13. **DIB-FR-WQQN** The list is ordered by group in the order of DIB-FR-JBAS, then by kind in this order: run question, failed run, cost gate, request question, go, HLD hunk, queue proposal, focus proposal, follow-up, conflict, drift, merge. Items of one kind that name an item of the focus come first. The others are ordered by the instant since which they wait, the oldest first.
 13. **DIB-FR-FSBB** The instant of a go item is the newest instant of its proposal, its approval, and its unpublished tasks where one exists, and the instant of the call otherwise. The title of an HLD hunk item is the project-relative path of its HLD file. A go item of a package has the title of the feature row.
@@ -77,7 +77,7 @@ InboxItem {
   proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up" | "drift", id, discussion_id? } | null (DIB-FR-PGHP); discussion_id for a plan proposal alone
   from,              // the name of the source of a request, or null (DIB-FR-HYGC, DIB-FR-LREH)
   request,           // { id, discussion_id, questions: integer } for a request question, else absent
-  drift,             // { old_text, missing_work, your_call, to_plan: integer } for a drift item, else absent (DIB-FR-UZID)
+  drift,             // { old_text, missing_work, your_call, small, to_plan: integer } for a drift item, else absent (DIB-FR-UZID)
   asked_by,          // agent id or agent profile name, or null
   waiting_count,     // items that wait on a failed run; else 0
   live_until,        // RFC 3339 UTC while the agent of a run question waits (DIB-FR-VRDP), else null

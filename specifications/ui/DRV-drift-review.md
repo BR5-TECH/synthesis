@@ -4,13 +4,13 @@
 **HLD:** FA-22
 
 ## Intent
-Where the author decides about the differences of a drift check (per `../core/DRF-drift-checks.md`). The page sorts them by what they need from the author, and not by where they are. Each of its three steps asks one kind of question and has one primary act: confirm the old text, choose what to build, and answer what only the author can say. The author sees a statement in plain words and what follows from an answer. The texts of the HLD, the specification, and the code stand behind one click. The page is short, and the conversation beside it takes each question and each wish that the page has no button for.
+Where the author decides about the differences of a drift check (per `../core/DRF-drift-checks.md`). The page sorts them by what they need from the author, and not by where they are. Each of its steps asks one kind of question and has one primary act: confirm the old text, choose what to build, answer what only the author can say, and confirm the small corrections. The author sees a statement in plain words and what follows from an answer. The texts of the HLD, the specification, and the code stand behind one click. The page is short, and the conversation beside it takes each question and each wish that the page has no button for.
 
 ## Functional requirements
 ### Where it is
 1. **DRV-FR-EFCV** The review is a thing of the Dashboard side (per `DSD-dashboard-side.md` DSD-FR-CBFB) and also has a tab of its own. Both show one state. It opens from the card of a check (per `DCC-decision-cards.md` DCC-FR-LSPZ), and from its entry in what waits (per `INB-decision-inbox.md` INB-FR-VRUM). It never opens by itself.
 2. **DRV-FR-DZUI** **Check for drift** in the menu of the project line (per `PRL-project-line.md` PRL-FR-OGVE) puts the text `Check for drift: ` into the composer of the Dashboard conversation and moves the focus there. It starts nothing.
-3. **DRV-FR-PFOO** The header shows the three steps `Old text`, `Missing work`, and `Your call`, with a mark on each one that has no open difference. A step with no difference in this check is not shown. The page opens at the first step with an open difference, and the author can open each step at any time.
+3. **DRV-FR-PFOO** The header shows the steps `Old text`, `Missing work`, `Your call`, and `Small corrections`, in this order, with a mark on each one that has no open difference. A step with no difference in this check is not shown. The page opens at the first step with an open difference, and the author can open each step at any time.
 4. **DRV-FR-SHCD** A step shows at most 10 differences at a time, in the order of the backend. After an act on them it shows the next ones. The title counts all the open differences of the step, and one line says how many of them show.
 
 ### Old text
@@ -25,14 +25,20 @@ Where the author decides about the differences of a drift check (per `../core/DR
 ### Your call
 10. **DRV-FR-JBEV** This step shows one difference at a time: its position, its question as the title, its statement, and its two answers, each one with its label and what follows from it. Activating an answer decides the difference and shows the next one.
 11. **DRV-FR-ZRJK** A recommendation stands under the answers as one sentence of the agent with its reason. No answer is selected at first.
-12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the specification, and the code, each one with a link that names its file and its line and opens the file, and an HLD file at its feature. It is closed at first. An open row of `Old text` has the same link. In `Missing work`, activating the statement of a row opens its quotes.
+12. **DRV-FR-ZLVO** **Show what each one says** opens the quotes of the HLD, the feature, the specification, the code, and the test, each one with a link that names its file and its line and opens the file, and an HLD file at its feature. It is closed at first. An open row of `Old text` has the same link. In `Missing work`, activating the statement of a row opens its quotes.
 13. **DRV-FR-BCEY** The foot holds **Decide later** and **Both can stay…**, which asks for a reason that can stay empty and answers `keep`.
+
+### Small corrections
+13. **DRV-FR-IYWP** This step shows its differences as rows, each one with its statement and the recommended answer in a few words, such as `correct the specification`. Activating a row opens the other answer, the quotes, and **This is not right**, on the terms of DRV-FR-QITE.
+13. **DRV-FR-DROF** The primary act **Take these N** sends the recommended answer of each row that shows. One line beside it says what follows, in counts.
+13. **DRV-FR-AOIG** The step comes last, and its rows never stand in `Your call`. The author can leave it open: the differences then wait, as each other one.
 
 ### The end
 14. **DRV-FR-ZFRP** When the run of the check ended, no difference is open, and work is to plan, the page has the title `Everything is decided`, and one sentence counts the updated places of the HLD and the things that are left to build. Its primary act **Plan the work** invokes `"plan drift work (check_id)"`, and nothing else starts the plan. The proposal of the agent then opens in its place (per `DPR-dashboard-proposal-review.md`). The tab says that the proposal comes in the conversation of the Dashboard. Where the turn of the agent ends with no proposal, the page says so and offers **Plan the work**. With no work to plan, the page says that the HLD is true again for what was checked.
    - *Why:* planned work cannot be taken back, so the author can correct the last answer first.
 15. **DRV-FR-VPAJ** Where differences are left for later and work is to plan, the foot of the last step offers **Plan the work**.
 16. **DRV-FR-TJEM** Where parts are left, the end of the page and the folded card offer **Check the next part**, which invokes `"start drift check (request, continues)"` with this check and opens the page of the new one. Where a check continues this one already, it opens that check. On the page it stands after **Plan the work** where work is to plan. One line says how many parts are checked and how many are left.
+16. **DRV-FR-VSMC** For a check of the area `design`, **Check the next part** starts the default agent, and the page waits for its first result on the terms of DRV-FR-CFBP. The line for the running part names the agent.
 17. **DRV-FR-APTU** After each act, one line says what was done and holds **Undo**, which invokes `"undo drift (check_id, ids)"` for that act. A difference that the author left for later is open in the core, so its **Undo** invokes nothing. After **Plan the work** the page shows no such line.
 
 ### Other states

@@ -438,11 +438,11 @@ export function continueDrift(id: string, runId: string): Promise<void> {
   });
 }
 
-/** DRV-FR-PUZE: the newest other check with an open difference. A check that found known ones alone leads there. */
+/** DRV-FR-PUZE: the newest other check with an open difference or with work to plan (DRF-FR-BVEA). A check that found known ones alone leads there. */
 export async function findKnownCheck(id: string): Promise<string | null> {
   let found: string | null = null;
   await act(id, "known", [], listDriftChecks, async ({ checks }) => {
-    found = checks.find((c) => c.id !== id && openTotal({ summary: c }) > 0)?.id ?? null;
+    found = checks.find((c) => c.id !== id && (openTotal({ summary: c }) > 0 || c.toPlan > 0))?.id ?? null;
     if (found === null) set(id, { failed: "No other check has an open difference any more." });
   });
   return found;

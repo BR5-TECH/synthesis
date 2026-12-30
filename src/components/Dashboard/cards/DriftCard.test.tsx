@@ -115,7 +115,7 @@ describe("after the end", () => {
 
   it("DCC-FR-MGIY, DRV-FR-PUZE: a check that found known differences alone leads to the check that holds them", async () => {
     show(checkOf([], { knownOpen: 2 }));
-    const { summary } = checkOf([differenceOf("a", "your_call")]);
+    const { summary } = checkOf([differenceOf("a", "your_call", { state: "to_plan" })]);
     backend.answers.list_drift_checks = { checks: [checkOf([]).summary, { ...checkOf([decided("a")]).summary, id: "dc5" }, { ...summary, id: "dc4" }], specifications: [] };
     expect(await screen.findByTestId("drift-nothing")).toHaveTextContent("Nothing new. 2 known differences are still open.");
     await press("Show them");

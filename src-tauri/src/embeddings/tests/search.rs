@@ -40,7 +40,7 @@ fn a_store_that_fails_gives_the_bm25_result() {
 // embedded before the job's next batch.
 #[test]
 fn a_query_is_embedded_between_two_batches() {
-    let files: Vec<(String, String)> = (0..20)
+    let files: Vec<(String, String)> = (0..6)
         .map(|n| (format!("specifications/s{n:02}.md"), format!("# Topic {n}\n\nunique words {n}")))
         .collect();
     let refs: Vec<(&str, &str)> = files.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
@@ -66,7 +66,7 @@ fn a_query_is_embedded_between_two_batches() {
     done_rx.recv_timeout(Duration::from_secs(30)).expect("the query was answered");
     let batches = h.log.batches.lock().unwrap().clone();
     let reindex: Vec<usize> = batches[batches.len() - 3..].to_vec();
-    assert_eq!(reindex, [16, 1, 4], "batch, then the query, then the next batch: {batches:?}");
+    assert_eq!(reindex, [4, 1, 2], "batch, then the query, then the next batch: {batches:?}");
 }
 
 // EMB-FR-QQER: the query of BGE-small-en-v1.5 is embedded with the retrieval

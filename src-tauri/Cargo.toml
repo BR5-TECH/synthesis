@@ -290,7 +290,7 @@ resvg = { version = "0.47.0", default-features = false, features = ["text"] }
 # Candle features run the models that only Candle supports: the Qwen3 text
 # models and Nomic v2 MoE. The image features are not used, so the default
 # features stay off. TLS is rustls, as on every other outbound path.
-fastembed = { version = "7.5", default-features = false, features = ["hf-hub-rustls-tls", "qwen3-text", "nomic-v2-moe"] }
+fastembed = { version = "7.8", default-features = false, features = ["hf-hub-rustls-tls", "qwen3-text", "nomic-v2-moe"] }
 # EMB-FR-NNOK / EMB-FR-LYKW: the model download with byte progress. The same
 # version and cache layout that `fastembed` reads, so a file downloaded here is
 # a cache hit there.

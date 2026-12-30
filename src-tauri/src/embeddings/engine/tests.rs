@@ -551,18 +551,29 @@ fn an_orphan_active_branch_keeps_its_layer_beside_other_branches() {
     assert_eq!(store.entries(outcome.spec_view.branch.unwrap()).unwrap().len(), 1);
 }
 
-// EMB-FR-JLRR: chunks are embedded in batches of at most sixteen.
+// EMB-FR-SEVZ: chunks are embedded with the longest text first, by bytes, and
+// equal sizes in the order of their hash. EMB-FR-JLRR: the batches are small, so
+// a query does not wait long for one.
 #[test]
-fn chunks_are_embedded_in_small_batches() {
-    let texts: Vec<(String, String)> = (0..40)
-        .map(|n| (format!("specifications/s{n:02}.md"), format!("# Topic {n}\n\nwords {n}")))
+fn chunks_are_embedded_in_small_batches_the_longest_first() {
+    let texts: Vec<(String, String)> = (10..20)
+        .map(|n| {
+            let word = if n % 2 == 0 { "word " } else { "wörd " };
+            let body = word.repeat(1 + n * 7 % 5);
+            (format!("specifications/s{n}.md"), format!("# Topic {n}\n\n{body}{n}"))
+        })
         .collect();
     let files: Vec<(&str, &str)> = texts.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
     let fx = Fixture::new(&files);
     let mut store = fx.store();
     let run = Run::new();
     run.eval(&mut store, &fx, &working(&files), &Chunks::new(), false, None).unwrap();
-    assert_eq!(*run.batches.borrow(), [16, 16, 8]);
+    assert_eq!(*run.batches.borrow(), [4, 4, 2]);
+    let embedded = run.take();
+    let mut ordered = embedded.clone();
+    ordered.sort_by_key(|text| (std::cmp::Reverse(text.len()), layers::hash_text(text)));
+    assert_eq!(embedded, ordered);
+    assert!(embedded[0].len() > embedded[9].len(), "the texts have mixed sizes");
 }
 
 // EMB-FR-EAEA: a model that returns a wrong number of vectors fails the pass,

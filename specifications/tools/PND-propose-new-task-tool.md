@@ -78,7 +78,7 @@ The `rationale` as the model wrote it, its spoken part hidden (per `../ui/CMT-co
 
 ### Refusals
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: kind `NotFound`, not retryable.
-- **not a task conversation** — kind `PermissionDenied`, not retryable: *"This conversation is not about a task, so there is no task here to decompose. Say how you would split it instead; asking again will not succeed."*
+- **not a task conversation** — kind `PermissionDenied`, not retryable: *"This conversation is not about a task, so there is no task here to decompose. For a new task of its own, send a `new_task` row with `propose_plan_changes`, where you have that tool. Otherwise say how you would split it; asking again will not succeed."*
 - **task archived** — kind `PermissionDenied`, not retryable: *"This task is archived, so it can not be decomposed. Tell the author; asking again will not succeed."*
 - **task implemented** — kind `PermissionDenied`, not retryable: *"This task is implemented, so it can not be decomposed. Tell the author; asking again will not succeed."*
 - **task held by an implementation run** — kind `PermissionDenied`, not retryable: *"An implementation run holds this task, so it can not be decomposed now. Tell the author; asking again will not succeed."*

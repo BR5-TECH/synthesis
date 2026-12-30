@@ -16,6 +16,7 @@ mod cache_reads;
 mod chaining;
 mod flow;
 mod milestones;
+mod no_plan;
 mod other_discussions;
 mod plan_fields;
 mod task_items;
@@ -114,6 +115,11 @@ fn run(tool: &Tool, args: Value) -> Result<Value, PlanRefusal> {
     let parsed = serde_json::from_value(args).expect("arguments");
     tauri::async_runtime::block_on(tool.call(parsed))
         .map(|output| serde_json::to_value(output).expect("output"))
+}
+
+/// The **plan unavailable** refusal of this tool, with `reason`.
+fn unavailable(reason: &str) -> String {
+    crate::tools::plan_refusals::unavailable_message(reason, &WORDS)
 }
 
 fn create(key: &str, title: &str) -> Value {
@@ -268,19 +274,20 @@ fn the_tool_is_bound_to_its_turn() {
     assert_eq!(thread.comments.last().unwrap().author, agent());
 }
 
-// PPT-FR-DDSX: a plan that is not available and no open project each have
-// their refusal. Nothing is recorded.
+// PPT-FR-DDSX: a row that needs a plan which is not available, and no open
+// project, each have their refusal. Nothing is recorded.
 #[test]
-fn only_a_turn_with_a_plan_can_call_the_tool() {
+fn a_call_with_no_plan_or_no_project_is_refused() {
     let f = Fixture::new();
     f.plan.h.select_project(None);
-    let refusal = refused(f.rows(json!([task("a")])));
+    let refusal = refused(f.rows(json!([create("a", "X")])));
     assert_eq!((refusal.kind, refusal.retryable), (ToolErrorKind::NotFound, false));
-    assert_eq!(refusal.message, PLAN_UNAVAILABLE);
+    assert_eq!(refusal.message, unavailable("The project has no delivery source."));
 
     let tool = f.tool();
     f.plan.close();
-    let refusal = refused(run(&tool, json!({ "rationale": RATIONALE, "rows": [task("a")] })));
+    let refusal =
+        refused(run(&tool, json!({ "rationale": RATIONALE, "rows": [create("a", "X")] })));
     assert_eq!(refusal, PlanRefusal::from(ToolRefusal::NoProjectOpen));
     assert!(!f.carded());
 }

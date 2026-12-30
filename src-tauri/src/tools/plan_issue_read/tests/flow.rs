@@ -102,13 +102,13 @@ fn the_milestones_are_the_milestone_items() {
     assert!(f.h.fake.calls().is_empty(), "{:?}", f.h.fake.calls());
 }
 
-/// PIR-FR-HRXN: a Flow that does not pass validation is the **plan
-/// unavailable** refusal.
+/// PIR-FR-HRXN, PIR-FR-NTWD: a Flow that does not pass validation is the
+/// **plan unavailable** refusal, which says so.
 #[test]
 fn an_invalid_flow_is_the_plan_unavailable() {
     let f = flow_fixture();
     f.h.write(FLOW, r#"{ "version": 3, "items": [{ "id": "t1" }] }"#);
     let refusal = run(&list(&f), json!({})).unwrap_err();
     assert_eq!(refusal.code, "plan_unavailable");
-    assert_eq!(refusal.message, PLAN_UNAVAILABLE);
+    assert_eq!(refusal.message, unavailable("The plan file does not pass validation."));
 }

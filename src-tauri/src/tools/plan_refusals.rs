@@ -66,14 +66,70 @@ impl std::fmt::Display for PlanRefusal {
 
 impl std::error::Error for PlanRefusal {}
 
+/// The **plan unavailable** refusal of PPT and PIR, around its reason.
+const UNAVAILABLE_START: &str =
+    "The project has no valid GitHub Project or valid Flow file for its plan. Reason: ";
+const UNAVAILABLE_END: &str = " Tell the author the reason; asking again will not succeed.";
+
 /// The refusal of the gate, in the words of one tool group.
 pub struct GateWords {
-    pub plan_unavailable: &'static str,
+    /// What the group says after the refusal. It is empty for a tool that needs
+    /// a plan for each call.
+    pub after: &'static str,
 }
 
-/// PIR-FR-HRXN, PPT-FR-DDSX: the conditions of a call of a plan tool. A project
-/// is open, and the delivery source is a GitHub Project with a valid
-/// configuration. The turn can be of any discussion (CVL-FR-RWQB). It reads
+/// PIR-FR-NTWD: the message of the **plan unavailable** refusal.
+pub fn unavailable_message(reason: &str, words: &GateWords) -> String {
+    format!("{UNAVAILABLE_START}{reason}{UNAVAILABLE_END}{}", words.after)
+}
+
+/// PIR-FR-NTWD: why the plan is not available, in one sentence or two. It names
+/// no path and no token. It reads memory and the settings of the project and
+/// makes no request.
+fn unavailable_reason<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> String {
+    use crate::delivery::source::{project_root, resolve_local, NoneReason, Resolved};
+    const UNREADABLE: &str = "The project settings cannot be read.";
+    let resolved = project_root(app).and_then(|root| resolve_local(&root));
+    let Ok((_, resolved)) = resolved else { return UNREADABLE.to_string() };
+    let reason = match resolved {
+        Resolved::None { reason: NoneReason::NoSource, .. } => {
+            "The project has no delivery source."
+        }
+        Resolved::None { reason: NoneReason::GithubProjectUnset, .. } => {
+            "The delivery source is GitHub, and no GitHub Project is selected."
+        }
+        Resolved::None { reason: NoneReason::DeliveryFileMissing, .. } => {
+            "The delivery source is a plan file that does not exist."
+        }
+        Resolved::File { .. } => "The plan file does not pass validation.",
+        Resolved::Github { .. } => {
+            let error = crate::github_polling::delivery_access::configuration(app)
+                .ok()
+                .and_then(|configuration| configuration.error);
+            let invalid = "The configuration of the GitHub Project is not valid.";
+            return error.map_or_else(|| invalid.to_string(), |e| format!("{invalid} {e}"));
+        }
+    };
+    reason.to_string()
+}
+
+/// PIR-FR-HRXN, PPT-FR-DDSX: the refusal of a call while the plan is not
+/// available.
+pub fn plan_unavailable<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    words: &GateWords,
+) -> PlanRefusal {
+    PlanRefusal::new(
+        ToolErrorKind::NotFound,
+        "plan_unavailable",
+        false,
+        unavailable_message(&unavailable_reason(app), words),
+    )
+}
+
+/// PIR-FR-HRXN: the conditions of a call of a tool that reads the plan. A
+/// project is open, and the delivery source allows the plan tools
+/// (MPR-FR-ZCAM). The turn can be of any discussion (CVL-FR-RWQB). It reads
 /// memory and the settings of the project and makes no request.
 pub fn gate<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -81,12 +137,7 @@ pub fn gate<R: tauri::Runtime>(
 ) -> Result<(), PlanRefusal> {
     require_open_project(app)?;
     if !crate::agent_conversations::tool_wiring::map_plan_tools_enabled(app) {
-        return Err(PlanRefusal::new(
-            ToolErrorKind::NotFound,
-            "plan_unavailable",
-            false,
-            words.plan_unavailable,
-        ));
+        return Err(plan_unavailable(app, words));
     }
     Ok(())
 }

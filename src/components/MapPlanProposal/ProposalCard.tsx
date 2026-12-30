@@ -135,7 +135,7 @@ export function ProposalCard({
       </div>
       <div ref={footer} className="dds-question__footer pp-card__foot" tabIndex={-1}>
         <div className="pp-card__out" role="status">
-          {status === "applying" && (proposal.source === "file" ? "Saving…" : "Saving to GitHub…")}
+          {status === "applying" && ((proposal.source ?? "github") === "github" ? "Saving to GitHub…" : "Saving…")}
           {status === "applied" && <Outcome status="applied">Accepted</Outcome>}
           {status === "rejected" && <Outcome status="rejected">Rejected</Outcome>}
           {status === "failed" &&

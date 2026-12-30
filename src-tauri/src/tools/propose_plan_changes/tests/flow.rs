@@ -172,7 +172,7 @@ fn an_invalid_flow_is_the_plan_unavailable() {
     f.plan.h.write(FLOW, r#"{ "version": 3, "items": [{ "id": "t1" }] }"#);
     let refusal = refused(f.rows(json!([create("a", "X")])));
     assert_eq!(refusal.code, "plan_unavailable");
-    assert_eq!(refusal.message, PLAN_UNAVAILABLE);
+    assert_eq!(refusal.message, unavailable("The plan file does not pass validation."));
 }
 
 /// PPT-FR-DNJA, PPT-FR-UYZS, MPR-FR-MNTY: an update of a Flow proposal checks

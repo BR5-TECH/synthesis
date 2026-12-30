@@ -208,7 +208,8 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
 // `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_task`, last and
 // in order, and none of them twice. A turn on an OpenSpec change is offered
 // `propose_new_openspec_change` and not `propose_new_task`. No plan tool is offered where the delivery
-// source does not allow them.
+// source does not allow them, apart from a turn of the Dashboard conversation
+// (CVL-FR-NTZZ).
 #[test]
 fn a_turn_on_every_target_is_offered_the_plan_work_set() {
     let h = Harness::new((0..TURNS).map(|_| Ok("ok".into())).collect());
@@ -217,7 +218,11 @@ fn a_turn_on_every_target_is_offered_the_plan_work_set() {
     let _working_copy = working_copy();
     for target in targets(&h) {
         let names = offered(&h, &target);
-        assert_plan_work_set(&target, &names, false);
+        let floor = target
+            .origin
+            .factory_target()
+            .is_some_and(|(surface, _)| surface == FactorySurface::Floor);
+        assert_plan_work_set(&target, &names, floor);
     }
 }
 

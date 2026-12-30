@@ -137,7 +137,8 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // (`read_file`, the two HLD read tools, and `propose_new_task`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
 // `propose_run_start` and `pause_factory_runs`. The surface `floor` alone is
-// offered `show_decisions` (FTL-FR-CWDG). The surface `intake` is offered fewer
+// offered `show_decisions` (FTL-FR-CWDG) and the five plan tools, also with no
+// delivery plan (CVL-FR-NTZZ). The surface `intake` is offered fewer
 // (FDS-FR-OLLE). Each one but `reconcile` and `intake` is offered `show_surface`.
 // Each one is offered
 // `propose_prompt_changes` and `propose_diagram_changes` (CVL-FR-PWEK). No other
@@ -171,6 +172,8 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
         groups.push(extra);
         if surface == FactorySurface::Floor {
             groups.push(&CARDS);
+            // CVL-FR-NTZZ: also with no delivery plan.
+            groups.push(&PLAN);
         }
         // SSF-FR-DNZK.
         if !matches!(surface, FactorySurface::Reconcile | FactorySurface::Intake) {

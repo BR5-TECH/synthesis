@@ -26,6 +26,7 @@ import { SavedActivityRow, ToolDisclosure } from "../../discussion/ToolActivity"
 import { AdvisorsListView } from "../../discussion/GroupMarks";
 import { answerStatus, LiveAnswer, useAnswerText } from "../../discussion/LiveAnswer";
 import { splitAroundBubble } from "../../discussion/LiveBubble";
+import { StopTurnButton } from "../../discussion/TurnControls";
 import type { AgentRoster } from "../../agentTags";
 import type { AgentTurn, Comment, DiscussionTarget, TurnToolCall } from "../../../types";
 import type { PairedHalf } from "../../discussion/questionPairs";
@@ -192,15 +193,7 @@ function PendingRow({
             <span className="dds-transient__word">{status}</span>
           )}
         </div>
-        <button
-          type="button"
-          className="btn btn--default btn--sm dds-pending-foot__stop"
-          aria-label={`Stop ${turn.nickname}`}
-          data-testid="dds-transient-cancel"
-          onClick={() => onCancel(turn.id)}
-        >
-          Stop
-        </button>
+        <StopTurnButton testId="dds-transient-cancel" onStop={() => onCancel(turn.id)} />
       </div>
       {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors said,
           while Meta works on. */}

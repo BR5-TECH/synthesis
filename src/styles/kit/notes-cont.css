@@ -443,28 +443,11 @@
   margin: 0;
   color: var(--fg-2);
 }
-/* CMT-FR-73: the one lettered control in a card, because it is an offer the
-   author has to recognise rather than an action they already know is there
-   (CMT-FR-35 governs the rest). */
 .comment__failed-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--sp-1);
 }
-.comment__retry {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-/* CMT-FR-74: unavailable while its own dispatch is initiating. Expressed with
-   `aria-disabled` rather than `disabled` so the control keeps focus — see the
-   comment at its render site — which means the look has to be spelled out here
-   rather than inherited from `:disabled`. */
-.comment__retry[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 /* AGT-FR-04 / AGT-FR-25: a nickname and a provider-qualified model id are both
    author-supplied and routinely long. Every surface that renders one sits in a
    fixed-width panel, so a row that cannot shrink runs past its card and is cut

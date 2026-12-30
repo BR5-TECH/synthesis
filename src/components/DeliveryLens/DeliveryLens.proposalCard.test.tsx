@@ -127,14 +127,16 @@ describe("the decision on the card (MPV-FR-ROZD, MPV-FR-JNFH, MPV-FR-YZIZ)", () 
   });
 
   it.each([
-    ["Accept", "accept_map_plan_row", { state: "accepted", result: {} }, "Accepted"],
-    ["Reject", "reject_map_plan_row", { state: "rejected" }, "Rejected"],
-  ] as const)("MPV-FR-EHQM, MPV-FR-ROZD: %s decides the rows, and the footer states it and takes the focus", async (name, cmd, over, word) => {
+    ["Accept", "github", "accept_map_plan_row", { state: "accepted", result: {} }, "Accepted", "Saving to GitHub…"],
+    ["Reject", undefined, "reject_map_plan_row", { state: "rejected" }, "Rejected", "Saving to GitHub…"],
+    ["Accept", "none", "accept_map_plan_row", { state: "accepted", result: {} }, "Accepted", "Saving…"],
+  ] as const)("MPV-FR-EHQM, MPV-FR-ROZD: %s of a proposal with the source %s decides the rows, and the footer states it and takes the focus", async (name, source, cmd, over, word, saving) => {
+    held = { ...held, source };
     let land!: () => void;
     b.on[cmd] = () => new Promise((resolve) => (land = () => resolve((held = withRow(held, "r1", over as never)))));
     await open();
     await press(name);
-    expect(await card()).toHaveTextContent("Saving to GitHub…");
+    expect(await card()).toHaveTextContent(saving);
     expect(within(await card()).queryByRole("button", { name })).toBeNull();
     await act(async () => land());
     await waitFor(async () => expect(within(await card()).getByRole("status")).toHaveTextContent(word));

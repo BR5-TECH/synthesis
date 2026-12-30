@@ -13,6 +13,7 @@ import { Icon } from "../icons";
 import { AGENT_TURN_FAILURES, isFragmentTargeted } from "../../types";
 import type { AgentTurn, Discussion } from "../../types";
 import { failedTurnDetail } from "./messages";
+import { RetryTurnButton } from "./TurnControls";
 
 export interface ThreadActionsProps {
   thread: Discussion;
@@ -141,21 +142,10 @@ export function TurnOutcomes({
               and retries nothing (CTA-FR-CSZT). */}
           {!thread.resolved && (
             <div className="comment__failed-actions">
-              <button
-                className="btn btn--ghost btn--sm comment__retry"
-                data-testid="comment-failed-retry"
-                /* CTA-FR-ESNJ: `aria-disabled` rather than `disabled`, so the
-                   control keeps keyboard focus while one dispatch is in flight.
-                   The guarantee of one turn per activation is the hook's
-                   synchronous guard. */
-                aria-disabled={retryingTurnIds?.has(failedTurn.id) ?? false}
-                onClick={() => {
-                  if (retryingTurnIds?.has(failedTurn.id)) return;
-                  onRetryTurn?.(failedTurn.id);
-                }}
-              >
-                <Icon.Refresh size={11} /> Retry
-              </button>
+              <RetryTurnButton
+                busy={retryingTurnIds?.has(failedTurn.id) ?? false}
+                onRetry={() => onRetryTurn?.(failedTurn.id)}
+              />
             </div>
           )}
         </div>

@@ -250,7 +250,10 @@ describe("session state across owners", () => {
     render(surface(d, { owner: "tab" }));
     const pending = screen.getByTestId("comment-pending");
     expect(pending).toHaveTextContent("arch");
-    expect(within(pending).getByRole("button", { name: "Cancel arch's reply" })).toBeInTheDocument();
+    const stop = within(pending).getByRole("button", { name: "Stop" });
+    // CTA-FR-LKPL: an icon, with its name in the tooltip.
+    expect(stop).toHaveAttribute("title", "Stop");
+    expect(stop).toHaveTextContent(/^$/);
   });
 
   it("CTA-FR-ZOLW: each agent with a running turn is its own placeholder and a finished one leaves", () => {
@@ -485,10 +488,13 @@ describe("lifecycle and operations", () => {
     );
   });
 
-  it("CTA-FR-MGVJ / CVP-FR-62: Retry on a failed contribution calls onRetryTurn with its turn", () => {
+  it("CTA-FR-LKPL, CTA-FR-MGVJ, CVP-FR-62: the Retry icon on a failed contribution calls onRetryTurn with its turn", () => {
     const onRetryTurn = vi.fn();
     render(surface(discussion(), { failedTurn: runningTurn("t9"), onRetryTurn }));
-    fireEvent.click(screen.getByTestId("comment-failed-retry"));
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toHaveAttribute("title", "Retry");
+    expect(retry).toHaveTextContent(/^$/);
+    fireEvent.click(retry);
     expect(onRetryTurn).toHaveBeenCalledWith("t9");
   });
 

@@ -652,7 +652,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
           accessory={props.composerAccessory}
           extraAttachments={props.composerAttachments}
           turnDeadline={turnDeadline}
-          sendOnly={props.permanent}
+          namesSend={props.permanent}
         />
       )}
 

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use super::*;
 use crate::delivery::github::cache::{write_cache, TrackerRead};
 use crate::delivery::github::tests::fake::{issue, link, Board, Mock, PROJECT, SECRET};
-use crate::delivery::settings::{DeliverySettings, MappedKind, ReadEntry};
+use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice, MappedKind, ReadEntry};
 use crate::logging::{Domain, LogFilter, LogLevel};
 use crate::tools::tests::plan_fixture::PlanFixture;
 
@@ -41,6 +41,11 @@ where
     let parsed = serde_json::from_value(args).expect("arguments");
     tauri::async_runtime::block_on(tool.call(parsed))
         .map(|output| serde_json::to_value(output).expect("output"))
+}
+
+/// The **plan unavailable** refusal of a read tool, with `reason`.
+fn unavailable(reason: &str) -> String {
+    crate::tools::plan_refusals::unavailable_message(reason, &WORDS)
 }
 
 fn numbers(output: &Value) -> Vec<u64> {
@@ -182,7 +187,7 @@ fn a_turn_of_any_discussion_with_a_plan_can_call_the_tools() {
     ] {
         assert_eq!(refused.kind, ToolErrorKind::NotFound);
         assert!(!refused.retryable);
-        assert_eq!(refused.message, PLAN_UNAVAILABLE);
+        assert_eq!(refused.message, unavailable("The project has no delivery source."));
     }
     assert!(f.h.fake.calls().is_empty(), "a refused call reads nothing");
 
@@ -531,6 +536,55 @@ fn no_token_is_in_an_argument_a_result_or_a_record() {
     assert_eq!(f.h.fake.lock().writes, 0, "the plan tools make no write");
 }
 
+// PIR-FR-NTWD: the **plan unavailable** refusal says why the plan is not
+// available.
+#[test]
+fn the_plan_unavailable_refusal_gives_its_reason() {
+    type Setup = fn(&PlanFixture);
+    let source = |f: &PlanFixture, source| {
+        f.h.save_delivery_settings(&DeliverySettings { source, ..DeliverySettings::default() });
+    };
+    let invalid = format!(
+        "The configuration of the GitHub Project is not valid. {}",
+        crate::github_polling::records::error_text("status_field_missing")
+    );
+    let cases: [(Setup, DeliverySourceChoice, &str); 4] = [
+        (
+            |f| f.h.select_project(None),
+            DeliverySourceChoice::Github,
+            "The delivery source is GitHub, and no GitHub Project is selected.",
+        ),
+        (
+            |_| {},
+            DeliverySourceChoice::plan(),
+            "The delivery source is a plan file that does not exist.",
+        ),
+        (
+            |f| {
+                f.h.fake.lock().status_field = None;
+                let _ = crate::delivery::github::load_plan_impl(&f.app(), true);
+            },
+            DeliverySourceChoice::Github,
+            &invalid,
+        ),
+        (
+            |f| {
+                std::fs::write(f.h.dir.path().join(".synthesis/project.toml"), "not = [toml")
+                    .unwrap()
+            },
+            DeliverySourceChoice::Github,
+            "The project settings cannot be read.",
+        ),
+    ];
+    for (setup, choice, reason) in cases {
+        let f = PlanFixture::new();
+        source(&f, choice);
+        setup(&f);
+        let refused = run(&list(&f), json!({})).unwrap_err();
+        assert_eq!(refused.message, unavailable(reason));
+    }
+}
+
 // PIR-FR-APMQ: the refusals are those of the contract surface, each with its
 // kind and its retry, and a refusal ends nothing: the next call succeeds.
 #[test]
@@ -547,11 +601,11 @@ fn the_refusals_are_those_of_the_contract_surface() {
         assert_eq!((refusal.kind, refusal.retryable), (kind, retryable));
     }
     assert_eq!(
-        PLAN_UNAVAILABLE,
-        "The project has no valid GitHub Project or valid Flow file for its plan. Tell the author; asking again will not succeed."
+        unavailable("No plan."),
+        "The project has no valid GitHub Project or valid Flow file for its plan. Reason: No plan. Tell the author the reason; asking again will not succeed."
     );
     assert_eq!(COULD_NOT_READ, "The plan could not be read.");
-    let broken = read_refusal(&DeliveryError::new("github_request_failed", "x"));
+    let broken = read_refusal(&f.app(), &DeliveryError::new("github_request_failed", "x"));
     assert_eq!(
         (broken.kind, broken.retryable, broken.message.as_str()),
         (ToolErrorKind::Other, true, COULD_NOT_READ)

@@ -16,6 +16,8 @@ pub enum PlanSource {
     #[default]
     Github,
     File,
+    /// MPR-FR-GRQW: no plan was available. The rows are standalone tasks alone.
+    None,
 }
 
 impl PlanSource {
@@ -23,6 +25,7 @@ impl PlanSource {
         match self {
             Self::Github => "github",
             Self::File => "file",
+            Self::None => "none",
         }
     }
 }
@@ -155,6 +158,7 @@ mod tests {
         assert_eq!(back, 12);
         assert_eq!(PlanSource::default(), PlanSource::Github);
         assert_eq!(serde_json::to_value(PlanSource::File).unwrap(), serde_json::json!("file"));
+        assert_eq!(serde_json::to_value(PlanSource::None).unwrap(), serde_json::json!("none"));
         let arg: ItemArg = serde_json::from_value(serde_json::json!(-3)).unwrap();
         assert_eq!(arg.as_i64(), Some(-3));
         let arg: ItemArg = serde_json::from_value(serde_json::json!("f2")).unwrap();

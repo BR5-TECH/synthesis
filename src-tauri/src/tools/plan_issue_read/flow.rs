@@ -40,8 +40,9 @@ pub struct FlowRead {
 pub async fn read<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<Option<FlowRead>, PlanRefusal> {
-    let app = app.clone();
+    let worker = app.clone();
     crate::delivery::source::off_thread(move || {
+        let app = worker;
         let root = crate::delivery::source::project_root(&app)?;
         let (settings, resolved) = crate::delivery::source::resolve_local(&root)?;
         let crate::delivery::source::Resolved::File { flow_id } = resolved else {
@@ -64,12 +65,15 @@ pub async fn read<R: tauri::Runtime>(
     .map_err(|e| {
         // A Flow that is not valid is a plan that is not available (MPR-FR-ZCAM).
         if e.code == crate::delivery::source::ERR_FLOW_INVALID {
-            read_refusal(&crate::delivery::DeliveryError::new(
-                crate::delivery::source::ERR_NOT_GITHUB_SOURCE,
-                "The Flow is not valid.",
-            ))
+            read_refusal(
+                app,
+                &crate::delivery::DeliveryError::new(
+                    crate::delivery::source::ERR_NOT_GITHUB_SOURCE,
+                    "The Flow is not valid.",
+                ),
+            )
         } else {
-            read_refusal(&e)
+            read_refusal(app, &e)
         }
     })
 }

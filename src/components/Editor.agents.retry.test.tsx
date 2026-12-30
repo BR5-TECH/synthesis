@@ -252,7 +252,7 @@ const postedComments = () =>
   card().querySelectorAll(".dds-message__part[data-comment-id]");
 
 describe("CTA-FR-MGVJ … CTA-FR-XZUO: the failed contribution and its Retry", () => {
-  it("CTA-FR-AZEU, CTA-FR-HBAB: reads thinking throughout, whatever the retries are doing", async () => {
+  it("CTA-FR-AZEU, CTA-FR-HBAB, CTA-FR-LKPL: reads thinking throughout, whatever the retries are doing", async () => {
     // The column cannot see an attempt at all: a turn repeating a model call is
     // still `running`, and nothing about a retry reaches a surface (CVL-FR-20).
     // What this witnesses is that the card renders the running turn as a pending
@@ -262,9 +262,11 @@ describe("CTA-FR-MGVJ … CTA-FR-XZUO: the failed contribution and its Retry", (
     // DDS-FR-TGWY: the column words the status as one lowercase word.
     expect(pending.textContent).toContain("thinking");
     expect(pending.textContent).not.toMatch(/attempt|retry|1 of 3/i);
-    expect(
+    // CTA-FR-LKPL: the column has the same Stop icon as the other surfaces.
+    expect(within(pending).getByRole("button", { name: "Stop" })).toBe(
       within(pending).getByTestId("dds-transient-cancel"),
-    ).toBeInTheDocument();
+    );
+    expect(within(pending).getByTestId("dds-transient-cancel")).toHaveTextContent(/^$/);
     expect(screen.queryByTestId("comment-failed")).not.toBeInTheDocument();
     // Read by each conversational surface the tab mounts, exactly as
     // `list_agent_turns` is (ACT-FR-22).

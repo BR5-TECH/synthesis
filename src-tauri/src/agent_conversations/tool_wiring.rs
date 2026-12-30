@@ -55,14 +55,20 @@ pub(super) const LAST_CALL_LINE: &str = "This is your last model call in this tu
 pub(super) const MAX_COUNTED_NATIVE_REPORTS: u32 = 30;
 
 /// MPR-FR-ZCAM: whether a GitHub delivery source allows the plan tools. It is
-/// true only for a GitHub Project whose configuration is `valid`
-/// (`GPP-github-polling.md` GPP-FR-NLPG). A `file` source is checked against
-/// its Flow file by [`map_plan_tools_enabled`]. Pure.
+/// true for a GitHub Project whose configuration is `valid` or `unchecked`
+/// (`GPP-github-polling.md` GPP-FR-NLPG). The configuration is `unchecked` from
+/// the start of the application until the first read, which checks it. A
+/// `file` source is checked against its Flow file by
+/// [`map_plan_tools_enabled`]. Pure.
 pub(crate) fn plan_tools_allowed(source: &crate::delivery::source::DeliverySource) -> bool {
     matches!(
         source,
         crate::delivery::source::DeliverySource::Github { configuration, .. }
-            if configuration.state == crate::github_polling::ConfigurationState::Valid
+            if matches!(
+                configuration.state,
+                crate::github_polling::ConfigurationState::Valid
+                    | crate::github_polling::ConfigurationState::Unchecked
+            )
     )
 }
 
@@ -83,11 +89,16 @@ pub(crate) fn map_plan_tools_enabled<R: tauri::Runtime>(app: &tauri::AppHandle<R
     }
 }
 
-/// CVL-FR-RWQB, MPR-FR-ZCAM: whether a turn is attached the plan tools. Every
-/// turn is, of every discussion and target, where the delivery source allows
-/// them (`enabled`). Pure.
-pub(crate) fn plan_tools_wanted(_origin: &ConversationOrigin, enabled: bool) -> bool {
-    enabled
+/// CVL-FR-RWQB, CVL-FR-NTZZ, MPR-FR-ZCAM: whether a turn is attached the plan
+/// tools. Every turn is, of every discussion and target, where the delivery
+/// source allows them (`enabled`). A turn of the Dashboard conversation is
+/// attached them in each state: there a call of a tool that is not available
+/// answers with the reason. Pure.
+pub(crate) fn plan_tools_wanted(origin: &ConversationOrigin, enabled: bool) -> bool {
+    let floor = origin
+        .factory_target()
+        .is_some_and(|(surface, _)| surface == comments::FactorySurface::Floor);
+    enabled || floor
 }
 
 /// CVL-FR-RWQB: the plan tools of one turn: `list_plan_issues`,
@@ -95,7 +106,8 @@ pub(crate) fn plan_tools_wanted(_origin: &ConversationOrigin, enabled: bool) -> 
 /// `propose_plan_changes`.
 ///
 /// The gate decides first: a turn whose delivery source does not allow the
-/// tools gets nothing. After the gate, the five tools are bound to `origin`,
+/// tools gets nothing, apart from a turn of the Dashboard conversation
+/// ([`plan_tools_wanted`]). After the gate, the five tools are bound to `origin`,
 /// and `propose_plan_changes` to `author`, `roots`, and the plan card of the
 /// turn. None of the five ends the turn (CVL-FR-FCWM).
 pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
@@ -260,8 +272,7 @@ pub(super) fn view_image_tool<R: tauri::Runtime>(
 /// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, CVL-FR-HDQY, FDS-FR-BCFZ: the tools of
 /// a turn on a `factory` target. The gathering tools of CVL-FR-08 except
 /// `read_file`, `ask_discussion_questions`, the Factory tools that the surface
-/// takes (FTL-FR-GDOQ, FTL-FR-CWDG), the plan tools while the delivery source
-/// allows them, and last the rest of the plan-work set: `read_file`, the two HLD
+/// takes (FTL-FR-GDOQ, FTL-FR-CWDG), the plan tools ([`plan_tools_wanted`]), and last the rest of the plan-work set: `read_file`, the two HLD
 /// read tools, and `propose_new_task`. Each surface also gets
 /// `propose_prompt_changes` and `propose_diagram_changes`, which hold the files
 /// that each surface reaches (PPC-FR-XQMG). No other
@@ -415,7 +426,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     )));
     // CVL-FR-ETSC, VIM-FR-BOWR.
     tools.extend(view_image_tool(app, session, Vec::new(), images));
-    // CVL-FR-VLIN, CVL-FR-RWQB: the plan tools, while the source allows them.
+    // CVL-FR-VLIN, CVL-FR-RWQB, CVL-FR-NTZZ: the plan tools.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
     // CVL-FR-HDQY: the rest of the plan-work set, the same on every target.
     tools.push(erase_tool(

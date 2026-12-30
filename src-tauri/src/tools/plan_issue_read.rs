@@ -14,7 +14,7 @@ use rig::tool::ToolErrorKind;
 use serde::{Deserialize, Serialize};
 
 use super::plan_refusals::{
-    gate, log_read_done, log_refused, plan_is_unavailable, GateWords, PlanRefusal,
+    gate, log_read_done, log_refused, plan_is_unavailable, plan_unavailable, GateWords, PlanRefusal,
 };
 use super::ToolRefusal;
 use crate::agent_conversations::ConversationOrigin;
@@ -42,7 +42,6 @@ pub const SEARCH_DESCRIPTION: &str = "Search the issues of the delivery plan by 
 pub const READ_DESCRIPTION: &str = "Read one issue of the delivery plan in full: body, labels, milestone, parent, sub-issues, Status, and relations. Pass its issue number, or its item id where the plan is a Flow file. The id of a task is not such a number: read the text of a task with `read_task`. It reads no issue that is not part of the plan.";
 
 /// PIR contract surface, "Refusals".
-pub const PLAN_UNAVAILABLE: &str = "The project has no valid GitHub Project or valid Flow file for its plan. Tell the author; asking again will not succeed.";
 pub const BLANK_QUERY: &str = "Give words to search for in `query`.";
 pub const COULD_NOT_READ: &str = "The plan could not be read.";
 
@@ -61,19 +60,17 @@ const SEARCH_MAX: usize = 50;
 /// PIR-FR-GYHA: the body of an issue is cut at this many characters.
 pub(crate) const BODY_MAX_CHARS: usize = 20_000;
 
-pub(super) const WORDS: GateWords = GateWords { plan_unavailable: PLAN_UNAVAILABLE };
+pub(super) const WORDS: GateWords = GateWords { after: "" };
 
-pub(super) fn read_refusal(error: &DeliveryError) -> PlanRefusal {
+pub(super) fn read_refusal<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    error: &DeliveryError,
+) -> PlanRefusal {
     if error.code == crate::delivery::ERR_NO_PROJECT_OPEN {
         return ToolRefusal::NoProjectOpen.into();
     }
     if plan_is_unavailable(error) {
-        return PlanRefusal::new(
-            ToolErrorKind::NotFound,
-            "plan_unavailable",
-            false,
-            PLAN_UNAVAILABLE,
-        );
+        return plan_unavailable(app, &WORDS);
     }
     PlanRefusal::new(ToolErrorKind::Other, "could_not_read", true, COULD_NOT_READ)
 }
@@ -408,10 +405,10 @@ where
             plan_reads::list_plan_issues(&worker, &filter)
         })
         .await
-        .map_err(|e| read_refusal(&e))?;
+        .map_err(|e| read_refusal(&app, &e))?;
         let catalog = if offset == 0 {
             Some(CatalogOut::from(
-                plan_reads::plan_catalog(app.clone()).await.map_err(|e| read_refusal(&e))?,
+                plan_reads::plan_catalog(app.clone()).await.map_err(|e| read_refusal(&app, &e))?,
             ))
         } else {
             None
@@ -453,7 +450,7 @@ where
             plan_reads::search_plan_issues(&worker, &query, limit)
         })
         .await
-        .map_err(|e| read_refusal(&e))?;
+        .map_err(|e| read_refusal(&app, &e))?;
         Ok(SearchPlanIssuesOutput {
             total: found.total,
             read_at: found.read_at,
@@ -490,11 +487,11 @@ where
             .as_i64()
             .and_then(|n| u64::try_from(n).ok())
             .ok_or_else(not_a_plan_issue)?;
-        let read = plan_reads::read_plan_issue_detail(app, number).await.map_err(|e| {
+        let read = plan_reads::read_plan_issue_detail(app.clone(), number).await.map_err(|e| {
             if e.code == crate::delivery::github::ERR_TRACKER_ITEM_NOT_FOUND {
                 not_a_plan_issue()
             } else {
-                read_refusal(&e)
+                read_refusal(&app, &e)
             }
         })?;
         let issue = read.issue;

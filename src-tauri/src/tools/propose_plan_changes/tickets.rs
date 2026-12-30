@@ -144,7 +144,7 @@ pub fn over_ticket(
     let issue = &facts.detail.issue;
     let (body, hld) = split_hld(&issue.body);
     let (milestone, parent) = match &basis.plan {
-        Plan::Flow(_) => (None, None),
+        Plan::Flow(_) | Plan::None => (None, None),
         Plan::Github(plan) => {
             let milestone = plan.milestones.iter().find(|m| Some(m.number) == issue.milestone);
             let parent = issue.parent.as_ref().map(|p| p.number);

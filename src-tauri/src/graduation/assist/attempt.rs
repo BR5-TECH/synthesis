@@ -121,6 +121,8 @@ fn reset_loop(run: &mut GraduationRun) {
     checkpoint.kept_report = None;
     checkpoint.reported_checks = None;
     checkpoint.continue_check_correction = None;
+    // RBU-FR-WNDI: the attempt starts from the head of the stream.
+    crate::graduation::branch_update::reset(run);
     run.turn_time_used_ms = 0;
     clear_rests(run);
 }
@@ -255,6 +257,8 @@ fn clean<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun) 
         );
         return;
     }
+    // RBU-FR-WNDI: the restore drops what an update merged.
+    crate::graduation::branch_update::reset(run);
     if let Err(reason) = keep_and_restore(&worktree, &run.id, attempt.merge_parent.as_deref()) {
         logging::log_warn(
             app,

@@ -87,7 +87,7 @@ After the author accepted the features, and the document is an HLD file, offer t
 The links need a delivery plan, because a plan item holds the citation. With no plan, or with a plan that is not available, say that the links need one, and give the reason of the refusal where a tool gave one.
 
 1. **Read the tickets of the plan** with `list_plan_issues` and `read_plan_issue`. `list_hld_features` gives the items that cite no feature.
-2. **Read the other tickets.** No tool lists the issues that are not in the plan. Say so, and ask the author for their numbers or addresses. Read each one with `read_ticket`.
+2. **Read the other tickets.** List them with `list_unplanned_issues`: the open issues of the repository that are not in the plan. Read each page, until you have `total` issues, before you propose a link. Name each issue to the author, and do not ask for their numbers. Then read with `read_ticket` each one that can deliver a feature. Where `cut` is true, say that the list does not hold each open issue.
 3. **Propose the links** with `propose_plan_changes`. For a ticket in the plan, a `modify_issue` row with the feature IDs in `hld`. For a ticket that is not in the plan, a `create_issue` row with `from_ticket` and `hld`: it enters the plan from the ticket, so no second ticket is made. Load the skill `ticket` for the rows of each kind. Keep the title and the text of the ticket.
 
 A ticket of the kind task needs the text of a task in its `create_issue` row. Do not write a new task for work that can be built already. Ask the author whether to take this ticket with `ticket_only`, a plan item with no task text, or to leave it out of the plan.

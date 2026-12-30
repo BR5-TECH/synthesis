@@ -617,6 +617,7 @@ impl CompletionSeam for ScriptedCompletion {
                 }
                 // CVL-FR-JQUM.
                 set.push(crate::tools::read_ticket::NAME);
+                set.push(crate::tools::list_unplanned_issues::NAME);
                 set
             })
             .collect();
@@ -708,6 +709,7 @@ impl CompletionSeam for ScriptedCompletion {
                 crate::tools::create_document::NAME,
                 crate::tools::propose_new_task::NAME,
                 crate::tools::read_ticket::NAME,
+                crate::tools::list_unplanned_issues::NAME,
             ];
             let mut set = set;
             set.extend(tail);

@@ -1,7 +1,7 @@
 ---
 title: The Factory
 description: The Factory builds a whole product from a design document. You decide what to build and when work starts. Agents plan it, build it, and review it.
-specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR, RTK]
+specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR, RTK, LUI]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -126,6 +126,8 @@ When Gerald cannot read or change the plan, he says why, for example that no Git
 Work can start from an issue that your repository on GitHub has: a feature, a defect, or a task. Send Gerald its address or its number, for example "Take ticket #290".
 
 **What you need**: a [token](/synthesis/setup/github/) that can read and write issues.
+
+If you do not know the number, ask Gerald which open issues are not in the plan. He gives the number, title, type, and labels of each one.
 
 Gerald reads the title and the description, and looks for the same work in your plan and your specifications. What he asks depends on the ticket:
 

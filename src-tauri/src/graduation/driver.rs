@@ -64,6 +64,7 @@ pub mod prompts;
 pub mod proof_input;
 pub(crate) mod proof_step;
 pub mod review_checkout;
+mod revise;
 mod rework_finish;
 pub mod rework_workspace;
 #[cfg(test)]

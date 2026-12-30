@@ -52,8 +52,9 @@ pub(super) fn annotated(mut tool: Tool) -> Tool {
             crate::tools::milestone_tool::READ_TOOL,
             crate::tools::author_tools::READ_DECISIONS_TOOL,
             crate::tools::pull_request_tools::GET_TOOL,
-            // RTK-FR-PZOX.
+            // RTK-FR-PZOX, LUI-FR-KVQD.
             crate::tools::read_ticket::NAME,
+            crate::tools::list_unplanned_issues::NAME,
         ]
         .contains(&name);
     tool.annotations = Some(ToolAnnotations::new().read_only(read_only).destructive(false));

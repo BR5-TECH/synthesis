@@ -6,11 +6,13 @@
 //! the run keeps out of its change set. The copy is never written back, so
 //! the index on disk does not change.
 
-/// The commit whose tree is the working tree of `repo`, with HEAD as its only
-/// parent. No ref moves.
+/// The commit whose tree is the working tree of `repo`. Its first parent is
+/// HEAD. `also` is a commit the other machine needs: it is the second parent
+/// where HEAD does not reach it. No ref moves.
 pub(super) fn snapshot_commit(
     repo: &git2::Repository,
     ignored: &dyn Fn(&str) -> bool,
+    also: Option<git2::Oid>,
 ) -> Result<git2::Oid, git2::Error> {
     let head = repo.head()?.peel_to_commit()?;
     let mut index = repo.index()?;
@@ -31,12 +33,17 @@ pub(super) fn snapshot_commit(
     let tree = repo.find_tree(tree_oid)?;
     let signature =
         repo.signature().or_else(|_| git2::Signature::now("Synthesis", "synthesis@localhost"))?;
+    let unreached = also.filter(|id| {
+        *id != head.id() && !repo.graph_descendant_of(head.id(), *id).unwrap_or(false)
+    });
+    let second = unreached.map(|id| repo.find_commit(id)).transpose()?;
+    let parents: Vec<&git2::Commit<'_>> = std::iter::once(&head).chain(second.iter()).collect();
     repo.commit(
         None,
         &signature,
         &signature,
         "Synthesis exchange snapshot of the execution directory",
         &tree,
-        &[&head],
+        &parents,
     )
 }

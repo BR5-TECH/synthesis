@@ -299,6 +299,24 @@ pub enum TicketRead {
     Missing,
 }
 
+/// LUI-FR-PCUY: one open issue of the repository, with no text and no comment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenIssue {
+    pub number: u64,
+    pub url: String,
+    pub title: String,
+    pub issue_type: Option<String>,
+    pub labels: Vec<String>,
+}
+
+/// LUI-FR-TVLO: what one read of the open issues gives.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OpenIssues {
+    pub issues: Vec<OpenIssue>,
+    /// The repository holds more open issues than the read takes.
+    pub cut: bool,
+}
+
 /// GDP-FR-UPXR: every tracker operation of the plan. `github` is the one
 /// adapter; a test uses a fake that makes no network request.
 pub trait TrackerAdapter: Send + Sync {
@@ -398,6 +416,10 @@ pub trait TrackerAdapter: Send + Sync {
 
     /// RTK-FR-TMLD, RTK-FR-ETSG: the ticket with this number, in the plan or not.
     fn read_ticket(&self, number: u64) -> Result<TicketRead, String>;
+
+    /// LUI-FR-WMBT, LUI-FR-TVLO: the open issues of the repository, the oldest
+    /// first, with no text and no comment.
+    fn read_open_issues(&self) -> Result<OpenIssues, String>;
 
     /// GDP-FR-ICDW: add labels that exist to an issue.
     fn add_labels(&self, number: u64, labels: &[String]) -> Result<(), String>;

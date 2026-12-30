@@ -12,9 +12,10 @@
 //! the commit, and the tree a `ready` review lets through is applied to the base
 //! branch only after both tips are verified again.
 
+use super::artifact::ConflictSides;
 use super::semantic::{
-    change_of, changes_between, conflict_sides, ended, MARKER_ANCESTOR, MARKER_BASE,
-    MARKER_DELETED_SIDE, MARKER_STREAM,
+    change_of, changes_between, conflict_sides, MARKER_ANCESTOR, MARKER_BASE, MARKER_DELETED_SIDE,
+    MARKER_STREAM,
 };
 use super::*;
 
@@ -40,6 +41,18 @@ pub(super) struct Snapshot {
     /// The same paths, with what each side did to each.
     pub(super) conflicts: Vec<StreamMergeConflict>,
 }
+
+/// The names the conflict markers give to the two sides and their ancestor.
+#[derive(Clone, Copy)]
+pub(crate) struct ConflictLabels {
+    pub(crate) ours: &'static str,
+    pub(crate) theirs: &'static str,
+    pub(crate) ancestor: &'static str,
+}
+
+/// The names of a merge snapshot, by role as `merge-work.md` uses them.
+const SNAPSHOT_LABELS: ConflictLabels =
+    ConflictLabels { ours: MARKER_BASE, theirs: MARKER_STREAM, ancestor: MARKER_ANCESTOR };
 
 /// One conflicting path, rendered as the file the run reconciles.
 struct Rendered {
@@ -73,43 +86,7 @@ pub(super) fn build(
     let base_commit = main.find_commit(base_oid).map_err(|e| e.to_string())?;
     let stream_commit = main.find_commit(stream_oid).map_err(|e| e.to_string())?;
     let merge_base = main.merge_base(base_oid, stream_oid).map_err(|e| e.to_string())?;
-    let mut merged =
-        main.merge_commits(&base_commit, &stream_commit, None).map_err(|e| e.to_string())?;
-
-    let sides = conflict_sides(&merged);
-    refuse_unsupported(&merged)?;
-    let mut rendered: Vec<Rendered> = Vec::new();
-    if let Ok(conflicts) = merged.conflicts() {
-        for conflict in conflicts.flatten() {
-            if let Some(file) = render(main, &conflict)? {
-                rendered.push(file);
-            }
-        }
-    }
-
-    // A conflicted index cannot be written as a tree, so the conflicting paths
-    // come out and the rendered files go in.
-    for side in &sides {
-        merged.remove_path(std::path::Path::new(&side.path)).map_err(|e| e.to_string())?;
-    }
-    for file in &rendered {
-        let entry = git2::IndexEntry {
-            ctime: git2::IndexTime::new(0, 0),
-            mtime: git2::IndexTime::new(0, 0),
-            dev: 0,
-            ino: 0,
-            mode: file.mode,
-            uid: 0,
-            gid: 0,
-            file_size: file.size as u32,
-            id: file.blob,
-            flags: 0,
-            flags_extended: 0,
-            path: file.path.clone().into_bytes(),
-        };
-        merged.add(&entry).map_err(|e| e.to_string())?;
-    }
-    let tree_oid = merged.write_tree_to(main).map_err(|e| e.to_string())?;
+    let (tree_oid, sides) = marked_tree(main, &base_commit, &stream_commit, SNAPSHOT_LABELS)?;
     let tree = main.find_tree(tree_oid).map_err(|e| e.to_string())?;
 
     let signature = main
@@ -149,6 +126,69 @@ pub(super) fn build(
     changed_paths.dedup();
 
     Ok(Snapshot { commit, merge_base, changed_paths, unresolved_paths, conflicts })
+}
+
+/// The paths that a merge of two commits could not settle, and the tree of the
+/// merge. A conflicting path holds both sides between conflict markers named by
+/// `labels`.
+pub(crate) fn merge_with_markers(
+    repo: &git2::Repository,
+    ours: &git2::Commit<'_>,
+    theirs: &git2::Commit<'_>,
+    labels: ConflictLabels,
+) -> Result<(git2::Oid, Vec<String>), String> {
+    let (tree, sides) = marked_tree(repo, ours, theirs, labels)?;
+    let paths = sides
+        .into_iter()
+        .filter(|side| side.ours.is_some() || side.theirs.is_some())
+        .map(|side| side.path)
+        .collect();
+    Ok((tree, paths))
+}
+
+fn marked_tree(
+    main: &git2::Repository,
+    ours: &git2::Commit<'_>,
+    theirs: &git2::Commit<'_>,
+    labels: ConflictLabels,
+) -> Result<(git2::Oid, Vec<ConflictSides>), String> {
+    let mut merged = main.merge_commits(ours, theirs, None).map_err(|e| e.to_string())?;
+
+    let sides = conflict_sides(&merged);
+    refuse_unsupported(&merged)?;
+    let mut rendered: Vec<Rendered> = Vec::new();
+    if let Ok(conflicts) = merged.conflicts() {
+        for conflict in conflicts.flatten() {
+            if let Some(file) = render(main, &conflict, labels)? {
+                rendered.push(file);
+            }
+        }
+    }
+
+    // A conflicted index cannot be written as a tree, so the conflicting paths
+    // come out and the rendered files go in.
+    for side in &sides {
+        merged.remove_path(std::path::Path::new(&side.path)).map_err(|e| e.to_string())?;
+    }
+    for file in &rendered {
+        let entry = git2::IndexEntry {
+            ctime: git2::IndexTime::new(0, 0),
+            mtime: git2::IndexTime::new(0, 0),
+            dev: 0,
+            ino: 0,
+            mode: file.mode,
+            uid: 0,
+            gid: 0,
+            file_size: file.size as u32,
+            id: file.blob,
+            flags: 0,
+            flags_extended: 0,
+            path: file.path.clone().into_bytes(),
+        };
+        merged.add(&entry).map_err(|e| e.to_string())?;
+    }
+    let tree = merged.write_tree_to(main).map_err(|e| e.to_string())?;
+    Ok((tree, sides))
 }
 
 /// the conflicts a text turn cannot reconcile are refused at the
@@ -251,6 +291,7 @@ fn paths_differing(
 fn render(
     main: &git2::Repository,
     conflict: &git2::IndexConflict,
+    labels: ConflictLabels,
 ) -> Result<Option<Rendered>, String> {
     // A record that holds only the ancestor names the path both sides moved away
     // from (a rename against a delete or a rename). Neither tree of the snapshot
@@ -288,9 +329,9 @@ fn render(
                 let mut options = git2::MergeFileOptions::new();
                 options
                     .style_diff3(true)
-                    .ancestor_label(MARKER_ANCESTOR)
-                    .our_label(MARKER_BASE)
-                    .their_label(MARKER_STREAM);
+                    .ancestor_label(labels.ancestor)
+                    .our_label(labels.ours)
+                    .their_label(labels.theirs);
                 let merged = git2::merge_file(
                     &ancestor_input,
                     &ours_input,
@@ -306,19 +347,31 @@ fn render(
         // the path stays unresolved for the turn to keep or to delete.
         (Some(only), None) | (None, Some(only)) if only.contains(&0) => only.clone(),
         _ => {
-            let body = |bytes: &Option<Vec<u8>>| -> String {
-                match bytes {
-                    Some(bytes) => String::from_utf8_lossy(bytes).into_owned(),
-                    None => format!("(this path was deleted on {MARKER_DELETED_SIDE})\n"),
+            // The bytes of a side go in as they are: a text of another
+            // encoding must not lose a character.
+            let body = |bytes: &Option<Vec<u8>>| -> Vec<u8> {
+                let mut body = match bytes {
+                    Some(bytes) => bytes.clone(),
+                    None => {
+                        format!("(this path was deleted on {MARKER_DELETED_SIDE})\n").into_bytes()
+                    }
+                };
+                if !body.is_empty() && !body.ends_with(b"\n") {
+                    body.push(b'\n');
                 }
+                body
             };
-            format!(
-                "<<<<<<< {MARKER_BASE}\n{}||||||| {MARKER_ANCESTOR}\n{}=======\n{}>>>>>>> {MARKER_STREAM}\n",
-                ended(&body(&ours)),
-                ended(&body(&ancestor)),
-                ended(&body(&theirs)),
-            )
-            .into_bytes()
+            let ConflictLabels { ours: our, theirs: their, ancestor: both } = labels;
+            [
+                format!("<<<<<<< {our}\n").into_bytes(),
+                body(&ours),
+                format!("||||||| {both}\n").into_bytes(),
+                body(&ancestor),
+                b"=======\n".to_vec(),
+                body(&theirs),
+                format!(">>>>>>> {their}\n").into_bytes(),
+            ]
+            .concat()
         }
     };
 

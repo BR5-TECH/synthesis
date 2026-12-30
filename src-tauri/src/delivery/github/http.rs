@@ -942,6 +942,10 @@ impl TrackerAdapter for GithubTracker {
         self.ticket(number)
     }
 
+    fn read_open_issues(&self) -> Result<OpenIssues, String> {
+        self.open_issues()
+    }
+
     fn read_priority_field(&self, project_id: &str) -> Result<Option<StatusFieldRead>, String> {
         self.priority_field(project_id)
     }

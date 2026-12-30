@@ -97,6 +97,17 @@ pub(crate) trait PullRequestGateway<R: tauri::Runtime>: Send + Sync {
         Err(ERR_UNSUPPORTED.to_string())
     }
 
+    /// RBU-FR-GSKJ: fetch the remote branches, then answer the tip of
+    /// `branch`.
+    fn fetch_branch(
+        &self,
+        _app: &tauri::AppHandle<R>,
+        _site: &Site,
+        _branch: &str,
+    ) -> Result<String, String> {
+        Err(ERR_UNSUPPORTED.to_string())
+    }
+
     /// AWK-FR-QZLN: the state, the head, the target, the checks and the
     /// decisions of one pull request.
     fn watch_read(
@@ -252,6 +263,15 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         base: &str,
     ) -> Result<RemoteTips, String> {
         crate::graduation::assist::remote::fetch_tips(app, site, head, base)
+    }
+
+    fn fetch_branch(
+        &self,
+        app: &tauri::AppHandle<R>,
+        site: &Site,
+        branch: &str,
+    ) -> Result<String, String> {
+        crate::graduation::assist::remote::fetch_branch(app, site, branch)
     }
 
     fn watch_read(

@@ -22,7 +22,7 @@ For each trigger:
 ## What you must not do to make a check pass
 
 - Do not skip, disable, delete or weaken a test, a check, a linter rule or the CI configuration to make a check pass.
-- Do not change anything outside what the triggers need.
+- Do not change anything outside what the triggers need. New code of the target branch that the author asks for, and the resolution of its conflicts, is not such a change.
 - Do not merge the pull request, turn on auto-merge, push, or write the target branch.
 
 Where the failure cannot be repaired within these limits, for example because the failure comes from the service that runs the check, escalate to the author and say what you found.

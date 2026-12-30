@@ -245,9 +245,14 @@ fn initialize_ping_and_list_answer_an_earlier_client() {
         assert!(init["result"]["capabilities"]["tools"].is_object());
         assert!(init["result"]["capabilities"]["resources"].is_null(), "AME-FR-OLKK");
     }
-    for (name, read_only) in
-        [("read_milestones", true), ("read_decisions", true), ("update_milestones", false)]
-    {
+    // RTK-FR-PZOX, LUI-FR-KVQD: the two ticket reads are declared read-only.
+    for (name, read_only) in [
+        ("read_milestones", true),
+        ("read_decisions", true),
+        ("update_milestones", false),
+        ("read_ticket", true),
+        ("list_unplanned_issues", true),
+    ] {
         let named = json!({ "name": name, "inputSchema": { "type": "object" } });
         let tool = handler::annotated(serde_json::from_value(named).unwrap());
         assert_eq!(tool.annotations.unwrap().read_only_hint, Some(read_only), "{name}");

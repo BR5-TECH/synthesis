@@ -221,6 +221,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         work_backend: None,
         pending_permissions: Vec::new(),
         agent_notes: Vec::new(),
+        branch_updates: Vec::new(),
         follow_ups: Vec::new(),
         blocker: None,
         interruption: None,
@@ -261,6 +262,10 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
     });
     let mut input = driver::compose_input(&run, part, driver::PURPOSE_GENERATE);
     input.correction = Some("send this instead".into());
+    // RBU-FR-PYHM: a work turn and a review turn of an updated run carry it.
+    if part == driver::PART_WORK || part == driver::PART_REVIEW {
+        input.branch_updates = vec![serde_json::json!({})];
+    }
     // GRL-FR-CHDT: the gate sets `check_correction` on a work part alone.
     if part == driver::PART_WORK {
         input.check_correction = Some("fix the checks".into());
@@ -277,7 +282,7 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
     input.to_map().keys().cloned().collect()
 }
 
-// GRL-FR-GADT, GRL-FR-OTRH, GRL-FR-SLQF, GRL-FR-MRVK, GRL-FR-TXEB: every field an
+// RBU-FR-OGDS, GRL-FR-GADT, GRL-FR-OTRH, GRL-FR-SLQF, GRL-FR-MRVK, GRL-FR-TXEB: every field an
 // instruction names is one its turn is actually given. A name that resolves to nothing leaves the turn with no index
 // of the work it was asked to judge.
 #[test]

@@ -181,6 +181,8 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
     // CVL-FR-JQUM: after the plan-work set, whatever started the turn, so that the
     // set of tools stays the same from one turn to the next.
     tools.push(erase_tool(crate::tools::read_ticket::ReadTicketTool::new(app.clone(), by_person)));
+    let unplanned = crate::tools::list_unplanned_issues::ListUnplannedIssuesTool::new;
+    tools.push(erase_tool(unplanned(app.clone(), by_person)));
     tools
 }
 
@@ -430,9 +432,10 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
 /// FDS-FR-OLLE: the tools that a turn on a request from outside does not get. A
 /// source outside the application must cause no write, and it sees a question
 /// only in a question set.
-pub(crate) const WITHHELD_FROM_INTAKE: [&str; 7] = [
+pub(crate) const WITHHELD_FROM_INTAKE: [&str; 8] = [
     // CVL-FR-JQUM.
     crate::tools::read_ticket::NAME,
+    crate::tools::list_unplanned_issues::NAME,
     crate::tools::ask_user_comment::NAME,
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
     crate::tools::propose_new_task::NAME,

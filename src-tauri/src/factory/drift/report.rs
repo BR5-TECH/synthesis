@@ -367,6 +367,7 @@ impl StoredCheck {
             known: BTreeSet::new(),
             planned: 0,
             turn: None,
+            rewrites: Vec::new(),
             plannings: Vec::new(),
         }
     }

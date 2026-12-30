@@ -8,14 +8,14 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use super::hld_edits::{self, compose, compose_undo, places, HldFiles, Texts};
+use super::hld_edits::{self, compose, compose_undo, fits_without, places, HldFiles, Texts};
 use super::model::{
     Act, Answer, Difference, DifferenceState as State, DriftCheck, DriftFile, Kind, StoredCheck,
     WrittenEdit,
 };
 use super::{
     emit_changed, load, run_states, unknown_check, unknown_difference, update, ERR_ALREADY_PLANNED,
-    ERR_DIFFERENCE_CHANGED,
+    ERR_DIFFERENCE_CHANGED, ERR_TEXT_CHANGED,
 };
 use crate::conversation::{
     record_author_decision, record_undo, Decided, DecisionKind, DecisionSubject, Place, SubjectKind,
@@ -99,7 +99,7 @@ fn already_planned() -> FactoryError {
 }
 
 /// DRF-FR-ODFD: the open difference that an entry names, as the author saw it.
-fn open_difference<'a>(
+pub(super) fn open_difference<'a>(
     check: &'a StoredCheck,
     id: &str,
     basis: Option<&str>,
@@ -185,6 +185,24 @@ fn subject_of(check_id: &str, call: u64) -> DecisionSubject {
     DecisionSubject::new(SubjectKind::Project, &reference, DecisionSubject::project().name)
 }
 
+/// The edits of all answers, in the order in which they were written.
+fn written_in_order(file: &DriftFile) -> Vec<&WrittenEdit> {
+    let mut decided: Vec<&Difference> = file.checks.iter().flat_map(|c| &c.differences).collect();
+    decided.sort_by(|a, b| a.act.cmp(&b.act));
+    decided.into_iter().flat_map(|d| &d.written).collect()
+}
+
+/// DRF-FR-BXQE: `text_changed`, with what changed the text.
+fn text_changed_by(answer: bool) -> FactoryError {
+    match answer {
+        true => FactoryError {
+            by: Some("answer"),
+            ..FactoryError::new(ERR_TEXT_CHANGED, "Another answer of yours changed this text.")
+        },
+        false => FactoryError { by: Some("other"), ..hld_edits::text_changed() },
+    }
+}
+
 /// Sort the entries into the ones that fit and the refusals. An entry that names a
 /// difference again is refused, because the first one decided it.
 fn take<'a>(
@@ -197,8 +215,7 @@ fn take<'a>(
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut taken: Vec<Taken<'a>> = Vec::new();
     let mut outcomes = Vec::new();
-    let written = file.checks.iter().flat_map(|c| &c.differences).flat_map(|d| &d.written);
-    let earlier: Vec<&WrittenEdit> = written.collect();
+    let earlier = written_in_order(file);
     for entry in answers {
         let mut one = || {
             let found = open_difference(check, &entry.id, Some(&entry.basis))?;
@@ -213,7 +230,12 @@ fn take<'a>(
             };
             let mine = taken.iter().flat_map(|one| &one.written);
             let held: Vec<&WrittenEdit> = earlier.iter().copied().chain(mine).collect();
-            let written = compose(texts, files, &effect.edits, &held)?;
+            let written = compose(texts, files, &effect.edits, &held).map_err(|error| {
+                match error.code == ERR_TEXT_CHANGED {
+                    true => text_changed_by(fits_without(texts, files, &effect.edits, &held)),
+                    false => error,
+                }
+            })?;
             let state = if effect.work.is_some() { State::ToPlan } else { State::Decided };
             Ok(Taken { entry, answer, state, written })
         };
@@ -380,8 +402,13 @@ fn take_out(
     let mut opened: Vec<&str> = Vec::new();
     for found in waiting {
         let done = match is_built_on(file, found, &opened) {
-            true => Err(hld_edits::text_changed()),
-            false => compose_undo(texts, files, &found.written),
+            true => Err(text_changed_by(true)),
+            false => compose_undo(texts, files, &found.written).map_err(|error| {
+                match error.code == ERR_TEXT_CHANGED {
+                    true => text_changed_by(false),
+                    false => error,
+                }
+            }),
         };
         if done.is_ok() {
             opened.push(&found.id);

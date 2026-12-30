@@ -60,7 +60,8 @@ The HLD holds the vision of the author. It becomes features with requirements an
 3. **DRF-FR-SNGH** A compare or confirm turn that fails, also after DRF-FR-VQTA, sets its part to `not_checked`, and the check goes on with the next part. Three failed parts one after the other end the run `failed`. The differences that it found stay.
 
 ### A difference
-4. **DRF-FR-OCRO** A **difference** has a question of one sentence, a statement of one sentence that says what is true now, 2 to 6 **sides**, a kind, two **answers**, and a recommendation. It can have a **decision** (DRF-FR-KUOZ).
+4. **DRF-FR-OCRO** A **difference** has a question of one sentence, a statement of one sentence, 2 to 6 **sides**, a kind, two **answers**, and a recommendation. It can have a **decision** (DRF-FR-KUOZ). The statement says what is true now. For `missing_work` it is the promise, as one plain sentence that is true after the work, and the reason of the recommendation says that it is not there.
+   - *Why:* the author chooses to build or to drop beside this sentence, so it must say what is built.
 4. **DRF-FR-NZVF** A question has at most 300 characters, a statement and a consequence 600, a label 80, a reason 400, and a text for work 4000. A longer one is handled as a quote that does not match.
 4. **DRF-FR-OOVH** A **side** names its level (`hld`, `feature`, `specification`, `code`, or `test`), its path, or its plan item for a `feature`, its line, its requirement or feature id where it has one, and a quote. A level that says nothing about the subject is a side with no path and no quote.
 4. **DRF-FR-ZHQV** The application compares each quote with its file, with white space normalized and no word cut, and finds its line itself. The file is the one of the pinned commit, or the copied HLD file, and never the one that an agent can have changed in the checkout. A difference with a quote that the file does not hold is refused, and the answer is asked for once more (DRF-FR-VQTA). A difference that is then still wrong is dropped, and its part counts it in `dropped`.
@@ -80,6 +81,10 @@ The HLD holds the vision of the author. It becomes features with requirements an
 5. **DRF-FR-OKNP** `decide_drift(check_id, answers)` applies one answer to each named difference: `design`, `built`, `keep`, or `later`. Each entry holds the `basis` that the author saw. The answer of the operation names for each one `applied`, or `refused` with the error. A refusal stops no other entry.
 5. **DRF-FR-ODFD** The `basis` is a hash of the statement, the answers, and their effects. An entry with an old basis, and one for a difference that is not open any more, is refused with `difference_changed`. One whose work is planned is refused with `already_planned`.
 5. **DRF-FR-FGMR** An effect with edits writes them into the HLD files of the active worktree. The edits of one call to one file are one accepted proposal of `PCP-prompt-change-proposals.md` (PCP-FR-TFQW), on the terms of the main branch check. A proposal that waits on the file refuses the entry with `proposal_pending`, and an old text that is gone with `text_changed`. An entry whose edits do not all fit writes none of them.
+5. **DRF-FR-BXQE** The error `text_changed` of an entry holds `by`: `answer` where the edits fit without the edits of other decided differences, and `other` in each other case.
+5. **DRF-FR-KVRJ** `rewrite_drift(check_id, id)` asks for a new text of an open difference. It writes one comment for the agent alone into the Dashboard conversation, with the difference and the answers that changed the same HLD file, and it starts one turn of the default agent. In this turn `revise_drift` works for this difference, although no message of the author started it. The difference has `rewriting` until the turn ends, and a second call then starts no other turn. The new text gets a new `basis`, and it decides nothing.
+   - *Why:* two answers of one check can edit the same sentence. After the first one, the second one would be refused for ever.
+5. **DRF-FR-CXFU** A turn of DRF-FR-KVRJ that ends with no revision, one that a restart of the application lost, and one that does not start leave the difference as it was.
 5. **DRF-FR-WKPN** An edit is **applied already** where its file holds the new text in exactly one place, and holds the old text nowhere outside it. The new text of an edit with an empty old text stands there as whole lines. Such an edit counts as written, and the file is not written again for it. An edit whose new text is empty is never applied already. An undo takes the edit back, except where another decided difference wrote it.
    - *Why:* the application can stop after it wrote the HLD file and before it stored the answer. The author then answers again.
 5. **DRF-FR-JMAO** An effect with a text for work marks the difference as **to plan**. Nothing starts.
@@ -89,7 +94,7 @@ The HLD holds the vision of the author. It becomes features with requirements an
 5. **DRF-FR-KNXC** `undo_drift(check_id, ids)` opens decided differences again. It takes back their HLD edits where the new text still stands in the file, the last one first, and refuses with `text_changed` otherwise. A text that stands in the file only as a part of a later answer does not stand there. A difference whose work is planned is refused with `already_planned`.
 5. **DRF-FR-TASY** `plan_drift_work(check_id)` gives each difference that is **to plan** to the agent of the Dashboard conversation. It writes one comment for the agent alone, which starts one turn. The agent makes as few tasks as the work allows, puts the missing tests of one area of the product into one task or into the task that changes the same behavior, changes the text of a feature where the work says so, and proposes all of it in one plan proposal (per `MPR-map-plan-proposals.md` MPR-FR-SDHR). The differences are then `planned`. A turn that does not start leaves them **to plan**, and the operation answers with its error.
 5. **DRF-FR-CWCD** Where that turn ends with no plan proposal and with no new row in one, the differences are **to plan** again. A turn that a restart of the application lost has ended.
-5. **DRF-FR-ULOI** Only the surface of the author calls `decide_drift`, `undo_drift`, `question_drift`, and `plan_drift_work`. No tool of an agent reaches them.
+5. **DRF-FR-ULOI** Only the surface of the author calls `decide_drift`, `undo_drift`, `question_drift`, `rewrite_drift`, and `plan_drift_work`. No tool of an agent reaches them.
 
 ### The end of a check
 6. **DRF-FR-HAVS** When the run of a check of the area `built` that an agent started ends, the application writes one comment for the agent alone into the Dashboard conversation. It holds the id of the check, the request, the counts of each kind, `known_open`, `planned`, the reason of the end, and the count of the parts that are left. It starts one turn, in which the agent answers the author. A check that the author started or discarded starts no turn.
@@ -99,7 +104,7 @@ The HLD holds the vision of the author. It becomes features with requirements an
 7. **DRF-FR-YIMS** The checks live in the Factory state on the machine, and are never committed. The newest 50 checks and each check with a difference that is open, kept, or **to plan** or whose run did not end are kept.
 7. **DRF-FR-DMRS** The state also holds, for each specification, the commit and the text hash of its last check of the area `built`: the last part that is `checked`, names it, and read it. `list_drift_checks` gives for each one if it was never checked, changed since then, or is unchanged.
 7. **DRF-FR-VBVF** Each change of a check emits `"drift changed"`.
-7. **DRF-FR-UNEL** Each operation and each step logs its start, its outcome, its duration, and its counts through `LGC-logging.md`. No record holds a request, a question, a quote, an edit, or a reason.
+7. **DRF-FR-UNEL** Each operation and each step logs its start, its outcome, its duration, and its counts through `LGC-logging.md`. No record of this module holds a request, a question, a quote, an edit, or a reason. The `DEBUG` records of the agent of a run hold its task and its answer, as for each other run (per `../tools/EAC-execute-agent-cli.md` EAC-FR-32).
 
 ## Contract surface
 ### Tauri commands
@@ -108,7 +113,8 @@ The HLD holds the vision of the author. It becomes features with requirements an
 - `"read drift check (check_id)"` → `read_drift_check(check_id)` → `DriftCheck`. Invoked by `../ui/DRV-drift-review.md`, and in-process by `../tools/DRT-drift-tools.md`.
 - `"decide drift (check_id, answers)"` → `decide_drift(check_id, answers: { id, answer, basis, reason? }[])` → `{ id, result: "applied" | "refused", error }[]`. Invoked by `../ui/DRV-drift-review.md`.
 - `"question drift (check_id, id)"` → `question_drift(check_id, id)` → `DriftCheck`. Invoked by `../ui/DRV-drift-review.md`.
-- `"undo drift (check_id, ids)"` → `undo_drift(check_id, ids)` → `{ id, result, error }[]`. Invoked by `../ui/DRV-drift-review.md`. The `error` of an entry is `{ code, message }`, or null.
+- `"undo drift (check_id, ids)"` → `undo_drift(check_id, ids)` → `{ id, result, error }[]`. Invoked by `../ui/DRV-drift-review.md`. The `error` of an entry is `{ code, message, by? }`, or null.
+- `"rewrite drift (check_id, id)"` → `rewrite_drift(check_id, id)` → `DriftCheck`. Invoked by `../ui/DRV-drift-review.md`.
 - `"plan drift work (check_id)"` → `plan_drift_work(check_id)` → `{ planned: integer }`. Invoked by `../ui/DRV-drift-review.md`.
 
 ### Events
@@ -150,7 +156,8 @@ Difference {
   recommended,       // { answer: "design" | "built", reason } | null
   state,             // "open" | "decided" | "to_plan" | "planned" | "kept"
   answer, reason, decided_at,
-  basis
+  basis,
+  rewriting          // boolean (DRF-FR-KVRJ)
 }
 HldEdit { path, heading, old, new }
 ```

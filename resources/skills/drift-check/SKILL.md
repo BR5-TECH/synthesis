@@ -39,7 +39,7 @@ A **promise** is a sentence of the HLD, or one requirement or one scenario of a 
 
 Judge where the request says nothing: report what the author would be surprised by or would act on. A few differences that are true are worth more than many that are not, and none is a good result.
 
-Write the question, the statement, and the answers in plain, short sentences with no ids and no file names. `design` means that the HLD or the feature is right, and the work is then to correct the specification or to build it. `built` means that the specification is right, and the HLD text gets an edit, or the feature gets a new text as `work`.
+Write the question, the statement, and the answers in plain, short sentences with no ids and no file names. The statement says what is true now. For `missing_work` it is the promise, as a sentence that is true after the work ("A customer gets a letter."), because the author chooses beside it to build it or to drop it, and the reason of your recommendation says that it is not there. `design` means that the HLD or the feature is right, and the work is then to correct the specification or to build it. `built` means that the specification is right, and the HLD text gets an edit, or the feature gets a new text as `work`.
 
 ### The brief
 

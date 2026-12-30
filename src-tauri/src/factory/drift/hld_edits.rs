@@ -139,6 +139,26 @@ pub fn compose(
     Ok(done.into_iter().flatten().collect())
 }
 
+/// DRF-FR-BXQE: whether `edits` fit where the edits in `written` are taken back, the last
+/// one first: then one of these took their text.
+pub fn fits_without(
+    texts: &Texts,
+    files: &HldFiles<'_>,
+    edits: &[HldEdit],
+    written: &[&WrittenEdit],
+) -> bool {
+    let before = |path: &str| {
+        let now = match texts.held.get(path) {
+            Some((_, now)) => now.clone(),
+            None => files.text(path)?,
+        };
+        let of_file = written.iter().rev().filter(|edit| edit.path == path);
+        let text = of_file.fold(now, |text, edit| take_back(&text, edit).unwrap_or(text));
+        Some((path.to_string(), text))
+    };
+    that_do_not_fit(&mut edits.to_vec(), before).is_empty()
+}
+
 /// DRF-FR-KNXC: take the edits of one difference out of `texts`, the last one
 /// first.
 pub fn compose_undo(

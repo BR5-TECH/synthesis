@@ -45,7 +45,7 @@ Open the files yourself, and read more than the quote. You can give parts of thi
 - Is `minor` right? Only where a wrong choice costs nobody money, data, access, or a promise.
 - Is it a known difference? Then answer it with `same_as` and the id of the known one.
 - For `old_text`: is there a commit that is newer than the text of the HLD, and does it show a decision, and not only a repair, a move, or other names for the same thing? Read the change with `git show`. Does the answer `built` change the quoted text of the HLD? If not, the kind is `your_call`.
-- For `missing_work`: search again for the behavior, under other names.
+- For `missing_work`: search again for the behavior, under other names. The statement is the promise, as a sentence that is true after the work, and not that it is missing. The reason of the recommendation says that it is not there.
 - Do both answers say what really follows, and do the edits of the HLD keep its other promises true? Is each new text true in every case that exists? A correction that says too much is the next difference.
 
 ## What to answer

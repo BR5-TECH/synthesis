@@ -347,6 +347,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         "check_id",
         "not_checked",
         "known_open",
+        "missing_work",
         "from_ticket",
         "close_reason",
     ];

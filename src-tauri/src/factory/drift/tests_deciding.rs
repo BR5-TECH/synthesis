@@ -15,6 +15,7 @@ use super::model::{
 };
 use super::planning::{on_project_opened, on_turn_ended, plan_body, plan_impl, PlanTurns};
 use super::revising::{revise_impl, Revision};
+use super::rewriting::{self, rewrite_impl};
 use super::run_side::on_run_changed;
 use super::{load_home, read::read_impl, update};
 use crate::agent_conversations::{AgentTurn, ConversationOrigin};
@@ -76,6 +77,7 @@ pub(crate) fn difference(id: &str, edits: Vec<HldEdit>) -> Difference {
         reason: None,
         decided_at: None,
         basis: String::new(),
+        rewriting: false,
         written: Vec::new(),
         act: None,
     };
@@ -556,6 +558,82 @@ fn work_stays_planned_only_with_a_proposal() {
         assert_eq!(w.states(), [row.state, row.state, S::Decided], "{name}");
         assert!(w.check().plannings.is_empty(), "{name}");
     }
+}
+
+// DRF-FR-BXQE, DRF-FR-KVRJ, DRF-FR-CXFU, DRF-FR-ULOI: two answers edit one sentence. The second one is
+// refused after the first, and the refusal says why. The default agent then writes a new
+// text in a turn that no message started, the author sees it, and that answer counts. A
+// turn that writes nothing leaves the difference as it was.
+#[test]
+fn the_agent_writes_a_new_text_where_two_answers_edit_one_sentence() {
+    use GivenAnswer::Built;
+    let w = World::new(vec![
+        difference("d1", vec![edit("The run merges its branch.", "The run opens a pull request.")]),
+        difference("d2", vec![edit("The run merges its branch.", "The run merges after a day.")]),
+        difference("d3", vec![edit("It waits.", "It waits for you.")]),
+    ]);
+    let refusal = |id: &str| {
+        let basis = w.check().difference(id).unwrap().basis.clone();
+        let answer = DriftAnswer { id: id.into(), answer: Built, basis, reason: None };
+        let done = decide_impl(&w.app(), &BUFFER, "dc1", &[answer]).unwrap().remove(0);
+        done.error.map(|e| (e.code, e.by))
+    };
+    assert_eq!(refusal("d1"), None);
+    assert_eq!(refusal("d2"), Some(("text_changed".into(), Some("answer"))));
+    w.h.write(HLD, &w.hld().replace("It waits.", "It sleeps."));
+    assert_eq!(refusal("d3"), Some(("text_changed".into(), Some("other"))));
+
+    let rewrite = |turns: &FakeTurns, id: &str| {
+        rewrite_impl(&w.app(), &BUFFER, turns, "dc1", id).map_err(|e| e.code)
+    };
+    let refuses = FakeTurns { refuses: true, ..FakeTurns::default() };
+    assert_eq!(rewrite(&refuses, "d2").unwrap_err(), "slot_agent_unavailable");
+    assert_eq!(rewrite(&refuses, "d1").unwrap_err(), "difference_changed", "it is decided");
+    assert!(w.check().rewrites.is_empty() && !w.check().differences[1].rewriting);
+
+    let revise = |new: &str| {
+        let args = serde_json::json!({ "check_id": "dc1", "difference_id": "d2", "answer": {
+            "key": "built", "label": "L", "consequence": "C.", "edits": [{ "path": HLD,
+                "old": "The run opens a pull request.", "new": new }] } });
+        // No message of the author started the turn.
+        let tool = crate::tools::factory_tools::ReviseDriftTool::new(w.app(), None);
+        tool.run(serde_json::from_value(args).unwrap()).map_err(|e| e.code)
+    };
+    assert_eq!(revise("x").unwrap_err(), "not_allowed");
+    let turns = FakeTurns::default();
+    for (restarts, writes) in [(false, false), (true, false), (false, true)] {
+        let before = w.check().differences[1].clone();
+        let shown = rewrite(&turns, "d2").expect("a turn");
+        assert!(shown.differences.iter().any(|d| d.id == "d2" && d.rewriting));
+        assert!(rewrite(&turns, "d2").is_ok(), "one turn is enough");
+        let told = std::mem::take(&mut *turns.started.lock().unwrap());
+        let [body] = &told[..] else { panic!("{told:?}") };
+        for text in [
+            "`d2`",
+            "The run merges after a day.",
+            "Secret statement of d1.",
+            "> The run opens a pull request.",
+        ] {
+            assert!(body.contains(text), "{text}: {body}");
+        }
+        if writes {
+            revise("The run opens a pull request after a day.").expect("revised");
+        }
+        let turn = floor_turn(&w, "turn-1");
+        match restarts {
+            true => rewriting::on_project_opened(
+                &w.app(),
+                &FakeTurns { over: true, ..FakeTurns::default() },
+            ),
+            false => rewriting::on_turn_ended(&w.app(), &turn),
+        }
+        let after = w.check().differences[1].clone();
+        assert!(!after.rewriting && w.check().rewrites.is_empty());
+        assert_eq!(after == before, !writes, "{restarts} {writes}");
+        assert_eq!(after.state, S::Open, "the author decides");
+    }
+    assert_eq!(refusal("d2"), None);
+    assert!(w.hld().contains("The run opens a pull request after a day."));
 }
 
 // DRF-FR-OBXQ, DRF-FR-TASY: the answer that no test is needed keeps the difference, so it

@@ -66,7 +66,7 @@ Look for the test under other names before you say that there is none. Put all t
 ## One difference
 
 - `question` — one sentence that the author can answer, for a reader who does not read code. "May a run start without you?"
-- `statement` — one sentence that says what is true now.
+- `statement` — one sentence that says what is true now. For `missing_work` alone it is the **promise**, as a sentence that is true after the work: "A run ends after its time limit.", and not "A run has no time limit." The author chooses beside it to build it or to drop it.
 - `feature_ids` — the features that it is about.
 - `sides` — 2 to 6 entries: what each level says. Each entry has a `level` (`hld`, `specification`, `code`, or `test`), a `path`, a `line`, a `ref` (the id of the feature or the requirement, where it has one), and a `quote`. Give a side for each level that speaks. A level that says nothing about the subject is a side with its `level` alone.
 - `kind` — what the difference needs from the author:
@@ -80,7 +80,7 @@ Look for the test under other names before you say that there is none. Put all t
   - `edits` — the edits of HLD files that follow. Usually they belong to `built`.
   - `work` — the work that follows, as a short text for the one who plans it, or `null`. Usually it belongs to `design`.
   - An answer has at least one edit or a `work`.
-- `recommended` — the answer that you would give, with a `reason` of one sentence. `null` where you have no good reason.
+- `recommended` — the answer that you would give, with a `reason` of one sentence. `null` where you have no good reason. For `missing_work` the reason says that the promise is not there.
 - `minor` — `true` where a wrong choice costs nobody money, data, access, or a promise, for example a wrong limit in a help text. The author confirms these together, so you need a `recommended` answer. In doubt, `false`.
 
 ### A quote

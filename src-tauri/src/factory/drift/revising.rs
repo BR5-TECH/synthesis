@@ -62,6 +62,13 @@ fn checked(mut revision: Revision) -> Result<Revision, FactoryError> {
     }
 }
 
+/// DRF-FR-KVRJ: whether the agent writes a new text of this difference now, because the
+/// author asked for it on the page.
+pub fn is_asked_for<R: Runtime>(app: &AppHandle<R>, check_id: &str, id: &str) -> bool {
+    let Ok((_, file)) = super::load_home(app) else { return false };
+    file.check(check_id).and_then(|check| check.difference(id)).is_some_and(|d| d.rewriting)
+}
+
 /// DRT-FR-VPGK: change one open difference.
 pub fn revise_impl<R: Runtime>(
     app: &AppHandle<R>,

@@ -69,6 +69,17 @@ pub fn undo_drift(
     super::deciding::undo_impl(&app, &BUFFER, &check_id, &ids)
 }
 
+/// DRF-FR-KVRJ: `"rewrite drift (check_id, id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn rewrite_drift(
+    app: AppHandle,
+    check_id: String,
+    id: String,
+) -> Result<DriftCheck, FactoryError> {
+    super::rewriting::rewrite_impl(&app, &BUFFER, &LivePlanTurns, &check_id, &id)
+}
+
 /// DRF-FR-TASY: `"plan drift work (check_id)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

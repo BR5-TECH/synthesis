@@ -23,7 +23,7 @@ use crate::logging::{LogSink, BUFFER};
 pub const REPORT_DRIFT: &str = "report_drift";
 
 /// DRT contract surface: the fixed description.
-pub const REPORT_DRIFT_DESCRIPTION: &str = "Record what you found when you compared the HLD and the features of the plan with the specifications: the parts that you compared, and each difference with a quote of each side, two answers, and your recommendation. Synthesis checks each quote against its file or its plan item, tells you which differences it refused and why, and shows the others to the author, who decides them. Call it after each group of parts, so that nothing is lost, and set `ended` on the last call. It changes no document.";
+pub const REPORT_DRIFT_DESCRIPTION: &str = "Record what you found when you compared the HLD and the features of the plan with the specifications: the parts that you compared, and each difference with a quote of each side, two answers, and your recommendation. The statement says what is true now, and for missing work it is the promise. Synthesis checks each quote against its file or its plan item, tells you which differences it refused and why, and shows the others to the author, who decides them. Call it after each group of parts, so that nothing is lost, and set `ended` on the last call. It changes no document.";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PartArg {
@@ -200,7 +200,7 @@ portable!(
                 "properties": {
                     "same_as": { "type": "string", "description": "The id of the known difference that says the same. The other fields then count for nothing." },
                     "question": { "type": "string", "description": "One short question for the author, in plain words." },
-                    "statement": { "type": "string", "description": "What is true now, in one plain sentence." },
+                    "statement": { "type": "string", "description": "One plain sentence: what is true now. For `missing_work`: the promise, as a sentence that is true after the work." },
                     "feature_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of HLD features." },
                     "kind": { "type": "string", "enum": ["old_text", "missing_work", "your_call"], "description": "`old_text`: a specification follows a later decision than the HLD text, and `built` corrects that text. `missing_work`: a promise that no specification holds. `your_call`: each other one." },
                     "sides": { "type": "array", "minItems": 2, "maxItems": 6, "description": "What each level says: `hld` or `feature`, and `specification`. A level that says nothing is a side with its `level` alone.", "items": {

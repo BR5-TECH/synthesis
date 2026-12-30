@@ -98,6 +98,9 @@ pub struct FactoryError {
     /// PSS-FR-YIKN: the key of the setting that is not valid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// DRF-FR-BXQE: what changed the text, on `text_changed`: `answer` or `other`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<&'static str>,
     /// `flow_invalid`: the report of `FGV-flow-graph-validation.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<crate::flow_validation::ValidationReport>,
@@ -124,6 +127,7 @@ impl FactoryError {
             code: code.to_string(),
             message: message.into(),
             key: None,
+            by: None,
             report: None,
             merge: None,
         }

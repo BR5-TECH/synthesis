@@ -350,7 +350,10 @@ where
     }
 
     fn revise(&self, args: ReviseDriftArgs) -> Result<ReviseDriftOutput, FactoryToolRefusal> {
-        if self.cause != Some(ActionCause::Author) {
+        let (check_id, id) = (args.check_id.trim(), args.difference_id.trim());
+        if self.cause != Some(ActionCause::Author)
+            && !revising::is_asked_for(&self.app, check_id, id)
+        {
             return Err(only_the_author("another text of a difference"));
         }
         let revision = Revision {
@@ -358,7 +361,6 @@ where
             answer: args.answer.map(|given| (given.key, given.answer)),
             recommended: args.recommended,
         };
-        let (check_id, id) = (args.check_id.trim(), args.difference_id.trim());
         revising::revise_impl(&self.app, &BUFFER, check_id, id, revision)
             .map_err(|e| refusal_of(&e))?;
         Ok(ReviseDriftOutput { revised: true })

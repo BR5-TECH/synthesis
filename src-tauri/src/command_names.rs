@@ -463,6 +463,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("question_drift", ENVIRONMENT),
     ("undo_drift", ENVIRONMENT),
     ("plan_drift_work", ENVIRONMENT),
+    ("rewrite_drift", ENVIRONMENT),
     ("get_intake_request", ENVIRONMENT),
     ("list_reconcile_findings", ENVIRONMENT),
     ("dismiss_reconcile_finding", ENVIRONMENT),

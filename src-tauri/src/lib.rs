@@ -520,6 +520,7 @@ pub(crate) fn commands(
         factory::drift::commands::question_drift,
         factory::drift::commands::undo_drift,
         factory::drift::commands::plan_drift_work,
+        factory::drift::commands::rewrite_drift,
         factory::commands_discussions::get_intake_request,
         factory::commands_discussions::list_reconcile_findings,
         factory::commands_discussions::dismiss_reconcile_finding,

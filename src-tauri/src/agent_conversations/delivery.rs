@@ -486,6 +486,8 @@ pub(super) fn tell_factory<R: tauri::Runtime>(app: &tauri::AppHandle<R>, turn: &
     crate::factory::drift::planning::on_turn_ended(app, turn);
     // DRF-FR-QEZN: the end of the turn that compares the documents.
     crate::factory::drift::report::on_turn_ended(app, turn);
+    // DRF-FR-CXFU: the end of the turn that writes a new text.
+    crate::factory::drift::rewriting::on_turn_ended(app, turn);
     // MNT-FR-DSGE: the end of an event turn lets the next one start.
     let trigger = turn.trigger_comment_id.as_deref();
     let failure = turn.failure.as_deref();

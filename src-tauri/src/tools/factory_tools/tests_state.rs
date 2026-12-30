@@ -382,7 +382,7 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
 // to a drift check (DRF-FR-ULOI).
 #[test]
 fn no_agent_tool_names_an_operation_of_the_author() {
-    const AUTHOR_ONLY: [&str; 23] = [
+    const AUTHOR_ONLY: [&str; 24] = [
         "go_impl",
         "set_autonomy_impl",
         "set_shelf_impl",
@@ -405,6 +405,7 @@ fn no_agent_tool_names_an_operation_of_the_author() {
         // DRF-FR-ULOI: the answers to a drift check, and the plan of its work.
         "drift::deciding",
         "drift::planning",
+        "drift::rewriting",
         "question_impl",
         "undo_impl",
     ];

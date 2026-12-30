@@ -337,6 +337,9 @@ pub struct Difference {
     #[serde(default)]
     pub decided_at: Option<String>,
     pub basis: String,
+    /// DRF-FR-KVRJ: the default agent writes a new text now.
+    #[serde(default)]
+    pub rewriting: bool,
     /// DRF-FR-KNXC: the HLD edits that the decision wrote. In the Factory state
     /// alone: a surface gets none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -444,6 +447,9 @@ pub struct StoredCheck {
     /// `design`, until the check ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<DesignTurn>,
+    /// DRF-FR-KVRJ: the turns that write a new text, each one until it ends.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewrites: Vec<Rewrite>,
     /// DRF-FR-TASY: the turns that plan the work, each one until it ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plannings: Vec<Planning>,
@@ -460,6 +466,17 @@ pub struct DesignTurn {
     pub agent_id: Option<String>,
     #[serde(default)]
     pub comment_id: Option<String>,
+    #[serde(default)]
+    pub turn_id: Option<String>,
+}
+
+/// DRF-FR-KVRJ: the turn of the agent that writes a new text for one difference.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rewrite {
+    /// The difference.
+    pub id: String,
+    pub comment_id: String,
     #[serde(default)]
     pub turn_id: Option<String>,
 }

@@ -11,6 +11,7 @@
 //!   [`plan_items`] for the texts of the plan.
 //! - [`progress`] holds the rules of the parts and the limits.
 //! - [`deciding`], [`hld_edits`], and [`planning`] are the answers of the author.
+//!   [`rewriting`] asks the default agent for a new text of one of them.
 //! - [`ending`] tells the agent that started a check about its end, and
 //!   [`revising`] changes the text of a difference for it.
 //!
@@ -31,6 +32,7 @@ pub mod progress;
 pub mod read;
 pub mod report;
 pub mod revising;
+pub mod rewriting;
 pub mod run_side;
 pub mod sources;
 pub mod start;

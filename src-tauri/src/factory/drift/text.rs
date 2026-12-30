@@ -80,7 +80,7 @@ pub enum EditRefusal {
     /// The edit adds a text and names no heading of the file, or one that
     /// stands more than one time.
     HeadingUnknown,
-    /// The edit changes nothing.
+    /// The edit changes nothing, or it is applied already (DRF-FR-WKPN).
     NoChange,
 }
 
@@ -93,7 +93,7 @@ impl EditRefusal {
             Self::HeadingUnknown => {
                 "`old` is empty, and `heading` is not the text of exactly one heading of the file"
             }
-            Self::NoChange => "the edit changes nothing",
+            Self::NoChange => "the edit changes nothing, or the file holds its new text already",
         }
     }
 }
@@ -133,17 +133,54 @@ pub fn apply_edit(text: &str, edit: &HldEdit) -> Result<String, EditRefusal> {
 
 /// [`apply_edit`], with what takes the edit back (DRF-FR-KNXC).
 pub fn write_edit(text: &str, edit: &HldEdit) -> Result<(String, WrittenEdit), EditRefusal> {
+    if applied_already(text, edit).is_some() {
+        return Err(EditRefusal::NoChange);
+    }
     let (range, new) = place(text, edit)?;
     let out = format!("{}{new}{}", &text[..range.start], &text[range.end..]);
     let own = range.start..range.start + new.len();
-    let wide = wide_enough(&out, own.clone());
-    let (lead, trail) = (&out[wide.start..own.start], &out[own.end..wide.end]);
-    let written = WrittenEdit {
-        path: edit.path.clone(),
-        before: format!("{lead}{}{trail}", &text[range]),
-        after: out[wide.clone()].to_string(),
-    };
+    let written = written(&edit.path, &out, own, &text[range]);
     Ok((out, written))
+}
+
+/// DRF-FR-WKPN: what takes `edit` back where it is applied already: `text` holds its new
+/// text in one place, and holds its old text nowhere outside it. A text that stands in
+/// two places does not say which one the edit wrote.
+pub fn applied_already(text: &str, edit: &HldEdit) -> Option<WrittenEdit> {
+    if edit.new.trim().is_empty() || edit.old == edit.new {
+        return None;
+    }
+    if edit.old.is_empty() {
+        let new = edit.new.trim_matches(['\r', '\n']);
+        let mut places = text.match_indices(new).map(|(at, _)| at).filter(|at| {
+            let after = text[at + new.len()..].trim_start_matches('\r');
+            (*at == 0 || text[..*at].ends_with('\n'))
+                && (after.is_empty() || after.starts_with('\n'))
+        });
+        let at = places.next().filter(|_| places.next().is_none())?;
+        // The empty line after an added text belongs to it.
+        let rest = text[at + new.len()..].trim_start_matches(['\r', '\n']);
+        return Some(written(&edit.path, text, at..text.len() - rest.len(), ""));
+    }
+    let mut places = text.match_indices(&edit.new).map(|(at, _)| at..at + edit.new.len());
+    let own = places.next().filter(|_| places.next().is_none())?;
+    let cut = splits_word(text, own.start) || splits_word(text, own.end);
+    let inside = |(at, old): (usize, &str)| own.start <= at && at + old.len() <= own.end;
+    if cut || !text.match_indices(&edit.old).all(inside) {
+        return None;
+    }
+    Some(written(&edit.path, text, own, &edit.old))
+}
+
+/// The edit that put `text[own]` in the place of `old`.
+fn written(path: &str, text: &str, own: Range<usize>, old: &str) -> WrittenEdit {
+    let wide = wide_enough(text, own.clone());
+    let (lead, trail) = (&text[wide.start..own.start], &text[own.end..wide.end]);
+    WrittenEdit {
+        path: path.to_string(),
+        before: format!("{lead}{old}{trail}"),
+        after: text[wide.clone()].to_string(),
+    }
 }
 
 /// `range` of `text`, with as many whole lines around it as it needs to stand in
@@ -162,6 +199,10 @@ fn wide_enough(text: &str, mut range: Range<usize>) -> Range<usize> {
 /// DRF-FR-KNXC: `text` with the edit taken back, where the new text still stands
 /// in it one time.
 pub fn take_back(text: &str, written: &WrittenEdit) -> Option<String> {
+    // A new text that is a part of the old one also stands in a file with the old one.
+    if written.before.contains(&written.after) && text.contains(&written.before) {
+        return None;
+    }
     let mut found = text.match_indices(&written.after);
     let (at, _) = found.next()?;
     let once = found.next().is_none();

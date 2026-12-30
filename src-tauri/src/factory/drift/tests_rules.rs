@@ -3,7 +3,7 @@
 
 use super::model::*;
 use super::progress::{parts_left, Next, PartOutcome};
-use super::text::{take_back, write_edit, EditRefusal, Normalized};
+use super::text::{applied_already, take_back, write_edit, EditRefusal, Normalized};
 use crate::graduation::GraduationRunState;
 
 const HLD: &str = "\
@@ -42,9 +42,10 @@ fn a_quote_is_found_with_its_line_and_nothing_else_is() {
     }
 }
 
-// DRF-FR-YBXV, DRF-FR-KNXC: the old text stands exactly once. The empty old text adds
+// DRF-FR-YBXV, DRF-FR-KNXC, DRF-FR-WKPN: the old text stands exactly once. The empty old text adds
 // the new text after one named heading. Each edit can be taken back while its new text
-// stands in the file, also where the same words stand in another place.
+// stands in the file, also where the same words stand in another place. An edit that is
+// written is applied already, and one that does not match is not.
 #[test]
 fn an_edit_applies_only_where_it_matches_one_place() {
     let edit = |heading: Option<&str>, old: &str, new: &str| HldEdit {
@@ -70,6 +71,12 @@ fn an_edit_applies_only_where_it_matches_one_place() {
             edit(Some("### Teams"), "", "N"),
             Ok("### Teams\n\nN\n\nText"),
         ),
+        (
+            "a text that keeps the old one",
+            edit(None, "merges its branch.", "merges its branch. Then it ends."),
+            Ok("the run   merges its branch. Then it ends.\n"),
+        ),
+        ("a shorter text", edit(None, "After a review,", "a review"), Ok("--> a review\n")),
         ("words of another place", edit(None, "Text.", "It waits."), Ok("Teams\n\nIt waits.\n")),
         ("other white space", edit(None, "the run merges", "x"), Err(EditRefusal::OldTextGone)),
         ("two places", edit(None, "It waits.", "x"), Err(EditRefusal::OldTextRepeated)),
@@ -78,8 +85,21 @@ fn an_edit_applies_only_where_it_matches_one_place() {
         ("no change", edit(None, "It", "It"), Err(EditRefusal::NoChange)),
         ("nothing to add", edit(Some("Teams"), "", " "), Err(EditRefusal::NoChange)),
     ] {
+        assert_eq!(applied_already(HLD, &given), None, "{name}");
         match (write_edit(HLD, &given), expected) {
             (Ok((text, written)), Ok(part)) => {
+                // Nothing shows that a text was removed, or which of two places it is.
+                let new = given.new.trim();
+                let shows = match given.old.is_empty() {
+                    true => text.lines().filter(|line| *line == new).count() == 1,
+                    false => text.matches(new).count() == 1,
+                };
+                let applied = applied_already(&text, &given);
+                assert_eq!(applied.is_some(), shows, "{name}");
+                if let Some(applied) = applied {
+                    assert_eq!(take_back(&text, &applied).as_deref(), Some(HLD), "{name}");
+                    assert_eq!(write_edit(&text, &given).err(), Some(EditRefusal::NoChange));
+                }
                 assert!(text.contains(part), "{name}: {text}");
                 assert_eq!(take_back(&text, &written).as_deref(), Some(HLD), "{name}");
                 assert_eq!(take_back(HLD, &written), None, "{name}: it does not stand there");

@@ -178,14 +178,17 @@ fn subject_of(check_id: &str, call: u64) -> DecisionSubject {
 /// Sort the entries into the ones that fit and the refusals. An entry that names a
 /// difference again is refused, because the first one decided it.
 fn take<'a>(
+    file: &DriftFile,
     check: &StoredCheck,
     answers: &'a [DriftAnswer],
     files: &HldFiles<'_>,
     texts: &mut Texts,
 ) -> (Vec<Taken<'a>>, Outcomes) {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut taken = Vec::new();
+    let mut taken: Vec<Taken<'a>> = Vec::new();
     let mut outcomes = Vec::new();
+    let written = file.checks.iter().flat_map(|c| &c.differences).flat_map(|d| &d.written);
+    let earlier: Vec<&WrittenEdit> = written.collect();
     for entry in answers {
         let mut one = || {
             let found = open_difference(check, &entry.id, Some(&entry.basis))?;
@@ -197,7 +200,9 @@ fn take<'a>(
                 let state = if keeps { State::Kept } else { State::Open };
                 return Ok(Taken { entry, state, written: Vec::new() });
             };
-            let written = compose(texts, files, &effect.edits)?;
+            let mine = taken.iter().flat_map(|one| &one.written);
+            let held: Vec<&WrittenEdit> = earlier.iter().copied().chain(mine).collect();
+            let written = compose(texts, files, &effect.edits, &held)?;
             let state = if effect.work.is_some() { State::ToPlan } else { State::Decided };
             Ok(Taken { entry, state, written })
         };
@@ -243,7 +248,8 @@ where
         let file = load(&home)?;
         let check = file.check(check_id).ok_or_else(unknown_check)?;
         let mut texts = Texts::default();
-        let (mut taken, mut outcomes) = take(check, answers, &HldFiles::of(&root), &mut texts);
+        let (mut taken, mut outcomes) =
+            take(&file, check, answers, &HldFiles::of(&root), &mut texts);
         let words = about_the_author(&Counts::of(&taken).words());
         let proposals = match hld_edits::write(app, "decide_drift", &texts, &words) {
             Ok(proposals) => proposals,

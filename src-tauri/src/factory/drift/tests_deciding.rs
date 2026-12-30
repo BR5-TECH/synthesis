@@ -254,7 +254,7 @@ fn one_call_decides_each_difference_on_its_own() {
     }
 }
 
-// DRF-FR-OKNP, DRF-FR-ODFD, DRF-FR-FGMR: a refusal names its error and stops no other
+// DRF-FR-OKNP, DRF-FR-ODFD, DRF-FR-FGMR, DRF-FR-WKPN: a refusal names its error and stops no other
 // entry. An entry whose edits do not all fit writes none of them.
 #[test]
 fn a_refused_answer_stops_no_other_one() {
@@ -263,12 +263,17 @@ fn a_refused_answer_stops_no_other_one() {
         difference("half", vec![edit("It waits.", "x"), edit("No such text.", "y")]),
         difference("same place", vec![edit("It stops.", "It ends.")]),
         difference("taken place", vec![edit("It stops.", "It halts.")]),
+        // DRF-FR-WKPN: the text that a call wrote before the application stopped.
+        difference(
+            "written before",
+            vec![edit("The run opens one.", "The run merges its branch.")],
+        ),
         difference("planned", Vec::new()),
         difference("kept", Vec::new()),
     ]);
     update(&home(&w.app()).unwrap(), |file| {
         let found = &mut file.checks[0].differences;
-        (found[4].state, found[5].state) = (S::Planned, S::Kept);
+        (found[5].state, found[6].state) = (S::Planned, S::Kept);
         Ok(())
     })
     .unwrap();
@@ -286,6 +291,7 @@ fn a_refused_answer_stops_no_other_one() {
         now("half"),
         now("same place"),
         now("taken place"),
+        now("written before"),
         now("same place"),
         now("planned"),
         now("kept"),
@@ -299,12 +305,16 @@ fn a_refused_answer_stops_no_other_one() {
             "text_changed",
             "applied",
             "text_changed",
+            "applied",
             "difference_changed",
             "already_planned",
             "difference_changed",
         ]
     );
-    assert_eq!(w.hld(), TEXT.replace("It stops.", "It ends."));
+    let ended = TEXT.replace("It stops.", "It ends.");
+    assert_eq!(w.hld(), ended);
+    assert_eq!(w.undo(&["written before"]), ["applied"]);
+    assert_eq!(w.hld(), ended.replace("The run merges its branch.", "The run opens one."));
     let unknown = decide_impl(&w.app(), &BUFFER, "dc9", &[]).unwrap_err();
     assert_eq!(unknown.code, "unknown_check");
 }
@@ -344,7 +354,7 @@ fn an_unconfirmed_main_branch_refuses_the_edits() {
     assert_eq!(w.hld(), before);
 }
 
-// DRF-FR-KNXC, CTL-FR-AXKT: an undo takes the edits back and opens the difference. The
+// DRF-FR-KNXC, DRF-FR-WKPN, CTL-FR-AXKT: an undo takes the edits back and opens the difference. The
 // entry of a call is undone when nothing of the call stands any more.
 #[test]
 fn an_undo_takes_the_edits_back() {
@@ -363,7 +373,15 @@ fn an_undo_takes_the_edits_back() {
             found.refresh_basis();
             found
         },
+        // The same edit as the one of the first one, which wrote it.
+        difference("d6", vec![edit("merges its branch", "opens a pull request")]),
     ]);
+    assert_eq!(w.decide(&[("d1", Built), ("d6", Built)]), ["applied"; 2]);
+    let written = w.hld();
+    assert_eq!((w.undo(&["d6"]), w.hld()), (vec!["applied".to_string()], written));
+    assert_eq!((w.undo(&["d1"]), w.hld()), (vec!["applied".to_string()], TEXT.to_string()));
+
+    let w = World::new(w.check().differences);
     assert_eq!(w.decide(&[("d1", Built), ("d2", Built), ("d3", Built)]), ["applied"; 3]);
     assert_eq!(w.decide(&[("d4", Keep), ("d5", Design)]), ["applied"; 2]);
     assert!(w.hld().starts_with("# The whole HLD\n") && w.states()[4] == S::ToPlan);
@@ -374,7 +392,7 @@ fn an_undo_takes_the_edits_back() {
     assert_eq!(w.undo(&["d1", "d2", "d1", "none"]), ["applied", "applied", "unknown_difference"]);
     assert_eq!(w.undo(&["d4", "d5"]), ["applied"; 2]);
     assert_eq!(w.hld(), TEXT);
-    assert_eq!(w.states(), [S::Open; 5]);
+    assert_eq!(w.states(), [S::Open; 6]);
     let check = w.check();
     assert!(check.differences.iter().all(|d| d.answer.is_none() && d.decided_at.is_none()));
     let entries = w.entries();

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use tauri::{AppHandle, Runtime};
 
 use super::model::{HldEdit, WrittenEdit};
-use super::text::{take_back, write_edit};
+use super::text::{applied_already, take_back, write_edit};
 use super::{ERR_PROPOSAL_PENDING, ERR_TEXT_CHANGED};
 use crate::conversation::answering::DECIDED_LEAD;
 use crate::factory::error::ERR_HLD_NOT_WRITTEN;
@@ -106,14 +106,24 @@ fn reader<'a>(files: &'a HldFiles<'_>) -> impl Fn(&str) -> Result<String, Factor
     }
 }
 
-/// DRF-FR-FGMR: put the edits of one answer into `texts`.
+/// DRF-FR-FGMR: put the edits of one answer into `texts`. An edit that is applied
+/// already changes no text (DRF-FR-WKPN). It is in the answer, so that an undo takes it
+/// back, except where another difference has it in `held`.
 pub fn compose(
     texts: &mut Texts,
     files: &HldFiles<'_>,
     edits: &[HldEdit],
+    held: &[&WrittenEdit],
 ) -> Result<Vec<WrittenEdit>, FactoryError> {
-    let step = |text: &str, edit: &&HldEdit| write_edit(text, edit).ok();
-    try_all(texts, edits.iter(), |edit| edit.path.clone(), &reader(files), step)
+    let has = |found: &WrittenEdit| {
+        held.iter().any(|one| one.path == found.path && one.after.contains(&found.after))
+    };
+    let step = |text: &str, edit: &&HldEdit| match applied_already(text, edit) {
+        Some(found) => Some((text.to_string(), Some(found).filter(|found| !has(found)))),
+        None => write_edit(text, edit).ok().map(|(text, written)| (text, Some(written))),
+    };
+    let done = try_all(texts, edits.iter(), |edit| edit.path.clone(), &reader(files), step)?;
+    Ok(done.into_iter().flatten().collect())
 }
 
 /// DRF-FR-KNXC: take the edits of one difference out of `texts`, the last one

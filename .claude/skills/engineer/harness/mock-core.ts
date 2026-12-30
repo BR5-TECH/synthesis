@@ -12013,7 +12013,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       }
       // EDN-FR-HICV: one edit goes to another place in the same way as many. A batch settled its place before.
       if (accepted && "destination" in a && landingOf(id, a.destination)) {
-        const { proposal, resolved, originKind, landedAt } = (await invoke("accept_prompt_change_hunks", { ...a, hunkIds: [hunkId] })) as any;
+        const { proposal, resolved, originKind, landedAt } = (await invoke("accept_prompt_change_hunks", { proposalId: id, hunkIds: [hunkId], destination: a.destination })) as any;
         return { proposal, resolved, originKind, landedAt };
       }
       if (accepted && harnessFlag("promptNotAPrompt")) throw "not_a_prompt_artifact";

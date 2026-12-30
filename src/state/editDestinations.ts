@@ -114,19 +114,32 @@ export async function chooseDestination(proposalId: string, choice: EditDestinat
 
 /** PCR-FR-KDGK: **Change…**. */
 export async function changeDestination(edits: PlacedEdits): Promise<void> {
-  await requestDestinationChoice({ ...edits, then: "use" });
+  await requestDestinationChoice({ ...edits, then: "use", opener: focused() });
+}
+
+/** The control that had the focus last. A surface can disable it before the accept comes here. */
+let lastFocused: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (event) => void (lastFocused = event.target as HTMLElement), true);
+}
+
+/** EDR-FR-BNWF: the control that asked, which gets the focus back after the dialog. */
+function focused(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const now = document.activeElement as HTMLElement | null;
+  return now && now !== document.body ? now : lastFocused;
 }
 
 /** The author closed a dialog, so nothing is accepted. */
 const CANCELLED = Symbol("no destination");
 
 /** PCR-FR-FGZQ: the place of an accept. The dialog opens where there is none. */
-async function placeOf(edits: PlacedEdits): Promise<DestinationOption | null | typeof CANCELLED> {
+async function placeOf(edits: PlacedEdits, opener: HTMLElement | null): Promise<DestinationOption | null | typeof CANCELLED> {
   const known = held.get(edits.proposalId) ?? (await read(edits.proposalId));
   // With no reading, the backend finds the place, and refuses where there is none.
   if (known === null) return null;
   if (known.selected) return known.selected;
-  return (await requestDestinationChoice({ ...edits, then: "accept" })) ?? CANCELLED;
+  return (await requestDestinationChoice({ ...edits, then: "accept", opener })) ?? CANCELLED;
 }
 
 /**
@@ -134,7 +147,7 @@ async function placeOf(edits: PlacedEdits): Promise<DestinationOption | null | t
  * confirmation of a main branch. It answers false after a cancel.
  */
 export async function settleDestination(edits: PlacedEdits): Promise<boolean> {
-  const place = await placeOf(edits);
+  const place = await placeOf(edits, focused());
   if (place === CANCELLED) return false;
   const kind = place?.destination.kind;
   if (kind === "stream" || kind === "task_start") return true;
@@ -157,6 +170,8 @@ export async function acceptAtDestination<T>(
   edits: PlacedEdits,
   invoke: (destination: EditDestination | undefined) => Promise<T>,
 ): Promise<T | WriteCancelled> {
+  // Read before the surface disables the control.
+  const opener = focused();
   const run = (place: DestinationOption | null) => {
     const kind = place?.destination.kind;
     // A stream and the start of a task are no main branch (MBW-FR-FNDJ).
@@ -164,7 +179,7 @@ export async function acceptAtDestination<T>(
     const branch = kind === "worktree" ? (place?.branch ?? null) : null;
     return runMainBranchWrite("accept_change", () => invoke(place?.destination), { ensured, branch });
   };
-  const place = await placeOf(edits);
+  const place = await placeOf(edits, opener);
   if (place === CANCELLED) return WRITE_CANCELLED;
   try {
     return await run(place);
@@ -173,7 +188,7 @@ export async function acceptAtDestination<T>(
     if (!needsPlace(error)) throw error;
     logInfo(["frontend"], "the place of an edit was gone at the accept", { proposalId: edits.proposalId });
     void read(edits.proposalId);
-    const chosen = await requestDestinationChoice({ ...edits, then: "accept" });
+    const chosen = await requestDestinationChoice({ ...edits, then: "accept", opener });
     return chosen ? run(chosen) : WRITE_CANCELLED;
   }
 }

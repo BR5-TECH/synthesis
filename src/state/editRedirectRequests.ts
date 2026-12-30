@@ -33,6 +33,8 @@ export interface DestinationRequest {
   count: number;
   /** What follows the choice: an accept, or nothing (EDR-FR-VCLY). */
   then: "use" | "accept";
+  /** EDR-FR-BNWF: the control that asked. Its surface can disable it before the dialog opens. */
+  opener?: HTMLElement | null;
 }
 
 type Pending =

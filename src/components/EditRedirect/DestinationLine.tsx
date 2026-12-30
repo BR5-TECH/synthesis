@@ -24,7 +24,11 @@ export function DestinationLine({ edits, disabled = false }: { edits: PlacedEdit
           "Choose where it goes"
         )}
       </span>
-      <button type="button" className="dash-link" disabled={disabled} onClick={() => void changeDestination(edits)}>
+      <button type="button" className="dash-link" disabled={disabled} onClick={(event) => {
+        // WebKit gives a clicked button no focus, so the dialog could not give it back.
+        event.currentTarget.focus();
+        void changeDestination(edits);
+      }}>
         Change…
       </button>
     </p>

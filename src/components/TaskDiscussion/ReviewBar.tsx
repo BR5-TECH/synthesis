@@ -202,7 +202,10 @@ export function ReviewBar({
           <button
             className="btn btn--primary btn--sm"
             disabled={busy || left === 0}
-            onClick={onAcceptAll}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              onAcceptAll();
+            }}
           >
             Accept the rest
           </button>

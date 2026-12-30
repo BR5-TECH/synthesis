@@ -135,7 +135,10 @@ export function RecommendationList({
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="btn btn--primary" disabled={busy || chosen.length === 0} onClick={() => void accept()}>
+        <button type="button" className="btn btn--primary" disabled={busy || chosen.length === 0} onClick={(event) => {
+            event.currentTarget.focus();
+            void accept();
+          }}>
           Accept {chosen.length}
         </button>
       </div>

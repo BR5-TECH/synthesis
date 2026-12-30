@@ -71,11 +71,20 @@ describe("the places of an accepted edit", () => {
   it.each<[string, DestinationOption[], RegExp]>([
     ["the first task that fits", [OTHER_TASK, TASK, ON_MAIN], /Card form/],
     ["a task with no branch that fits", [OTHER_TASK, { ...AT_START, fits: true }, ON_MAIN], /Refund API/],
-    ["New stream", [OTHER_TASK, STREAM, ON_MAIN], /New stream/],
+    ["New stream, where there is no other place,", [ON_MAIN], /New stream/],
   ])("EDR-FR-SHMJ, EDR-FR-VWSD: with no place it selects %s, and an empty group does not show", async (_name, options, selected) => {
     await open(placesOf(null, options));
     expect(screen.getByRole("radio", { name: selected })).toBeChecked();
     expect(screen.queryByRole("region", { name: "Another worktree" })).toBeNull();
+  });
+
+  it("EDR-FR-SHMJ, EDR-FR-BNWF: with places and none that fits nothing is selected, the first row has the focus, and the action waits", async () => {
+    await open(placesOf(null, [OTHER_TASK, STREAM, ON_MAIN]), "accept");
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    expect(screen.getByRole("radio", { name: /Receipts/ })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Accept there" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("radio", { name: /New stream/ }));
+    expect(screen.getByRole("button", { name: "Accept there" })).toBeEnabled();
   });
 
   it("EDR-FR-SHMJ: a group with more than 6 rows has a filter, which keeps the selected row", async () => {
@@ -101,6 +110,7 @@ describe("the places of an accepted edit", () => {
 
   it("EDR-FR-VCLY: a new stream has a name, and a refusal keeps the dialog open with its places read again", async () => {
     const { answered } = await open(placesOf(null, [WORKTREE, ON_MAIN]));
+    await userEvent.click(screen.getByRole("radio", { name: /New stream/ }));
     const name = screen.getByRole("textbox", { name: "Stream name" });
     await userEvent.clear(name);
     expect(screen.getByRole("button", { name: "Use it" })).toBeDisabled();
@@ -111,6 +121,8 @@ describe("the places of an accepted edit", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This place is not there any more. Choose another one.");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Another worktree" })).toBeNull());
     expect(name).toHaveValue("hld-notes");
+    // The controls were disabled while the choice was sent.
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
     expect(backend.chosen).toEqual([{ proposalId: "p1", choice: { kind: "new_stream", name: "hld-notes" } }]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(answered).toHaveBeenCalledWith(null));

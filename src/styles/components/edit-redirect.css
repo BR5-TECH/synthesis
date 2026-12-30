@@ -1,5 +1,5 @@
 /* EDR-edit-redirect.md: the choice dialog of the edit redirect. */
-.edit-redirect { width: min(560px, calc(100vw - 32px)); }
+.modal.edit-redirect { width: min(560px, calc(100vw - 32px)); }
 .edit-redirect__branch {
   font-family: var(--font-mono, monospace);
   white-space: nowrap;
@@ -41,11 +41,11 @@
 .dash-edits__goes:not(:empty) { margin: 0 -14px; padding: 8px 14px; border-top: 1px solid var(--border-1); }
 .dds-review__goes { padding: var(--sp-1) var(--sp-6) 0; }
 .fac-rct__actions .edit-goes { flex: 1 0 100%; }
-.fac-rec__row .edit-goes { padding-left: 26px; }
+.fac-rec__row .edit-goes { flex: 1 0 100%; padding-left: 26px; }
 
 /* EDR-FR-VWSD: the places of an accepted edit. */
 .edit-places { max-height: min(56vh, 520px); overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
-.edit-places__title { margin: 14px 0 4px; font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); }
+.edit-places__title { margin: 14px 0 4px; font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-2); }
 .edit-places section:first-child .edit-places__title { margin-top: 0; }
 .edit-places__filter { width: 100%; margin-bottom: 4px; }
 .edit-place {
@@ -62,5 +62,5 @@
 .edit-place input { margin: 0; align-self: center; accent-color: var(--accent); }
 .edit-place__name { color: var(--fg-1); overflow-wrap: anywhere; }
 .edit-place__fits { font-style: normal; font-size: var(--fs-ui-sm); font-weight: 500; color: var(--accent-text); }
-.edit-place__branch { font-size: var(--fs-ui-xs); font-family: var(--font-mono); color: var(--fg-3); }
-.edit-place small { grid-column: 2 / -1; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.edit-place__branch { font-size: var(--fs-ui-xs); font-family: var(--font-mono); color: var(--fg-2); }
+.edit-place small { grid-column: 2 / -1; font-size: var(--fs-ui-sm); color: var(--fg-2); }

@@ -56,11 +56,12 @@ function noteOf(option: DestinationOption): string | null {
 }
 
 export function DestinationDialog({ request }: { request: DestinationRequest }) {
-  const { proposalId, fileName, count, then } = request;
+  const { proposalId, fileName, count, then, opener } = request;
   const [places, setPlaces] = useState<EditDestinations | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [name, setName] = useState(() => defaultStreamName(fileName));
   const [filters, setFilters] = useState<Readonly<Record<string, string>>>({});
+  const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const firstRef = useRef<HTMLInputElement>(null);
@@ -76,23 +77,26 @@ export function DestinationDialog({ request }: { request: DestinationRequest }) 
       .then((answer) => {
         if (!live.current) return;
         setPlaces(answer);
-        // EDR-FR-SHMJ: the current place, else the first task that fits.
+        // EDR-FR-SHMJ: the current place, else the first task that fits. With other
+        // places to see, nothing is selected, so no accept goes to a place that is out of view.
         const first = answer.selected ?? answer.options.find((o) => o.fits) ?? null;
+        const none = answer.options.some((o) => o.destination.kind !== "active") ? null : NEW;
         setPicked((held) => {
           const stands = held === NEW || answer.options.some((o) => keyOf(o.destination) === held);
-          return held !== null && stands ? held : first ? keyOf(first.destination) : NEW;
+          return held !== null && stands ? held : first ? keyOf(first.destination) : none;
         });
       })
       .catch((e: unknown) => {
         logWarn(["frontend"], "edit redirect could not list the places", { error: String(e) });
         if (!live.current) return;
         setPicked((held) => held ?? NEW);
+        setFailed(true);
         setError("The places could not be read. You can still make a new stream.");
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void read(), [proposalId]);
   // The rows come after the frame, and the focus goes to the selected one.
-  const shown = picked !== null;
+  const shown = places !== null || failed;
   useEffect(() => {
     if (shown) firstRef.current?.focus();
   }, [shown]);
@@ -124,13 +128,17 @@ export function DestinationDialog({ request }: { request: DestinationRequest }) 
     }
   };
 
+  const groups = GROUPS.map((group) => ({ ...group, all: options.filter(group.holds) })).filter(({ all }) => all.length > 0);
+  // The row that has the focus at first: the selected one, else the first one.
+  const entry = picked ?? (groups[0] ? keyOf(groups[0].all[0].destination) : NEW);
+
   const row = (option: DestinationOption, label = option.name) => {
     const key = keyOf(option.destination);
     const note = noteOf(option);
     return (
       <label key={key} className="edit-place" data-picked={picked === key || undefined}>
         <input
-          ref={picked === key ? firstRef : undefined}
+          ref={entry === key ? firstRef : undefined}
           type="radio"
           name="edit-place"
           checked={picked === key}
@@ -162,6 +170,7 @@ export function DestinationDialog({ request }: { request: DestinationRequest }) 
       primary={then === "accept" ? "Accept there" : "Use it"}
       canContinue={!busy && chosen !== null}
       initialFocus={firstRef}
+      opener={opener}
       onCancel={() => {
         logInfo(["frontend"], "edit redirect cancelled", {});
         settleDestinationRequest(null);
@@ -172,9 +181,7 @@ export function DestinationDialog({ request }: { request: DestinationRequest }) 
       {!shown && <p className="edit-redirect__text">Reading the places…</p>}
       {shown && (
         <div className="edit-places">
-          {GROUPS.map(({ title, holds }) => {
-            const all = options.filter(holds);
-            if (all.length === 0) return null;
+          {groups.map(({ title, all }) => {
             const filter = (filters[title] ?? "").trim().toLowerCase();
             const rows = all.filter((o) => keyOf(o.destination) === picked || o.name.toLowerCase().includes(filter));
             return (
@@ -198,7 +205,7 @@ export function DestinationDialog({ request }: { request: DestinationRequest }) 
             <h3 className="edit-places__title">Other</h3>
             <label className="edit-place" data-picked={picked === NEW || undefined}>
               <input
-                ref={picked === NEW ? firstRef : undefined}
+                ref={entry === NEW ? firstRef : undefined}
                 type="radio"
                 name="edit-place"
                 checked={picked === NEW}

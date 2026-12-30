@@ -282,7 +282,10 @@ export function EditsCard({
             type="button"
             className="btn btn--primary btn--sm"
             disabled={busy}
-            onClick={() => void decide("accept_edits", () => each(acceptEdits), editRefusal)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              void decide("accept_edits", () => each(acceptEdits), editRefusal);
+            }}
           >
             {busy ? "Working…" : open === 1 ? "Accept" : `Accept all ${open}`}
           </button>

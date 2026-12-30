@@ -3,7 +3,7 @@
  * (`EDR-edit-redirect.md` EDR-FR-BNWF, EDR-FR-AGJX): modal, with the focus on its
  * first choice and inside itself, and back at the opener when it closes.
  */
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useModalFocus } from "../../hooks/useModalFocus";
 
@@ -15,6 +15,7 @@ export function DialogFrame({
   primary,
   canContinue,
   initialFocus,
+  opener: asked = null,
   onCancel,
   onSubmit,
   testId,
@@ -28,12 +29,20 @@ export function DialogFrame({
   primary: string;
   canContinue: boolean;
   initialFocus: RefObject<HTMLElement | null>;
+  /** The control that asked for the dialog, else the one with the focus now. */
+  opener?: HTMLElement | null;
   onCancel: () => void;
   onSubmit: () => void;
   testId: string;
 }) {
   const surfaceRef = useRef<HTMLDivElement>(null);
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const [opener] = useState(() => asked ?? (document.activeElement as HTMLElement | null));
+  // A control that is disabled while the choice is sent loses the focus, so it gets
+  // the focus back after a refusal.
+  const last = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!busy && last.current?.isConnected && !surfaceRef.current?.contains(document.activeElement)) last.current.focus();
+  }, [busy]);
   const cancel = () => {
     if (!busy) onCancel();
   };
@@ -52,6 +61,7 @@ export function DialogFrame({
       <div
         ref={surfaceRef}
         className="modal edit-redirect"
+        onFocus={(e) => void (last.current = e.target)}
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-redirect-title"
@@ -108,8 +118,14 @@ export function StreamName({
   onChange: (value: string) => void;
   onEnter: (e: React.KeyboardEvent) => void;
 }) {
+  const field = useRef<HTMLLabelElement>(null);
+  // The field opens under its row, which can be the last one of a list that scrolls.
+  useEffect(() => {
+    // In a block: Chromium answers a promise, which is no clean-up of an effect.
+    field.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   return (
-    <label className="picker-field edit-redirect__panel">
+    <label ref={field} className="picker-field edit-redirect__panel">
       <span className="picker-field__label">Stream name</span>
       <input
         className="input"

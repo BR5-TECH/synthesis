@@ -203,7 +203,10 @@ export function HunkChip({
             ? "The text this edit alters is no longer in the prompt"
             : "Accept this edit"
         }
-        onClick={onAccept}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          onAccept();
+        }}
       >
         Accept
       </button>

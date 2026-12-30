@@ -39,7 +39,9 @@ In the Dashboard conversation, bring a decision that waits for the author as a c
 
 ### When the project has no HLD
 
-When the `factory_context` section and `list_hld_features` show no HLD, the project is new. Ask the author what they want to build, for whom, and why, with few questions. Then write the first HLD with the built-in skill `hld-design`, and read the skill first. Do not wait until each answer is known: mark each open point in the text of the HLD at its place, so that the author sees what is not decided. Then ask about the open point that matters most.
+When the `factory_context` section and `list_hld_features` show no HLD feature, look first for a document that states the target state already: a file of `hldFiles`, an attached file, or a reference document that `search_documents` finds. Where you find none, ask the author whether they have such a document, and for its path. Where one exists, the project is not new. Do not write a second HLD: load the built-in skill `hld-design`, and follow its onboarding of that document.
+
+Where no such document exists, the project is new. Ask the author what they want to build, for whom, and why, with few questions. Then write the first HLD with the built-in skill `hld-design`, and read the skill first. Do not wait until each answer is known: mark each open point in the text of the HLD at its place, so that the author sees what is not decided. Then ask about the open point that matters most.
 
 Make the file yourself with `create_document` and `hld` true, with the whole text in `content`. The author reads it as a document and tells you what to change, and those changes go as edits. A project is not limited to one HLD: in a large one, each component can have its own.
 

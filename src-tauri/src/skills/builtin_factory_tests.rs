@@ -29,6 +29,7 @@ const SKILLS: [(&str, &[&str]); 8] = [
         "hld-design",
         &[
             "references/feature-format.md",
+            "references/onboarding.md",
             "references/hld-review.md",
             "references/technical-features.md",
             "references/value-mapping.md",
@@ -146,6 +147,73 @@ fn the_hld_feature_format_example_parses_as_hld_features() {
     let text = skill("hld-design");
     assert!(text.contains("`**Value:**`"));
     assert!(text.contains(&format!("`{}`", propose_prompt_changes::NAME)));
+    // DSL-FR-CVXA: the example of the ID marker gives the same kind of features.
+    let marked =
+        block(&format[format.find("## The ID marker").unwrap()..], "```markdown\n", "\n```");
+    let found: Vec<(String, String)> = crate::factory::hld::parse::parse_features(marked)
+        .into_iter()
+        .map(|f| (f.id, f.title))
+        .collect();
+    let expected = [("PAY-3", "Self-service refunds"), ("PAY-4", "Refund status")];
+    assert_eq!(found, expected.map(|(id, title)| (id.to_string(), title.to_string())));
+}
+
+// DSL-FR-WVRX, DSL-FR-JIEY, DSL-FR-LWDN, DSL-FR-WOIO, DSL-FR-CVXA, DSL-FR-SIFP,
+// DSL-FR-KXFP, DSL-FR-HXWK, DSL-FR-NDQE, CVL-FR-FKZN, CVL-FR-XCYV, FDS-FR-ZHPW: the rules of
+// an onboarding, and the prompts that send the agent to them.
+#[test]
+fn the_hld_skill_and_the_prompts_cover_the_onboarding_of_a_document() {
+    let onboarding = reference("hld-design", "references/onboarding.md");
+    for part in [
+        "when the author asked only why the outline is empty",
+        "`missing` true is not this case",
+        "ask the author for the path before you treat the project as new",
+        "Tell the author to add it in **HLD files** of the project settings",
+        "You do not change a setting.",
+        "| Structure and IDs only |",
+        "| Rewrite into the full HLD form |",
+        "Ask before you offer an edit",
+        "Ask for **each document**.",
+        "You cannot change, remove, move, split, or join a sentence",
+        "Report each part that you cannot make a feature without a rewrite",
+        "indent each further paragraph under the item",
+        "A new title does not start with a word that holds a `-` and a digit",
+        "**An existing ID never changes.**",
+        "A new ID goes in an ID marker",
+        "cites for a different part is taken",
+        "the author can decide each one",
+        "Do it when the author says yes.",
+        "a `modify_issue` row with the feature IDs in `hld`",
+        "a `create_issue` row with `from_ticket` and `hld`",
+        "so no second ticket is made",
+        "Ask the author whether to take this ticket with `ticket_only`",
+        "The author decides each link.",
+        "- the features with no ticket;\n- the tickets with no feature.",
+        "say that it can be built already",
+        "offer a drift check of the code",
+        "say that the links need one",
+        "name the Dashboard conversation",
+        "say which step, and name the place to continue",
+    ] {
+        assert!(onboarding.contains(part), "{part}");
+    }
+    for tool in [
+        factory_tools::LIST_HLD_FEATURES,
+        ask_discussion_questions::NAME,
+        crate::tools::read_ticket::NAME,
+        factory_tools::CHECK_DRIFT,
+    ] {
+        assert!(onboarding.contains(&format!("`{tool}`")), "{tool}");
+    }
+    assert!(skill("hld-design").contains("when the author does not name the case"));
+    // Each surface has the base prompt, so each agent knows the case.
+    let base = prompt_template(OriginKind::ArtifactDiscussion);
+    assert!(base.contains("finds no feature in it"));
+    assert!(base.contains("asks only why the HLD outline is empty"));
+    let floor = crate::skills::builtin::surface_skill_body("factory-floor").unwrap();
+    assert!(floor.contains("the project is not new"));
+    assert!(floor.contains("follow its onboarding of that document"));
+    assert!(skill("plan-work").contains("offer a drift check of the code"));
 }
 
 // DSL-FR-ZAXS: the example feature body follows the form of
@@ -315,6 +383,8 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         crate::tools::file_read::NAME,
         crate::tools::task_read::NAME,
         crate::tools::read_ticket::NAME,
+        crate::tools::document_search::NAME,
+        crate::tools::document_get::NAME,
         // DSL-FR-SXYM.
         factory_tools::READ_RUN_ACTIVITY,
         factory_tools::READ_RUN_FACTS,
@@ -699,6 +769,8 @@ fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
     for (query, first) in [
         ("turn the business value of faster refunds into HLD features", "hld-design"),
         ("map this business goal to technical features and components", "hld-design"),
+        // DSL-FR-WVRX.
+        ("use an existing design document", "hld-design"),
         (
             "decompose the HLD into features with user stories and Gherkin scenarios",
             "feature-decomposition",

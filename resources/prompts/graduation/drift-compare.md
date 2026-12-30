@@ -78,7 +78,7 @@ Copy it from the file, word for word. Only white space can differ. Take one or a
 
 ### An edit
 
-`path` is an HLD file. `old` is text that stands exactly one time in that file, copied byte for byte, and `new` is the text that replaces it. To add a text, leave `old` empty, and give in `heading` the text of the heading that the new text follows. The edits of one answer apply one after the other. A diagram that you change must still draw. Change as little as possible, and write in the style of the file.
+`path` is an HLD file. `old` is text that stands exactly one time in that file, copied byte for byte, and `new` is the text that replaces it. To add a text, leave `old` empty, and give in `heading` the text of the heading that the new text follows. The edits of one answer apply one after the other. A diagram that you change must still draw. The new text must be true in each case that exists, so check it against the specifications and the code as you checked the old one. Change as little as possible, and write in the style of the file.
 
 ### The words
 

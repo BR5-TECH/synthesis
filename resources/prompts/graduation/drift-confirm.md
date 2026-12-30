@@ -43,7 +43,7 @@ Open the files yourself, and read more than the quote.
 - Is it a known difference? Then answer it with `same_as` and the id of the known one.
 - For `old_text`: is there a commit that is newer than the text of the HLD, and does it show a decision, and not only a repair, a move, or other names for the same thing? Read the change with `git show`. Does the answer `built` change the quoted text of the HLD? If not, the kind is `your_call`.
 - For `missing_work`: search again for the behavior, under other names.
-- Do both answers say what really follows, and do the edits of the HLD keep its other promises true?
+- Do both answers say what really follows, and do the edits of the HLD keep its other promises true? Is each new text true in every case that exists? A correction that says too much is the next difference.
 
 ## What to answer
 

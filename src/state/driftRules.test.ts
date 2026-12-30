@@ -24,6 +24,9 @@ describe("what the page shows", () => {
     ["DRV-FR-PFOO: a step before it is asked after the last one", [old("a"), call("c", decided)], { step: "your_call", shown: ["c"] }, "old_text", ["a"]],
     ["DRV-FR-PFOO: a step that the author opened stays with nothing in it", [old("a", decided), call("c")], { step: "old_text", isChosen: true }, "old_text", []],
     ["DRV-FR-JBEV: Your call shows one difference", [call("c"), call("d")], {}, "your_call", ["c"]],
+    ["DRV-FR-AOIG: small corrections come after Your call", [differenceOf("s", "small"), call("c")], {}, "your_call", ["c"]],
+    ["DRV-FR-AOIG: and they show as a set, and not one by one", [differenceOf("s", "small"), differenceOf("t", "small"), call("c", decided)], { step: "your_call", shown: ["c"] }, "small", ["s", "t"]],
+    ["DRV-FR-PZRR: a missing test stands in Missing work", [miss("m"), differenceOf("t", "missing_test")], {}, "missing_work", ["m", "t"]],
     ["at the end the last step stays", [old("a", decided), call("c", decided)], { step: "your_call", shown: ["c"] }, "your_call", []],
     ["a check with no difference has no step", [], {}, null, []],
   ])("%s", (_name, differences, place, step, shown) => {

@@ -4,12 +4,22 @@ import { useId, type KeyboardEvent } from "react";
 import { chooseDrift, decideDifferences, openDriftRow, rowsToAnswer, type DriftView } from "../../state/driftChecks";
 import { firstChoice } from "../../state/driftRules";
 import type { DriftDecision, DriftDifference } from "../../types";
-import { Refusal, Says } from "./parts";
-import { choiceWords, doneWords } from "./words";
+import { Behaviors, ContinueAct, Says, Sentence, TextState } from "./parts";
+import { choiceWords, doneWords, reasonWords } from "./words";
 
-const CHOICES: readonly { answer: DriftDecision; label: string }[] = [
+interface ChoiceName {
+  answer: DriftDecision;
+  label: string;
+}
+const PROMISE: readonly ChoiceName[] = [
   { answer: "design", label: "Build" },
   { answer: "built", label: "Drop" },
+  { answer: "later", label: "Later" },
+];
+/** A missing test is a suggestion. */
+const TESTS: readonly ChoiceName[] = [
+  { answer: "design", label: "Add tests" },
+  { answer: "built", label: "Not needed" },
   { answer: "later", label: "Later" },
 ];
 
@@ -28,35 +38,40 @@ export function MissingWorkRows({ id, view, rows, onShowFile }: { id: string; vi
 function Row({ id, view, difference, onShowFile }: { id: string; view: DriftView; difference: DriftDifference; onShowFile: (path: string) => void }) {
   const name = useId();
   const isOpen = view.openId === difference.id;
-  const refusal = view.refused.get(difference.id);
   const choice = choiceOf(view, difference);
+  const isTest = difference.kind === "missing_test";
+  const reason = reasonWords(difference);
   return (
     <li className="drift-promise" data-testid="drift-row">
-      {/* DRV-FR-ZLVO: the statement opens what each level says. */}
+      {/* DRV-FR-ZLVO: the statement opens what each level says, and for tests the behaviors that have none. */}
       <button type="button" className="drift-promise__name" id={name} aria-expanded={isOpen} onClick={() => openDriftRow(id, isOpen ? null : difference.id)}>
-        {difference.statement}
+        <Sentence>{difference.statement}</Sentence>
       </button>
-      {difference.recommended && <p>{difference.recommended.reason}</p>}
-      <Choice labelledBy={name} value={choice} disabled={view.isBusy} onChange={(next) => chooseDrift(id, difference.id, next)} />
-      {refusal && <Refusal difference={difference} refusal={refusal} onShowFile={onShowFile} />}
-      {isOpen && <Says sides={difference.sides} />}
+      {reason && (
+        <p>
+          <Sentence>{reason}</Sentence>
+        </p>
+      )}
+      <Choice choices={isTest ? TESTS : PROMISE} labelledBy={name} value={choice} disabled={view.isBusy || difference.rewriting} onChange={(next) => chooseDrift(id, difference.id, next)} />
+      <TextState id={id} difference={difference} refusal={view.refused.get(difference.id)} isFresh={view.fresh.has(difference.id)} isBusy={view.isBusy} onShowFile={onShowFile} />
+      {isOpen && (isTest ? <Behaviors behaviors={difference.behaviors} /> : <Says sides={difference.sides} />)}
     </li>
   );
 }
 
-function Choice({ labelledBy, value, disabled, onChange }: { labelledBy: string; value: DriftDecision; disabled: boolean; onChange: (next: DriftDecision) => void }) {
+function Choice({ choices, labelledBy, value, disabled, onChange }: { choices: readonly ChoiceName[]; labelledBy: string; value: DriftDecision; disabled: boolean; onChange: (next: DriftDecision) => void }) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || disabled) return;
     e.preventDefault();
-    const at = CHOICES.findIndex((c) => c.answer === value);
-    const next = (at + step + CHOICES.length) % CHOICES.length;
-    onChange(CHOICES[next].answer);
+    const at = choices.findIndex((c) => c.answer === value);
+    const next = (at + step + choices.length) % choices.length;
+    onChange(choices[next].answer);
     e.currentTarget.querySelectorAll<HTMLElement>("button")[next]?.focus();
   };
   return (
     <div className="drift-choice" role="radiogroup" aria-labelledby={labelledBy} onKeyDown={onKeyDown}>
-      {CHOICES.map(({ answer, label }) => (
+      {choices.map(({ answer, label }) => (
         <button key={answer} type="button" role="radio" aria-checked={value === answer} tabIndex={value === answer ? 0 : -1} disabled={disabled} onClick={() => onChange(answer)}>
           {label}
         </button>
@@ -67,6 +82,7 @@ function Choice({ labelledBy, value, disabled, onChange }: { labelledBy: string;
 
 export function MissingWorkActs({ id, view }: { id: string; view: DriftView }) {
   const entries = rowsToAnswer(view).map((difference) => ({ difference, answer: choiceOf(view, difference) }));
+  if (entries.length === 0) return <ContinueAct id={id} />;
   return (
     <>
       <button type="button" className="btn btn--primary" disabled={view.isBusy} onClick={() => void decideDifferences(id, entries, doneWords)}>

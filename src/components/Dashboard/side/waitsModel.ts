@@ -61,13 +61,14 @@ export function conflictFacts(item: InboxItem): string[] {
   return suggested === 0 ? [] : [suggested === 1 ? "1 answer of the agent" : `${suggested} answers of the agent`];
 }
 
-/** INB-FR-VRUM: what a drift check asks, in counts that are not zero. */
+/** INB-FR-VRUM: what a drift check asks, in counts that are not zero. A missing test is missing work. */
 export function driftFacts({ drift }: InboxItem): string[] {
   if (!drift) return [];
   const counts: [number, string][] = [
     [drift.oldText, "old text"],
-    [drift.missingWork, "missing work"],
+    [drift.missingWork + drift.missingTest, "missing work"],
     [drift.yourCall, "your call"],
+    [drift.small, "small"],
     [drift.toPlan, "to plan"],
   ];
   return counts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`);

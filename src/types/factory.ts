@@ -389,7 +389,7 @@ export interface InboxItem {
   /** DIB-FR-QWEN: on a conflict alone. */
   conflict?: { open: number; suggested: number };
   /** DIB-FR-UZID: on a drift item alone. */
-  drift?: { oldText: number; missingWork: number; yourCall: number; toPlan: number };
+  drift?: { oldText: number; missingWork: number; missingTest: number; yourCall: number; small: number; toPlan: number };
   askedBy: string | null;
   waitingCount: number;
   since: string;

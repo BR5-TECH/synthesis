@@ -7,19 +7,21 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import {
   continueDriftCheck,
+  continueGraduationRun,
   decideDrift,
   discardGraduationRun,
   listDriftChecks,
   planDriftWork,
   questionDrift,
   readDriftCheck,
+  rewriteDrift,
   undoDrift,
 } from "../api";
 import { onMapPlanProposalsChanged } from "../events";
 import { onDriftChanged } from "../factoryEvents";
 import { logInfo, logWarn } from "../logging";
-import type { DriftCheck, DriftDecision, DriftDifference, DriftKind, DriftOutcome } from "../types";
-import { editsOf, settle, toAnswer, type DriftPlace } from "./driftRules";
+import type { DriftCheck, DriftDecision, DriftDifference, DriftOutcome } from "../types";
+import { editsOf, openTotal, settle, stepOf, toAnswer, type DriftPlace, type DriftStep } from "./driftRules";
 import { saveFiles } from "./driftFiles";
 import { factoryErrorCode, factoryErrorMessage } from "./factoryErrors";
 import { ERR_UNCONFIRMED, runMainBranchWrite, WRITE_CANCELLED, type WriteCancelled } from "./mainBranchWrite";
@@ -29,6 +31,8 @@ import { alsoAfterResync } from "./resync";
 export interface DriftRefusal {
   code: string;
   message: string;
+  /** On `text_changed`: what changed the text. */
+  by?: "answer" | "other";
   /** The answer that was refused. */
   answer: DriftDecision;
 }
@@ -52,6 +56,8 @@ export interface DriftView extends DriftPlace {
   /** DRV-FR-GNRR: the choices that the author changed and that are not sent. */
   choices: ReadonlyMap<string, DriftDecision>;
   refused: ReadonlyMap<string, DriftRefusal>;
+  /** DRV-FR-KMMA: the differences whose text the agent wrote again and that the author has not answered. */
+  fresh: ReadonlySet<string>;
   /** Why an act failed as a whole. */
   failed: string | null;
   isBusy: boolean;
@@ -73,6 +79,7 @@ const EMPTY: DriftView = {
   openId: null,
   choices: new Map(),
   refused: new Map(),
+  fresh: new Set(),
   failed: null,
   isBusy: false,
   last: null,
@@ -102,14 +109,21 @@ function set(id: string, next: Partial<DriftView>): void {
 /** Put a check into the view. `place` is what an act changed before. */
 function take(id: string, check: DriftCheck, place: Partial<DriftPlace> = {}): void {
   const held = readDrift(id);
-  const next = settle(check, { step: held.step, isChosen: held.isChosen, shown: held.shown, later: held.later, ...place });
+  // DRV-FR-KMMA: the agent ended its work on these. The author decides the new text, also where it was left for later.
+  const wasWriting = (row: string) => held.check?.differences.find((d) => d.id === row && d.rewriting);
+  const isNew = check.differences.filter((d) => !d.rewriting && d.state === "open" && (wasWriting(d.id)?.basis ?? d.basis) !== d.basis).map((d) => d.id);
+  const fresh = isNew.length > 0 ? new Set([...held.fresh, ...isNew]) : held.fresh;
+  const refused = isNew.length > 0 ? new Map([...held.refused].filter(([row]) => !isNew.includes(row))) : held.refused;
+  const later = isNew.some((row) => held.later.has(row)) ? new Set([...held.later].filter((row) => !isNew.includes(row))) : held.later;
+  const next = settle(check, { step: held.step, isChosen: held.isChosen, shown: held.shown, later, ...place });
   const isNewSet = next.step !== held.step || !next.shown.some((x) => held.shown.includes(x));
   const isShown = held.openId !== null && next.shown.includes(held.openId);
   // DRV-FR-ZACW: the first row of a new set is open at first.
-  const openId = isNewSet ? (next.step === "old_text" ? (next.shown[0] ?? null) : null) : isShown ? held.openId : null;
+  const read = next.shown.find((row) => isNew.includes(row));
+  const openId = read ?? (isNewSet ? (next.step === "old_text" ? (next.shown[0] ?? null) : null) : isShown ? held.openId : null);
   // DRF-FR-CWCD: the work is to plan again, so the turn of the agent made no proposal.
   const planning = (held.planning === "asked" || held.planning === "proposed") && check.summary.toPlan > 0 ? "failed" : held.planning;
-  set(id, { check, error: null, isGone: false, ...next, openId, planning });
+  set(id, { check, error: null, isGone: false, ...next, openId, planning, fresh, refused });
 }
 
 /** Read a check again. It ends with the newest read, because an event can start one more. */
@@ -195,10 +209,10 @@ export function useDriftGone(id: string | null): boolean {
 // ---- what the page shows ----
 
 /** DRV-FR-PFOO: the author opens a step. What was left for later in it is asked again. */
-export function openDriftStep(id: string, step: DriftKind): void {
+export function openDriftStep(id: string, step: DriftStep): void {
   const { check, later } = readDrift(id);
   if (!check) return;
-  const again = new Set([...later].filter((x) => check.differences.find((d) => d.id === x)?.kind !== step));
+  const again = new Set([...later].filter((x) => !check.differences.some((d) => d.id === x && stepOf(d) === step)));
   take(id, check, { step, isChosen: true, shown: [], later: again });
   set(id, { moved: readDrift(id).moved + 1 });
 }
@@ -209,11 +223,12 @@ export function chooseDrift(id: string, row: string, choice: DriftDecision): voi
   set(id, { choices: new Map(readDrift(id).choices).set(row, choice) });
 }
 
-/** Go on from a set in which each row moved to Your call. */
+/** Go on from a set with nothing to answer: each row moved to Your call, or the agent writes it again. */
 export function leaveDriftSet(id: string): void {
-  const { check } = readDrift(id);
+  const { check, shown, later } = readDrift(id);
   if (!check) return;
-  take(id, check, { isChosen: false, shown: [] });
+  const writing = check.differences.filter((d) => d.rewriting && shown.includes(d.id)).map((d) => d.id);
+  take(id, check, { isChosen: false, shown: [], later: new Set([...later, ...writing]) });
   set(id, { moved: readDrift(id).moved + 1 });
 }
 
@@ -308,7 +323,8 @@ export function decideDifferences(id: string, entries: readonly DriftEntry[], sa
     const held = readDrift(id);
     const refused = new Map([...held.refused].filter(([row]) => !entries.some((e) => e.difference.id === row)));
     for (const { difference, answer } of entries) {
-      if (isRefused.has(difference.id)) refused.set(difference.id, { ...refusalOf(isRefused.get(difference.id)), answer });
+      const error = isRefused.get(difference.id);
+      if (error !== undefined) refused.set(difference.id, { ...refusalOf(error), by: error?.by, answer });
     }
     const left = applied.filter((e) => e.answer === "later").map((e) => e.difference.id);
     const decided = applied.filter((e) => e.answer !== "later").map((e) => e.difference.id);
@@ -319,6 +335,7 @@ export function decideDifferences(id: string, entries: readonly DriftEntry[], sa
       planning: decided.length > 0 ? "idle" : held.planning,
       isChosen: false,
       later: new Set([...held.later, ...left]),
+      fresh: new Set([...held.fresh].filter((row) => !isApplied.has(row))),
       // The rows that moved to Your call leave with the act.
       shown: held.shown.filter((row) => !isApplied.has(row) && entries.some((e) => e.difference.id === row)),
     });
@@ -336,6 +353,15 @@ export function questionDifference(id: string, row: string): Promise<void> {
     logInfo(["frontend"], "a drift difference moved to your call", {});
     take(id, check);
     set(id, { openId: null, moved: readDrift(id).moved + 1 });
+  });
+}
+
+/** DRV-FR-KMMA: the edit of a difference fits no more, so the default agent writes its text again. */
+export function rewriteDifference(id: string, row: string): Promise<void> {
+  return act(id, "rewrite", [], () => rewriteDrift(id, row), async () => {
+    logInfo(["frontend"], "a new text of a drift difference asked", {});
+    await refresh(id);
+    set(id, { moved: readDrift(id).moved + 1 });
   });
 }
 
@@ -361,7 +387,7 @@ export function undoDifferences(id: string, { ids, later }: Pick<DriftAct, "ids"
       failed: refused[0] ? refusalOf(refused[0].error).message : null,
       isChosen: false,
       later: new Set([...held.later].filter((row) => !later.includes(row))),
-      ...(first ? { planning: "idle", step: first.kind, shown: first.kind === "your_call" ? [first.id] : [] } : {}),
+      ...(first ? { planning: "idle", step: stepOf(first), shown: first.kind === "your_call" ? [first.id] : [] } : {}),
     });
     await refresh(id);
     set(id, { moved: readDrift(id).moved + 1 });
@@ -402,6 +428,24 @@ export function stopDrift(id: string, runId: string): Promise<void> {
     logInfo(["frontend"], "a drift check was stopped", {});
     await refresh(id);
   });
+}
+
+/** DCC-FR-NWSK: a run that stopped goes on with the first part that is not finished. */
+export function continueDrift(id: string, runId: string): Promise<void> {
+  return act(id, "continue", [], () => continueGraduationRun(runId), async () => {
+    logInfo(["frontend"], "a drift check goes on", {});
+    await refresh(id);
+  });
+}
+
+/** DRV-FR-PUZE: the newest other check with an open difference. A check that found known ones alone leads there. */
+export async function findKnownCheck(id: string): Promise<string | null> {
+  let found: string | null = null;
+  await act(id, "known", [], listDriftChecks, async ({ checks }) => {
+    found = checks.find((c) => c.id !== id && openTotal({ summary: c }) > 0)?.id ?? null;
+    if (found === null) set(id, { failed: "No other check has an open difference any more." });
+  });
+  return found;
 }
 
 /**

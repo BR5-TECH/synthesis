@@ -9,6 +9,8 @@ export function differenceOf(id: string, kind: DriftKind, over: Partial<DriftDif
     kind,
     question: `Question ${id}?`,
     statement: `Statement ${id}.`,
+    gap: null,
+    behaviors: [],
     featureIds: [],
     sides: [
       { level: "hld", path: "docs/HLD.md", line: 12, ref: "FA-1", quote: "The author merges by hand." },
@@ -25,6 +27,7 @@ export function differenceOf(id: string, kind: DriftKind, over: Partial<DriftDif
     answer: null,
     reason: null,
     decidedAt: null,
+    rewriting: false,
     basis: `basis ${id}`,
     ...over,
   };
@@ -48,6 +51,7 @@ export function checkOf(differences: DriftDifference[], over: Partial<DriftCheck
   return {
     summary: {
       id: "dc1",
+      area: "built",
       request: "Is the HLD still true about merges?",
       cause: "agent",
       continues: null,
@@ -55,8 +59,10 @@ export function checkOf(differences: DriftDifference[], over: Partial<DriftCheck
       state: "ended",
       end: "all_checked",
       parts: { total: parts.length, checked, left: parts.length - checked },
-      open: { oldText: open("old_text"), missingWork: open("missing_work"), yourCall: open("your_call") },
+      open: { oldText: open("old_text"), missingWork: open("missing_work"), missingTest: open("missing_test"), yourCall: open("your_call"), small: open("small") },
       toPlan: differences.filter((d) => d.state === "to_plan").length,
+      planned: 0,
+      knownOpen: 0,
       startedAt: "2026-12-28T10:00:00Z",
       endedAt: "2026-12-28T10:40:00Z",
       ...over,
@@ -99,6 +105,9 @@ export function driftCore(first: DriftCheck) {
           core.refuse = {};
           return out;
         }
+        case "rewrite_drift":
+          core.change(args.id as string, { rewriting: true });
+          return null;
         case "undo_drift": {
           const out = (args.ids as string[]).map(outcome);
           for (const { id, result } of out) if (result === "applied") core.change(id, { state: "open", answer: null });

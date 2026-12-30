@@ -48,20 +48,34 @@ describe("while the check runs", () => {
     const card = await screen.findByTestId("card-drift");
     expect(card).toHaveTextContent("Is the HLD still true about merges?");
     expect(card).toHaveTextContent("Comparing Trust now, part 2 of 2");
+    // DCC-FR-RKJG.
+    expect(card).toHaveTextContent("ComparesHLD and specifications with the code and the tests");
     await waitFor(() => expect(card).toHaveTextContent("AgentCodex"));
     await press("Stop");
     expect(backend.calls("discard_graduation_run")).toEqual([{ runId: "run-1" }]);
+  });
+
+  it("DCC-FR-RKJG: a check of the default agent has no run, so it names the agent and has no Stop", async () => {
+    show(checkOf([], { state: "running", area: "design", runId: null }, [partOf("Trust", { state: "waiting" })]));
+    const card = await screen.findByTestId("card-drift");
+    expect(card).toHaveTextContent("ComparesHLD and features with the specificationsNowGerald compares Trust now, part 1 of 1");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(backend.calls("list_graduation_queue")).toEqual([]);
   });
 });
 
 describe("after the end", () => {
   it("DCC-FR-LSPZ, DCC-FR-VZRU: one row for each kind that has a difference, and Start opens the page", async () => {
-    show(checkOf([differenceOf("a", "old_text"), differenceOf("b", "old_text"), differenceOf("c", "your_call")]));
+    show(checkOf([differenceOf("a", "old_text"), differenceOf("b", "old_text"), differenceOf("c", "your_call"), differenceOf("d", "missing_work"), differenceOf("e", "missing_test"), differenceOf("f", "small")], { planned: 2 }));
     const card = await screen.findByTestId("card-drift");
     expect([...card.querySelectorAll("dl > div")].map((row) => row.textContent)).toEqual([
       "2 The HLD is behindYou decided something newer. Confirm it, and the text follows.",
+      "2 Work is missingIt is promised, and it is not built. Build it, or drop it.",
       "1 Only you can sayNo decision explains the difference. Say which side is right.",
+      "1 Small correctionsNone of them changes the HLD. Look through them, and take them together.",
     ]);
+    expect(card).toHaveTextContent(/^HLD and specifications with the code and the tests/);
+    expect(card).toHaveTextContent("2 more promises are in open tasks.");
     await press("Start");
     expect(onShow).toHaveBeenCalledWith({ kind: "drift", checkId: "dc1" });
   });
@@ -91,9 +105,41 @@ describe("after the end", () => {
     expect(backend.calls("start_drift_check")).toEqual([]);
   });
 
-  it("DCC-FR-MGIY: a check with no difference has no card", async () => {
-    const { container } = show(checkOf([]));
-    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  it("DCC-FR-MGIY: a check with no difference says so in one line", async () => {
+    show(checkOf([]));
+    expect(await screen.findByTestId("drift-nothing")).toHaveTextContent("The check found no difference.");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("DCC-FR-MGIY, DRV-FR-PUZE: a check that found known differences alone leads to the check that holds them", async () => {
+    show(checkOf([], { knownOpen: 2 }));
+    const { summary } = checkOf([differenceOf("a", "your_call")]);
+    backend.answers.list_drift_checks = { checks: [checkOf([]).summary, { ...checkOf([decided("a")]).summary, id: "dc5" }, { ...summary, id: "dc4" }], specifications: [] };
+    expect(await screen.findByTestId("drift-nothing")).toHaveTextContent("Nothing new. 2 known differences are still open.");
+    await press("Show them");
+    await waitFor(() => expect(onShow).toHaveBeenCalledWith({ kind: "drift", checkId: "dc4" }));
+  });
+
+  const HALF = [partOf("Merges"), partOf("Trust", { state: "waiting" })];
+  it("DCC-FR-NWSK: a paused check keeps its line with the reason, and Continue goes on in its run", async () => {
+    const run = makeDriftRun("run-1", "interrupted", { interruption: { reason: "author_pause", at: "2026-12-28T10:20:00Z", detail: "" } });
+    backend.answers.list_graduation_queue = makeQueue([run]);
+    backend.answers.continue_graduation_run = run;
+    show(checkOf([], { state: "stopped", end: null }, HALF));
+    expect(await screen.findByText("The check stopped, because you paused it. 1 of 2 parts is checked, and 1 is left.")).toBeInTheDocument();
+    await press("Continue");
+    expect(backend.calls("continue_graduation_run")).toEqual([{ runId: "run-1" }]);
+    expect(backend.calls("start_drift_check")).toEqual([]);
+  });
+
+  it("DCC-FR-NWSK: a failed check with a difference has its rows, its reason, and Check the next part", async () => {
+    backend.answers.list_graduation_queue = makeQueue([makeDriftRun("run-1", "failed", { failure: { code: "x", message: "Three parts gave no answer.", retryable: false } })]);
+    show(checkOf([differenceOf("a", "old_text")], { state: "failed", end: null }, HALF));
+    const card = await screen.findByTestId("card-drift");
+    await waitFor(() => expect(card).toHaveTextContent("The check failed. Three parts gave no answer. 1 of 2 parts is checked, and 1 is left."));
+    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    await press("Check the next part");
+    await waitFor(() => expect(backend.calls("start_drift_check")).toEqual([{ request: null, continues: "dc1" }]));
   });
 
   it("DCC-FR-XMTY: a check that the project keeps no more is one closed line", async () => {

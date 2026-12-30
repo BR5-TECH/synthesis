@@ -1,6 +1,6 @@
 /**
- * The review of a drift check (`DRV-drift-review.md`): three steps, one kind of
- * question in each, and one primary act. The side of the Dashboard and the tab
+ * The review of a drift check (`DRV-drift-review.md`): one kind of question in
+ * each step, and one primary act. The side of the Dashboard and the tab
  * show this page with one state.
  */
 import { useEffect, useRef } from "react";
@@ -8,7 +8,9 @@ import { useEffect, useRef } from "react";
 import {
   askDriftFocus,
   checkNextPart,
+  continueDrift,
   endDriftFocus,
+  findKnownCheck,
   isDriftFocusAsked,
   openDriftStep,
   planDrift,
@@ -17,15 +19,17 @@ import {
   useDrift,
   type DriftView,
 } from "../../state/driftChecks";
-import { openIn, positionOf, stepsOf } from "../../state/driftRules";
+import { openIn, positionOf, stepOf, stepsOf } from "../../state/driftRules";
 import type { DriftCheck, DriftDifference } from "../../types";
 import { Icon } from "../icons";
 import { endOf } from "./end";
 import { MissingWorkActs, MissingWorkRows } from "./MissingWork";
 import { OldTextActs, OldTextRows } from "./OldText";
-import { Link } from "./parts";
+import { Link, NotChecked, Sentence } from "./parts";
+import { useDriftStop } from "./useDriftStop";
 import { useDriftSubject } from "./useDriftSubject";
-import { LEADS, notCheckedWords, partsWords, runningWords, STEP_NAMES, titleOf } from "./words";
+import { SmallActs, SmallRows } from "./SmallCorrections";
+import { leadOf, partsWords, runningWords, STEP_NAMES, titleOf } from "./words";
 import { Question, QuestionActs } from "./YourCall";
 
 export interface DriftPageProps {
@@ -64,6 +68,7 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
   useDriftSubject(checkId, subject, sent);
 
   const isRunning = check !== null && goesOn(check);
+  const stop = useDriftStop(check);
   const toPlan = check?.summary.toPlan ?? 0;
   const hasNext = check !== null && !isRunning && check.summary.parts.left > 0;
 
@@ -84,20 +89,22 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
   }
 
   const steps = stepsOf(check);
+  const { area } = check.summary;
   const isLast = step === steps[steps.length - 1];
   // DRV-FR-VPAJ: work is to plan, and something waits for later, here or in another step.
-  const isLeft = check.differences.some((d) => d.state === "open" && (d.kind !== step || view.later.has(d.id)));
+  // DRV-FR-AOIG: the small corrections can wait too, and the work of the other steps does not wait for them.
+  const isLeft = step === "small" || check.differences.some((d) => d.state === "open" && (stepOf(d) !== step || view.later.has(d.id)));
   const offersPlan = isLast && !isRunning && toPlan > 0 && isLeft;
   const end = isAsking ? null : endOf(check, view, agent, sent !== undefined);
-  const next = async () => {
-    const id = await checkNextPart(checkId);
+  const openCheck = async (found: Promise<string | null>) => {
+    const id = await found;
     if (!id) return;
     askDriftFocus(id);
     onShowCheck(id);
   };
-  const lines = notCheckedWords(check.parts);
+  const Rows = step === "old_text" ? OldTextRows : step === "missing_work" ? MissingWorkRows : step === "small" ? SmallRows : null;
   /** The rows of the step, without the ones that moved to Your call. */
-  const own = rows.filter((d) => d.kind === step).length;
+  const own = rows.filter((d) => stepOf(d) === step).length;
   const plan = (kind: "primary" | "ghost") => (
     <button type="button" className={`btn btn--${kind}`} disabled={view.isBusy || view.planning === "sending"} onClick={() => void planDrift(checkId)}>
       Plan the work
@@ -111,7 +118,7 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
           {steps.map((name) => {
             const open = openIn(check, name).length;
             return (
-              <li key={name}>
+              <li key={name} style={{ flexGrow: STEP_NAMES[name].length }}>
                 <button type="button" aria-current={name === step ? "step" : undefined} data-done={open === 0 || undefined} onClick={() => openDriftStep(checkId, name)}>
                   {open === 0 && <Icon.Check size={12} aria-hidden="true" />}
                   {STEP_NAMES[name]}
@@ -125,7 +132,7 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
       <div className="drift__body">
         {isRunning && (
           <p className="drift__now" role="status">
-            {runningWords(check)}
+            {runningWords(check, agent)}
           </p>
         )}
         {end ? (
@@ -133,7 +140,20 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
             <h3 className="drift__title" ref={title} tabIndex={-1}>
               {end.title}
             </h3>
-            {end.lead && <p className="drift__lead">{end.lead}</p>}
+            {(end.lead || stop) && (
+              <p className="drift__lead">
+                {[end.isKnown ? null : stop?.words, end.lead].filter(Boolean).join(" ")}
+                {end.isKnown && (
+                  <>
+                    {" "}
+                    <Link disabled={view.isBusy} onClick={() => void openCheck(findKnownCheck(checkId))}>
+                      Show {check.summary.knownOpen === 1 ? "it" : "them"}
+                    </Link>
+                  </>
+                )}
+              </p>
+            )}
+            {end.more && <p className="drift__more">{end.more}</p>}
           </>
         ) : step === "your_call" ? (
           <>
@@ -141,32 +161,23 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
             <Question key={rows[0].id} id={checkId} view={view} difference={rows[0]} onShowFile={onShowFile} />
           </>
         ) : (
-          step && (
+          step &&
+          Rows && (
             <>
               <h3 className="drift__title" ref={title} tabIndex={-1}>
-                {titleOf(step, openIn(check, step).length)}
+                {titleOf(step, openIn(check, step))}
               </h3>
               <p className="drift__lead">
-                {openIn(check, step).length > 0 && LEADS[step]}
+                {openIn(check, step).length > 0 && leadOf(step, area)}
                 {/* DRV-FR-SHCD. */}
                 {openIn(check, step).length > own && ` The first ${own} show here.`}
               </p>
-              {step === "old_text" ? (
-                <OldTextRows id={checkId} view={view} rows={rows} onShowFile={onShowFile} />
-              ) : (
-                <MissingWorkRows id={checkId} view={view} rows={rows} onShowFile={onShowFile} />
-              )}
+              <Rows id={checkId} view={view} rows={rows} onShowFile={onShowFile} />
             </>
           )
         )}
-        {/* DRV-FR-WSFY. */}
-        {lines.length > 0 && (
-          <ul className="drift__left" aria-label="Not checked">
-            {lines.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
-        )}
+        {/* DRV-FR-WSFY: the steps show nothing of it. */}
+        {end?.more !== undefined && <NotChecked parts={check.parts} />}
       </div>
       <footer className="drift__foot">
         {view.failed && (
@@ -185,14 +196,20 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
         <div className="drift__acts">
           {isAsking && step === "old_text" && <OldTextActs id={checkId} view={view} />}
           {isAsking && step === "missing_work" && <MissingWorkActs id={checkId} view={view} />}
+          {isAsking && step === "small" && <SmallActs id={checkId} view={view} />}
           {isAsking && step === "your_call" && <QuestionActs key={rows[0].id} id={checkId} view={view} difference={rows[0]} />}
           {(offersPlan || end?.plans) && plan(isAsking ? "ghost" : "primary")}
           {end && hasNext && (
             <>
-              <button type="button" className={`btn btn--${offersPlan || end.plans ? "default" : "primary"}`} disabled={view.isBusy} onClick={() => void next()}>
-                Check the next part
+              <button
+                type="button"
+                className={`btn btn--${offersPlan || end.plans ? "default" : "primary"}`}
+                disabled={view.isBusy}
+                onClick={() => void (stop?.runId ? continueDrift(checkId, stop.runId) : openCheck(checkNextPart(checkId)))}
+              >
+                {stop?.runId ? "Continue" : "Check the next part"}
               </button>
-              <span className="drift__note">{partsWords(check.summary)}</span>
+              <span className="drift__note">{partsWords(check.summary, agent)}</span>
             </>
           )}
         </div>
@@ -200,6 +217,9 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
     </div>
   );
 }
+
+/** Above this count of characters, a question has more than two lines in the size of a title. */
+const LONG_QUESTION = 85;
 
 /** DRV-FR-JBEV: the position, the question, and the statement. */
 function QuestionHead({ check, view, difference, titleRef }: { check: DriftCheck; view: DriftView; difference: DriftDifference; titleRef: React.RefObject<HTMLHeadingElement | null> }) {
@@ -209,10 +229,12 @@ function QuestionHead({ check, view, difference, titleRef }: { check: DriftCheck
       <p className="drift__of">
         Question {at} of {of}
       </p>
-      <h3 className="drift__title" ref={titleRef} tabIndex={-1}>
-        {difference.question}
+      <h3 className="drift__title" data-long={difference.question.length > LONG_QUESTION || undefined} ref={titleRef} tabIndex={-1}>
+        <Sentence>{difference.question}</Sentence>
       </h3>
-      <p className="drift__lead">{difference.statement}</p>
+      <p className="drift__lead">
+        <Sentence>{difference.statement}</Sentence>
+      </p>
     </>
   );
 }

@@ -88,8 +88,8 @@ describe("waitsModel", () => {
   });
 
   it("INB-FR-VRUM: a drift row counts what it asks, less the zeros", () => {
-    const drift = { oldText: 5, missingWork: 0, yourCall: 2, toPlan: 1 };
-    expect(driftFacts(inboxItem("d", "drift", { drift }))).toEqual(["5 old text", "2 your call", "1 to plan"]);
+    const drift = { oldText: 5, missingWork: 0, missingTest: 1, yourCall: 2, small: 3, toPlan: 1 };
+    expect(driftFacts(inboxItem("d", "drift", { drift }))).toEqual(["5 old text", "1 missing work", "2 your call", "3 small", "1 to plan"]);
   });
 
   it("INB-FR-LFYP: only a go item of the rows outside each package has no card", () => {

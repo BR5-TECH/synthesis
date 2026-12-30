@@ -161,7 +161,7 @@ describe("Old text", () => {
     await show(checkOf([old("a"), miss("m")]));
     await press("This is not right");
     await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+    expect(await title("1 promise is not built")).toBeInTheDocument();
     expect(answers()).toEqual([]);
   });
 
@@ -184,7 +184,7 @@ describe("Missing work", () => {
     expect(choice("n").getByRole("radio", { name: "Drop" })).toBeChecked();
     expect(choice("p").getByRole("radio", { name: "Later" })).toBeChecked();
     expect(screen.getByText("Nobody asked for it.")).toBeInTheDocument();
-    expect(screen.getByText("1 to build, 1 to drop from the HLD, 1 for later")).toBeInTheDocument();
+    expect(screen.getByText("1 to build, 1 to drop, 1 for later")).toBeInTheDocument();
     // The arrows change the choice, and the focus goes with it.
     choice("m").getByRole("radio", { name: "Build" }).focus();
     await userEvent.keyboard("{ArrowRight}");
@@ -202,11 +202,11 @@ describe("Missing work", () => {
     expect(button(/Missing work, 1 open/)).toBeInTheDocument();
     // DRV-FR-PFOO: the author opens the step again.
     await press(/Missing work/);
-    expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+    expect(await title("1 promise is not built")).toBeInTheDocument();
     // DRV-FR-APTU: the core gets the decided ones alone, and each row is back.
     await press("Undo");
     expect(calls("undo_drift")).toEqual([{ checkId: "dc1", ids: ["m", "n"] }]);
-    expect(await title("The HLD promises 3 things that are not built")).toBeInTheDocument();
+    expect(await title("3 promises are not built")).toBeInTheDocument();
   });
 
   it("DRV-FR-ZLVO: the statement opens what each level says, with a link for each place", async () => {
@@ -353,9 +353,8 @@ describe("the end", () => {
 });
 
 describe("the other states", () => {
-  it("DRV-FR-KMMA, DRV-FR-WSFY: a refused row stays open with its reason and its way out, and the others go on", async () => {
-    await show(checkOf([old("a"), old("b"), miss("m")], {}, [partOf("Trust", { state: "not_checked", cause: "launch_failed" })]));
-    expect(screen.getByText("Trust is not checked, because the agent turn could not start.")).toBeInTheDocument();
+  it("DRV-FR-KMMA: a refused row stays open with its reason and its way out, and the others go on", async () => {
+    await show(checkOf([old("a"), old("b"), miss("m")]));
     core.refuse = { b: { code: "proposal_pending", message: "" } };
     await press("Update the HLD in 2 places");
     expect(await screen.findByRole("alert")).toHaveTextContent("Other edits of this file wait for you");
@@ -364,7 +363,7 @@ describe("the other states", () => {
     await press("Open the edits");
     expect(onShowFile).toHaveBeenCalledWith("docs/HLD.md");
     await press("Update the HLD in 1 place");
-    expect(await title("The HLD promises 1 thing that is not built")).toBeInTheDocument();
+    expect(await title("1 promise is not built")).toBeInTheDocument();
   });
 
   it("DRV-FR-KMMA: a difference that changed shows its new text, and the next answer names its new basis", async () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { decideDifferences, type DriftView } from "../../state/driftChecks";
 import type { DriftDecision, DriftDifference } from "../../types";
 import { AgentMark } from "../Dashboard/AgentMark";
-import { Refusal, ShowSays } from "./parts";
+import { Answer, Sentence, ShowSays, TextState } from "./parts";
 import { doneWords } from "./words";
 
 const answer = (id: string, difference: DriftDifference, decision: DriftDecision, reason?: string) =>
@@ -12,24 +12,20 @@ const answer = (id: string, difference: DriftDifference, decision: DriftDecision
 
 export function Question({ id, view, difference, onShowFile }: { id: string; view: DriftView; difference: DriftDifference; onShowFile: (path: string) => void }) {
   const { answers, recommended } = difference;
-  const refusal = view.refused.get(difference.id);
   return (
     <>
       <div className="drift-answers">
         {(["built", "design"] as const).map((key) => (
-          <button key={key} type="button" className="drift-answer" disabled={view.isBusy} onClick={() => answer(id, difference, key)}>
-            <b>{answers[key].label}</b>
-            <span>{answers[key].consequence}</span>
-          </button>
+          <Answer key={key} answer={answers[key]} disabled={view.isBusy || difference.rewriting} onClick={() => answer(id, difference, key)} />
         ))}
       </div>
-      {refusal && <Refusal difference={difference} refusal={refusal} onShowFile={onShowFile} />}
+      <TextState id={id} difference={difference} refusal={view.refused.get(difference.id)} isFresh={view.fresh.has(difference.id)} isBusy={view.isBusy} onShowFile={onShowFile} />
       {/* DRV-FR-ZRJK. */}
       {recommended && (
         <p className="drift-lean">
           <AgentMark size={13} />
           <span>
-            I lean to “{answers[recommended.answer].label}”. {recommended.reason}
+            <Sentence>{`I lean to “${answers[recommended.answer].label}”. ${recommended.reason}`}</Sentence>
           </span>
         </p>
       )}
@@ -88,7 +84,7 @@ export function QuestionActs({ id, view, difference }: { id: string; view: Drift
       <button type="button" className="btn btn--ghost" disabled={view.isBusy} onClick={() => answer(id, difference, "later")}>
         Decide later
       </button>
-      <button type="button" className="btn btn--ghost" ref={both} disabled={view.isBusy} onClick={() => setIsKeeping(true)}>
+      <button type="button" className="btn btn--ghost" ref={both} disabled={view.isBusy || difference.rewriting} onClick={() => setIsKeeping(true)}>
         Both can stay…
       </button>
     </span>

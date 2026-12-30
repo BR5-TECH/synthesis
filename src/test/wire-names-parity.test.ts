@@ -103,6 +103,19 @@ it("DRF-FR-OKNP, MBW-FR-YSMC: the error of a refused drift entry has the fields 
   expect(tsFields("src/types/drift.ts", "DriftOutcome")).toEqual([...withoutComments(bodyOf(`${RUST}/factory/drift/deciding.rs`, /pub struct DriftResult\s*\{/).body).matchAll(/pub (\w+):/g)].map(([, field]) => field));
 });
 
+it.each([
+  ["DriftArea", "Area"],
+  ["DriftKind", "Kind"],
+  ["DriftLevel", "Level"],
+  ["DriftEndReason", "EndReason"],
+])("DRF-FR-HOOL, DRF-FR-XTBT, DRF-FR-OOVH: %s has the values that the core writes", (type, name) => {
+  const values = new RegExp(`export type ${type} = ([^;]+);`).exec(read("src/types/drift.ts"))?.[1] ?? "";
+  const { before, body } = bodyOf(`${RUST}/factory/drift/model.rs`, new RegExp(`pub enum ${name}\\s*\\{`));
+  expect(before.slice(before.lastIndexOf("#[derive"))).toContain('rename_all = "snake_case"');
+  const snake = (variant: string) => variant.replace(/(?!^)[A-Z]/g, "_$&").toLowerCase();
+  expect([...values.matchAll(/"(\w+)"/g)].map(([, value]) => value)).toEqual([...withoutComments(body).matchAll(/^\s*([A-Z]\w+),/gm)].map(([, variant]) => snake(variant)));
+});
+
 describe("PVC-FR-ODXM: a record has one name for each field on both sides", () => {
   it.each(TYPES)("%s", (type, file, struct, path) => {
     const backend = rustFields(`${RUST}/${path}`, struct);

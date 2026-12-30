@@ -76,7 +76,7 @@ it("CMS-FR-DRQX, DRV-FR-EFCV, DRV-FR-ZFRP: the card of the message opens the pag
 
 it("INB-FR-VRUM: the row in what waits opens the page, and a check that is gone closes the side with one line", async () => {
   hold(differenceOf("a", "old_text"));
-  backend.inbox = [inboxItem("drift:dc1", "drift", { title: "Is it still true?", proposalRef: { kind: "drift", id: "dc1" }, drift: { oldText: 1, missingWork: 0, yourCall: 0, toPlan: 0 } })];
+  backend.inbox = [inboxItem("drift:dc1", "drift", { title: "Is it still true?", proposalRef: { kind: "drift", id: "dc1" }, drift: { oldText: 1, missingWork: 0, missingTest: 0, yourCall: 0, small: 0, toPlan: 0 } })];
   show();
   await screen.findByTestId("card-drift");
   await userEvent.click(screen.getByRole("button", { name: "Project controls" }));

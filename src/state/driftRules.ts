@@ -4,15 +4,20 @@
  */
 import type { DriftAnswerKey, DriftCheck, DriftDecision, DriftDifference, DriftKind, HldEdit } from "../types";
 
-/** DRV-FR-PFOO: the three steps, in their order. */
-export const DRIFT_STEPS: readonly DriftKind[] = ["old_text", "missing_work", "your_call"];
+export type DriftStep = Exclude<DriftKind, "missing_test">;
+
+/** DRV-FR-PFOO, DRV-FR-AOIG: the steps, in their order. */
+export const DRIFT_STEPS: readonly DriftStep[] = ["old_text", "missing_work", "your_call", "small"];
+
+/** The step that asks a difference. A missing test is work that is missing (DRV-FR-GNRR). */
+export const stepOf = ({ kind }: DriftDifference): DriftStep => (kind === "missing_test" ? "missing_work" : kind);
 
 /** DRV-FR-SHCD: how many differences a step shows at a time. */
 export const SET_SIZE = 10;
 
 /** The part of the view that the rules read and write. */
 export interface DriftPlace {
-  step: DriftKind | null;
+  step: DriftStep | null;
   /** The author opened the step, so it stays also where nothing is open in it. */
   isChosen: boolean;
   /** The differences that show, by id. The set stays until the author acts on it. */
@@ -24,29 +29,29 @@ export interface DriftPlace {
 const isOpen = (d: DriftDifference): boolean => d.state === "open";
 
 /** The steps that this check has. */
-export const stepsOf = (check: DriftCheck): DriftKind[] =>
-  DRIFT_STEPS.filter((step) => check.differences.some((d) => d.kind === step));
+export const stepsOf = (check: DriftCheck): DriftStep[] =>
+  DRIFT_STEPS.filter((step) => check.differences.some((d) => stepOf(d) === step));
 
-export const openIn = (check: DriftCheck, step: DriftKind): DriftDifference[] =>
-  check.differences.filter((d) => d.kind === step && isOpen(d));
+export const openIn = (check: DriftCheck, step: DriftStep): DriftDifference[] =>
+  check.differences.filter((d) => stepOf(d) === step && isOpen(d));
 
-export const openTotal = ({ summary: { open } }: DriftCheck): number => open.oldText + open.missingWork + open.yourCall;
+export const openTotal = ({ summary: { open } }: Pick<DriftCheck, "summary">): number => open.oldText + open.missingWork + open.missingTest + open.yourCall + open.small;
 
 /** What a step still asks: its open differences without the ones for later. */
-const queueOf = (check: DriftCheck, step: DriftKind, later: ReadonlySet<string>): string[] =>
+const queueOf = (check: DriftCheck, step: DriftStep, later: ReadonlySet<string>): string[] =>
   openIn(check, step)
     .filter((d) => !later.has(d.id))
     .map((d) => d.id);
 
-/** The shown differences that the act of the step answers. */
+/** The shown differences that the act of the step answers. One that the agent writes again has no text to answer. */
 export function toAnswer(check: DriftCheck, { step, shown, later }: DriftPlace): DriftDifference[] {
   return shown
     .map((id) => check.differences.find((d) => d.id === id))
-    .filter((d): d is DriftDifference => d !== undefined && isOpen(d) && d.kind === step && !later.has(d.id));
+    .filter((d): d is DriftDifference => d !== undefined && isOpen(d) && !d.rewriting && stepOf(d) === step && !later.has(d.id));
 }
 
 /** The first step from `after` on that asks something, and then the ones before it. */
-function nextStep(check: DriftCheck, later: ReadonlySet<string>, after: DriftKind | null): DriftKind | null {
+function nextStep(check: DriftCheck, later: ReadonlySet<string>, after: DriftStep | null): DriftStep | null {
   const from = after === null ? 0 : DRIFT_STEPS.indexOf(after);
   return [...DRIFT_STEPS.slice(from), ...DRIFT_STEPS.slice(0, from)].find((step) => queueOf(check, step, later).length > 0) ?? null;
 }
@@ -63,7 +68,7 @@ export function settle(check: DriftCheck, place: DriftPlace): DriftPlace {
   const stays = (id: string) => {
     const d = check.differences.find((x) => x.id === id);
     if (!d || !isOpen(d) || later.has(id)) return false;
-    return d.kind === step || (d.kind === "your_call" && step !== null);
+    return stepOf(d) === step || (d.kind === "your_call" && step !== null);
   };
   let shown = place.shown.filter(stays);
   if (shown.length === 0 && !(isChosen && step !== null) && (step === null || queueOf(check, step, later).length === 0)) {
@@ -98,6 +103,9 @@ export const placesOf = (check: DriftCheck): number =>
 export function firstChoice(d: DriftDifference): DriftAnswerKey | "later" {
   return d.recommended?.answer ?? "later";
 }
+
+/** DRV-FR-DROF: the recommended answer of a small correction. The core gives each one a recommendation (DRF-FR-TESQ). */
+export const bestOf = (d: DriftDifference): DriftAnswerKey => d.recommended?.answer ?? "built";
 
 /** DRF-FR-KNXC: what **Undo** of a decided check can take back. */
 export const undoable = (check: DriftCheck): string[] =>

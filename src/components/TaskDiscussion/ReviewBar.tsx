@@ -6,6 +6,8 @@
  * scrolls, because the counter and the two actions are exactly what scrolling
  * to a change would otherwise take away.
  */
+import type { ReactNode } from "react";
+
 import type { HunkCounts, HunkLedgerRow } from "../../types";
 import { undecidedCount } from "../../types";
 import { reviewedHunkTotal } from "../../state/taskProposals";
@@ -18,6 +20,7 @@ export function ReviewBar({
   error,
   conflict,
   standing,
+  destination = null,
   title = null,
   canPrevious,
   canNext,
@@ -58,6 +61,8 @@ export function ReviewBar({
    * announced.
    */
   standing: string;
+  /** PCR-FR-KDGK: where an accepted edit of a file goes. */
+  destination?: ReactNode;
   /** PCP-FR-XDXJ: what the change under review does, in the words of the agent. */
   title?: string | null;
   /**
@@ -136,6 +141,7 @@ export function ReviewBar({
           </button>
         </div>
       )}
+      {destination && <div className="dds-review__goes">{destination}</div>}
       <div className="dds-review__row">
         <span
           className="dds-review__state t-ui-xs"

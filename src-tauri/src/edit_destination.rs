@@ -309,7 +309,7 @@ where
 struct EditPushFailed {
     name: String,
     branch: String,
-    reason: String,
+    reason: crate::graduation::PullRequestNote,
 }
 
 pub const EDIT_PUSH_FAILED: &str = "edit-push-failed";
@@ -330,9 +330,8 @@ fn push_to_pull_request<R: Runtime>(
     let (app, name) = (app.clone(), target.landed.name.clone());
     let work = move || {
         let pushed = crate::graduation::push_stream_branch_now(&app, &stream.branch);
-        let code = pushed.as_ref().err().map_or("pushed", String::as_str);
-        let fields = crate::log_fields! { "stream_id" => &stream.id, "outcome" => code };
-        log_info(&app, &BUFFER, &[Domain::Remote, Domain::Backend], "accepted edit pushed", fields);
+        let fields = crate::log_fields! { "stream_id" => &stream.id, "pushed" => pushed.is_ok() };
+        log_info(&app, &BUFFER, &[Domain::Remote, Domain::Backend], "accepted edit push ended", fields);
         if let Err(reason) = pushed {
             use crate::project_scope::events::EmitToProject as _;
             // A dropped event costs a toast. The branch still holds the commit.

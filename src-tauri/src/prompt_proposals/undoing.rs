@@ -131,7 +131,26 @@ pub(crate) fn served<R: tauri::Runtime>(
             && !another_is_open(store, record);
         open.then_some(kept.hunks)
     };
-    PromptChangeProposal { undoable: undoable(), ..record.clone() }
+    PromptChangeProposal {
+        undoable: undoable(),
+        elsewhere: elsewhere(app, record),
+        ..record.clone()
+    }
+}
+
+/// EDN-FR-HICV: the place of the hunk that was accepted last, where that is not the
+/// active worktree.
+fn elsewhere<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    record: &PromptChangeProposal,
+) -> Option<LandedAt> {
+    use crate::project::OpenProject as _;
+    let accepted = record.ledger.iter().filter(|row| row.state == HunkState::Accepted);
+    let last = accepted.max_by(|a, b| a.decided_at.cmp(&b.decided_at))?;
+    let landed = last.landed_at.as_ref()?;
+    let root = app.open_project_state()?.require_root().ok()?;
+    let place = edit_destination::root_of(app, &root, &landed.destination);
+    (!place.is_some_and(|p| p.path() == root.path())).then(|| landed.clone())
 }
 
 /// PCP-FR-SEAY: the body of the decision comment of an undo.

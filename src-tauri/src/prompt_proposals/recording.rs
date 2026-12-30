@@ -262,6 +262,7 @@ fn new_record(
         created_at: now.to_string(),
         decided_at: None,
         undoable: None,
+        elsewhere: None,
         counts: HunkCounts::default(),
         ledger: hunks.iter().map(HunkLedgerRow::new).collect(),
         origin_checksums: hunks

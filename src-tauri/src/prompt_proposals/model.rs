@@ -228,6 +228,10 @@ pub struct PromptChangeProposal {
     pub undoable: Option<Vec<String>>,
     /// PCP-FR-HKLD: how many hunks stand in each state, derived from the
     /// ledger on every write.
+    /// EDN-FR-HICV: where the last accepted hunk is, where that is not the active
+    /// worktree. It is read when the proposal is served, and never stored.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<LandedAt>,
     #[serde(default)]
     pub counts: HunkCounts,
     /// PCP-FR-HKLD: the per-hunk decision ledger, in proposal order. It lives

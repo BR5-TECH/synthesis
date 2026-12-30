@@ -24,17 +24,18 @@ fn roots(project: &ProjectState) -> Result<(RootFs, RootFs), String> {
     Ok((project.require_root().map_err(no_project)?, project.require_store()?))
 }
 
-/// EDN-FR-VAFA: `"get edit destinations"`.
+/// EDN-FR-VAFA: `"get edit destinations"`. With no proposal, no task fits.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_edit_destinations<R: Runtime>(
     app: AppHandle<R>,
-    proposal_id: String,
+    proposal_id: Option<String>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<EditDestinations, String> {
     let (root, store) = roots(&project)?;
-    let record = prompt_proposals::read_proposal(&store, &proposal_id)?;
-    Ok(destinations_of(&app, &root, &store, &record))
+    let read = |id: String| prompt_proposals::read_proposal(&store, &id);
+    let record = proposal_id.map(read).transpose()?;
+    Ok(destinations_of(&app, &root, &store, record.as_ref()))
 }
 
 /// EDN-FR-GTGG, EDN-FR-QSCR: `"set prompt change destination"`.
@@ -60,7 +61,7 @@ where
             crate::log_fields! { "proposal_id" => &proposal_id, "code" => code },
         );
     })?;
-    Ok(destinations_of(&app, &root, &store, &record))
+    Ok(destinations_of(&app, &root, &store, Some(&record)))
 }
 
 /// EDN-FR-TSRK: record a choice that names a place that stands.

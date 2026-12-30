@@ -338,18 +338,26 @@ pub(crate) fn merge_run_pull_request<R: tauri::Runtime>(
 }
 
 /// EDN-FR-DZOC: push `branch` of the open project, with no force, for a commit that
-/// no run made. A refusal is a code with no credential in it.
+/// no run made. The log has the code of a refusal, with no credential in it.
 pub(crate) fn push_stream_branch_now<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     branch: &str,
-) -> Result<(), String> {
+) -> Result<(), PullRequestNote> {
     use crate::project::OpenProject as _;
-    let project = app.open_project_state().ok_or("no_project_open")?;
-    let root = project.root().ok_or("no_project_open")?;
-    let site = Site { root, project_key: project.slot_key() };
-    gateway::resolve(app).push(app, &site, branch).map_err(|reason| {
-        let reason = crate::git::redact_credentials(&reason);
-        crate::git::pull_requests::error_code(&reason).to_string()
+    let pushed = app
+        .open_project_state()
+        .and_then(|project| Some(Site { root: project.root()?, project_key: project.slot_key() }))
+        .ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())
+        .and_then(|site| gateway::resolve(app).push(app, &site, branch));
+    pushed.map_err(|reason| {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "accepted edit could not be pushed",
+            log_fields! { "branch" => branch, "code" => loggable_code(&reason) },
+        );
+        note_for(&reason, PullRequestNote::PushFailed)
     })
 }
 

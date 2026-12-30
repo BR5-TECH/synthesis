@@ -6,7 +6,7 @@
  * dialog for the request and closes every other overlay when it opens. An
  * overlay that opens after it settles the request as cancelled.
  */
-import type { EditRedirect } from "../types";
+import type { DestinationOption, EditRedirect } from "../types";
 
 export interface EditRedirectRequest {
   /** A counter, so two requests never share a key. */
@@ -24,9 +24,20 @@ export interface EditRedirectRequest {
  */
 export type EditRedirectAnswer = { kind: "stream"; redirect: EditRedirect } | { kind: "direct" } | null;
 
-interface Pending extends EditRedirectRequest {
-  settle: (answer: EditRedirectAnswer) => void;
+/** EDR-FR-VWSD: the dialog for the accepted edits of a proposal. */
+export interface DestinationRequest {
+  id: number;
+  proposalId: string;
+  fileName: string;
+  /** How many edits the dialog is about. */
+  count: number;
+  /** What follows the choice: an accept, or nothing (EDR-FR-VCLY). */
+  then: "use" | "accept";
 }
+
+type Pending =
+  | { form: "typed"; request: EditRedirectRequest; settle: (answer: EditRedirectAnswer) => void }
+  | { form: "proposal"; request: DestinationRequest; settle: (answer: DestinationOption | null) => void };
 
 let pending: Pending | null = null;
 let seq = 0;
@@ -43,7 +54,7 @@ export function subscribeEditRedirectRequest(listener: () => void): () => void {
 }
 
 /** The request the shell mounts, or `null`. */
-export function currentEditRedirectRequest(): EditRedirectRequest | null {
+export function currentEditRedirectRequest(): Pending | null {
   return pending;
 }
 
@@ -56,10 +67,20 @@ export function setEditRedirectOpening(next: (() => void) | null): void {
 export function requestEditRedirectChoice(
   request: Omit<EditRedirectRequest, "id">,
 ): Promise<EditRedirectAnswer> {
-  settleEditRedirectRequest(null);
+  dismissEditRedirectRequest();
   opening?.();
   return new Promise<EditRedirectAnswer>((resolve) => {
-    pending = { ...request, id: ++seq, settle: resolve };
+    pending = { form: "typed", request: { ...request, id: ++seq }, settle: resolve };
+    notify();
+  });
+}
+
+/** EDR-FR-VWSD: open the dialog for a proposal. It answers the place, or null after a cancel. */
+export function requestDestinationChoice(request: Omit<DestinationRequest, "id">): Promise<DestinationOption | null> {
+  dismissEditRedirectRequest();
+  opening?.();
+  return new Promise((resolve) => {
+    pending = { form: "proposal", request: { ...request, id: ++seq }, settle: resolve };
     notify();
   });
 }
@@ -67,7 +88,16 @@ export function requestEditRedirectChoice(
 /** Answer the open request, if there is one. */
 export function settleEditRedirectRequest(answer: EditRedirectAnswer): void {
   const open = pending;
-  if (!open) return;
+  if (open?.form !== "typed") return;
+  pending = null;
+  notify();
+  open.settle(answer);
+}
+
+/** Answer the open request for a proposal, if there is one. */
+export function settleDestinationRequest(answer: DestinationOption | null): void {
+  const open = pending;
+  if (open?.form !== "proposal") return;
   pending = null;
   notify();
   open.settle(answer);
@@ -76,6 +106,7 @@ export function settleEditRedirectRequest(answer: EditRedirectAnswer): void {
 /** SNV-FR-56: another overlay opened, so the dialog closes. */
 export function dismissEditRedirectRequest(): void {
   settleEditRedirectRequest(null);
+  settleDestinationRequest(null);
 }
 
 export function resetEditRedirectRequestsForTest(): void {

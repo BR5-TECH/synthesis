@@ -9,10 +9,17 @@ import { useState } from "react";
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
-import { ensureMainBranchWrite } from "../../../state/mainBranchWrite";
+import { settleDestination, type PlacedEdits } from "../../../state/editDestinations";
 import { showFactoryDone } from "../../../state/factoryToasts";
+import { DestinationLine } from "../../EditRedirect";
 import { Modal } from "../../TasksPanelParts";
 import { KIND_LOOK, type RecommendedItem } from "./waitsModel";
+
+/** INB-FR-BSWG: the edits of the row of an HLD hunk, where its answer writes them. */
+const editsOf = ({ kind, title, proposalRef, recommendation, waitingCount }: RecommendedItem): PlacedEdits | null =>
+  kind === "hld_hunk" && proposalRef && recommendation.answer === "accept"
+    ? { proposalId: proposalRef.id, fileName: title.split("/").pop() ?? title, count: Math.max(1, waitingCount) }
+    : null;
 
 const ANSWER_WORDS = { accept: "Accept", dismiss: "Dismiss" } as const;
 
@@ -47,11 +54,15 @@ export function RecommendationList({
     setBusy(true);
     setError(null);
     try {
-      // MBW-FR-RMCO: an accepted HLD hunk writes the HLD file on the active branch.
-      const writes = chosen.some((row) => row.kind === "hld_hunk");
-      if (writes && !(await ensureMainBranchWrite("accept_change"))) return setBusy(false);
+      // INB-FR-BSWG: an HLD edit needs its place first. A cancel leaves its row alone.
+      const ready: RecommendedItem[] = [];
+      for (const row of chosen) {
+        const edits = editsOf(row);
+        if (edits === null || (await settleDestination(edits))) ready.push(row);
+      }
+      if (ready.length === 0) return setBusy(false);
       const answers = await api.acceptInboxRecommendations(
-        chosen.map(({ id, recommendation: { answer, basis } }) => ({ id, answer, basis })),
+        ready.map(({ id, recommendation: { answer, basis } }) => ({ id, answer, basis })),
       );
       const refused = new Map(
         answers.filter((a) => a.result === "refused").map((a) => [a.id, a.error ? factoryErrorMessage(a.error) : "Not applied."]),
@@ -59,7 +70,7 @@ export function RecommendationList({
       const applied = answers.length - refused.size;
       logInfo(["frontend"], "inbox recommendations accepted", { applied, refused: refused.size });
       if (applied > 0) showFactoryDone(`${applied} ${applied === 1 ? "recommendation" : "recommendations"} applied`);
-      if (refused.size === 0) return onClose();
+      if (refused.size === 0 && ready.length === chosen.length) return onClose();
       // INB-FR-CCXN: what was refused stays, and so does what the author cleared.
       const done = new Set(answers.filter((a) => a.result === "applied").map((a) => a.id));
       setRows((held) => held.filter((row) => !done.has(row.id)));
@@ -81,6 +92,7 @@ export function RecommendationList({
         <ul className="fac-rec__rows">
           {rows.map((row) => {
             const refusal = refusals.get(row.id);
+            const edits = editsOf(row);
             return (
               <li key={row.id} className="fac-rec__row" data-testid={`recommendation-${row.id}`}>
                 <label className="fac-rec__pick">
@@ -103,6 +115,7 @@ export function RecommendationList({
                 >
                   Open
                 </button>
+                {edits && <DestinationLine edits={edits} disabled={busy} />}
                 {refusal && (
                   <p className="fac-dialog__error fac-rec__refusal" role="alert">
                     {refusal}

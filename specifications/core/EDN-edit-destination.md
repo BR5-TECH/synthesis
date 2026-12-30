@@ -15,7 +15,7 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 5. **EDN-FR-HKXF** Where the rule of EDN-FR-BKER finds more than one task, or its task has no task branch, no task is the default. These tasks then stand first in the choices.
    - *Why:* the author said that the application gives options here and does not decide.
 6. **EDN-FR-XJSX** A direct choice of the session for typed edits (ERS-FR-QPLG) is no destination of a proposal.
-7. **EDN-FR-VAFA** `get_edit_destinations(proposal_id)` returns the destination of the proposal with the reason of EDN-FR-NTFF that gave it, or null, and each choice: the open tasks with a task branch or with no branch yet, the live streams of the author, the other worktrees, and the active worktree. The fitting tasks stand first. It writes nothing and reaches no network.
+7. **EDN-FR-VAFA** `get_edit_destinations(proposal_id?)` returns the destination of the proposal with the reason of EDN-FR-NTFF that gave it, or null, and each choice: the open tasks with a task branch or with no branch yet, the live streams of the author, the other worktrees, and the active worktree. The fitting tasks stand first, and with no proposal no task fits. It writes nothing and reaches no network.
 8. **EDN-FR-PHMD** Each choice carries its name, its branch, whether a run works on it, whether it fits, and whether its branch is a main branch. A stream or a worktree whose folder is gone, a bare worktree, and the hidden worktrees of the application are no choices. A branch with no worktree is none.
 9. **EDN-FR-QSCR** `set_prompt_change_destination(proposal_id, choice)` also takes `new_stream` with a name. It makes the stream on the terms of `ERS-edit-redirect-session.md` ERS-FR-IWPO and records it as the destination. It does not change the edit redirect of the session.
 10. **EDN-FR-TSRK** A choice that names nothing returns `unknown_destination`, and one whose folder is gone returns `destination_missing`. Neither records anything. A `task_start` for an item that has a task branch records that branch.
@@ -46,11 +46,11 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 ## Contract surface
 
 ### Tauri commands
-- `"get edit destinations"` → `get_edit_destinations(proposal_id)` → `EditDestinations`. No side effect. Invoked by `../ui/EDR-edit-redirect.md`, `../ui/PCR-prompt-change-review.md`, and `../ui/DCC-decision-cards.md`.
+- `"get edit destinations"` → `get_edit_destinations(proposal_id?)` → `EditDestinations`. No side effect. Invoked by `../ui/EDR-edit-redirect.md`, `../ui/PCR-prompt-change-review.md`, and `../ui/DCC-decision-cards.md`.
 - `"set prompt change destination"` → `set_prompt_change_destination(proposal_id, choice)` → `EditDestinations`. Side effects: the record of the proposal, one event, and for `new_stream` a stream, its branch, and its working copy. Invoked by `../ui/EDR-edit-redirect.md`.
 
 ### Events
-- `"edit push failed"` — payload `{ name, branch, reason }` (EDN-FR-DZOC). `../ui/PCR-prompt-change-review.md` shows it.
+- `"edit push failed"` — payload `{ name, branch, reason }`, where `reason` is a `pr_note` of `RPR` (EDN-FR-DZOC). `../ui/PCR-prompt-change-review.md` shows it.
 
 ### Internal
 - `write_waiting_edits(item_id, stream_id)` — EDN-FR-XHOI. Called by `FOR-factory-orchestrator.md`.
@@ -81,7 +81,8 @@ DestinationOption {
   is_main
 }
 
-LandedAt {                           // on an accepted ledger row (EDN-FR-HICV)
+LandedAt {                           // on an accepted ledger row (EDN-FR-HICV), and as `elsewhere`
+                                     //   on a proposal whose last accepted edit is not in the active worktree
   destination: EditDestination,      // never `active`
   name,
   branch

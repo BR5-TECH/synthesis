@@ -32,6 +32,8 @@ export const PROMPT_PROPOSAL_ERRORS = {
   hunkAlreadyDecided: "hunk_already_decided",
   /** PCP-FR-ZQAH: the text this change names is no longer in the file. */
   anchorLost: "anchor_lost",
+  /** PCR-FR-XKKQ: the same, for the file of the destination. This side gives it. */
+  notOnBranch: "text_not_on_branch",
   /** PCP-FR-18: the agent withdrew the change (PCR-FR-QHZN, DCR-FR-NYDA). */
   hunkWithdrawn: "hunk_withdrawn",
   /** PCP-FR-GKKM: the three refusals of an undo. Each one writes nothing. */

@@ -215,7 +215,7 @@ where
             Some(destination) => destination,
             None => {
                 let record = read_proposal(store, proposal_id)?;
-                let found = edit_destination::destinations_of(app, root, store, &record);
+                let found = edit_destination::destinations_of(app, root, store, Some(&record));
                 found.selected.ok_or(edit_destination::ERR_DESTINATION_REQUIRED)?.destination
             }
         };

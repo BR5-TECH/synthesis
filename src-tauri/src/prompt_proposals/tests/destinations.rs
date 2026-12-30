@@ -122,6 +122,7 @@ fn an_accept_on_a_stream_leaves_the_active_worktree_alone() {
     let landed = done.proposal.ledger[0].landed_at.clone().expect("a place");
     assert_eq!(landed.branch.as_deref(), Some(stream.branch.as_str()));
     assert!(done.proposal.undoable.is_some());
+    assert_eq!(done.proposal.elsewhere.as_ref(), Some(&landed));
     assert!(site.last_comment().contains(&format!("on the branch `{}`", stream.branch)));
 
     let undone = site.undo(&proposal.id).expect("undone");
@@ -280,7 +281,7 @@ fn the_open_tasks_of_the_plan_are_the_choices() {
     let id = crate::factory::inbox::tests_accept::propose_hld_change(&h);
     let (app, root, store) = (h.handle(), h.root(), h.machine_store());
     let record = read_proposal(&store, &id).unwrap();
-    let found = edit_destination::destinations_of(&app, &root, &store, &record);
+    let found = edit_destination::destinations_of(&app, &root, &store, Some(&record));
     let tasks: Vec<_> =
         found.options.iter().filter(|o| o.is_task).map(|o| (o.name.as_str(), o.fits)).collect();
     assert_eq!(tasks, [("T1", true), ("T2", true), ("D1", false)]);

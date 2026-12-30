@@ -8,6 +8,7 @@
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import type { EditSessionStore } from "../../../state/editSessions";
+import { acceptAtDestination, isElsewhere } from "../../../state/editDestinations";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWrite";
 import { notePromptProposalChanged } from "../../../state/promptProposals";
 import { PROMPT_PROPOSAL_ERRORS, type ProjectAgent, type PromptChangeProposal, type PromptDecisionOutcome } from "../../../types";
@@ -48,6 +49,8 @@ async function flush(sessions: EditSessionStore, artifactId: string): Promise<vo
   if (!flushed.ok) throw new Error(PROMPT_PROPOSAL_ERRORS.writeFailed);
 }
 
+const fileNameOf = (proposal: PromptChangeProposal) => proposal.path.split("/").pop() ?? proposal.path;
+
 export interface EditDecisionInput {
   proposal: PromptChangeProposal;
   sessions: EditSessionStore;
@@ -61,13 +64,15 @@ export async function acceptEdits(
   { proposal, sessions, agents, at, tell }: EditDecisionInput,
   hunkIds: string[],
 ): Promise<PromptDecisionOutcome | typeof CANCELLED> {
-  await flush(sessions, proposal.artifactId);
-  const outcome = await runMainBranchWrite("accept_change", () =>
-    api.acceptPromptChangeHunks(proposal.id, hunkIds, null, at),
-  );
+  const edits = { proposalId: proposal.id, fileName: fileNameOf(proposal), count: hunkIds.length };
+  const outcome = await acceptAtDestination(edits, async (destination) => {
+    // PCR-FR-ZSVJ: a write at another place leaves the file of this worktree alone.
+    if (!isElsewhere(destination)) await flush(sessions, proposal.artifactId);
+    return api.acceptPromptChangeHunks(proposal.id, hunkIds, null, at, destination);
+  });
   if (outcome === WRITE_CANCELLED) return CANCELLED;
   settle(proposal, outcome, agents, "accepted", tell);
-  await followFile(sessions, proposal.artifactId);
+  if (!outcome.proposal.elsewhere) await followFile(sessions, proposal.artifactId);
   return outcome;
 }
 
@@ -79,11 +84,14 @@ export async function rejectEdits({ proposal, agents, at, tell }: EditDecisionIn
 
 /** DCC-FR-BVEL: take the last acceptance back. */
 export async function undoEdits({ proposal, sessions, agents, at }: EditDecisionInput): Promise<PromptDecisionOutcome | typeof CANCELLED> {
-  await flush(sessions, proposal.artifactId);
-  const outcome = await runMainBranchWrite("accept_change", () => api.undoPromptChangeAcceptance(proposal.id, at));
+  const elsewhere = Boolean(proposal.elsewhere);
+  if (!elsewhere) await flush(sessions, proposal.artifactId);
+  const undo = () => api.undoPromptChangeAcceptance(proposal.id, at);
+  // The backend refuses where the place is on a main branch with no confirmation.
+  const outcome = await runMainBranchWrite("accept_change", undo, { ensured: elsewhere });
   if (outcome === WRITE_CANCELLED) return CANCELLED;
   settle(proposal, outcome, agents, "undone");
-  await followFile(sessions, proposal.artifactId);
+  if (!elsewhere) await followFile(sessions, proposal.artifactId);
   return outcome;
 }
 
@@ -92,6 +100,7 @@ export function editRefusal(reason: unknown): string {
   const text = String(reason instanceof Error ? reason.message : reason);
   if (text.includes("file_changed")) return "The file changed after that, so the edits cannot be taken back.";
   if (text.includes("nothing_to_undo")) return "There is nothing to take back.";
+  if (text.includes("anchor_lost")) return "The text that this edit changes is not there. Choose another place with Change…, or look at the edit in the document.";
   if (text.includes("proposal_pending")) return "Other edits of this file wait. Decide them first.";
   return text;
 }

@@ -262,22 +262,31 @@ fn of_worktree<R: Runtime>(
     }
 }
 
-/// EDN-FR-VAFA, EDN-FR-PHMD: each place that stands now.
-fn options_of<R: Runtime>(
-    app: &AppHandle<R>,
+/// EDN-FR-BKER: the item ids of the tasks that fit the edits of a proposal.
+fn fitting_of(
     root: &RootFs,
     store: &RootFs,
     record: &PromptChangeProposal,
-) -> Vec<DestinationOption> {
-    let tasks = open_tasks(app);
+    tasks: &[OpenTask],
+) -> Vec<String> {
     let hunks = crate::prompt_proposals::hunks_of(root, store, record);
     let stands =
         |id: &str| record.ledger.iter().any(|r| r.id == id && r.state != HunkState::Withdrawn);
     let standing: Vec<&ProposalHunk> = hunks.iter().filter(|h| stands(&h.id)).collect();
     let current = root.read_text(root.path().join(&record.artifact_id)).unwrap_or_default();
     let features = touched_features(&current, &standing);
-    let fits = fitting(&tasks, &tasks_of_topic(store, root, record), &features);
+    fitting(tasks, &tasks_of_topic(store, root, record), &features)
+}
 
+/// EDN-FR-VAFA, EDN-FR-PHMD: each place that stands now.
+fn options_of<R: Runtime>(
+    app: &AppHandle<R>,
+    root: &RootFs,
+    store: &RootFs,
+    record: Option<&PromptChangeProposal>,
+) -> Vec<DestinationOption> {
+    let tasks = open_tasks(app);
+    let fits = record.map(|r| fitting_of(root, store, r, &tasks)).unwrap_or_default();
     let streams: Vec<WorkStream> = crate::streams::live_streams(app);
     let mut options: Vec<DestinationOption> = Vec::new();
     for task in &tasks {
@@ -319,11 +328,11 @@ pub fn destinations_of<R: Runtime>(
     app: &AppHandle<R>,
     root: &RootFs,
     store: &RootFs,
-    record: &PromptChangeProposal,
+    record: Option<&PromptChangeProposal>,
 ) -> EditDestinations {
     let options = options_of(app, root, store, record);
     // EDN-FR-GTGG: a choice holds while its place stands.
-    let chosen = record.destination.clone().map(|d| settled(app, d));
+    let chosen = record.and_then(|r| r.destination.clone()).map(|d| settled(app, d));
     let chosen = chosen.and_then(|d| options.iter().find(|o| same_place(&o.destination, &d)));
     let found = match chosen {
         Some(option) => Some((option.clone(), DestinationReason::Chosen)),

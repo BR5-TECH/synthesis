@@ -22,18 +22,26 @@ import {
 import { promptHunkCandidateBuffers } from "../../state/candidateBuffers";
 import { artifactReviewKey } from "../../state/taskDiscussion";
 import type { EditSessionStore } from "../../state/editSessions";
+import { acceptAtDestination, isElsewhere, waitingEdits } from "../../state/editDestinations";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
+import { openLanded } from "../../state/streamFiles";
 import { notePromptProposalChanged } from "../../state/promptProposals";
 import {
   PROMPT_PROPOSAL_ERRORS,
   type DecisionContext,
+  type EditDestination,
   type ProjectAgent,
   type PromptChangeProposal,
   type PromptDecisionOutcome,
 } from "../../types";
 import type { DiagramStep } from "../../diagram/diagramSteps";
+import { DestinationLine } from "../EditRedirect";
 import { AcceptedEdits } from "./AcceptedEdits";
 import type { EditorReview } from "./props";
+
+/** PCR-FR-XKKQ: a text that is not on the branch of the destination has its own words. */
+const refusalAt = (error: string, elsewhere: boolean): string =>
+  elsewhere && error.includes(PROMPT_PROPOSAL_ERRORS.anchorLost) ? PROMPT_PROPOSAL_ERRORS.notOnBranch : error;
 
 type Decided = "accepted" | "rejected" | "declined" | "undone";
 
@@ -152,19 +160,22 @@ export function useArtifactReview({
           settle(pending, outcome, "rejected");
           return true;
         }
-        return (await accept(pending, [hunkId], () =>
-          api.acceptPromptChangeHunk(pending.id, hunkId, null, at.current),
+        return (await accept(pending, [hunkId], (place) =>
+          api.acceptPromptChangeHunk(pending.id, hunkId, null, at.current, place),
         )) !== null;
       },
       // DCR-FR-CXZG / PCP-FR-ZIHB: Accept the rest is one acceptance, so the file
       // is written once and the session reset once.
       acceptMany: async (pending, hunkIds) => {
-        const outcome = await accept(pending, hunkIds, () =>
-          api.acceptPromptChangeHunks(pending.id, hunkIds, null, at.current),
+        const outcome = await accept(pending, hunkIds, (place) =>
+          api.acceptPromptChangeHunks(pending.id, hunkIds, null, at.current, place),
         );
         if (outcome === null) return null;
-        return outcome === OWED ? undefined : outcome.stopped;
+        if (outcome === OWED || !outcome.stopped) return undefined;
+        const { stopped } = outcome;
+        return { ...stopped, error: refusalAt(stopped.error, outcome.proposal.elsewhere != null) };
       },
+      destination: (pending, busy) => <DestinationLine edits={waitingEdits(pending)} disabled={busy} />,
       decline: async (pending) => {
         const outcome = await api.declinePromptChangeProposal(pending.id, null, at.current);
         settle(pending, outcome, "declined");
@@ -212,9 +223,49 @@ export function useArtifactReview({
   async function accept(
     pending: PromptChangeProposal,
     hunkIds: string[],
-    call: () => Promise<PromptDecisionOutcome>,
+    call: (place: EditDestination | undefined) => Promise<PromptDecisionOutcome>,
     how: "accepted" | "undone" = "accepted",
   ): Promise<PromptDecisionOutcome | typeof OWED | null> {
+    if (how === "undone") {
+      const undo = () => write(pending, hunkIds, () => call(undefined), how, pending.elsewhere != null);
+      const done = await runMainBranchWrite("accept_change", undo, { ensured: pending.elsewhere != null });
+      return done === WRITE_CANCELLED ? null : done;
+    }
+    const edits = { proposalId: pending.id, fileName: pending.path.split("/").pop() ?? pending.path, count: hunkIds.length };
+    const done = await acceptAtDestination(edits, (place) =>
+      write(pending, hunkIds, () => call(place), how, isElsewhere(place)),
+    );
+    return done === WRITE_CANCELLED ? null : done;
+  }
+
+  /**
+   * The write of an acceptance or of an undo, after its place and its confirmation
+   * are settled. PCR-FR-ZSVJ: a write at another place leaves the session of this
+   * file as it is.
+   */
+  async function write(
+    pending: PromptChangeProposal,
+    hunkIds: string[],
+    call: () => Promise<PromptDecisionOutcome>,
+    how: "accepted" | "undone",
+    elsewhere: boolean,
+  ): Promise<PromptDecisionOutcome | typeof OWED> {
+    if (elsewhere) {
+      for (const hunkId of hunkIds) acceptedHere.current.add(hunkId);
+      try {
+        const outcome = await call();
+        settle(pending, outcome, how);
+        return outcome;
+      } catch (error) {
+        if (String(error).includes(PROMPT_PROPOSAL_ERRORS.acceptanceIncomplete)) {
+          setOwedHere(pending);
+          return OWED;
+        }
+        for (const hunkId of hunkIds) acceptedHere.current.delete(hunkId);
+        logWarn(["frontend"], "an edit was refused at its destination", { proposalId: pending.id, error: String(error) });
+        throw new Error(refusalAt(String(error), true));
+      }
+    }
     const session = sessions.get(artifactId);
     // The author's typing reaches disk first, so the backend resolves the
     // change against the file the author is looking at.
@@ -247,19 +298,8 @@ export function useArtifactReview({
     try {
       await sessions.quiesce([artifactId]);
       sessions.dismissConflict(artifactId);
-      // MBW-FR-DBGA: the accept writes the whole file, so it asks for the
-      // confirmation on a main branch first. A cancel writes nothing, so the
-      // hunk joins the set only when the write runs.
-      const written = await runMainBranchWrite("accept_change", () => {
-        for (const hunkId of hunkIds) acceptedHere.current.add(hunkId);
-        return call();
-      });
-      if (written === WRITE_CANCELLED) {
-        sessions.unquiesce(artifactId);
-        release();
-        return null;
-      }
-      outcome = written;
+      for (const hunkId of hunkIds) acceptedHere.current.add(hunkId);
+      outcome = await call();
       // PCP-FR-XTSA: the changes from the one that stopped the batch on were
       // not accepted here, so a later acceptance of them elsewhere is seen.
       const stopAt = outcome.stopped ? hunkIds.indexOf(outcome.stopped.hunkId) : -1;
@@ -315,6 +355,8 @@ export function useArtifactReview({
   // Per proposal: a proposal that this surface did not see before, such as
   // one that the first reading brings, holds no change accepted elsewhere.
   const seenAccepted = useRef<Map<string, Set<string>>>(new Map());
+  // PCR-FR-ZSVJ: an acceptance at another place wrote another file.
+  const elsewhereIds = new Set(proposals.filter((p) => p.elsewhere).map((p) => p.id));
   useEffect(() => {
     const before = seenAccepted.current;
     const now = new Map(
@@ -327,7 +369,7 @@ export function useArtifactReview({
     if (!enabled) return;
     const elsewhere = [...now].flatMap(([id, accepted]) => {
       const seen = before.get(id);
-      if (!seen) return [];
+      if (!seen || elsewhereIds.has(id)) return [];
       // PCP-FR-NTEQ: an undo writes the file as an acceptance does.
       const taken = [...seen].filter((h) => !accepted.has(h));
       if (taken.length > 0) {
@@ -435,6 +477,8 @@ export function useArtifactReview({
     <AcceptedEdits
       key={undoable.id}
       count={undoable.undoable?.length ?? 0}
+      landed={undoable.elsewhere ?? null}
+      onOpen={openLanded(undoable.elsewhere, undoable.path)}
       onUndo={async () => {
         undoneHere.current.add(undoable.id);
         try {

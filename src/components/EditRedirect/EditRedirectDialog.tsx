@@ -11,36 +11,54 @@ import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { isImeComposing } from "../../imeComposition";
-import { useModalFocus } from "../../hooks/useModalFocus";
 import { logInfo, logWarn } from "../../logging";
 import { chooseEditRedirect } from "../../state/editRedirect";
 import {
   settleEditRedirectRequest,
   type EditRedirectRequest,
 } from "../../state/editRedirectRequests";
-import { isStreamBusy, type WorkStreamSummary } from "../../types";
+import { isStreamBusy } from "../../types";
 import { refusalText } from "../WorkStreamSelector/refusals";
+import { DialogFrame, StreamName } from "./DialogFrame";
+import { defaultStreamName } from "./streamName";
+
+export { defaultStreamName } from "./streamName";
 
 type Kind = "new_stream" | "stream" | "direct";
 
-/** EDR-FR-TOHN: the name of the file without its folder and its extension. */
-export function defaultStreamName(fileName: string): string {
-  const dot = fileName.lastIndexOf(".");
-  return dot > 0 ? fileName.slice(0, dot) : fileName;
+/** A stream of the author, or the branch of a task. */
+interface Row {
+  id: string;
+  name: string;
+  branch: string;
+  busy: boolean;
+}
+
+/** EDR-FR-LSYD: the live streams, and then the branches of the open tasks. */
+async function readRows(): Promise<Row[]> {
+  const places = api.getEditDestinations(null).catch((e: unknown) => {
+    logWarn(["frontend"], "edit redirect could not list the branches of the tasks", { error: String(e) });
+    return null;
+  });
+  const own = (await api.listWorkStreams())
+    .filter((s) => !s.stream.isMissing && !s.branchMissing)
+    .map(({ stream }) => ({ id: stream.id, name: stream.name, branch: stream.branch, busy: isStreamBusy(stream) }));
+  const ofTasks = ((await places)?.options ?? []).flatMap((o) =>
+    o.isTask && o.destination.kind === "stream" ? [{ id: o.destination.streamId, name: o.name, branch: o.branch ?? "", busy: o.busy }] : [],
+  );
+  return [...own, ...ofTasks];
 }
 
 export function EditRedirectDialog({ request }: { request: EditRedirectRequest }) {
   const { branch, fileName } = request;
   const [kind, setKind] = useState<Kind>("new_stream");
   const [name, setName] = useState(() => defaultStreamName(fileName));
-  const [streams, setStreams] = useState<WorkStreamSummary[] | null>(null);
+  const [streams, setStreams] = useState<Row[] | null>(null);
   const [streamsError, setStreamsError] = useState<string | null>(null);
   const [streamId, setStreamId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const surfaceRef = useRef<HTMLDivElement>(null);
   const firstRef = useRef<HTMLInputElement>(null);
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
 
   // EDR-FR-UQDM: the kind of the choice and the stream id, never a path.
   const close = (answer: Parameters<typeof settleEditRedirectRequest>[0]) => {
@@ -55,11 +73,9 @@ export function EditRedirectDialog({ request }: { request: EditRedirectRequest }
   // EDR-FR-LSYD: the live streams, with the stream whose working copy is gone left out.
   useEffect(() => {
     let live = true;
-    api
-      .listWorkStreams()
+    readRows()
       .then((all) => {
-        if (!live) return;
-        setStreams(all.filter((s) => !s.stream.isMissing && !s.branchMissing));
+        if (live) setStreams(all);
       })
       .catch((e) => {
         if (!live) return;
@@ -72,14 +88,8 @@ export function EditRedirectDialog({ request }: { request: EditRedirectRequest }
     };
   }, []);
 
-  useModalFocus(surfaceRef, cancel, {
-    returnFocus: opener,
-    initialFocus: () => firstRef.current,
-    capture: true,
-  });
-
   const noStreams = streams !== null && streams.length === 0;
-  const chosenStream = streams?.find((s) => s.stream.id === streamId) ?? null;
+  const chosenStream = streams?.find((s) => s.id === streamId) ?? null;
   const canContinue =
     !busy &&
     (kind === "direct" ||
@@ -99,7 +109,7 @@ export function EditRedirectDialog({ request }: { request: EditRedirectRequest }
       const redirect = await chooseEditRedirect(
         kind === "new_stream"
           ? { kind: "new_stream", name: name.trim() }
-          : { kind: "stream", streamId: chosenStream!.stream.id },
+          : { kind: "stream", streamId: chosenStream!.id },
       );
       logInfo(["frontend"], "edit redirect choice made", {
         kind,
@@ -117,129 +127,91 @@ export function EditRedirectDialog({ request }: { request: EditRedirectRequest }
   const action = kind === "new_stream" ? "Create stream" : kind === "stream" ? "Use stream" : "Continue";
 
   return (
-    <div
-      className="scrim"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) cancel();
-      }}
+    <DialogFrame
+      text={
+        <>
+          You are on <code className="edit-redirect__branch">{branch}</code>. You stay on it
+          whatever you choose.
+        </>
+      }
+      error={error}
+      busy={busy}
+      primary={action}
+      canContinue={canContinue}
+      initialFocus={firstRef}
+      onCancel={cancel}
+      onSubmit={() => void submit()}
+      testId="edit-redirect-dialog"
     >
-      <div
-        ref={surfaceRef}
-        className="modal edit-redirect"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="edit-redirect-title"
-        aria-describedby="edit-redirect-text"
-        data-testid="edit-redirect-dialog"
-      >
-        <div className="modal__head">
-          <h2 className="modal__title" id="edit-redirect-title">
-            Where does this edit go?
-          </h2>
-        </div>
-        <div className="modal__body">
-          <p className="edit-redirect__text" id="edit-redirect-text">
-            You are on <code className="edit-redirect__branch">{branch}</code>. You stay on it
-            whatever you choose.
-          </p>
-          <fieldset className="edit-redirect__choices" disabled={busy}>
-            <legend className="sr-only">Where the edit goes</legend>
-            <label className="edit-redirect__choice">
-              <input
-                ref={firstRef}
-                type="radio"
-                name="edit-redirect-kind"
-                checked={kind === "new_stream"}
-                onChange={() => setKind("new_stream")}
-              />
-              <span>New stream</span>
-            </label>
-            {kind === "new_stream" && (
-              <label className="picker-field edit-redirect__panel">
-                <span className="picker-field__label">Stream name</span>
+      <label className="edit-redirect__choice">
+        <input
+          ref={firstRef}
+          type="radio"
+          name="edit-redirect-kind"
+          checked={kind === "new_stream"}
+          onChange={() => setKind("new_stream")}
+        />
+        <span>New stream</span>
+      </label>
+      {kind === "new_stream" && (
+        <StreamName
+          value={name}
+          invalid={error !== null}
+          onChange={setName}
+          onEnter={(e) => {
+            if (e.key === "Enter" && !isImeComposing(e)) void submit();
+          }}
+        />
+      )}
+      <label className="edit-redirect__choice">
+        <input
+          type="radio"
+          name="edit-redirect-kind"
+          checked={kind === "stream"}
+          disabled={noStreams}
+          onChange={() => setKind("stream")}
+        />
+        <span>In-flight stream</span>
+      </label>
+      {noStreams && (
+        <p className="edit-redirect__panel t-ui-xs t-muted">
+          {streamsError
+            ? "The streams of the project could not be read, so none can be chosen."
+            : "The project has no stream yet. Create a new stream."}
+        </p>
+      )}
+      {kind === "stream" && streams && streams.length > 0 && (
+        <ul className="edit-redirect__streams edit-redirect__panel">
+          {streams.map((stream) => (
+            <li key={stream.id}>
+              <label className="edit-redirect__stream">
                 <input
-                  className="input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !isImeComposing(e)) void submit();
-                  }}
-                  aria-invalid={error !== null}
-                  aria-describedby={error ? "edit-redirect-error" : undefined}
+                  type="radio"
+                  name="edit-redirect-stream"
+                  checked={streamId === stream.id}
+                  onChange={() => setStreamId(stream.id)}
                 />
+                <span className="edit-redirect__stream-name">{stream.name}</span>
+                <code className="edit-redirect__branch">{stream.branch}</code>
+                {stream.busy && (
+                  <span className="t-ui-xs t-muted">a run holds this stream</span>
+                )}
               </label>
-            )}
-            <label className="edit-redirect__choice">
-              <input
-                type="radio"
-                name="edit-redirect-kind"
-                checked={kind === "stream"}
-                disabled={noStreams}
-                onChange={() => setKind("stream")}
-              />
-              <span>In-flight stream</span>
-            </label>
-            {noStreams && (
-              <p className="edit-redirect__panel t-ui-xs t-muted">
-                {streamsError
-                  ? "The streams of the project could not be read, so none can be chosen."
-                  : "The project has no stream yet. Create a new stream."}
-              </p>
-            )}
-            {kind === "stream" && streams && streams.length > 0 && (
-              <ul className="edit-redirect__streams edit-redirect__panel">
-                {streams.map(({ stream }) => (
-                  <li key={stream.id}>
-                    <label className="edit-redirect__stream">
-                      <input
-                        type="radio"
-                        name="edit-redirect-stream"
-                        checked={streamId === stream.id}
-                        onChange={() => setStreamId(stream.id)}
-                      />
-                      <span className="edit-redirect__stream-name">{stream.name}</span>
-                      <code className="edit-redirect__branch">{stream.branch}</code>
-                      {isStreamBusy(stream) && (
-                        <span className="t-ui-xs t-muted">a run holds this stream</span>
-                      )}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <label className="edit-redirect__choice">
-              <input
-                type="radio"
-                name="edit-redirect-kind"
-                checked={kind === "direct"}
-                onChange={() => setKind("direct")}
-              />
-              <span>
-                Write to <code className="edit-redirect__branch">{branch}</code>
-              </span>
-            </label>
-          </fieldset>
-          {error && (
-            <p className="edit-redirect__error" id="edit-redirect-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-        <div className="modal__actions">
-          <button type="button" className="btn btn--ghost" disabled={busy} onClick={cancel}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            disabled={!canContinue}
-            onClick={() => void submit()}
-            data-testid="edit-redirect-continue"
-          >
-            {action}
-          </button>
-        </div>
-      </div>
-    </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <label className="edit-redirect__choice">
+        <input
+          type="radio"
+          name="edit-redirect-kind"
+          checked={kind === "direct"}
+          onChange={() => setKind("direct")}
+        />
+        <span>
+          Write to <code className="edit-redirect__branch">{branch}</code>
+        </span>
+      </label>
+    </DialogFrame>
   );
 }

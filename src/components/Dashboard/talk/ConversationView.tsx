@@ -30,6 +30,7 @@ import { DriftCard } from "../cards/DriftCard";
 import { EditsCard, type EditReference } from "../cards/EditsCard";
 import type { Conversation } from "./useConversation";
 import { DecisionRow } from "./DecisionRow";
+import { scrollToMessage } from "./scrollToMessage";
 import { DreamRow, useDreams } from "./DreamRow";
 import { topicOfSet } from "./RestParts";
 import { createdDocuments, dayWords, looseEntries, placeEntries } from "./talkModel";
@@ -60,6 +61,9 @@ function NewLine({ count }: { count: number }) {
     </div>
   );
 }
+
+/** The id of the inbox item of the edits of a proposal, so a card of either kind is one. */
+const editsKey = (proposalId: string) => `hld_hunk:${proposalId}`;
 
 export interface ConversationViewProps {
   conversation: Conversation;
@@ -158,6 +162,24 @@ export function ConversationView({
     onChanged: host.onChanged,
     proposedLine: false,
   });
+  // DCC-FR-WYWI: the newest comment that names an item holds its card.
+  const cardAt = useMemo(() => {
+    const at = new Map<string, string>();
+    for (const comment of comments)
+      for (const a of comment.attachments) {
+        if (a.kind === "promptProposal") at.set(editsKey(a.proposalId), comment.id);
+        else if (a.kind === "decisionCards") for (const item of a.items) at.set(item.inboxId, comment.id);
+      }
+    return at;
+  }, [comments]);
+  const earlier = useCallback(
+    (key: string, words: string, name: string) => (
+      <QuietLine key={key} testId="card-earlier">
+        {words} <Name onOpen={() => scrollToMessage(document.body, threadId ?? "", cardAt.get(key) ?? "")}>{name}</Name>
+      </QuietLine>
+    ),
+    [cardAt, threadId],
+  );
   const extras = useCallback(
     (comment: Comment): ReactNode => {
       const cards = comment.attachments.flatMap((a) => (a.kind === "decisionCards" ? a.items : []));
@@ -182,7 +204,7 @@ export function ConversationView({
       if (cards.length + checks.length === 0) return others || null;
       return (
         <div className="dash-cards">
-          {cards.map((card) => (
+          {cards.map((card) => cardAt.get(card.inboxId) !== comment.id ? earlier(card.inboxId, "Showed", card.title) : (
             <DecisionCard key={card.inboxId} inboxId={card.inboxId} title={card.title} commentId={comment.id} since={comment.createdAt} host={host} onOpenEntry={onOpenEntry} />
           ))}
           {checks.map((check) => (
@@ -192,7 +214,7 @@ export function ConversationView({
         </div>
       );
     },
-    [factoryCards, entries, host, onOpenEntry],
+    [factoryCards, entries, host, onOpenEntry, cardAt, earlier],
   );
   // DCC-FR-XVCS: the edits of one comment make one card, at the first of its rows.
   const changeCard = useCallback(
@@ -201,11 +223,15 @@ export function ConversationView({
         a.kind === "promptProposal" ? [{ proposalId: a.proposalId, artifactId: a.artifactId, path: a.path }] : [],
       );
       if (references[0]?.proposalId !== proposalId) return <></>;
-      return (
+      const isHere = (r: EditReference) => cardAt.get(editsKey(r.proposalId)) === comment.id;
+      const here = references.filter(isHere);
+      const lines = references.filter((r) => !isHere(r)).map((r) => earlier(editsKey(r.proposalId), "Proposed edits in", r.path.split("/").pop() ?? r.path));
+      if (here.length === 0) return <>{lines}</>;
+      const card = (
         <EditsCard
           here={host.here}
           shown={host.shown}
-          references={references}
+          references={here}
           at={{ discussionId: host.discussionId, commentId: comment.id }}
           sessions={host.sessions}
           agents={host.agents}
@@ -214,8 +240,9 @@ export function ConversationView({
           onDecided={host.onChanged}
         />
       );
+      return lines.length === 0 ? card : <>{lines}{card}</>;
     },
-    [host],
+    [host, cardAt, earlier],
   );
 
   // DPR-FR-QMTA: the newest comment of a proposal holds its card.

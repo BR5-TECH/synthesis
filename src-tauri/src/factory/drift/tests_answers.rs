@@ -692,7 +692,8 @@ fn the_paths_of_a_project_in_a_folder_are_translated() {
     let told = super::input::to_test(&[found], &sources).remove(0);
     assert_eq!(told.behaviors[0].path.as_deref(), Some("app/specs/run.md"));
     // DRF-FR-AUSK: the default agent stands in the project folder.
-    std::fs::create_dir(project.dir.path().join("app")).unwrap();
+    let root = crate::fs::RootFs::for_root(project.dir.path());
+    root.write_text_atomic("app/other.md", "x\n").unwrap();
     let own = sources.in_worktree(crate::fs::RootFs::for_root(project.dir.path().join("app")));
     assert_eq!(own.project_path(CODE).as_deref(), Some(CODE));
     assert!(own.text(CODE).is_none(), "the file is in the commit alone");

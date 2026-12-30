@@ -5,7 +5,7 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listenProject } from "../projectEvents";
 import { invoke } from "./invoke";
-import type { Delegation, DelegationSettings } from "../types";
+import type { Delegation, DelegationSettings, RemoteJobAttention } from "../types";
 
 /** DLG-FR-FXKB: the event of a changed record. */
 export const DELEGATION_CHANGED = "delegation-changed";
@@ -33,3 +33,27 @@ export const loadDelegationSettings = () =>
 /** Rejects with `time_limit_out_of_range` outside 30 to 3600 seconds. */
 export const saveDelegationSettings = (settings: DelegationSettings) =>
   invoke<DelegationSettings>("save_delegation_settings", { settings });
+
+/** RDG-FR-AKXF: a background job settled, or a message waits for approval. */
+export const REMOTE_JOB_ATTENTION = "remote-job-attention";
+
+export const onRemoteJobAttention = (
+  handler: (attention: RemoteJobAttention) => void,
+): Promise<UnlistenFn> =>
+  listenProject<RemoteJobAttention>(REMOTE_JOB_ATTENTION, (ev) => handler(ev.payload));
+
+/** RDG-FR-BIVT: send the message that waits. */
+export const approveRemoteMessage = (delegationId: string, taskId: string) =>
+  invoke<Delegation>("approve_remote_message", { delegationId, taskId });
+
+/** RDG-FR-OWRF: send nothing, and end the task. */
+export const refuseRemoteMessage = (delegationId: string, taskId: string) =>
+  invoke<Delegation>("refuse_remote_message", { delegationId, taskId });
+
+/** RDG-FR-HSRA: write one returned file to the place that the author selected. */
+export const saveRemoteFile = (
+  delegationId: string,
+  taskId: string,
+  fileId: string,
+  destination: string,
+) => invoke<void>("save_remote_file", { delegationId, taskId, fileId, destination });

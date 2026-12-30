@@ -44,6 +44,7 @@ export * from "./mapPlan";
 export * from "./externalAgents";
 export * from "./intake";
 export * from "./mcp";
+export * from "./remoteAgents";
 export * from "./memory";
 export * from "./modelDowngrades";
 export * from "./openspec";

@@ -61,6 +61,8 @@ export type NotificationTarget =
    * work is happening, which is exactly what an address may name.
    */
   | { kind: "run"; runId: string }
+  /** NTF-FR-LBYK: one discussion, opened by the one reveal route (CVP-FR-54). */
+  | { kind: "discussion"; discussionId: string }
   | { kind: "panel"; surface: PanelTarget }
   | { kind: "bottom"; surface: BottomTarget }
   /**
@@ -121,6 +123,8 @@ export function mintAddress(
       return `${head}/draft/${encodeSegment(target.taskId)}`;
     case "run":
       return `${head}/run/${encodeSegment(target.runId)}`;
+    case "discussion":
+      return `${head}/discussion/${encodeSegment(target.discussionId)}`;
     case "panel":
       return `${head}/panel/${target.surface}`;
     case "bottom":
@@ -199,6 +203,11 @@ export function parseAddress(raw: string): NotificationAddress | null {
       if (tail.length !== 1) return null;
       const runId = decodeSegment(tail[0]);
       return runId ? address({ kind: "run", runId }) : null;
+    }
+    case "discussion": {
+      if (tail.length !== 1) return null;
+      const discussionId = decodeSegment(tail[0]);
+      return discussionId ? address({ kind: "discussion", discussionId }) : null;
     }
     case "panel": {
       if (tail.length !== 1) return null;
@@ -280,6 +289,8 @@ export function sameTarget(
       return a.taskId === (b as { taskId: string }).taskId;
     case "run":
       return a.runId === (b as { runId: string }).runId;
+    case "discussion":
+      return a.discussionId === (b as { discussionId: string }).discussionId;
     case "panel":
     case "bottom":
       return a.surface === (b as { surface: string }).surface;
@@ -362,6 +373,8 @@ export function describeTarget(target: NotificationTarget): string {
       return "that task";
     case "run":
       return "that implementation run";
+    case "discussion":
+      return "that discussion";
     case "panel":
       return `the ${target.surface} panel`;
     case "bottom":

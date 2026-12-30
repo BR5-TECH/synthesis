@@ -629,8 +629,12 @@ fn every_tool_of_a_delegating_turn_is_given_or_withheld() {
         title: None,
     };
     // The tools that a turn gets besides its set.
-    let mut offered: BTreeSet<String> =
-        ["ask_advisors".to_string(), "delegate_tasks".to_string()].into();
+    let mut offered: BTreeSet<String> = [
+        "ask_advisors".to_string(),
+        "delegate_tasks".to_string(),
+        "delegate_to_remote_agents".to_string(),
+    ]
+    .into();
     // MRT-FR-YTMG: and the ones that change the memory, which the dispatch adds.
     offered.extend(crate::tools::memory_tools::WRITING.map(str::to_string));
     for target in targets {

@@ -45,6 +45,7 @@
 @import "./components/openspec-failure-notice.css";
 @import "./components/mcp-servers.css";
 @import "./components/external-agents.css";
+@import "./components/remote-agents.css";
 @import "./components/compute.css";
 @import "./components/conflicts.css";
 @import "./components/drift.css";

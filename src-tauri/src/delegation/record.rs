@@ -8,6 +8,7 @@ use std::sync::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 
 use super::a2a::A2aTaskState;
+use super::remote::RemoteTask;
 use crate::fs::{EntryKind, FsError, RootFs};
 
 /// DLG-FR-FXKB: the event of a changed record.
@@ -37,6 +38,12 @@ pub enum DelegatedTaskState {
     Failed,
     Cancelled,
     Interrupted,
+    /// A message of a remote task waits for the author (RDG-FR-BIVT).
+    AwaitingApproval,
+    /// A remote agent asks for more input (RDG-FR-CWLT).
+    InputRequired,
+    /// The author refused the message of a remote task (RDG-FR-OWRF).
+    Refused,
 }
 
 impl DelegatedTaskState {
@@ -48,20 +55,23 @@ impl DelegatedTaskState {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Interrupted => "interrupted",
+            Self::AwaitingApproval => "awaiting_approval",
+            Self::InputRequired => "input_required",
+            Self::Refused => "refused",
         }
     }
 
     pub fn is_terminal(self) -> bool {
-        !matches!(self, Self::Queued | Self::Working)
+        !matches!(self, Self::Queued | Self::Working | Self::AwaitingApproval | Self::InputRequired)
     }
 
     /// The A2A state of the task. An interrupted task reads as failed.
     pub fn a2a(self) -> A2aTaskState {
         match self {
-            Self::Queued => A2aTaskState::Submitted,
-            Self::Working => A2aTaskState::Working,
+            Self::Queued | Self::AwaitingApproval => A2aTaskState::Submitted,
+            Self::Working | Self::InputRequired => A2aTaskState::Working,
             Self::Done => A2aTaskState::Completed,
-            Self::Cancelled => A2aTaskState::Canceled,
+            Self::Cancelled | Self::Refused => A2aTaskState::Canceled,
             Self::Failed | Self::Interrupted => A2aTaskState::Failed,
         }
     }
@@ -111,6 +121,9 @@ pub struct DelegatedTask {
     #[serde(default)]
     pub tool_calls: Vec<DelegatedToolCall>,
     pub result: Option<String>,
+    /// RDG-FR-IYBD: the remote part of a task for a remote agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteTask>,
 }
 
 impl DelegatedTask {
@@ -125,7 +138,14 @@ impl DelegatedTask {
             failure: None,
             tool_calls: Vec::new(),
             result: None,
+            remote: None,
         }
+    }
+
+    /// Whether the message of a remote task left this computer, so the task
+    /// lives on after a restart (RDG-FR-XCOV).
+    pub fn is_sent_remote(&self) -> bool {
+        self.remote.as_ref().is_some_and(RemoteTask::was_sent)
     }
 }
 
@@ -152,9 +172,17 @@ impl Delegation {
     /// DLG-FR-PIGN: a task that was not ended, and runs no more, was interrupted.
     pub fn interrupted(mut self) -> Self {
         for task in &mut self.tasks {
-            if !task.state.is_terminal() {
+            if !task.state.is_terminal() && !task.is_sent_remote() {
                 task.state = DelegatedTaskState::Interrupted;
             }
+        }
+        self
+    }
+
+    /// The record as a surface gets it: with no protocol state of a remote task.
+    pub fn public(mut self) -> Self {
+        for remote in self.tasks.iter_mut().filter_map(|t| t.remote.as_mut()) {
+            remote.protocol = None;
         }
         self
     }
@@ -259,6 +287,32 @@ pub fn list(store: &RootFs, discussion_id: &str) -> Result<Listing, String> {
     Ok(listing)
 }
 
+/// RDG-FR-JEYM: write one returned file of a remote task, unless its discussion
+/// was removed. The lock of the removal holds until the write ends.
+pub fn write_file(
+    store: &RootFs,
+    discussion_id: &str,
+    path: PathBuf,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let removed = removed();
+    if removed.contains(&store.path().join(folder_of(discussion_id))) {
+        return Err(ERR_DISCUSSION_REMOVED.to_string());
+    }
+    store.write_bytes_atomic(path, bytes).map_err(|e| e.to_string())
+}
+
+/// Every record of the store that reads, of every discussion.
+pub fn load_all(store: &RootFs) -> Vec<Delegation> {
+    let folders = names(store, PathBuf::from(DIR), EntryKind::Dir).unwrap_or_default();
+    folders.iter().flat_map(|id| list(store, id).map(|l| l.records).unwrap_or_default()).collect()
+}
+
+/// The folder of the returned files of one discussion (RDG-FR-PIKV).
+pub fn files_folder_of(discussion_id: &str) -> PathBuf {
+    PathBuf::from("remote_files").join(discussion_id)
+}
+
 /// DLG-FR-RWCA: remove every record of one discussion, and refuse a later write
 /// of one. A discussion with no record has nothing to remove.
 pub fn remove_discussion(store: &RootFs, discussion_id: &str) -> Result<(), String> {
@@ -266,8 +320,18 @@ pub fn remove_discussion(store: &RootFs, discussion_id: &str) -> Result<(), Stri
         return Ok(());
     }
     let folder = folder_of(discussion_id);
+    // RDG-FR-JEYM: cancel its remote tasks first.
+    crate::remote_delegation::discussion_removed(store.path(), discussion_id);
     let mut removed = removed();
     removed.insert(store.path().join(&folder));
+    // RDG-FR-JEYM: the returned files of its remote tasks go with the records.
+    match store.delete_under(store.path(), files_folder_of(discussion_id), true) {
+        Ok(()) | Err(FsError::NotFound { .. }) => {}
+        Err(e) => {
+            removed.remove(&store.path().join(&folder));
+            return Err(e.to_string());
+        }
+    }
     match store.delete_under(store.path(), &folder, true) {
         Ok(()) | Err(FsError::NotFound { .. }) => Ok(()),
         Err(e) => {
@@ -352,6 +416,13 @@ mod tests {
             remove_discussion(&store, "d").unwrap();
         }
         assert_eq!(save(&store, &gone), Err(ERR_DISCUSSION_REMOVED.to_string()));
+        // RDG-FR-JEYM: nor a returned file of one of its tasks.
+        let file = files_folder_of("d").join("t1/f1");
+        assert_eq!(
+            write_file(&store, "d", file.clone(), b"x"),
+            Err(ERR_DISCUSSION_REMOVED.to_string())
+        );
+        assert!(!dir.path().join(file).exists());
         assert!(!dir.path().join("delegations/d").exists());
         assert_eq!(list(&store, "other").unwrap().records.len(), 1);
         keep_discussion(&store, "d");

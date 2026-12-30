@@ -56,7 +56,7 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
         // DLG-FR-UNPG: the delegate tool is bound by the limit of each task.
         let remaining = if is_advisors_call(&name) {
             ADVISORS_CALL_LIMIT
-        } else if name == DELEGATE_TOOL_NAME {
+        } else if name == DELEGATE_TOOL_NAME || name == REMOTE_TOOL_NAME {
             DELEGATE_CALL_LIMIT
         } else {
             remaining
@@ -68,7 +68,7 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
             remaining,
             Some(Arc::clone(&plan.cancelled)),
         );
-        if is_advisors_call(&name) || name == DELEGATE_TOOL_NAME {
+        if is_advisors_call(&name) || name == DELEGATE_TOOL_NAME || name == REMOTE_TOOL_NAME {
             turns.restart_deadline(app, &plan.turn_id);
         }
         outcome

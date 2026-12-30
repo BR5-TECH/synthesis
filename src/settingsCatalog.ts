@@ -406,6 +406,20 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.",
         "connection token terminal",
       ),
+      p(
+        "remote-agents",
+        "Remote agents",
+        "Agents outside Synthesis that the agents of this project can give work to. The list is saved in the project and shared with the team.",
+        "a2a catalog oasf delegation token trust approval",
+        [
+          {
+            item: "address",
+            label: "Address of an agent or a catalog",
+            note: "An https address. It gives one agent card or a list of cards. Each computer trusts it and keeps its token.",
+            words: "url add a2a oasf card refresh",
+          },
+        ],
+      ),
     ],
   },
   {

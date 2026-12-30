@@ -3,7 +3,7 @@
 **Spec code:** `DLG`
 
 ## Intent
-A conversation agent can split a large task into parts and give each part to a copy of itself or to another agent of the open project. The sub-agents work at the same time, and the conversation agent collects their results and gives the author one answer. This module owns the delegation over the A2A protocol, the limits, the lifecycle of each **delegated task**, the tools of a sub-agent, and the stored record that the delegation card shows. A sub-agent does work with tools. It is different from an advisor (`AGC-agent-conversations.md` AGC-FR-GNMP), which only gives advice. In this spec, "task" alone is a delegated task.
+A conversation agent can split a large task into parts and give each part to a copy of itself or to another agent of the open project. The sub-agents work at the same time, and the conversation agent collects their results and gives the author one answer. This module owns the delegation to agents on this computer over the A2A protocol, the limits, the lifecycle of each **delegated task**, the tools of a sub-agent, and the stored record that the delegation card shows. A sub-agent does work with tools. It is different from an advisor (`AGC-agent-conversations.md` AGC-FR-GNMP), which only gives advice. Work for a remote agent is `RDG-remote-delegation.md`'s. In this spec, "task" alone is a delegated task.
 
 ## Functional requirements
 
@@ -59,7 +59,7 @@ A conversation agent can split a large task into parts and give each part to a c
 31. **DLG-FR-PQVP** A cancelled task never becomes `done`, also when a reply of its sub-agent arrives later.
 32. **DLG-FR-OAMJ** A sub-agent takes no steering message, registers no retry, and appends no comment. Its turn is not in "list agent turns" and publishes no turn event.
 33. **DLG-FR-NHRS** The tool calls of a sub-agent are also in `active_tool_calls` of the delegating turn, with the nickname of the sub-agent in `advisor`. The delegating turn does not keep them in `tool_calls`.
-34. **DLG-FR-PIGN** Delegated work does not survive an application restart or a close of the project. A stored task that was not ended then reads `interrupted`, and nothing resumes.
+34. **DLG-FR-PIGN** Work of a sub-agent does not survive an application restart or a close of the project. A stored task that was not ended then reads `interrupted`, and nothing resumes.
 
 ### Record and privacy
 35. **DLG-FR-FYYP** Each call of `delegate_tasks` makes one delegation record, stored in the repository machine store (per `RMS-repository-machine-storage.md`) before any task starts. It is never committed or shared.
@@ -69,7 +69,7 @@ A conversation agent can split a large task into parts and give each part to a c
 38. **DLG-FR-OTTI** The record holds, for each task, the nickname, the title, the state, the start and end times, the tool calls with their key inputs, the result, and the failure reason.
 39. **DLG-FR-FXKB** "list delegations" returns the records of one discussion, ordered by creation time. Each change of a record emits `"delegation changed"` with the whole record.
 40. **DLG-FR-XQUJ** No log record of delegation holds a brief, a task title, a result, or a key input. Delegation logs counts, ids, durations, states, and typed reasons. A tool that a sub-agent calls logs as it does for a conversation agent, on the terms of its own specification.
-41. **DLG-FR-HSNO** Delegation sends no content off the machine, except the calls of each agent to the active AI provider and the calls of the tools that the conversation agent also has, MCP tools among them.
+41. **DLG-FR-HSNO** Delegation to a sub-agent sends no content off the machine, except the calls of each agent to the active AI provider and the calls of the tools that the conversation agent also has, MCP tools among them.
 
 ## Contract surface
 
@@ -90,6 +90,7 @@ DelegatedTask {
   agent:      string,           // nickname of the sub-agent
   title:      string,
   state:      "queued" | "working" | "done" | "failed" | "cancelled" | "interrupted",
+                                // and the states of a remote task (`RDG-remote-delegation.md`)
   started_at: string | null,
   ended_at:   string | null,
   failure:    "timed_out" | "agent_unavailable" | "empty_reply" | "model_failed" | null,

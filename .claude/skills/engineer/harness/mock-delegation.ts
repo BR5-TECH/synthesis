@@ -8,6 +8,9 @@
  * localStorage.setItem("harness.delegation", "1")  // then open a discussion
  * window.__fireBusEvent("delegation-changed", record)
  * ```
+ *
+ * `localStorage.setItem("harness.remoteDelegation", "1")` shows tasks of remote
+ * agents (`RDG-remote-delegation.md`) in place of the sub-agents.
  */
 const records = new Map<string, any>();
 let settings = { timeLimitSecs: 300 };
@@ -64,6 +67,92 @@ function demo(discussionId: string) {
   };
 }
 
+const remotePart = (agentName: string, over: Record<string, unknown> = {}) => ({
+  addressId: "a1",
+  agentKey: agentName,
+  agentName,
+  destination: "https://gateway.example.com",
+  messages: [
+    {
+      brief:
+        "Write the release notes of version 2.4.\n\nThe readers are the users of the product. Use the list of changes in the attached file.",
+      files: [{ path: "docs/changes/2.4/list-of-changes-of-the-release.md", size: 4210 }],
+      approval: "approved",
+      sentAt: ago(40),
+    },
+  ],
+  background: false,
+  question: null,
+  cause: null,
+  detail: null,
+  files: [],
+  notKept: { tooLarge: 0, unreadable: 0, overLimit: 0 },
+  ...over,
+});
+
+function remoteDemo(discussionId: string) {
+  const record = demo(discussionId);
+  const waiting = remotePart("Release notes writer");
+  waiting.messages = [{ ...waiting.messages[0], approval: "waiting", sentAt: null as any }];
+  record.tasks = [
+    task("t1", "Release notes writer", "Write the release notes", {
+      state: "awaiting_approval",
+      remote: waiting,
+    }),
+    task("t2", "License checker", "Check the licenses of the new dependencies", {
+      state: "done",
+      startedAt: ago(95),
+      endedAt: ago(12),
+      result: "All licenses permit use. One needs a notice in the About window.",
+      remote: remotePart("License checker", {
+        background: true,
+        notKept: { tooLarge: 1, unreadable: 0, overLimit: 3 },
+        files: [
+          { id: "f1", name: "licenses.csv", mediaType: "text/csv", size: 12800, host: null },
+          {
+            id: "f2",
+            name: "full-report.pdf",
+            mediaType: "application/pdf",
+            size: null,
+            host: "files.partner-with-a-very-long-host-name.example.org",
+          },
+        ],
+      }),
+    }),
+    task("t3", "Invoice reader", "Read the invoices of March", {
+      state: "failed",
+      startedAt: ago(320),
+      endedAt: ago(20),
+      remote: remotePart("Invoice reader", {
+        cause: "remote_failed",
+        detail: "The monthly quota of this token is used up.",
+      }),
+    }),
+    task("t4", "Release notes writer", "Translate the notes", {
+      state: "input_required",
+      startedAt: ago(60),
+      remote: remotePart("Release notes writer", { question: "Which languages do you want?" }),
+    }),
+  ] as any;
+  return record;
+}
+
+function answerMessage(recordId: string, taskId: string, send: boolean) {
+  const record = [...records.values()].find((r) => r.id === recordId);
+  if (!record) throw "delegation_not_found";
+  const next = {
+    ...record,
+    tasks: record.tasks.map((t: any) =>
+      t.id === taskId
+        ? { ...t, state: send ? "working" : "refused", startedAt: new Date().toISOString() }
+        : t,
+    ),
+  };
+  records.set(next.discussionId, next);
+  queueMicrotask(() => fire(next));
+  return next;
+}
+
 function end(recordId: string, only: string | null) {
   const record = [...records.values()].find((r) => r.id === recordId);
   if (!record) throw "delegation_not_found";
@@ -83,11 +172,18 @@ function end(recordId: string, only: string | null) {
 export function delegationCommand(cmd: string, a: any): { value: unknown } | null {
   switch (cmd) {
     case "list_delegations": {
-      if (!localStorage.getItem("harness.delegation")) return { value: [] };
+      const remote = localStorage.getItem("harness.remoteDelegation");
+      if (!remote && !localStorage.getItem("harness.delegation")) return { value: [] };
       const id = String(a.discussionId);
-      if (!records.has(id)) records.set(id, demo(id));
+      if (!records.has(id)) records.set(id, remote ? remoteDemo(id) : demo(id));
       return { value: [records.get(id)] };
     }
+    case "approve_remote_message":
+      return { value: answerMessage(String(a.delegationId), String(a.taskId), true) };
+    case "refuse_remote_message":
+      return { value: answerMessage(String(a.delegationId), String(a.taskId), false) };
+    case "save_remote_file":
+      return { value: null };
     case "cancel_delegated_task":
       return { value: end(String(a.delegationId), String(a.taskId)) };
     case "cancel_delegation":

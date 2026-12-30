@@ -130,6 +130,7 @@ mod prose_tool_calls;
 mod provider_memory;
 mod recovery;
 mod registry;
+mod remote_tool;
 mod replay;
 mod reporting;
 mod responses_repair;
@@ -193,6 +194,9 @@ pub(crate) use plan_card::{agent_turn_runs, agent_turn_runs_on, turn_of, turn_ru
 pub use progress_update::*;
 pub use prompt::*;
 use prose_tool_calls::*;
+pub use remote_tool::REMOTE_DELEGATION_PROMPT_TEMPLATE;
+pub(crate) use remote_tool::REMOTE_TOOL_NAME;
+use remote_tool::*;
 use slots::*;
 pub(crate) use sub_agent::is_read_only_tool;
 #[cfg(test)]

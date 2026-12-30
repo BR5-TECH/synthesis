@@ -23,6 +23,7 @@ const PROMPTS: &[(&str, &str)] = &[
     ("group-meta.md", include_str!("../../../resources/prompts/group-meta.md")),
     ("group-synthesis.md", include_str!("../../../resources/prompts/group-synthesis.md")),
     ("event-triage.md", include_str!("../../../resources/prompts/event-triage.md")),
+    ("remote-delegation.md", include_str!("../../../resources/prompts/remote-delegation.md")),
     ("dream.md", include_str!("../../../resources/prompts/dream.md")),
     ("sub-agent.md", include_str!("../../../resources/prompts/sub-agent.md")),
     ("translate-transcript.md", include_str!("../../../resources/prompts/translate-transcript.md")),

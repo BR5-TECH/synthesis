@@ -74,6 +74,8 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "publication-metadata-changed",
     "publication-metadata-startup-failed",
     "reconcile-findings-changed",
+    "remote-agents-changed",
+    "remote-job-attention",
     "search-ended",
     "search-results",
     "synthesis-conflicts-changed",

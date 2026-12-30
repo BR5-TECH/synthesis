@@ -36,6 +36,7 @@ mod preferences;
 pub use preferences::*;
 mod project_slot;
 pub use project_slot::ProjectSlot;
+pub use remote_agent_trust::RemoteTrust;
 
 /// A recent-projects entry (GSS-FR-05).
 ///
@@ -273,6 +274,7 @@ mod model_downgrades;
 mod protocol_backends;
 pub use model_downgrades::LoadedSuppressions;
 mod recents;
+mod remote_agent_trust;
 mod unreadable_copy;
 mod voice_ai;
 mod workspace;

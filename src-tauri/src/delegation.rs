@@ -7,6 +7,7 @@ pub mod a2a;
 pub mod commands;
 mod host;
 pub mod record;
+pub mod remote;
 mod run;
 pub mod settings;
 

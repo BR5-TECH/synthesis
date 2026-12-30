@@ -63,6 +63,12 @@ pub struct A2aClient {
     /// The limit of one non-streaming call, and of the opening of a stream.
     limit: Duration,
     next_id: u64,
+    /// The most bytes of one answer, and of one event of a stream.
+    answer_limit: usize,
+    /// The HTTP status of the last request that the server refused.
+    last_status: Option<u16>,
+    /// Whether the last request can have reached the server.
+    request_left: bool,
 }
 
 /// One open event stream of a call.
@@ -88,7 +94,30 @@ impl A2aClient {
     pub fn new(endpoint: A2aEndpoint, limit: Duration) -> Result<Self, A2aError> {
         let (client, tls) = crate::tls::rig_http_client()
             .map_err(|_| A2aError::Transport(TransportError::Unreachable))?;
-        Ok(A2aClient { client, tls, endpoint, limit, next_id: 0 })
+        Ok(A2aClient {
+            client,
+            tls,
+            endpoint,
+            limit,
+            next_id: 0,
+            answer_limit: MAX_ANSWER_BYTES,
+            last_status: None,
+            request_left: false,
+        })
+    }
+
+    /// Permit an answer of up to `bytes`, for a caller whose results hold files.
+    pub fn with_answer_limit(mut self, bytes: usize) -> Self {
+        self.answer_limit = bytes;
+        self
+    }
+
+    pub fn last_status(&self) -> Option<u16> {
+        self.last_status
+    }
+
+    pub fn request_left(&self) -> bool {
+        self.request_left
     }
 
     fn headers(&self) -> Result<HeaderMap, A2aError> {
@@ -144,13 +173,20 @@ impl A2aClient {
             .headers(headers)
             .header("accept", accept)
             .body(body.to_string());
+        self.last_status = None;
+        self.request_left = false;
         let response = match tokio::time::timeout(self.limit, request.send()).await {
             Ok(Ok(response)) => response,
-            Ok(Err(error)) => return Err(self.failure(&error)),
+            Ok(Err(error)) => {
+                self.request_left = !error.is_connect();
+                return Err(self.failure(&error));
+            }
             Err(_) => return Err(A2aError::Transport(TransportError::TimedOut)),
         };
+        self.request_left = true;
         let status = response.status().as_u16();
         if status != 200 {
+            self.last_status = Some(status);
             return Err(Self::status_failure(status));
         }
         Ok(response)
@@ -166,7 +202,7 @@ impl A2aClient {
             match tokio::time::timeout(self.limit, response.chunk()).await {
                 Ok(Ok(Some(chunk))) => {
                     body.extend_from_slice(&chunk);
-                    if body.len() > MAX_ANSWER_BYTES {
+                    if body.len() > self.answer_limit {
                         return Err(A2aError::Transport(TransportError::Protocol(
                             "answer_too_large",
                         )));
@@ -203,7 +239,7 @@ impl A2aClient {
         let response = self.post(method, params, "text/event-stream").await?;
         let mut stream = A2aStream {
             response,
-            parser: SseParser::new(),
+            parser: SseParser::with_limit(self.answer_limit),
             pending: Default::default(),
             ended: false,
         };
@@ -212,7 +248,7 @@ impl A2aClient {
             let mut body = Vec::new();
             while let Ok(Some(chunk)) = stream.response.chunk().await {
                 body.extend_from_slice(&chunk);
-                if body.len() > MAX_ANSWER_BYTES {
+                if body.len() > self.answer_limit {
                     break;
                 }
             }

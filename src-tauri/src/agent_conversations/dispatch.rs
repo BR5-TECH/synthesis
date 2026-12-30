@@ -409,6 +409,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
     // reads who can take a task, and is attached the tool below.
     let delegates = attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
+    // RDG-FR-JXKC: the same turns can give work to remote agents.
+    let remote = delegates && attach_remote_delegation(app, &setup, &origin, &turn, &mut input);
     // Read before the origin is moved into the plan below.
     let origin_kind = origin.kind();
     // CVL-FR-DNCX: the calls of one agent in one discussion share a cache key.
@@ -510,8 +512,12 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             None => base,
         };
         // DLG-FR-DKCH, DLG-FR-DENC: the rules stand with the tool.
-        match delegates {
+        let base = match delegates {
             true => with_delegation_rules(base),
+            false => base,
+        };
+        match remote {
+            true => with_remote_rules(base),
             false => base,
         }
     };
@@ -551,6 +557,20 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             },
         );
     }
+    if remote {
+        insert_remote_tool(
+            &mut tools,
+            RemoteBinding {
+                app: app.clone(),
+                roots: roots.owned(),
+                project_key: project_key.to_string(),
+                origin: origin.clone(),
+                turn_id: turn.id.clone(),
+                coordinator: agent.nickname.clone(),
+                cancelled: Arc::clone(&cancelled),
+            },
+        );
+    }
     let role = setup.as_ref().map(|s| s.role);
     turn_memory::insert_writing_tools(app, roots, &origin, &agent, role, &turn, &mut tools);
     // A test can add tools of its own, last, for the paths no real tool can
@@ -577,7 +597,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
     // CVL-FR-RWWP, CVL-FR-CHSF: every tool but the ones that control the loop
     // is called through the MCP server of the application.
-    let mut local = vec![ADVISORS_TOOL_NAME, delegate_tool::DELEGATE_TOOL_NAME];
+    let mut local =
+        vec![ADVISORS_TOOL_NAME, delegate_tool::DELEGATE_TOOL_NAME, remote_tool::REMOTE_TOOL_NAME];
     if setup.as_ref().is_some_and(|s| s.role == GroupRole::Participant) {
         local.extend(CAPTURED_TOOLS);
     }

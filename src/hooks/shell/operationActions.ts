@@ -45,7 +45,7 @@ export async function revealDiscussionById(
   } catch (error) {
     // The discussion could not be read, so there is nothing to reveal. The
     // reason is the typed value the command returned, never the conversation.
-    logWarn(["frontend"], "a status bar row could not reveal its discussion", {
+    logWarn(["frontend"], "a discussion could not be revealed", {
       discussionId,
       reason: String(error),
     });

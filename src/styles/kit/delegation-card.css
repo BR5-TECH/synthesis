@@ -95,6 +95,70 @@
   -webkit-user-select: text;
   user-select: text;
 }
+/* DLC-FR-HJNM: a message that waits stands under its row, without an opened
+   row, and is framed so it is not read as a result. */
+.delegation__approval {
+  margin: 0 0 var(--sp-2) var(--sp-4);
+  padding: var(--sp-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas);
+  max-height: 320px;
+  overflow: auto;
+}
+.delegation__task[data-state="awaiting_approval"] .delegation__state,
+.delegation__task[data-state="input_required"] .delegation__state {
+  color: var(--fg-1);
+  font-weight: var(--fw-medium, 500);
+}
+.delegation__ask,
+.delegation__label {
+  margin: var(--sp-2) 0 0;
+}
+.delegation__approval > .delegation__ask {
+  margin-top: 0;
+  color: var(--fg-1);
+}
+.delegation__label {
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-3);
+}
+.delegation__brief {
+  margin: var(--sp-1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: var(--fg-1);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.delegation__files {
+  list-style: none;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+}
+.delegation__file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-height: 24px;
+}
+.delegation__path {
+  font-family: var(--font-mono, monospace);
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.delegation__size {
+  color: var(--fg-3);
+}
+.delegation__answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
 /* In a narrow margin the title takes a line of its own. */
 @container (max-width: 340px) {
   .delegation__line {

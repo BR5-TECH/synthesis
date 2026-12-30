@@ -336,6 +336,7 @@ mod edits;
 mod hunks;
 mod legacy;
 mod per_hunk;
+mod places;
 mod recording;
 mod undoing;
 mod updates;

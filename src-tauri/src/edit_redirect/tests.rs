@@ -58,7 +58,10 @@ impl Fixture {
         state.set_root_with_access(root.clone(), Some(access));
         state.set_anchor(root.to_string_lossy().into_owned());
         state.set_root_offset(PathBuf::from(offset));
-        state.set_store(root);
+        // The repository machine store is not a folder of the worktree.
+        let machine = canonical(store.path()).join("repository");
+        std::fs::create_dir_all(&machine).unwrap();
+        state.set_store(machine);
 
         Fixture { app, project, store }
     }

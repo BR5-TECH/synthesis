@@ -65,7 +65,7 @@ where
 }
 
 /// EDN-FR-TSRK: record a choice that names a place that stands.
-pub(super) fn choose<R: Runtime>(
+pub(crate) fn choose<R: Runtime>(
     app: &AppHandle<R>,
     root: &RootFs,
     store: &RootFs,

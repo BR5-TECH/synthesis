@@ -1,33 +1,44 @@
 //! An accept at another place than the active worktree (`EDN-edit-destination.md`),
 //! on a real repository with a stream and a second worktree.
 
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tauri::Manager as _;
 
 use super::*;
-use crate::edit_destination::{ERR_DESTINATION_MISSING, ERR_DESTINATION_REQUIRED};
+use crate::edit_destination::ERR_DESTINATION_MISSING;
 use crate::edit_redirect::tests::Fixture as Repository;
 use crate::streams::WorkStream;
 
-const FILE: &str = "specs/a.md";
-const CHANGED: &str = "# A\n\nA new line.\n";
+pub(super) const FILE: &str = "specs/a.md";
+pub(super) const CHANGED: &str = "# A\n\nA new line.\n";
 
-struct Site {
-    repo: Repository,
-    root: fs::RootFs,
-    thread_id: String,
+pub(super) struct Site {
+    pub(super) repo: Repository,
+    pub(super) root: fs::RootFs,
+    pub(super) store: fs::RootFs,
+    pub(super) thread_id: String,
 }
 
 impl Site {
     /// The repository on `main`, with one open edit of `specs/a.md`.
-    fn new() -> (Site, PromptChangeProposal) {
+    pub(super) fn new() -> (Site, PromptChangeProposal) {
+        Site::with("# A\n", CHANGED)
+    }
+
+    /// The same, where the file holds `before` and the edit proposes `after`.
+    pub(super) fn with(before: &str, after: &str) -> (Site, PromptChangeProposal) {
         let repo = Repository::new();
         let project = repo.handle();
         let root = project.state::<ProjectState>().require_root().unwrap();
+        let store = project.state::<ProjectState>().require_store().unwrap();
+        assert_ne!(root.path(), store.path());
         assign(&root, &[(FILE, ArtifactType::Doc)]);
+        std::fs::write(root.path().join(FILE), before).unwrap();
         let thread = comments::open_discussion_in(
-            &root,
+            &store,
             &root,
             &DiscussionTarget::Artifact { artifact_id: FILE.into() },
             None,
@@ -36,14 +47,14 @@ impl Site {
             comments::Stamp { by: &human(), at: "2026-01-01T00:00:00Z" },
         )
         .expect("discussion");
-        let site = Site { repo, root, thread_id: thread.id };
+        let site = Site { repo, root, store, thread_id: thread.id };
         let recorded = record_prompt_proposal(
             &site.app(),
             &site.root,
-            &site.root,
+            &site.store,
             NewPromptProposal {
                 artifact_id: FILE,
-                change: ProposedChange::Content(CHANGED),
+                change: ProposedChange::Content(after),
                 rationale: "It misses a line.",
                 agent: &agent(),
                 thread_id: &site.thread_id,
@@ -53,41 +64,50 @@ impl Site {
         (site, recorded)
     }
 
-    fn app(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
+    pub(super) fn app(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
         self.repo.handle()
     }
 
-    fn target(&self, destination: &EditDestination) -> Target {
+    pub(super) fn target(&self, destination: &EditDestination) -> Target {
         edit_destination::target_of(&self.app(), &self.root, destination).expect("a place")
     }
 
-    fn accept(
+    pub(super) fn accept(
         &self,
         proposal: &PromptChangeProposal,
         target: &Target,
     ) -> Result<PromptDecisionOutcome, String> {
         let hunk_ids: Vec<String> = proposal.ledger.iter().map(|row| row.id.clone()).collect();
+        self.accept_some(proposal, &hunk_ids, target)
+    }
+
+    pub(super) fn accept_some(
+        &self,
+        proposal: &PromptChangeProposal,
+        hunk_ids: &[String],
+        target: &Target,
+    ) -> Result<PromptDecisionOutcome, String> {
         let (by, app) = (human(), self.app());
         let request = BatchRequest {
             proposal_id: &proposal.id,
-            hunk_ids: &hunk_ids,
+            hunk_ids,
             feedback: None,
             by: &by,
             tells: true,
             target,
         };
         let tracker = app.state::<ContentTracker>();
-        accept_batch(&app, &self.root, &self.root, request, &tracker)
+        accept_batch(&app, &self.root, &self.store, request, &tracker)
     }
 
-    fn undo(&self, id: &str) -> Result<PromptDecisionOutcome, String> {
+    pub(super) fn undo(&self, id: &str) -> Result<PromptDecisionOutcome, String> {
         let app = self.app();
         let tracker = app.state::<ContentTracker>();
-        undo_acceptance(&app, &self.root, &self.root, id, &human(), &tracker, true)
+        undo_acceptance(&app, &self.root, &self.store, id, &human(), &tracker, true)
     }
 
     /// The causes of the changes that the windows hear of, from now on.
-    fn causes(&self) -> Arc<Mutex<Vec<String>>> {
+    pub(super) fn causes(&self) -> Arc<Mutex<Vec<String>>> {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let sink = heard.clone();
         self.app().listen(PROMPT_PROPOSALS_CHANGED, move |event| {
@@ -97,12 +117,12 @@ impl Site {
         heard
     }
 
-    fn read(&self, id: &str) -> PromptChangeProposal {
-        read_proposal(&self.root, id).unwrap()
+    pub(super) fn read(&self, id: &str) -> PromptChangeProposal {
+        read_proposal(&self.store, id).unwrap()
     }
 
     fn last_comment(&self) -> String {
-        let thread = comments::fold_artifact_discussion(&self.root, FILE).pop().unwrap();
+        let thread = comments::fold_artifact_discussion(&self.store, FILE).pop().unwrap();
         thread.comments.last().unwrap().body.clone()
     }
 
@@ -111,11 +131,11 @@ impl Site {
     }
 }
 
-fn text_in(stream: &WorkStream) -> String {
+pub(super) fn text_in(stream: &WorkStream) -> String {
     std::fs::read_to_string(stream.worktree().join(FILE)).unwrap()
 }
 
-fn on_stream(stream: &WorkStream) -> EditDestination {
+pub(super) fn on_stream(stream: &WorkStream) -> EditDestination {
     EditDestination::Stream { stream_id: stream.id.clone() }
 }
 
@@ -171,6 +191,22 @@ fn an_accept_in_another_worktree_makes_no_commit() {
     assert_eq!(site.undo(&proposal.id).unwrap_err(), ERR_FILE_CHANGED);
 }
 
+/// The journal of an acceptance of the one edit of `proposal` that stopped.
+fn journal_of(site: &Site, proposal: &PromptChangeProposal, landed: Option<&LandedAt>) -> Journal {
+    let mut journal = serde_json::json!({
+        "operationId": "o1", "proposalId": proposal.id, "artifactId": FILE, "path": FILE,
+        "priorSha256": fs::sha256_bytes(b"# A\n"),
+        "candidateSha256": fs::sha256_bytes(CHANGED.as_bytes()),
+        "commentId": "c9", "eventId": "e9", "threadId": site.thread_id,
+        "commentBody": "Accepted.", "createdAt": now_rfc3339(),
+        "hunkId": proposal.ledger[0].id, "resolves": true, "commentBy": human(),
+    });
+    if let Some(landed) = landed {
+        journal["landedAt"] = serde_json::to_value(landed).unwrap();
+    }
+    serde_json::from_value(journal).unwrap()
+}
+
 // PCP-FR-14, EDN-FR-TMEN: a crash after the write at a stream is settled from the file
 // of the stream. The file of the active worktree matches neither checksum.
 #[test]
@@ -178,21 +214,13 @@ fn a_crash_is_settled_from_the_file_of_the_destination() {
     let (site, proposal) = Site::new();
     let stream = site.repo.stream("task one");
     let landed = site.target(&on_stream(&stream)).landed;
-    let dir = proposals_dir(&site.root).unwrap();
-    let hunk = proposal.ledger[0].id.clone();
-    let journal = serde_json::json!({
-        "operationId": "o1", "proposalId": proposal.id, "artifactId": FILE, "path": FILE,
-        "priorSha256": fs::sha256_bytes(b"# A\n"), "candidateSha256": fs::sha256_bytes(CHANGED.as_bytes()),
-        "commentId": "c9", "eventId": "e9", "threadId": site.thread_id, "commentBody": "Accepted.",
-        "createdAt": now_rfc3339(), "hunkId": hunk, "resolves": true,
-        "commentBy": human(), "landedAt": landed,
-    });
-    let journal: Journal = serde_json::from_value(journal).unwrap();
+    let dir = proposals_dir(&site.store).unwrap();
+    let journal = journal_of(&site, &proposal, Some(&landed));
     std::fs::write(dir.join(format!("{}.prior", proposal.id)), "# A\n").unwrap();
-    site.root.write_toml_atomic(dir.join(format!("{}.journal", proposal.id)), &journal).unwrap();
+    site.store.write_toml_atomic(dir.join(format!("{}.journal", proposal.id)), &journal).unwrap();
     std::fs::write(stream.worktree().join(FILE), CHANGED).unwrap();
 
-    reconcile(&site.app(), &site.root, &site.root, &proposal.id).expect("settled");
+    reconcile(&site.app(), &site.root, &site.store, &proposal.id).expect("settled");
     let settled = site.read(&proposal.id);
     assert_eq!(settled.state, PromptProposalState::Accepted);
     assert_eq!(settled.ledger[0].landed_at.as_ref(), Some(&landed));
@@ -222,73 +250,167 @@ fn an_accept_for_a_start_is_written_when_the_task_starts() {
     assert_eq!(site.repo.commits_ahead(&stream), 1);
     let landed = site.read(&proposal.id).ledger[0].landed_at.clone().unwrap();
     assert_eq!(landed.destination, on_stream(&stream));
-
-    let (site, proposal) = Site::new();
-    site.accept(&proposal, &waits).expect("accepted");
-    let stream = site.repo.stream("t1");
-    std::fs::write(stream.worktree().join(FILE), "Another text.\n").unwrap();
-    let causes = site.causes();
-    write_waiting_edits(&site.app(), "t1", &stream.id);
-    assert_eq!(*causes.lock().unwrap(), ["reconciled"]);
-    assert_eq!(text_in(&stream), "Another text.\n");
-    let open = site.read(&proposal.id);
-    assert_eq!((open.state, &open.ledger[0].landed_at), (PromptProposalState::Pending, &None));
 }
 
-// EDN-FR-FWKY, EDN-FR-GTGG, EDN-FR-QCMQ, EDN-FR-KZAK: on the default branch with no choice an accept
-// is refused and decides nothing. The choice of the author then stands for the proposal,
-// and only a main branch asks for its confirmation.
+// EDN-FR-XHOI, EDN-FR-VITX, EDN-FR-KZAK, PCP-FR-NTEQ: the edits that the branch takes
+// are written, and each other one is open again, also where the branch has no folder.
+// An edit that is open again has no undo.
 #[test]
-fn an_accept_with_no_destination_is_refused_until_the_author_chooses() {
+fn an_edit_that_the_branch_does_not_take_is_open_again() {
+    let text =
+        |a: &str, b: &str, c: &str| format!("# A\n\n{a}\n\nkept 1\n\n{b}\n\nkept 2\n\n{c}\n");
+    let states = |record: &PromptChangeProposal| {
+        record.ledger.iter().map(|row| (row.state, row.landed_at.is_some())).collect::<Vec<_>>()
+    };
+    let (open, landed) = ((HunkState::Pending, false), (HunkState::Accepted, true));
+    let waits = Target::at_start("t1", "Onboard");
+    for is_gone in [false, true] {
+        let (site, proposal) = Site::with(&text("one", "two", "three"), &text("1", "2", "3"));
+        assert_eq!(proposal.ledger.len(), 3);
+        site.accept(&proposal, &waits).expect("accepted");
+        let stream = site.repo.stream("t1");
+        std::fs::write(stream.worktree().join(FILE), text("one", "mine", "three")).unwrap();
+        if is_gone {
+            std::fs::remove_dir_all(stream.worktree()).unwrap();
+        }
+        let causes = site.causes();
+        write_waiting_edits(&site.app(), "t1", &stream.id);
+        assert_eq!(causes.lock().unwrap().last().map(String::as_str), Some("reconciled"));
+        let now = site.read(&proposal.id);
+        assert_eq!(now.state, PromptProposalState::Pending);
+        if is_gone {
+            assert_eq!(states(&now), [open, open, open]);
+            assert_eq!(served(&site.app(), &site.store, &now).undoable, None);
+        } else {
+            assert_eq!(states(&now), [landed, open, landed]);
+            assert_eq!(text_in(&stream), text("1", "mine", "3"));
+        }
+    }
+}
+
+// EDN-FR-KLLN: two accepts of one proposal can have two places. The comment that ends
+// it names the one that the agent does not read, also where a rejection ends it.
+#[test]
+fn the_decision_comment_names_each_other_place() {
+    let text =
+        |a: &str, b: &str, c: &str| format!("# A\n\n{a}\n\nkept 1\n\n{b}\n\nkept 2\n\n{c}\n");
+    for ends_with_reject in [false, true] {
+        let (site, proposal) = Site::with(&text("one", "two", "three"), &text("1", "2", "3"));
+        let stream = site.repo.stream("t1");
+        std::fs::write(stream.worktree().join(FILE), text("one", "two", "three")).unwrap();
+        let ids: Vec<String> = proposal.ledger.iter().map(|row| row.id.clone()).collect();
+        site.accept_some(&proposal, &ids[..1], &site.target(&on_stream(&stream))).unwrap();
+        let here = Target::active(&site.root);
+        if ends_with_reject {
+            site.accept_some(&proposal, &ids[1..2], &here).unwrap();
+            let by = human();
+            let request = DecisionRequest {
+                proposal_id: &proposal.id,
+                decision: Decision::Decline,
+                hunk: None,
+                feedback: None,
+                by: &by,
+                target: None,
+            };
+            let tracker = ContentTracker::default();
+            decide(&site.app(), &site.root, &site.store, request, &tracker).unwrap();
+        } else {
+            site.accept_some(&proposal, &ids[1..], &here).unwrap();
+        }
+        let expected = format!("1 accepted edit is on the branch `{}`.", stream.branch);
+        assert!(site.last_comment().contains(&expected), "{}", site.last_comment());
+    }
+}
+
+// PCP-FR-LGXQ, PCR-FR-XKKQ: the whole text of a legacy proposal would remove what only
+// the other branch has, so it goes only where the file is the same.
+#[test]
+fn a_legacy_proposal_replaces_no_other_text_of_a_branch() {
     let (site, proposal) = Site::new();
-    let (app, root) = (site.app(), &site.root);
-    let place = |named| target_for(&app, root, root, &proposal.id, named, "accept_hunk");
-    assert_eq!(place(None).unwrap_err(), ERR_DESTINATION_REQUIRED);
-    let refused = place(Some(EditDestination::Active)).unwrap_err();
-    assert!(crate::git::write_guard::is_write_guard_refusal(&refused), "{refused}");
-    let stream = site.repo.stream("docs");
-    let causes = site.causes();
-    set_destination(&app, root, &proposal.id, on_stream(&stream)).unwrap();
-    assert_eq!(*causes.lock().unwrap(), ["held"]);
-    assert_eq!(place(None).unwrap().stream_id(), Some(stream.id.as_str()));
-    assert_eq!(site.read(&proposal.id).state, PromptProposalState::Pending);
+    let dir = proposals_dir(&site.store).unwrap();
+    std::fs::remove_file(dir.join(format!("{}.hunks", proposal.id))).unwrap();
+    std::fs::write(dir.join(format!("{}.content", proposal.id)), CHANGED).unwrap();
+    let legacy = site.read(&proposal.id);
+    let stream = site.repo.stream("t1");
+    let place = site.target(&on_stream(&stream));
+    std::fs::write(stream.worktree().join(FILE), "# A\n\nOnly here.\n").unwrap();
+    assert_eq!(site.accept(&legacy, &place).unwrap_err(), ERR_ANCHOR_LOST);
+    assert_eq!(text_in(&stream), "# A\n\nOnly here.\n");
+    std::fs::write(stream.worktree().join(FILE), "# A\n").unwrap();
+    site.accept(&legacy, &place).expect("the file is the same");
+    assert_eq!(text_in(&stream), CHANGED);
+}
+
+/// Put the files of `proposal` where an older build kept them in `worktree`. An older
+/// build wrote no place.
+fn as_an_older_build(site: &Site, proposal: &PromptChangeProposal, worktree: &Path) -> PathBuf {
+    let old = worktree.join(".synthesis/proposals");
+    std::fs::create_dir_all(&old).unwrap();
+    let dir = proposals_dir(&site.store).unwrap();
+    for ext in ["toml", "hunks", "undo", "journal", "prior"] {
+        let name = format!("{}.{ext}", proposal.id);
+        let Ok(text) = std::fs::read_to_string(dir.join(&name)) else { continue };
+        let text = match (ext, text.find("[landedAt")) {
+            ("undo" | "journal", Some(at)) => text[..at].to_string(),
+            _ => text,
+        };
+        std::fs::write(old.join(&name), text).unwrap();
+        std::fs::remove_file(dir.join(&name)).unwrap();
+    }
+    old
 }
 
 // PCP-FR-VVZO, PCP-FR-01: the proposals of each worktree move into the store, one time.
-// A kept acceptance then names the worktree that held it.
+// A kept acceptance then names the worktree that held it. A file that is no proposal
+// stays, and so does each source while a copy fails.
 #[test]
 fn the_proposals_of_an_older_build_move_into_the_store() {
     let (site, proposal) = Site::new();
     site.accept(&proposal, &Target::active(&site.root)).expect("accepted");
-    let store_dir = tempfile::TempDir::new().unwrap();
-    let store = fs::RootFs::for_root(store_dir.path());
-    let old = site.root.path().join(".synthesis/proposals");
-    std::fs::create_dir_all(&old).unwrap();
-    let dir = proposals_dir(&site.root).unwrap();
-    for ext in ["toml", "hunks", "undo"] {
-        let name = format!("{}.{ext}", proposal.id);
-        let text = std::fs::read_to_string(dir.join(&name)).unwrap();
-        // An older build wrote no place.
-        let text = match (ext, text.find("[landedAt")) {
-            ("undo", Some(at)) => text[..at].to_string(),
-            _ => text,
-        };
-        std::fs::write(old.join(&name), text).unwrap();
-    }
+    let old = as_an_older_build(&site, &proposal, site.root.path());
     std::fs::write(old.join("notes.txt"), "mine").unwrap();
-    for _ in 0..2 {
-        moving::move_in(&site.app(), &site.root, &store);
-        assert_eq!(read_proposal(&store, &proposal.id).unwrap().id, proposal.id);
-    }
-    let left: Vec<_> = std::fs::read_dir(&old).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(left, ["notes.txt"]);
-    let kept: toml::Table = store
-        .read_toml(proposals_dir(&store).unwrap().join(format!("{}.undo", proposal.id)))
-        .unwrap();
+    let left = || {
+        let entries = std::fs::read_dir(&old).unwrap();
+        entries.map(|e| e.unwrap().file_name().into_string().unwrap()).collect::<BTreeSet<_>>()
+    };
+    let before = left();
+    // A folder at the name of a copy makes that copy fail.
+    let blocked = proposals_dir(&site.store).unwrap().join(format!("{}.undo", proposal.id));
+    std::fs::create_dir_all(blocked.join("x")).unwrap();
+    moving::move_in(&site.app(), &site.root, &site.store);
+    assert_eq!(left(), before);
+
+    std::fs::remove_dir_all(&blocked).unwrap();
+    moving::move_in(&site.app(), &site.root, &site.store);
+    assert_eq!(site.read(&proposal.id).state, PromptProposalState::Accepted);
+    assert_eq!(left(), BTreeSet::from(["notes.txt".to_string()]));
+    let kept: toml::Table = site.store.read_toml(blocked).unwrap();
     assert_eq!(kept["landedAt"]["destination"]["kind"].as_str(), Some("worktree"));
 }
 
-// EDN-FR-VAFA, EDN-FR-PHMD, EDN-FR-BKER, EDN-FR-DLXK: the choices name the open tasks of
+// PCP-FR-VVZO, PCP-FR-14, EDN-FR-TMEN: an operation of an older build that stopped in
+// another worktree is settled from the file of that worktree.
+#[test]
+fn an_older_operation_is_settled_in_the_worktree_that_held_it() {
+    let (site, proposal) = Site::new();
+    let folder = tempfile::TempDir::new().unwrap();
+    let path = std::fs::canonicalize(folder.path()).unwrap().join("other");
+    site.repo.repo().worktree("other", &path, None).expect("a worktree");
+    std::fs::write(path.join(FILE), CHANGED).unwrap();
+    let dir = proposals_dir(&site.store).unwrap();
+    std::fs::write(dir.join(format!("{}.prior", proposal.id)), "# A\n").unwrap();
+    let journal = journal_of(&site, &proposal, None);
+    site.store.write_toml_atomic(dir.join(format!("{}.journal", proposal.id)), &journal).unwrap();
+    as_an_older_build(&site, &proposal, &path);
+
+    reconcile::on_content_root_mounted(&site.app(), &site.root, &site.store);
+    let settled = site.read(&proposal.id);
+    assert_eq!(settled.state, PromptProposalState::Accepted);
+    assert_eq!(settled.ledger[0].landed_at.as_ref().map(|l| l.name.as_str()), Some("other"));
+    assert_eq!(site.active_text(), "# A\n");
+}
+
+// EDN-FR-VAFA, EDN-FR-BKER, EDN-FR-DLXK: the choices name the open tasks of
 // the plan, and the ones that cite the changed feature stand first. A hunk that waits for
 // an item of the plan stays, and one whose item is gone is open again.
 #[test]

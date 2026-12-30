@@ -92,6 +92,7 @@ where
         let hunk_id = hunk.ok_or(ERR_HUNK_NOT_FOUND)?;
         return accept_at(
             app,
+            root,
             store,
             &record,
             Acceptance {
@@ -158,7 +159,7 @@ where
             &record.counts,
             record.candidate_edited,
             feedback,
-            place_of(&record, root),
+            places_of(&record, root),
         ),
         by,
         &now_rfc3339(),
@@ -192,6 +193,7 @@ where
 /// start of a task.
 fn accept_at<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
     store: &fs::RootFs,
     record: &PromptChangeProposal,
     acceptance: Acceptance<'_>,
@@ -200,18 +202,38 @@ fn accept_at<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    match acceptance.target.root() {
-        Some(_) => accept_locked(app, store, record, acceptance, tracker),
-        None => waiting::accept_for_start(app, store, record, acceptance),
+    if acceptance.target.root().is_some() {
+        return accept_locked(app, root, store, record, acceptance, tracker);
     }
+    // EDN-FR-TSRK: the start of the task gives it a branch, and then reads what waits.
+    // So an accept that does not see the branch here is seen by the start.
+    let waits = acceptance.target.landed.destination.clone();
+    let now = edit_destination::settled(app, waits.clone());
+    if now == waits {
+        return waiting::accept_for_start(app, root, store, record, acceptance);
+    }
+    let target = edit_destination::target_of(app, root, &now)?;
+    accept_locked(app, root, store, record, Acceptance { target: &target, ..acceptance }, tracker)
 }
 
-/// EDN-FR-KLLN: where the accepted hunks of a proposal are, where the last one is
-/// not in the active worktree at `root`.
-fn place_of(record: &PromptChangeProposal, root: &fs::RootFs) -> Option<String> {
-    let landed = record.ledger.iter().filter_map(|row| row.landed_at.as_ref()).next_back()?;
-    let active = Target::active(root).landed;
-    (landed.destination != active.destination).then(|| landed.sentence())
+/// EDN-FR-KLLN: where the accepted hunks of a proposal are that are not in the active
+/// worktree at `root`. Two accepts can have two places.
+pub(super) fn places_of(record: &PromptChangeProposal, root: &fs::RootFs) -> Option<String> {
+    let active = Target::active(root).landed.destination;
+    let accepted = record.ledger.iter().filter(|row| row.state == HunkState::Accepted);
+    let landed: Vec<&LandedAt> = accepted.filter_map(|row| row.landed_at.as_ref()).collect();
+    let mut places: Vec<(&LandedAt, usize)> = Vec::new();
+    for place in landed.iter().filter(|place| place.destination != active) {
+        match places.iter_mut().find(|(held, _)| held.destination == place.destination) {
+            Some((_, count)) => *count += 1,
+            None => places.push((place, 1)),
+        }
+    }
+    let said: Vec<String> = places
+        .into_iter()
+        .map(|(place, count)| place.sentence((count < landed.len()).then_some(count)))
+        .collect();
+    (!said.is_empty()).then(|| said.join(" "))
 }
 
 /// PCP-FR-14, PCP-FR-SEAY: a journal that a reconciliation left standing holds a
@@ -329,6 +351,7 @@ where
     }
     accept_at(
         app,
+        root,
         store,
         &record,
         Acceptance {

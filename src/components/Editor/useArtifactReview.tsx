@@ -355,10 +355,13 @@ export function useArtifactReview({
   // Per proposal: a proposal that this surface did not see before, such as
   // one that the first reading brings, holds no change accepted elsewhere.
   const seenAccepted = useRef<Map<string, Set<string>>>(new Map());
-  // PCR-FR-ZSVJ: an acceptance at another place wrote another file.
-  const elsewhereIds = new Set(proposals.filter((p) => p.elsewhere).map((p) => p.id));
+  // PCR-FR-ZSVJ: an acceptance at another place, and its undo, write another file.
+  const seenElsewhere = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const before = seenAccepted.current;
+    const wasElsewhere = seenElsewhere.current;
+    const isElsewhereNow = new Set(proposals.filter((p) => p.elsewhere).map((p) => p.id));
+    seenElsewhere.current = isElsewhereNow;
     const now = new Map(
       proposals.map((p) => [
         p.id,
@@ -369,13 +372,14 @@ export function useArtifactReview({
     if (!enabled) return;
     const elsewhere = [...now].flatMap(([id, accepted]) => {
       const seen = before.get(id);
-      if (!seen || elsewhereIds.has(id)) return [];
+      if (!seen) return [];
       // PCP-FR-NTEQ: an undo writes the file as an acceptance does.
       const taken = [...seen].filter((h) => !accepted.has(h));
       if (taken.length > 0) {
         for (const h of taken) acceptedHere.current.delete(h);
-        return undoneHere.current.delete(id) ? [] : taken;
+        return undoneHere.current.delete(id) || wasElsewhere.has(id) ? [] : taken;
       }
+      if (isElsewhereNow.has(id)) return [];
       return [...accepted].filter((h) => !seen.has(h) && !acceptedHere.current.has(h));
     });
     if (elsewhere.length === 0) return;

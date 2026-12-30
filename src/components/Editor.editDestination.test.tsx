@@ -4,7 +4,7 @@
  * active worktree has its tests in `Editor.promptProposal.test.tsx`.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
@@ -17,7 +17,7 @@ import { resetLogBufferForTest } from "../logging";
 import { resetEditDestinationsForTest } from "../state/editDestinations";
 import { EditSessionStore } from "../state/editSessions";
 import { resetMainBranchWriteForTest } from "../state/mainBranchWrite";
-import { resetPromptProposals } from "../state/promptProposals";
+import { notePromptProposalChanged, resetPromptProposals } from "../state/promptProposals";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { setStreamFileOpener } from "../state/streamFiles";
 import { resetTaskDiscussions } from "../state/taskDiscussion";
@@ -117,6 +117,21 @@ it("PCR-FR-KDGK, PCR-FR-AXPW, PCR-FR-ZSVJ: an accept on the branch of a task lea
   expect(opener.mock.calls).toEqual([[{ path: ARTIFACT, streamId: "s-task", name: "Card form", branch: "stream/card-form" }]]);
   fireEvent.click(within(foot).getByRole("button", { name: "Undo" }));
   expect(await screen.findByRole("region", { name: "Proposed edits" })).toBeInTheDocument();
+});
+
+it("PCR-FR-ZSVJ, PCR-FR-LAGZ: an accept at another place, and its undo on another surface, leave an unsaved text alone", async () => {
+  const bar = await review();
+  act(() => sessions.update(ARTIFACT, { dirty: true }));
+  const asked = vi.spyOn(sessions, "raiseWrittenElsewhere").mockResolvedValue();
+  const reset = vi.spyOn(sessions, "resetRestored");
+  await accept(bar);
+  await screen.findByTestId("accepted-edits");
+  held = proposal();
+  act(() => notePromptProposalChanged({ artifactId: ARTIFACT, proposal: held }));
+  await screen.findByRole("region", { name: "Proposed edits" });
+  expect(asked).not.toHaveBeenCalled();
+  expect(reset).not.toHaveBeenCalled();
+  expect(sessions.get(ARTIFACT)?.dirty).toBe(true);
 });
 
 it("PCR-FR-ZSVJ, PCR-FR-KDGK: an edit that goes in with a task has no Open", async () => {

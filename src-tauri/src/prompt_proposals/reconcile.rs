@@ -222,7 +222,14 @@ fn sweep_on_content_root_mounted<R: tauri::Runtime>(
         if record.state == PromptProposalState::Pending {
             continue;
         }
-        if !is_held(&record.artifact_id) {
+        // EDN-FR-HICV: the branch of a task has the file in a worktree that Git hides.
+        let is_landed = |landed: &LandedAt| match &landed.destination {
+            EditDestination::TaskStart { .. } => true,
+            place => edit_destination::root_of(app, root, place)
+                .is_some_and(|w| w.file_info(w.path().join(&record.artifact_id)).is_ok()),
+        };
+        let has_landed = record.ledger.iter().filter_map(|row| row.landed_at.as_ref());
+        if !is_held(&record.artifact_id) && !has_landed.into_iter().any(is_landed) {
             let _ = store.delete_under(&dir, format!("{}.{RECORD_EXT}", record.id), false);
             let _ = store.delete_under(&dir, format!("{}.{CONTENT_EXT}", record.id), false);
             let _ = store.delete_under(&dir, format!("{}.{HUNKS_EXT}", record.id), false);

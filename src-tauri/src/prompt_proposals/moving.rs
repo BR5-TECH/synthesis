@@ -23,6 +23,10 @@ pub(super) fn move_in<R: tauri::Runtime>(
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    // Two windows of one repository open at the same time. The second one then finds
+    // the records of the first, and copies nothing over them.
+    static MOVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = MOVING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (mut moved, mut failed) = (0, 0);
     for worktree in edit_destination::worktree_roots(root) {
         let Ok(from) = fs::resolve_under(worktree.path(), LEGACY_REL) else { continue };

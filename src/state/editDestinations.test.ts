@@ -77,10 +77,16 @@ describe("where an accept goes (PCR-prompt-change-review.md)", () => {
     expect(invoke.mock.calls).toEqual([[STREAM.destination]]);
   });
 
-  it("PCR-FR-FGZQ, EDN-FR-QCMQ: a place that is gone at the click asks again, and another refusal reaches the surface", async () => {
+  it.each([
+    ["destination_missing", true],
+    ["unknown_destination", true],
+    // With no reading, the backend looks for the place itself.
+    ["destination_required", false],
+  ])("PCR-FR-FGZQ, EDN-FR-TSRK, EDN-FR-FWKY: %s at the click asks again, and another refusal reaches the surface", async (code, isRead) => {
     guarded(null);
-    given(placesOf(TASK));
-    const invoke = vi.fn(async (at: unknown) => (at === TASK.destination ? Promise.reject("destination_required") : "accepted"));
+    given(isRead ? placesOf(TASK) : null);
+    const first = isRead ? TASK.destination : undefined;
+    const invoke = vi.fn(async (at: unknown) => (at === first ? Promise.reject(code) : "accepted"));
     const accepted = acceptAtDestination(EDITS, invoke);
     await vi.waitFor(() => expect(asks()).toBe(true));
     settleDestinationRequest(STREAM);

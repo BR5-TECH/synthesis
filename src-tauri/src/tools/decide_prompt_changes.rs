@@ -211,7 +211,7 @@ impl<R: tauri::Runtime> PromptBackend<'_, R> {
     ) -> Option<String> {
         let landed = record.ledger.iter().find(|row| row.id == hunk_id)?.landed_at.as_ref()?;
         let active = crate::edit_destination::Target::active(&self.tool.roots.worktree).landed;
-        (landed.destination != active.destination).then(|| landed.sentence())
+        (landed.destination != active.destination).then(|| landed.sentence(None))
     }
 }
 

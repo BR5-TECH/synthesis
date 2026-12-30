@@ -53,6 +53,10 @@ export function landingOf(proposalId: string, destination: any): any {
   return option.destination.kind === "active" ? null : { name: option.name, branch: option.branch, destination: option.destination };
 }
 
+/** The streams of the places, for the list of streams: a tab of a stream that is not in it reads "removed". */
+export const placeStreams = (like: any): any[] =>
+  options.filter((o) => o.destination.kind === "stream").map((o) => ({ ...like, id: o.destination.streamId, name: o.name, branch: o.branch }));
+
 export function destinationCommand(cmd: string, a: any): { value: unknown } | null {
   switch (cmd) {
     case "get_edit_destinations":
@@ -68,7 +72,8 @@ export function destinationCommand(cmd: string, a: any): { value: unknown } | nu
         if (!option) throw "destination_missing";
         chosen.set(a.proposalId, option);
       }
-      return { value: places(a.proposalId) };
+      // As the real call, the answer comes in a later task and not in the task of the key.
+      return { value: new Promise((done) => setTimeout(() => done(places(a.proposalId)), 20)) };
     }
     case "hold_map_plan_follow_up":
     case "release_map_plan_follow_up":

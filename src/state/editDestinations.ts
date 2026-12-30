@@ -11,7 +11,7 @@ import * as api from "../api";
 import { onEditRedirectChanged, onPromptChangeProposalsChanged } from "../events";
 import { onFactoryChanged } from "../factoryEvents";
 import { logInfo, logWarn } from "../logging";
-import { undecidedCount, type DestinationOption, type EditDestination, type EditDestinationChoice, type EditDestinations, type PromptChangeProposal } from "../types";
+import { EDIT_DESTINATION_ERRORS, undecidedCount, type DestinationOption, type EditDestination, type EditDestinationChoice, type EditDestinations, type PromptChangeProposal } from "../types";
 import { requestDestinationChoice } from "./editRedirectRequests";
 import { ensureMainBranchWrite, runMainBranchWrite, WRITE_CANCELLED, type WriteCancelled } from "./mainBranchWrite";
 import { onResync } from "./resync";
@@ -141,7 +141,8 @@ export async function settleDestination(edits: PlacedEdits): Promise<boolean> {
   return ensureMainBranchWrite("accept_change", kind === "worktree" ? (place?.branch ?? null) : null);
 }
 
-const isRequired = (error: unknown) => String(error).includes("destination_required");
+/** The place is gone, or there is none, so the author has to choose. */
+const needsPlace = (error: unknown) => Object.values(EDIT_DESTINATION_ERRORS).some((code) => String(error).includes(code));
 
 /** Whether a write there stays outside the active worktree. */
 export const isElsewhere = (destination: EditDestination | undefined): boolean => destination !== undefined && destination.kind !== "active";
@@ -169,7 +170,9 @@ export async function acceptAtDestination<T>(
     return await run(place);
   } catch (error) {
     // The place went between the line and the click, so the author chooses again.
-    if (!isRequired(error)) throw error;
+    if (!needsPlace(error)) throw error;
+    logInfo(["frontend"], "the place of an edit was gone at the accept", { proposalId: edits.proposalId });
+    void read(edits.proposalId);
     const chosen = await requestDestinationChoice({ ...edits, then: "accept" });
     return chosen ? run(chosen) : WRITE_CANCELLED;
   }

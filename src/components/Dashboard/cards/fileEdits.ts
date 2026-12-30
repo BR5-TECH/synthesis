@@ -101,6 +101,7 @@ export function editRefusal(reason: unknown): string {
   if (text.includes("file_changed")) return "The file changed after that, so the edits cannot be taken back.";
   if (text.includes("nothing_to_undo")) return "There is nothing to take back.";
   if (text.includes("anchor_lost")) return "The text that this edit changes is not there. Choose another place with Change…, or look at the edit in the document.";
+  if (text.includes("destination_missing") || text.includes("unknown_destination")) return "The place of this edit is not there any more. Choose another one with Change….";
   if (text.includes("proposal_pending")) return "Other edits of this file wait. Decide them first.";
   return text;
 }

@@ -391,6 +391,27 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
     assert!(run("This one.", &[&first.id]).unwrap().already_shown.is_empty());
     assert_eq!(comments().pop().unwrap().attachments.len(), 1);
     assert_eq!(decided(&h), before);
+
+    // FTL-FR-XSUR: the card of the edits that the agent proposed is a card of the item.
+    let mut edits = first.clone();
+    edits.id = "hld_hunk:pp-1".into();
+    edits.proposal_ref = Some(crate::factory::inbox::model::ProposalRef {
+        kind: "prompt",
+        id: "pp-1".into(),
+        discussion_id: None,
+    });
+    let mut comments = comments();
+    let last = comments.last_mut().unwrap();
+    for (proposal_id, is_shown) in [("pp-1", true), ("pp-2", false)] {
+        last.attachments = vec![crate::comments::Attachment::PromptProposal {
+            proposal_id: proposal_id.into(),
+            artifact_id: "docs/HLD.md".into(),
+            path: "docs/HLD.md".into(),
+            update: None,
+        }];
+        let shown = super::show_decisions::is_shown(std::slice::from_ref(last), &edits);
+        assert_eq!(shown, is_shown, "{proposal_id}");
+    }
 }
 
 // FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of

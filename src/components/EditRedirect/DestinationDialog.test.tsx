@@ -118,7 +118,7 @@ describe("the places of an accepted edit", () => {
 });
 
 describe("the line of a place", () => {
-  it("PCR-FR-KDGK, PCR-FR-PFLH: Change… opens the dialog, and the line shows the answer", async () => {
+  it("PCR-FR-KDGK, EDR-FR-VCLY: Change… opens the dialog, and the line shows the answer", async () => {
     render(
       <>
         <DestinationLine edits={EDITS} />
@@ -138,14 +138,11 @@ describe("the line of a place", () => {
     expect(await screen.findByText("Choose where it goes")).toBeInTheDocument();
     unmount();
     resetEditDestinationsForTest();
-    backend.places = placesOf(NO_REPOSITORY, [NO_REPOSITORY]);
-    render(
-      <>
-        <DestinationLine edits={EDITS} />
-        <DestinationLine edits={{ ...EDITS, proposalId: "p2" }} />
-      </>,
-    );
-    await act(async () => {});
+    const none = vi.fn(() => placesOf(NO_REPOSITORY, [NO_REPOSITORY]));
+    backend.places = { then: undefined, get selected() { return none().selected; }, get options() { return none().options; } };
+    render(<DestinationLine edits={EDITS} />);
+    // The line read the answer, and draws nothing for it.
+    await waitFor(() => expect(none).toHaveBeenCalled());
     expect(screen.queryByTestId("edit-destination")).toBeNull();
   });
 });

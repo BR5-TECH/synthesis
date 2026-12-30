@@ -19,7 +19,7 @@ use crate::logging::{log_info, log_warn, Domain, LogSink, BUFFER};
 mod commands;
 mod options;
 pub use commands::*;
-pub(crate) use options::{content_roots, is_item_open};
+pub(crate) use options::{content_roots, is_item_open, settled};
 pub use options::{destinations_of, DestinationOption, DestinationReason, EditDestinations};
 
 /// EDN-FR-TSRK: a choice that names nothing.
@@ -72,15 +72,22 @@ pub struct LandedAt {
 }
 
 impl LandedAt {
-    /// EDN-FR-KLLN: the sentence of a decision comment about the place.
-    pub fn sentence(&self) -> String {
+    /// EDN-FR-KLLN: the sentence of a decision comment about the place. `count` is the
+    /// number of the edits there, where others are at another place.
+    pub fn sentence(&self, count: Option<usize>) -> String {
+        let (edits, are, wait) = match count {
+            None => ("The accepted edits".to_string(), "are", "wait"),
+            Some(1) => ("1 accepted edit".to_string(), "is", "waits"),
+            Some(n) => (format!("{n} accepted edits"), "are", "wait"),
+        };
         match (&self.destination, &self.branch) {
             (EditDestination::TaskStart { .. }, _) => format!(
-                "The accepted edits wait for the start of the task \"{}\", and then go to its branch.",
-                self.name
+                "{edits} {wait} for the start of the task \"{}\", and then {} to its branch.",
+                self.name,
+                if count == Some(1) { "goes" } else { "go" }
             ),
-            (_, Some(branch)) => format!("The accepted edits are on the branch `{branch}`."),
-            (_, None) => format!("The accepted edits are in the worktree {}.", self.name),
+            (_, Some(branch)) => format!("{edits} {are} on the branch `{branch}`."),
+            (_, None) => format!("{edits} {are} in the worktree {}.", self.name),
         }
     }
 }
@@ -133,12 +140,6 @@ impl Target {
             EditDestination::Stream { stream_id } => Some(stream_id),
             _ => None,
         }
-    }
-
-    /// EDN-FR-KLLN: the sentence of the decision comment, where the place is not
-    /// the one that the agent reads.
-    pub fn sentence(&self) -> Option<String> {
-        (!self.is_active).then(|| self.landed.sentence())
     }
 }
 
@@ -277,7 +278,10 @@ where
     AppHandle<R>: LogSink + Clone + Send + 'static,
 {
     let (Some(stream_id), Some(root)) = (target.stream_id(), target.root()) else { return };
-    crate::edit_redirect::commit_saved_path(app, root, stream_id, path);
+    if !crate::edit_redirect::commit_saved_path(app, root, stream_id, path) {
+        // A recovery comes here again after the commit, and tells nobody twice.
+        return;
+    }
     let Some(stream) = crate::streams::stream_by_id(app, stream_id) else { return };
     let Some(run_id) = stream.busy_run_id.clone() else {
         return push_to_pull_request(app, target, stream);

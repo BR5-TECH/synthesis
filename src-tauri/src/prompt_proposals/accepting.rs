@@ -74,6 +74,8 @@ pub(super) struct Acceptance<'a> {
 /// is returned.
 pub(super) fn accept_locked<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    // The active worktree, which the agent of the discussion reads.
+    active: &fs::RootFs,
     store: &fs::RootFs,
     record: &PromptChangeProposal,
     acceptance: Acceptance<'_>,
@@ -109,6 +111,11 @@ where
     let (doc, legacy) = read_hunk_document(store, &dir, &record.id, &current)?;
     let mut accepted_ids: Vec<&str> = Vec::with_capacity(hunk_ids.len());
     let candidate = if legacy {
+        // PCP-FR-LGXQ: the whole text would remove what only that branch has.
+        let here = || active.read_text(active.path().join(&record.artifact_id)).ok();
+        if !target.is_active && here().as_deref() != Some(current.as_str()) {
+            return Err(ERR_ANCHOR_LOST.to_string());
+        }
         // PCP-FR-LGXQ: the whole candidate, verbatim, as it always meant. A
         // legacy proposal holds one hunk.
         accepted_ids.push(first_id);
@@ -188,7 +195,8 @@ where
         thread_id: record.thread_id.clone(),
         comment_body: if resolves {
             let edited = decided.candidate_edited;
-            decision_body(&record.path, &decided.counts, edited, feedback, target.sentence())
+            let places = places_of(&decided, active);
+            decision_body(&record.path, &decided.counts, edited, feedback, places)
         } else {
             String::new()
         },

@@ -18,7 +18,7 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 7. **EDN-FR-VAFA** `get_edit_destinations(proposal_id?)` returns the destination of the proposal with the reason of EDN-FR-NTFF that gave it, or null, and each choice: the open tasks with a task branch or with no branch yet, the live streams of the author, the other worktrees, and the active worktree. The fitting tasks stand first, and with no proposal no task fits. It writes nothing and reaches no network.
 8. **EDN-FR-PHMD** Each choice carries its name, its branch, whether a run works on it, whether it fits, and whether its branch is a main branch. A stream or a worktree whose folder is gone, a bare worktree, and the hidden worktrees of the application are no choices. A branch with no worktree is none.
 9. **EDN-FR-QSCR** `set_prompt_change_destination(proposal_id, choice)` also takes `new_stream` with a name. It makes the stream on the terms of `ERS-edit-redirect-session.md` ERS-FR-IWPO and records it as the destination. It does not change the edit redirect of the session.
-10. **EDN-FR-TSRK** A choice that names nothing returns `unknown_destination`, and one whose folder is gone returns `destination_missing`. Neither records anything. A `task_start` for an item that has a task branch records that branch.
+10. **EDN-FR-TSRK** A choice that names nothing returns `unknown_destination`, and one whose folder is gone returns `destination_missing`. Neither records anything. A `task_start` for an item that has a task branch is that branch, for a choice and for an accept. So an accept for a task that started a moment ago goes to its branch.
 
 ### The accept
 11. **EDN-FR-FWKY** An accept uses the destination that the caller names, else the one of the proposal. Where there is none, it is refused with `destination_required`, and nothing is written and nothing is decided.
@@ -26,7 +26,7 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 13. **EDN-FR-ZWZC** A write to a `stream` commits that one path on its branch, on the terms of `ERS-edit-redirect-session.md` ERS-FR-FNXP. A write to a `worktree` makes no commit.
 14. **EDN-FR-QCMQ** The main branch write check of PCP-FR-RDSM runs on the branch of the destination, and only for the kinds `active` and `worktree`.
 15. **EDN-FR-HICV** An accepted edit records where it is: the stream or the path of the worktree with the name of its branch, or the item whose start it waits for.
-16. **EDN-FR-KLLN** The decision comment names the branch where the accepted edits are, or the task whose start they wait for, where that is not the active worktree.
+16. **EDN-FR-KLLN** The decision comment names each branch where accepted edits are, and each task whose start they wait for, where that is not the active worktree. Where only some of the accepted edits are there, it says how many.
    - *Why:* the agent reads the active worktree, and would report the accepted text as missing.
 17. **EDN-FR-JNTL** After a write to a stream that a live and steerable run holds, the module adds one `after_step` entry of the author to its steering log (per `RST-run-steering.md` RST-FR-MWAE). The entry names the file and says that the author accepted this text, which the agent must keep. For another run it adds none, and the accept stands.
 
@@ -35,7 +35,7 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 ### With the task, when it starts
 18. **EDN-FR-BUCE** An accept with the destination `task_start` writes no file. The edit is `accepted` and **waits** for the start of the item.
 19. **EDN-FR-XHOI** When a start of the item has its task branch (per `FOR-factory-orchestrator.md` FOR-FR-EHHU), and before its run is enqueued, the module writes each edit that waits for the item to that branch, in the order of the accepts, and commits it.
-20. **EDN-FR-VITX** An edit that cannot be written then, because its text is not in the file or the write fails, returns to `pending`. The start goes on. The proposal is open again and shows wherever an open proposal shows.
+20. **EDN-FR-VITX** An edit that cannot be written then, because its text is not in the file, the branch has no folder, or the write fails, returns to `pending`. The start goes on. The proposal is open again and shows wherever an open proposal shows.
 21. **EDN-FR-DLXK** An edit that waits for an item that is dropped, merged, or gone returns to `pending`.
 22. **EDN-FR-VERN** An undo of an accept whose edits wait moves them back to `pending` and writes no file.
 

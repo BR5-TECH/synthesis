@@ -126,7 +126,11 @@ pub(crate) fn served<R: tauri::Runtime>(
 ) -> PromptChangeProposal {
     let undoable = || {
         let kept = read_kept(store, &proposals_dir(store).ok()?, &record.id)?;
+        // A hunk that is open again has no acceptance to take back.
+        let accepted =
+            |row: &HunkLedgerRow| row.state == HunkState::Accepted && kept.hunks.contains(&row.id);
         let open = !record.comment_owed
+            && record.ledger.iter().any(accepted)
             && (waits(&kept) || file_stands(app, &record.artifact_id, &kept))
             && !another_is_open(store, record);
         open.then_some(kept.hunks)

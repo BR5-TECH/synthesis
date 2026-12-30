@@ -88,6 +88,7 @@ where
 /// EDN-FR-BUCE: accept the hunks for the start of a task. It writes no file.
 pub(super) fn accept_for_start<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
     store: &fs::RootFs,
     record: &PromptChangeProposal,
     acceptance: Acceptance<'_>,
@@ -116,7 +117,7 @@ where
     let comment_id = (resolved && acceptance.tells)
         .then(|| {
             let edited = decided.candidate_edited;
-            let place = acceptance.target.sentence();
+            let place = places_of(&decided, root);
             let body = decision_body(&record.path, &decided.counts, edited, feedback, place);
             tell(app, store, &record.thread_id, (thread_artifact, discussion), by, body)
         })
@@ -205,17 +206,16 @@ pub(crate) fn write_waiting_edits<R: tauri::Runtime>(
     if waiting.is_empty() {
         return;
     }
+    let Some(tracker) = app.try_project_store::<ContentTracker>() else { return };
     let destination = EditDestination::Stream { stream_id: stream_id.to_string() };
-    let target = edit_destination::target_of(app, &root, &destination);
-    let tracker = app.try_project_store::<ContentTracker>();
-    let (Ok(target), Some(tracker)) = (target, tracker) else {
-        // The hunks still wait, and the next start tries again.
-        log_refusal(app, "write_waiting_edits", edit_destination::ERR_DESTINATION_MISSING);
-        return;
-    };
+    // EDN-FR-VITX: a branch with no folder takes no edit, so each one is open again.
+    let target = edit_destination::target_of(app, &root, &destination)
+        .inspect_err(|code| log_refusal(app, "write_waiting_edits", code))
+        .ok();
     for record in waiting {
         let _guard = artifact_lock(&record.artifact_id);
-        if let Err(reason) = write_one(app, &root, &store, &record.id, item_id, &target, &tracker) {
+        let target = target.as_ref();
+        if let Err(reason) = write_one(app, &root, &store, &record.id, item_id, target, &tracker) {
             log_refusal(app, "write_waiting_edits", &reason);
         }
     }
@@ -228,28 +228,33 @@ fn write_one<R: tauri::Runtime>(
     store: &fs::RootFs,
     proposal_id: &str,
     item_id: &str,
-    target: &Target,
+    target: Option<&Target>,
     tracker: &ContentTracker,
 ) -> Result<(), String>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let mut record = read_proposal(store, proposal_id)?;
+    let record = read_proposal(store, proposal_id)?;
     let mut rows: Vec<&HunkLedgerRow> =
         record.ledger.iter().filter(|row| waits_for(row) == Some(item_id)).collect();
     // EDN-FR-XHOI: the order of the accepts. The sort is stable, so the hunks of one
     // accept keep the order of the text.
     rows.sort_by(|a, b| a.decided_at.cmp(&b.decided_at));
-    let mut left: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
-    // The acceptance takes open hunks. What it does not write stays open.
-    reopen_rows(&mut record, &left);
-    write_record(store, &record)?;
+    let all: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
+    let mut left = all.clone();
+    let mut lost = Vec::new();
     let (thread_artifact, discussion) =
         locate_thread(root, store, &record.thread_id).unwrap_or((String::new(), true));
     let by = Participant::synthesis();
-    let asked = left.len();
-    let mut lost = 0;
-    while !left.is_empty() {
+    while let Some(target) = target.filter(|_| !left.is_empty()) {
+        // The acceptance takes open hunks. The rows on the disk wait until it writes
+        // them, so an application that stops here writes them at the next start.
+        let mut open = read_proposal(store, proposal_id)?;
+        let waits = |id: &String| {
+            open.ledger.iter().any(|row| row.id == *id && waits_for(row) == Some(item_id))
+        };
+        let waiting: Vec<String> = all.iter().filter(|id| waits(id)).cloned().collect();
+        reopen_rows(&mut open, &waiting);
         let hunk_ids: Vec<&str> = left.iter().map(String::as_str).collect();
         let acceptance = Acceptance {
             hunk_ids: &hunk_ids,
@@ -262,19 +267,22 @@ where
             tells: false,
             target,
         };
-        let done = accept_locked(app, store, &record, acceptance, tracker);
-        let stopped = match done {
+        let stopped = match accept_locked(app, root, store, &open, acceptance, tracker) {
             Ok(done) => match done.stopped {
-                None => break,
-                Some(stop) => left.iter().position(|id| *id == stop.hunk_id).unwrap_or(left.len()),
+                None => {
+                    left.clear();
+                    break;
+                }
+                Some(stop) => left.iter().position(|id| *id == stop.hunk_id),
             },
             // The first hunk is the one that was refused.
-            Err(_) => 0,
+            Err(_) => Some(0),
         };
-        lost += 1;
-        left.drain(..(stopped + 1).min(left.len()));
-        record = read_proposal(store, proposal_id)?;
+        let Some(stopped) = stopped else { break };
+        lost.push(left[stopped].clone());
+        left.drain(..=stopped);
     }
+    lost.append(&mut left);
     logging::log_info(
         app,
         &BUFFER,
@@ -283,12 +291,15 @@ where
         log_fields! {
             "proposalId" => proposal_id,
             "itemId" => item_id,
-            "asked" => asked,
-            "returned" => lost,
+            "asked" => all.len(),
+            "returned" => lost.len(),
         },
     );
-    if lost > 0 {
-        announce(app, store, &BUFFER, &record, PromptProposalChangeCause::Reconciled);
+    if !lost.is_empty() {
+        let mut opened = read_proposal(store, proposal_id)?;
+        reopen_rows(&mut opened, &lost);
+        write_record(store, &opened)?;
+        announce(app, store, &BUFFER, &opened, PromptProposalChangeCause::Reconciled);
     }
     Ok(())
 }

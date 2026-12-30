@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 use super::{folder_name, same_folder, EditDestination};
-use crate::comments::{self, Attachment};
+use crate::comments::{self, Attachment, Comment};
 use crate::factory::hld::parse::parse_features;
 use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::effects::LiveEffects;
@@ -16,7 +16,7 @@ use crate::factory::orchestrator::model::{FactoryItemKind, ItemStatus};
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::fs::RootFs;
 use crate::git::write_guard::{branch_at, commands::is_known_main};
-use crate::map_plan::RowState;
+use crate::map_plan::{MapPlanProposal, RowState};
 use crate::prompt_proposals::{HunkState, PromptChangeProposal};
 use crate::streams::WorkStream;
 use crate::text_hunks::hunks::ProposalHunk;
@@ -111,7 +111,7 @@ pub(super) fn task_name_of_stream<R: Runtime>(app: &AppHandle<R>, stream: &str) 
 }
 
 /// EDN-FR-TSRK: the branch of a task that has one takes the place of its start.
-pub(super) fn settled<R: Runtime>(
+pub(crate) fn settled<R: Runtime>(
     app: &AppHandle<R>,
     destination: EditDestination,
 ) -> EditDestination {
@@ -168,19 +168,29 @@ fn tasks_of_topic(store: &RootFs, root: &RootFs, record: &PromptChangeProposal) 
     let Some(thread) = comments::read_discussion_by_id(store, root, &record.thread_id) else {
         return HashSet::new();
     };
-    let own = thread.comments.iter().find(|c| c.id == record.comment_id);
-    let Some(own) = own.and_then(|c| c.topic_id.clone()) else { return HashSet::new() };
-    let of_topic: HashSet<&str> = thread
-        .comments
+    let proposals = crate::map_plan::proposals_in(store, &record.thread_id);
+    made_in_topic(&thread.comments, &proposals, &record.comment_id)
+}
+
+/// The tasks of the accepted rows of `proposals` that a comment of the topic of
+/// `comment_id` holds.
+pub(super) fn made_in_topic(
+    comments: &[Comment],
+    proposals: &[MapPlanProposal],
+    comment_id: &str,
+) -> HashSet<String> {
+    let own = comments.iter().find(|c| c.id == comment_id);
+    let Some(own) = own.and_then(|c| c.topic_id.as_deref()) else { return HashSet::new() };
+    let of_topic: HashSet<&str> = comments
         .iter()
-        .filter(|c| c.topic_id.as_deref() == Some(own.as_str()))
+        .filter(|c| c.topic_id.as_deref() == Some(own))
         .flat_map(|c| c.attachments.iter())
         .filter_map(|a| match a {
             Attachment::MapPlanProposal { proposal_id, .. } => Some(proposal_id.as_str()),
             _ => None,
         })
         .collect();
-    crate::map_plan::proposals_in(store, &record.thread_id)
+    proposals
         .iter()
         .filter(|p| of_topic.contains(p.id.as_str()))
         .flat_map(|p| p.rows.iter())

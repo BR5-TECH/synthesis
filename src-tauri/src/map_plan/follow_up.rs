@@ -10,6 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::errors::{announce, error, store_unavailable};
 use super::model::{MapPlanError, MapPlanProposal, MapPlanRow, RowFields, RowState};
@@ -29,17 +30,36 @@ use crate::logging::{Domain, BUFFER};
 /// agent that proposed. Kept in memory only: a deferral ends with the session.
 static DEFERRED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-/// MPR-FR-IZKL, MPR-FR-BOZN: the proposals whose act of the author needs more
-/// calls. Kept in memory only: an act that never ends requests no follow-up.
-static HELD: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+/// MPR-FR-BOZN: the longest act of the author. A window that closes in the middle of
+/// one never ends it.
+const LONGEST_ACT: Duration = Duration::from_secs(10 * 60);
 
-fn held() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
+/// The acts that are open on one proposal. Two windows can each have one.
+struct Hold {
+    acts: usize,
+    until: Instant,
+}
+
+/// MPR-FR-IZKL, MPR-FR-BOZN: the proposals whose act of the author needs more
+/// calls. Kept in memory only.
+static HELD: Mutex<Option<HashMap<String, Hold>>> = Mutex::new(None);
+
+fn held() -> std::sync::MutexGuard<'static, Option<HashMap<String, Hold>>> {
     HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// MPR-FR-IZKL: an act of more than one call on the proposal starts.
 pub fn hold(proposal_id: &str) {
-    held().get_or_insert_with(HashSet::new).insert(proposal_id.to_string());
+    hold_at(proposal_id, Instant::now());
+}
+
+pub(super) fn hold_at(proposal_id: &str, now: Instant) {
+    let mut held = held();
+    let holds = held.get_or_insert_with(HashMap::new);
+    holds.retain(|_, hold| hold.until > now);
+    let hold = holds.entry(proposal_id.to_string()).or_insert(Hold { acts: 0, until: now });
+    hold.acts += 1;
+    hold.until = now + LONGEST_ACT;
 }
 
 /// MPR-FR-IZKL: the act ended, also where it stopped, so the follow-up is
@@ -49,14 +69,18 @@ pub fn release<R: tauri::Runtime>(
     discussion_id: &str,
     proposal_id: &str,
 ) {
-    if let Some(set) = held().as_mut() {
-        set.remove(proposal_id);
+    if let Some(holds) = held().as_mut() {
+        if let Some(hold) = holds.get_mut(proposal_id) {
+            hold.acts -= 1;
+        }
+        holds.retain(|_, hold| hold.acts > 0);
     }
     follow_up_of(app, discussion_id, proposal_id);
 }
 
 fn is_held(proposal_id: &str) -> bool {
-    held().as_ref().is_some_and(|set| set.contains(proposal_id))
+    let now = Instant::now();
+    held().as_ref().and_then(|holds| holds.get(proposal_id)).is_some_and(|hold| hold.until > now)
 }
 
 fn deferred() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
@@ -346,7 +370,12 @@ fn request_if_wanted<R: tauri::Runtime>(
     proposal: &mut MapPlanProposal,
 ) {
     // MPR-FR-IZKL: the release of the act checks it again.
-    if is_held(&proposal.id) || !wants_follow_up(proposal) {
+    if !wants_follow_up(proposal) {
+        return;
+    }
+    if is_held(&proposal.id) {
+        // MPR-FR-BOZN: an act that never ends leaves it to a later turn.
+        deferred().get_or_insert_with(HashSet::new).insert(proposal.id.clone());
         return;
     }
     let handle = match proposer(store, proposal) {

@@ -21,6 +21,7 @@ use crate::implementation_agents::protocol::{
 use crate::implementation_agents::{AgentTurn, ProcessOutcome, TurnFailure, TurnKind, TurnReport};
 
 mod a2a_escalation;
+mod accepted_edits;
 mod activity_stream;
 mod agent_resolver;
 mod archive_support;

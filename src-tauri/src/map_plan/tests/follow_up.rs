@@ -61,6 +61,30 @@ fn an_open_act_holds_the_follow_up_until_its_release() {
     assert!(body.contains("The task \"Relay\" is not in the plan."), "{body}");
 }
 
+// MPR-FR-IZKL, MPR-FR-BOZN: two windows can each have an act on one proposal, and the
+// first that ends does not release the other. An act that never ends holds nothing
+// after its time.
+#[test]
+fn a_hold_counts_the_acts_and_ends_with_its_time() {
+    reset_deferred_for_test();
+    let plan = setup();
+    let proposal = record(&plan, vec![task_row("c", "Relay", "x")]);
+    let release = || follow_up::release(&plan.app().clone(), &plan.discussion, &proposal.id);
+    follow_up::hold(&proposal.id);
+    follow_up::hold(&proposal.id);
+    accept(&plan, &proposal, "c").unwrap();
+    release();
+    assert!(turns(&plan).is_empty(), "the other act is open");
+    release();
+    assert_eq!(turns(&plan).len(), 1);
+
+    let lost = record(&plan, vec![task_row("d", "Queue", "x")]);
+    let long_ago = std::time::Instant::now() - std::time::Duration::from_secs(11 * 60);
+    follow_up::hold_at(&lost.id, long_ago);
+    accept(&plan, &lost, "d").unwrap();
+    assert_eq!(turns(&plan).len(), 2);
+}
+
 // MPR-FR-IANE, MPR-FR-LAAK, MPR-FR-LDJH: the last decision of a proposal with
 // an accepted row appends one Synthesis comment and starts one turn of the
 // agent that proposed, with the comment as its trigger.

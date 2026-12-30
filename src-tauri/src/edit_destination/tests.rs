@@ -28,7 +28,7 @@ fn start(id: &str) -> EditDestination {
     EditDestination::TaskStart { item_id: id.into() }
 }
 
-// EDN-FR-NTFF, EDN-FR-HKXF, EDN-FR-XJSX: the active branch where it is no main
+// EDN-FR-NTFF, EDN-FR-HKXF: the active branch where it is no main
 // branch, else the branch of the one task that fits, else the stream of the session.
 // Two tasks that fit, and a task with no branch, give no default.
 #[test]
@@ -146,11 +146,55 @@ fn the_place_and_the_note_are_said_in_words() {
         destination,
     };
     assert_eq!(
-        landed(stream("a"), Some("b/1")).sentence(),
+        landed(stream("a"), Some("b/1")).sentence(None),
         "The accepted edits are on the branch `b/1`."
     );
-    let waits = landed(start("t1"), None).sentence();
+    let waits = landed(start("t1"), None).sentence(None);
     assert!(waits.contains("start of the task \"Onboard\""), "{waits}");
     assert!(note_text("docs/HLD.md", false).contains("keep this text"));
     assert!(note_text("docs/HLD.md", true).contains("took back"));
+}
+
+// EDN-FR-BKER: the tasks of a topic are those of the accepted rows of a plan proposal
+// that a comment of the same topic holds.
+#[test]
+fn a_task_of_the_topic_comes_from_an_accepted_row_of_it() {
+    use serde_json::json;
+    let comment = |id: &str, topic: Option<&str>, proposal: Option<&str>| {
+        let attached = proposal.map(|p| {
+            json!({ "kind": "mapPlanProposal", "proposalId": p, "discussionId": "d", "rowCount": 1 })
+        });
+        let comment = json!({
+            "id": id, "author": { "kind": "human", "login": "me" }, "body": "x", "quotes": [],
+            "attachments": attached.into_iter().collect::<Vec<_>>(), "topicId": topic,
+            "createdAt": "2026-01-01T00:00:00Z",
+        });
+        serde_json::from_value::<crate::comments::Comment>(comment).unwrap()
+    };
+    let proposal = |id: &str, rows: &[(&str, &str)]| {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(task, state)| {
+                json!({ "key": task, "kind": "new_draft", "state": state,
+                    "fields": { "name": task, "body": "x" }, "result": { "draftId": task } })
+            })
+            .collect();
+        let proposal = json!({ "id": id, "discussionId": "d", "commentId": "c",
+            "createdAt": "2026-01-01T00:00:00Z", "rows": rows });
+        serde_json::from_value::<crate::map_plan::MapPlanProposal>(proposal).unwrap()
+    };
+    let comments = [
+        comment("edit", Some("a"), None),
+        comment("plan", Some("a"), Some("p1")),
+        comment("other", Some("b"), Some("p2")),
+        comment("loose", None, None),
+    ];
+    let proposals = [
+        proposal("p1", &[("mine", "accepted"), ("refused", "rejected")]),
+        proposal("p2", &[("theirs", "accepted")]),
+    ];
+    let of = |id: &str| options::made_in_topic(&comments, &proposals, id);
+    assert_eq!(of("edit"), HashSet::from(["mine".to_string()]));
+    assert_eq!(of("other"), HashSet::from(["theirs".to_string()]));
+    assert!(of("loose").is_empty());
 }

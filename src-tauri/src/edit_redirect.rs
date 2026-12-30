@@ -290,15 +290,17 @@ pub(crate) fn save_in_stream<R: tauri::Runtime>(
 }
 
 /// ERS-FR-FNXP: the commit of one path on the stream branch. It never fails the
-/// save that called it.
+/// save that called it. False says that the branch holds these bytes already.
 pub(crate) fn commit_saved_path<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
     stream_id: &str,
     id: &str,
-) {
+) -> bool {
     let message = format!("Edit {id}");
-    match crate::git::commit_exact_paths(root, &message, &[id.to_string()]) {
+    let committed = crate::git::commit_exact_paths(root, &message, &[id.to_string()]);
+    let changed = !matches!(&committed, Err(reason) if reason == crate::git::ERR_NOTHING_TO_COMMIT);
+    match committed {
         Ok(outcome) => logging::log_info(
             app,
             &logging::BUFFER,
@@ -328,6 +330,7 @@ pub(crate) fn commit_saved_path<R: tauri::Runtime>(
             },
         ),
     }
+    changed
 }
 
 /// ERS-FR-IABE: the redirect of the open project. It reads memory and the record

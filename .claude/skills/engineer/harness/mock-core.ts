@@ -3,7 +3,7 @@
 import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock-compute";
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
-import { destinationCommand, landingOf } from "./mock-destinations";
+import { destinationCommand, landingOf, placeStreams } from "./mock-destinations";
 import { externalAgentsCommand } from "./mock-external-agents";
 import { intakeInvoke } from "./mock-intake";
 import { MEMORY_OWNER, memoryCommand } from "./mock-agent-memory";
@@ -10798,7 +10798,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return undefined;
     }
     case "list_work_streams":
-      return workStreams.map((stream) => ({
+      return [...workStreams, ...placeStreams(workStreams[0])].map((stream) => ({
         // A test sets `__streamListPatch[id]` to override the fields of a row.
         stream: {
           ...stream,
@@ -12010,6 +12010,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (ledgerRow.state === "withdrawn") throw "hunk_withdrawn";
       if (ledgerRow.state === "accepted" || (ledgerRow.state === "rejected" && !accepted)) {
         throw "hunk_already_decided";
+      }
+      // EDN-FR-HICV: one edit goes to another place in the same way as many. A batch settled its place before.
+      if (accepted && "destination" in a && landingOf(id, a.destination)) {
+        const { proposal, resolved, originKind, landedAt } = (await invoke("accept_prompt_change_hunks", { ...a, hunkIds: [hunkId] })) as any;
+        return { proposal, resolved, originKind, landedAt };
       }
       if (accepted && harnessFlag("promptNotAPrompt")) throw "not_a_prompt_artifact";
       if (accepted && harnessFlag("promptAcceptFails")) throw "write_failed";

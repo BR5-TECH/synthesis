@@ -74,7 +74,7 @@ fn cards(
 
 /// FTL-FR-XSUR: whether a comment after the last message of the author holds the
 /// card of this item: the card that the tool shows, or the proposal itself.
-fn is_shown(comments: &[Comment], item: &InboxItem) -> bool {
+pub(super) fn is_shown(comments: &[Comment], item: &InboxItem) -> bool {
     let package = match item.go.as_ref().map(|go| &go.scope) {
         Some(GoScope::Package { proposal_id, .. }) => Some(proposal_id.as_str()),
         _ => None,

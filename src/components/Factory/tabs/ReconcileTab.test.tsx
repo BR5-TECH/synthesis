@@ -28,6 +28,7 @@ import { resetDiscussionColumns } from "../../../state/discussionColumn";
 import { configureFactoryShell, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
 import { resetPromptProposals } from "../../../state/promptProposals";
 import { resetToasts } from "../../../state/toasts";
+import { placesOf, TASK } from "../../../test/editDestinationFixtures";
 import { projectAgent } from "../../../test/editorAgentsFixtures";
 import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { FactoryState, ReconcileFinding } from "../../../types";
@@ -130,6 +131,8 @@ beforeEach(() => {
       case "accept_prompt_change_hunk":
       case "reject_prompt_change_hunk":
         return Promise.resolve({ proposal: { ...structuredClone(proposal), state: "accepted" }, resolved: false, originKind: "artifact_discussion" });
+      case "get_edit_destinations":
+        return Promise.resolve(placesOf(TASK));
       case "set_prompt_change_hunk_discussing":
         return Promise.resolve(structuredClone(proposal));
       case "list_project_agents":
@@ -208,9 +211,10 @@ describe("an HLD hunk", () => {
   it("RCT-FR-CLEH, RCT-FR-VAAP: Accept edit and the A key accept through the prompt change review; R rejects", async () => {
     renderTab();
     const detail = await screen.findByTestId("rct-detail");
+    expect(await within(detail).findByTestId("edit-destination")).toHaveTextContent("Goes to the branch of Card form");
     await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept edit" })).toBeEnabled());
     await userEvent.click(within(detail).getByRole("button", { name: "Accept edit" }));
-    await waitFor(() => expect(calls("accept_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null }]));
+    await waitFor(() => expect(calls("accept_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null, destination: TASK.destination }]));
     fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "r" });
     await waitFor(() => expect(calls("reject_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null }]));
   });

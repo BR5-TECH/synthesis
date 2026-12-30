@@ -212,7 +212,8 @@ where
 {
     let resolve = || {
         let destination = match named {
-            Some(destination) => destination,
+            // EDN-FR-TSRK: the task can have started since the author read the line.
+            Some(destination) => edit_destination::settled(app, destination),
             None => {
                 let record = read_proposal(store, proposal_id)?;
                 let found = edit_destination::destinations_of(app, root, store, Some(&record));

@@ -104,9 +104,9 @@ fn an_agent_comment_carries_a_proposal_hunk_through_append_as() {
     assert_eq!(posted.attachments, vec![hunk_stored("h3")]);
 }
 
-// CMS-FR-43 / CMS-FR-47 / CMS-FR-HCKM / CMS-FR-LHGM: a `proposal_hunk` with an
+// CMS-FR-43 / CMS-FR-47 / CMS-FR-HCKM / CMS-FR-LHGM / CMS-FR-ZTEP: a `proposal_hunk` with an
 // empty part names nothing, a step has an id and a label of at most 120
-// characters, and only a tool shows decision cards. Each other input is a
+// characters, and only a tool shows decision cards or the work queue. Each other input is a
 // `malformed_attachment`, and nothing is appended.
 #[test]
 fn an_input_that_names_nothing_is_malformed() {
@@ -131,6 +131,11 @@ fn an_input_that_names_nothing_is_malformed() {
         ("a label that is too long", with_step("n1", 121), true),
         ("decision cards", serde_json::from_value(cards).unwrap(), true),
         ("a drift check", serde_json::from_value(drift).unwrap(), true),
+        (
+            "the work queue",
+            serde_json::from_value(serde_json::json!({ "kind": "workQueue" })).unwrap(),
+            true,
+        ),
         ("a step", with_step("n1", 120), false),
     ] {
         let answer = add_comment_to(

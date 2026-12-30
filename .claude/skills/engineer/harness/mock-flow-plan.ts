@@ -10,6 +10,7 @@
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
+import { LARGE_PLAN } from "./mock-large-plan";
 
 /** `?factoryManyTasks`: open tasks of Card capture with long names, one of them with no space. */
 export const MANY_TASKS = (
@@ -126,6 +127,8 @@ export const FLOW_PLAN = {
       parentId: "m2",
     },
     ...MANY_TASKS,
+    // `?largeplan`
+    ...LARGE_PLAN.planItems,
   ],
   edges: [
     { id: "e1", from: "t1", to: "t2", type: "blocks" },

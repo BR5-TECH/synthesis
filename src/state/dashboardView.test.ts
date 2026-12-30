@@ -84,7 +84,9 @@ describe("the view of the Dashboard", () => {
     { kind: "proposal", discussionId: "floor-1", proposalId: "pp-1" },
     { kind: "follow_up", runId: "run 7", followUpId: "f1" },
     { kind: "drift", checkId: "dc1" },
-  ])("DSD-FR-ZBAK, DPR-FR-VDGK, DPR-FR-OZTN, DRV-FR-EFCV: a $kind is stored with its ids, and read back", (thing) => {
+    { kind: "queue" },
+    { kind: "features" },
+  ])("DSD-FR-CBFB, DSD-FR-ZBAK, DPR-FR-VDGK, DPR-FR-OZTN, DRV-FR-EFCV: a $kind is stored with its ids, and read back", (thing) => {
     expect(readSide(savedSide(thing))).toEqual(thing);
   });
 

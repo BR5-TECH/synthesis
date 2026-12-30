@@ -147,10 +147,6 @@ export function featureWords(marks: readonly TaskMark[]): { words: string; tone:
   return { words: "not started", tone: "none" };
 }
 
-/** PRL-FR-LNNO: whether a feature keeps its words where the names do not all fit. */
-export const needsWords = (feature: LineFeature): boolean =>
-  feature.tone === "you" || feature.tone === "agent" || feature.tone === "failed";
-
 export interface ProjectLineInput {
   milestones: DeliveryMilestones | null;
   plan: FactoryPlan | null;

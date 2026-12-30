@@ -21,14 +21,14 @@ import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from 
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
-import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
+import { factoryTabRoutes, openFactoryTab, recordHldRequest } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
 import { isWatched, newMessages, type NewMessages } from "../../state/newMessages";
 import { useQuestionSet } from "../../state/questionSets";
 import { requestProjectView } from "../../state/editorViews";
 import type { FactoryItem, InboxItem } from "../../types";
 import type { DecisionContext, DecisionEntry, TimelineDay, Topic } from "../../types/conversation";
-import { featureComponents, inComponent } from "../Factory/factoryModel";
+import { featureComponents, inComponent, spendAmount } from "../Factory/factoryModel";
 import { useWidget } from "../dashboardWidget";
 import { ProjectLine, type LimitAsked } from "./line/ProjectLine";
 import { projectLine, unnamedRequests } from "./line/projectLineModel";
@@ -41,6 +41,11 @@ import { conflictOpener, showConflicts } from "../../state/conflictRoutes";
 import { useConflicts } from "../../state/conflicts";
 import { askDriftFocus, endDriftPlan, useDriftGone, waitsForPlan } from "../../state/driftChecks";
 import { DriftPage } from "../Drift/DriftPage";
+import { focusStopOr } from "./line/lineFocus";
+import { AllFeatures } from "./side/AllFeatures";
+import { featureGroups, type FeatureRow } from "./side/featuresModel";
+import { ImplementationQueue } from "./side/ImplementationQueue";
+import { workQueue, type WorkQueueInput } from "./side/queueModel";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
 import { goneFromPlan, useFileGone } from "./side/useGone";
@@ -408,7 +413,7 @@ export function Dashboard({
     };
   }, [comments, visibleFrom, loadEarlier, loadLater, rest]);
 
-  // DSD-FR-NDVV: the edits, the new document, or the plan proposal that the agent makes for a request of the author open in the side.
+  // DSD-FR-NDVV: the edits, the new document, the plan proposal, or the work queue that the agent makes for a request of the author open in the side.
   /** The instant of the newest comment that the page saw. A jump in the conversation brings no new one. */
   const newestSeen = useRef<number | null>(null);
   /** The last message when the author closed the side. */
@@ -433,12 +438,14 @@ export function Dashboard({
       return;
     }
     const asked = comments[comments.length - 2];
-    if ((!path && !plan) || asked?.author.kind !== "human") return;
+    const queued = last.attachments.some((a) => a.kind === "workQueue");
+    if ((!path && !plan && !queued) || asked?.author.kind !== "human") return;
     // The author closed the side after this request, so it stays closed.
     if (closedAfter.current === asked.id) return;
     // Where the answer has both, the text of the document is a part of the plan.
     if (plan?.kind === "mapPlanProposal" && threadId) openSide({ kind: "proposal", discussionId: threadId, proposalId: plan.proposalId });
     else if (path) openSide({ kind: "document", path });
+    else openSide({ kind: "queue" });
   }, [last, comments, openSide, threadId, side]);
 
   // ---- routes ----
@@ -588,7 +595,10 @@ export function Dashboard({
     [data.milestones.state.data, plan, state, data.index.state.data, data.gaps.state.data, data.coverage.state.data, view.component, taskNames],
   );
   const milestone = side?.kind === "milestone" ? ([...line.done, ...line.milestones].find((m) => m.id === side.itemId) ?? null) : null;
-  const spend = useSpend(side?.kind === "milestone" ? { kind: "milestone", itemId: side.itemId } : null);
+  // IMQ-FR-YUPT: the queue states the spend of the current milestone.
+  const spendOf =
+    side?.kind === "milestone" ? side.itemId : side?.kind === "queue" ? (line.milestones.find((m) => m.current)?.id ?? null) : null;
+  const spend = useSpend(spendOf ? { kind: "milestone", itemId: spendOf } : null);
   const decidedAt = useMemo(() => ({ discussionId: threadId ?? "" }), [threadId]);
   // DCC-FR-JRZT: the decision on the page belongs to the card that the row opened.
   const followUpRow =
@@ -601,7 +611,36 @@ export function Dashboard({
   useSyncExternalStore(proposals.subscribe, proposals.getVersion);
   const sideProposal = side?.kind === "proposal" ? proposals.proposalOf(side.discussionId, side.proposalId) : null;
   const kindOf = planHost?.kindOfType ?? (() => null);
-  const sideFact = side?.kind === "waits" ? String(waiting) : sideProposal ? countsOf(sideProposal, kindOf) : null;
+  const queueInput: WorkQueueInput = {
+    state,
+    plan,
+    milestones: data.milestones.state.data,
+    index: data.index.state.data,
+    component: view.component,
+  };
+  const queue = side?.kind === "queue" ? workQueue(queueInput) : null;
+  /** AFT-FR-PTAK: the count of the features and of the milestones. */
+  const featuresFact = () => {
+    const count = featureGroups(line).reduce((n, group) => n + group.rows.length, 0);
+    const milestones = line.done.length + line.milestones.length;
+    return `${count} in ${milestones} ${milestones === 1 ? "milestone" : "milestones"}`;
+  };
+  const queueFact = () => {
+    if (!queue) return null;
+    const cost = spend.state.data;
+    const shown = cost && (cost.money !== null || cost.limit) ? ` · ${spendAmount(cost)}` : "";
+    return `${queue.running.length} run · ${queue.next.length} next${shown}`;
+  };
+  const sideFact =
+    side?.kind === "waits"
+      ? String(waiting)
+      : side?.kind === "queue"
+        ? queueFact()
+        : side?.kind === "features"
+          ? featuresFact()
+          : sideProposal
+            ? countsOf(sideProposal, kindOf)
+            : null;
   const sideName = !side
     ? ""
     : side.kind === "document"
@@ -612,6 +651,10 @@ export function Dashboard({
         ? "Drift"
       : side.kind === "waits"
         ? "Waits for you"
+        : side.kind === "queue"
+          ? "Work queue"
+        : side.kind === "features"
+          ? "Features"
         : side.kind === "proposal"
           ? sideProposal
             ? workOf(proposals.viewOf(sideProposal), kindOf).name
@@ -652,6 +695,16 @@ export function Dashboard({
     }
     const tab = tabOf(side);
     if (tab) openFactoryTab(tab);
+  };
+
+  /** AFT-FR-CUPL: a row of all features opens its place. **Back** returns to the list. */
+  const openFeature = ({ feature, milestoneId }: FeatureRow) => {
+    if (feature.kind === "feature") return openSide({ kind: "feature", itemId: feature.id });
+    if (milestoneId) return openSide({ kind: "milestone", itemId: milestoneId });
+    const file = data.index.state.data?.files.find((f) => f.features.some((h) => h.id === feature.id))?.path;
+    if (!file) return;
+    recordHldRequest(file, { gapFilter: true });
+    openSide({ kind: "document", path: file });
   };
 
   // ---- the page ----
@@ -815,13 +868,13 @@ export function Dashboard({
           onBack={view.goBack}
           clicked={clicked}
           onOpenTab={side.kind === "document" || tabOf(side) ? openTab : undefined}
-          onClose={() => {
+          onClose={(stop) => {
             closedAfter.current = last?.id ?? null;
             logDebug(["frontend"], "dashboard side closed", { kind: side.kind });
             view.closeSide();
             // DSH-FR-JCWB: the control that opened the side can be gone, such as **Read it all**.
             requestAnimationFrame(() => {
-              if (document.activeElement === document.body) focusComposer();
+              focusStopOr(page.current, stop, focusComposer);
             });
           }}
           agent={agent}
@@ -898,6 +951,20 @@ export function Dashboard({
           {side.kind === "waits" && (
             <WaitsList inbox={data.inbox.state} plan={plan} keep={keepInbox} component={view.component} onOpen={openCard} at={decidedAt} onChanged={host.onChanged} now={now} />
           )}
+          {queue && (
+            <ImplementationQueue
+              queue={queue}
+              input={queueInput}
+              now={now}
+              paused={Boolean(state?.paused)}
+              error={data.state.state.error}
+              onRetry={data.refreshAll}
+              onState={(next) => data.state.refresh(() => Promise.resolve(next))}
+              onOpen={showItem}
+              onOpenWaits={() => openSide({ kind: "waits" })}
+            />
+          )}
+          {side.kind === "features" && <AllFeatures model={line} onOpen={openFeature} />}
           {side.kind === "milestone" &&
             (milestone ? (
               <MilestoneView

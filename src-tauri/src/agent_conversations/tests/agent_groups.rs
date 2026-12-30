@@ -328,7 +328,11 @@ fn a_single_tag_makes_the_agent_meta_and_its_call_starts_the_advisors() {
     assert!(advisor.tools.iter().all(|t| t.name.as_str() != "ask_advisors"));
     // CVL-FR-HNGB: named as text, because the list above is the one of the code.
     // DRT-FR-DDAA: nor does a sub-agent get the drift tools that write.
-    for name in ["report_task_coverage", "check_drift", "report_drift", "revise_drift"] {
+    // FTL-FR-JMPA: `show_work_queue` ends the turn, so no advisor has it.
+    assert!(crate::agent_conversations::turn_body::ends_turn("show_work_queue"));
+    let named =
+        ["report_task_coverage", "check_drift", "report_drift", "revise_drift", "show_work_queue"];
+    for name in named {
         assert!(ADVISOR_WITHHELD_TOOLS.contains(&name), "{name}");
         assert!(!crate::agent_conversations::is_read_only_tool(name), "{name}");
     }

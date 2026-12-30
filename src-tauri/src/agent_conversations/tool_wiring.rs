@@ -361,6 +361,14 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )));
+        // FTL-FR-NUDS: the queue opens beside the Dashboard conversation alone.
+        tools.push(erase_tool(ftl::ShowWorkQueueTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(proposed),
+        )));
         // CFT-FR-YXYG: two versions of one thing are a talk of this conversation.
         tools.push(erase_tool(crate::tools::conflict_tools::ReadConflictsTool::new(app.clone())));
         tools.push(erase_tool(crate::tools::conflict_tools::SuggestConflictAnswersTool::new(

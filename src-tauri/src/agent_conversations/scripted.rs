@@ -624,7 +624,8 @@ impl CompletionSeam for ScriptedCompletion {
         // CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN, FTL-FR-GDOQ: a factory turn
         // has a set of its own, then `propose_run_start` and
         // `pause_factory_runs` on a surface of the floor slot, then
-        // `show_decisions` on the surface `floor` (FTL-FR-CWDG), then
+        // `show_decisions` and `show_work_queue` on the surface `floor`
+        // (FTL-FR-CWDG, FTL-FR-NUDS), then
         // `propose_prompt_changes` and `propose_diagram_changes`, then the plan
         // tools.
         let mut permitted = permitted;
@@ -671,6 +672,8 @@ impl CompletionSeam for ScriptedCompletion {
         let mut dashboard = floor.clone();
         dashboard.extend([
             crate::tools::factory_tools::SHOW_DECISIONS,
+            // FTL-FR-NUDS.
+            crate::tools::factory_tools::SHOW_WORK_QUEUE,
             // CFT-FR-YXYG.
             crate::tools::conflict_tools::READ_CONFLICTS,
             crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,

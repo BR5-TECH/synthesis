@@ -175,6 +175,7 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
     origin: &ConversationOrigin,
     author: &Participant,
     proposed: &Arc<AtomicBool>,
+    by_person: bool,
 ) -> Vec<rig::tool::DynamicTool> {
     use crate::tools::factory_tools as ftl;
     let mut tools = vec![
@@ -195,6 +196,9 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
             Arc::clone(proposed),
         )));
     }
+    // CVL-FR-JQUM: after the plan-work set, whatever started the turn, so that the
+    // set of tools stays the same from one turn to the next.
+    tools.push(erase_tool(crate::tools::read_ticket::ReadTicketTool::new(app.clone(), by_person)));
     tools
 }
 
@@ -214,6 +218,8 @@ pub(super) struct ContributionFlags<'a> {
     /// VIM-FR-BOWR, DIM-FR-DXSM: the images of the turn. `None` for a reader that
     /// adds no image to its exchange.
     pub(super) images: Option<&'a Arc<crate::tools::view_image::TurnImages>>,
+    /// RTK-FR-ZHGS: a comment of a person or a speech started the turn.
+    pub(super) by_person: bool,
 }
 
 /// MNT-FR-CKVS, MNT-FR-YJOJ: what started a turn on a surface of the `floor`
@@ -275,7 +281,8 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     skills: &crate::skills::SkillFilter,
 ) -> Vec<rig::tool::DynamicTool> {
     use crate::tools::factory_tools as ftl;
-    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause, images } = flags;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card, cause, images, by_person } =
+        flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
         erase_tool(crate::tools::task_search::TaskSearchTool::new(app.clone(), session)),
@@ -424,7 +431,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         crate::tools::file_read::FileReadTool::new(app.clone(), session)
             .with_images(images.cloned()),
     ));
-    tools.extend(plan_work_tools(app, roots, origin, author, proposed));
+    tools.extend(plan_work_tools(app, roots, origin, author, proposed, by_person));
     // MRT-FR-YTMG, CVL-FR-BGZC: as in every other turn.
     tools.extend(turn_memory::reading_tools(app, roots, author));
     if surface == Some(comments::FactorySurface::Intake) {
@@ -436,7 +443,9 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
 /// FDS-FR-OLLE: the tools that a turn on a request from outside does not get. A
 /// source outside the application must cause no write, and it sees a question
 /// only in a question set.
-pub(crate) const WITHHELD_FROM_INTAKE: [&str; 6] = [
+pub(crate) const WITHHELD_FROM_INTAKE: [&str; 7] = [
+    // CVL-FR-JQUM.
+    crate::tools::read_ticket::NAME,
     crate::tools::ask_user_comment::NAME,
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
     crate::tools::propose_new_task::NAME,

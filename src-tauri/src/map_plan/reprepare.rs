@@ -47,6 +47,8 @@ fn failed_rows(proposal: &MapPlanProposal) -> impl Iterator<Item = &MapPlanRow> 
 /// a second one.
 pub fn unknown_create(row: &MapPlanRow) -> bool {
     let unknown = match &row.fields {
+        // MPR-FR-BLSS: a ticket is known, so no retry has to look for it.
+        RowFields::CreateIssue(f) if f.ticket.is_some() => false,
         RowFields::CreateIssue(_) => row.progress.as_ref().and_then(|p| p.issue.as_ref()).is_none(),
         RowFields::CreateMilestone(_) => true,
         _ => false,

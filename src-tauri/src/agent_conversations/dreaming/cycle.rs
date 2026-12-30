@@ -138,6 +138,7 @@ fn tools_of<R: tauri::Runtime>(
             cause: None,
             // A dream reads no pictures.
             images: None,
+            by_person: false,
         },
         DocumentBudget::default_window(),
         &crate::skills::SkillFilter::of(agent),

@@ -162,13 +162,18 @@ fn new_task(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewTaskFields,
         let made = basis.create_types.get(key).map(|name| kind_of(basis, name.as_deref()));
         match made.flatten() {
             Some(IssueKind::Feature) => {}
-            Some(IssueKind::Defect) => {
+            // PPT-FR-HVOO: a ticket of the kind task has one task, as a defect has.
+            kind if kind == Some(IssueKind::Defect)
+                || (kind == Some(IssueKind::Task) && basis.ticket_rows.contains_key(key)) =>
+            {
                 let first = basis.first_tasks.get(key).map(String::as_str);
                 let ordered = row.after.as_ref().is_some_and(|a| !a.is_empty());
                 if ordered || first != Some(row.key.trim()) {
                     return Err(one_for_a_defect(at));
                 }
             }
+            // The row of the ticket says what is wrong with it.
+            None if basis.ticket_rows.contains_key(key) => {}
             _ => return Err(not_a_package_row(at)),
         }
     }
@@ -340,12 +345,15 @@ fn kind_of(basis: &Basis, issue_type: Option<&str>) -> Option<IssueKind> {
 }
 
 /// What a row says to the other rows of its proposal.
+#[derive(Default)]
 pub struct RowFacts<'a> {
     pub key: &'a str,
     pub op: &'a str,
     pub issue_type: Option<&'a str>,
     /// The row that a new task names as its item.
     pub parent_row: Option<&'a str>,
+    /// PPT-FR-OIMA: the ticket that the row takes.
+    pub from_ticket: Option<u64>,
 }
 
 /// What the rows of a proposal say about each other: the keys of the new and
@@ -361,6 +369,9 @@ pub fn note_row(row: &RowFacts<'_>, needs: &mut Needs) {
         needs.first_tasks.entry(parent.trim().to_string()).or_insert_with(|| key.clone());
     }
     if row.op == OP_CREATE {
+        if let Some(number) = row.from_ticket {
+            needs.ticket_rows.insert(key.clone(), number);
+        }
         needs.create_types.insert(key, row.issue_type.map(|t| t.trim().to_string()));
     }
 }

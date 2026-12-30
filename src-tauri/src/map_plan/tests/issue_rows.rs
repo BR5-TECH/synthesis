@@ -28,6 +28,7 @@ fn accepting_a_new_issue_creates_it() {
         release: None,
         priority: None,
         hld: None,
+        ticket: None,
     };
     let proposal = record(&plan, vec![create_row("a", fields)]);
     let decided = accept(&plan, &proposal, "a").unwrap();

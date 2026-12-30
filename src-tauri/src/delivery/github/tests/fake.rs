@@ -587,6 +587,22 @@ impl TrackerAdapter for FakeTracker {
         Ok(self.read(format!("read_priority_field {project_id}"))?.priority_field.clone())
     }
 
+    fn read_ticket(&self, number: u64) -> Result<TicketRead, String> {
+        if self.lock().pull_requests.contains(&number) {
+            return self.read(format!("read_ticket {number}")).map(|_| TicketRead::PullRequest);
+        }
+        let Some(mut issue) = self.read_issue_detail(number, "")? else {
+            return Ok(TicketRead::Missing);
+        };
+        issue.status = None;
+        Ok(TicketRead::Ticket(Box::new(TicketDetail {
+            issue,
+            node_id: format!("I_{number}"),
+            writer: Some("mira".into()),
+            comments: 2,
+        })))
+    }
+
     fn read_issue_detail(
         &self,
         number: u64,

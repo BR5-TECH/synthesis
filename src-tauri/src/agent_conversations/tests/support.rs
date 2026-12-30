@@ -806,12 +806,14 @@ pub(super) const EXPECTED_TOOLS: [&str; 15] = [
 /// CVL-FR-HDQY: the tools that every turn on every target is attached after the
 /// plan tools: the two HLD read tools and `propose_new_task`. They come
 /// before the tools of the MCP servers.
-pub(super) const PLAN_WORK_TAIL: [&str; 7] = [
+pub(super) const PLAN_WORK_TAIL: [&str; 8] = [
     crate::tools::factory_tools::READ_HLD_FEATURE,
     crate::tools::factory_tools::LIST_HLD_FEATURES,
     crate::tools::factory_tools::LIST_SPECIFICATIONS,
     crate::tools::create_document::NAME,
     crate::tools::propose_new_task::NAME,
+    // CVL-FR-JQUM.
+    crate::tools::read_ticket::NAME,
     // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
     crate::tools::read_discussion::READ_DISCUSSION,
     // DLG-FR-DJSK: each of these turns can delegate.

@@ -1,0 +1,14 @@
+{
+  "note": "What a create_issue row changes in the ticket that it takes (MPR-FR-XTPU). ticket.ts and map_plan/ticket.rs read these cases. A field that a case leaves out has the value of the base.",
+  "ticket": { "number": 290, "url": "https://github.com/acme/widgets/issues/290", "title": "Export hangs", "body": "It hangs.", "type": "Bug", "labels": ["bug"], "milestone": { "number": 3, "title": "First" }, "parent": 1, "hld": ["FA-1"], "updatedAt": "2026-01-01T00:00:00Z", "inPlan": false },
+  "row": { "title": "Export hangs", "body": "It hangs.", "type": "Bug", "labels": [], "milestone": { "number": 3, "title": "First" }, "parent": { "issue": 1 }, "hld": ["FA-1"] },
+  "cases": [
+    { "name": "nothing", "changed": [] },
+    { "name": "line endings and the space at the end", "ticket": { "body": "It hangs.\r\nAlways.\r\n\r\n" }, "row": { "body": "It hangs.\nAlways." }, "changed": [] },
+    { "name": "a label that the ticket has in another case", "row": { "labels": ["BUG"] }, "changed": [] },
+    { "name": "a text for a ticket with none", "ticket": { "body": "" }, "changed": ["body"] },
+    { "name": "each field", "row": { "title": "End it", "body": "It must end.", "type": "Task", "labels": ["docs"], "milestone": { "number": 4, "title": "Second" }, "parent": { "issue": 2 }, "release": "R1", "priority": "high", "hld": ["FA-2"] }, "changed": ["title", "type", "milestone", "parent", "labels", "release", "priority", "hld", "body"] },
+    { "name": "a removed place", "row": { "milestone": null, "parent": null, "hld": null }, "changed": ["milestone", "parent", "hld"] },
+    { "name": "a Type for a ticket with none", "ticket": { "type": null }, "changed": ["type"] }
+  ]
+}

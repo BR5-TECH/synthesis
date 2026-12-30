@@ -215,6 +215,7 @@ pub(super) fn proposal(id: &str, packages: &[&str], loose: Option<&str>) -> Plan
             .iter()
             .map(|title| PackageFact {
                 makes: Some(crate::factory::orchestrator::go::model::PackageKind::Feature),
+                ticket: None,
                 row_key: format!("row-{title}"),
                 title: title.to_string(),
                 feature_ids: vec!["A-3".into()],

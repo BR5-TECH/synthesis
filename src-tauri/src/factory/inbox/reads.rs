@@ -10,7 +10,7 @@ use tauri::{AppHandle, Runtime};
 
 use crate::delivery::settings::DeliverySettings;
 use crate::factory::hld::index::read_index;
-use crate::factory::orchestrator::go::package::kind_of_row;
+use crate::factory::orchestrator::go::package::{kind_of_row, ticket_of_row};
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::status::latest_run;
 use crate::fs::{FsError, RootFs};
@@ -197,6 +197,7 @@ fn proposal_fact(
                 feature_ids: feature.hld.clone().unwrap_or_default(),
                 changes: changes.len(),
                 makes: settings.and_then(|settings| kind_of_row(row, settings)),
+                ticket: ticket_of_row(row),
                 waiting: waiting_rows(&own, over),
             });
         }

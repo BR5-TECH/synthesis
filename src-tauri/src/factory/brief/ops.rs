@@ -10,8 +10,9 @@ use crate::factory::hld::specs::list_specification_links;
 use crate::factory::inbox::{adapters, reads};
 use crate::factory::orchestrator::effects::FactoryEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
-use crate::factory::orchestrator::model::ProposalDecision;
+use crate::factory::orchestrator::model::{FactoryItemKind, ItemStatus, ProposalDecision};
 use crate::factory::orchestrator::oplog::Op;
+use crate::factory::orchestrator::plan::PlanSource;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::store::{home, update};
 use crate::factory::settings::{change_record, project_root};
@@ -82,7 +83,23 @@ fn reminders<R: Runtime>(
             .filter(|e| e.until.as_ref().is_some_and(|day| *day <= today))
             .cloned()
             .collect(),
+        features_to_close: features_to_close(snapshot),
     })
+}
+
+/// FBR-FR-MWKJ. A closed ticket and a Project `Status` of `Done` both say that the
+/// tracker shows the feature as done.
+fn features_to_close(snapshot: &Snapshot) -> Vec<String> {
+    if snapshot.plan.source != PlanSource::Github {
+        return Vec::new();
+    }
+    let delivered = snapshot.view.items.iter().filter(|i| {
+        i.kind == FactoryItemKind::Feature
+            && i.status == ItemStatus::Merged
+            && !i.delivered_outside
+            && !snapshot.plan.done_on_tracker.contains(&i.item_id)
+    });
+    delivered.map(|i| i.item_id.clone()).collect()
 }
 
 /// FBR-FR-KWYU: the role slots with no agent of their own.

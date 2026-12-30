@@ -68,7 +68,11 @@ pub(crate) fn node_line(node: &MapNodeRef) -> String {
 fn row_subject(fields: &crate::map_plan::RowFields) -> String {
     use crate::map_plan::RowFields;
     match fields {
-        RowFields::CreateIssue(f) => format!("new issue \"{}\"", f.title),
+        // MPR-FR-CPGZ.
+        RowFields::CreateIssue(f) => match &f.ticket {
+            Some(ticket) => format!("takes ticket #{} \"{}\"", ticket.number, f.title),
+            None => format!("new issue \"{}\"", f.title),
+        },
         RowFields::ModifyIssue(f) => format!("change to issue {} \"{}\"", f.number, f.title),
         RowFields::CreateMilestone(f) => format!("new milestone \"{}\"", f.title),
         RowFields::ModifyMilestone(f) => {

@@ -26,8 +26,9 @@ use super::cache::TrackerRead;
 use super::plan::{build_plan, issue_id, milestone_id, parse_item_id, BuiltPlan, PlanRef};
 use super::*;
 
+pub(crate) mod adopt;
 mod apply;
-mod external;
+pub(crate) mod external;
 mod extra;
 mod fields;
 mod people;

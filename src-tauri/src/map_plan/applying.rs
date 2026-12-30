@@ -28,7 +28,7 @@ pub(super) enum Applied {
     Refused(MapPlanError),
 }
 
-fn row_invalid() -> Applied {
+pub(super) fn row_invalid() -> Applied {
     failed(ERR_ROW_INVALID, "The row names an item that is not a GitHub number.")
 }
 
@@ -74,7 +74,7 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
     debug_assert_eq!(proposal.source, PlanSource::Github);
     match &proposal.rows[at].fields {
         RowFields::NewTask(_) | RowFields::ModifyTask(_) | RowFields::DropTask(_) => row_invalid(),
-        RowFields::CreateIssue(fields) => match create_write(proposal, at, fields) {
+        RowFields::CreateIssue(fields) => match issue_write(proposal, at, fields) {
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
         },
@@ -139,7 +139,7 @@ fn write_issue_row<R: tauri::Runtime>(app: &tauri::AppHandle<R>, write: RowWrite
 }
 
 /// MPR-FR-EQAX: the real number of the issue that the parent row created.
-fn parent_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Applied> {
+pub(super) fn parent_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Applied> {
     proposal
         .rows
         .iter()
@@ -152,7 +152,7 @@ fn parent_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Appli
 
 /// MPR-FR-MDAP: the real number of the milestone that the milestone row
 /// created.
-fn milestone_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Applied> {
+pub(super) fn milestone_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Applied> {
     proposal
         .rows
         .iter()
@@ -252,6 +252,18 @@ fn milestone_write(
     Ok(RowWrite::ModifyMilestone(row))
 }
 
+/// MPR-FR-YCHW, MPR-FR-XTPU: a new issue, or the ticket that the row takes.
+fn issue_write(
+    proposal: &MapPlanProposal,
+    at: usize,
+    fields: &CreateIssueFields,
+) -> Result<RowWrite, Applied> {
+    match &fields.ticket {
+        Some(ticket) => super::ticket::adopt_write(proposal, at, fields, ticket),
+        None => create_write(proposal, at, fields),
+    }
+}
+
 /// MPR-FR-YCHW, MPR-FR-EQAX: the write of a new issue. A parent row gives the
 /// real number of the issue that it created.
 fn create_write(
@@ -294,8 +306,12 @@ fn taken_issues(proposal: &MapPlanProposal, at: usize) -> Vec<u64> {
     for row in others {
         taken.extend(row.result.as_ref().and_then(|r| r.issue_number.as_ref()?.as_u64()));
         taken.extend(row.progress.as_ref().and_then(|p| p.issue.as_ref()).map(|i| i.number));
-        if let RowFields::ModifyIssue(fields) = &row.fields {
-            taken.extend(fields.number.as_u64());
+        match &row.fields {
+            RowFields::ModifyIssue(fields) => taken.extend(fields.number.as_u64()),
+            RowFields::CreateIssue(fields) => {
+                taken.extend(fields.ticket.as_ref().map(|t| t.number))
+            }
+            _ => {}
         }
     }
     taken

@@ -9,7 +9,7 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 ## Functional requirements
 ### The card
 1. **DPR-FR-QMTA** A comment that carries a plan proposal renders one card below its body in the Dashboard conversation. The newest comment of a proposal holds the card. An earlier comment of the same proposal shows one quiet line (per `DSH-dashboard.md` DSH-FR-YDRX), whose name opens the page.
-2. **DPR-FR-HWSE** The title names the work: `New feature: <name>`, `New defect: <name>`, `New milestone: <name>`, `New task: <name>`, or `Change of <what>: <name>` where the proposal is about one thing, else `Plan proposal`. Under it stands the value line of the feature, or the first paragraph of its text.
+2. **DPR-FR-HWSE** The title names the work: `New feature: <name>`, `New defect: <name>`, `New milestone: <name>`, `New task: <name>`, `Existing feature: <name>`, `Existing defect: <name>`, or `Existing task: <name>` for a row that takes a ticket, or `Change of <what>: <name>` where the proposal is about one thing, else `Plan proposal`. Under it stands the value line of the feature, or the first paragraph of its text.
 3. **DPR-FR-ZKRB** The card shows the facts **You decided** and **Touches** where the proposal carries them (per `../core/MPR-map-plan-proposals.md` MPR-FR-XWDC).
 4. **DPR-FR-UVNO** The card lists the parts of the proposal in the order of the work: the tasks of one feature, or the features of a milestone with the count of their tasks. Each row states what it waits for, and `left out`, `changed`, or its result.
 5. **DPR-FR-JXFI** Activating the title or a row opens the page in the side at that part. The complete card is no button.
@@ -24,6 +24,9 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 10. **DPR-FR-NFQX** A part shows what it is, when it starts or what it waits for, its name, its fields, and its text as rich text. A Gherkin scenario shows as a card with its name and its steps.
 11. **DPR-FR-WLRU** Where the proposal has more than one part, a row of buttons under the header goes to each part, and marks the one in view. A milestone lists its features before their text.
 12. **DPR-FR-IYHP** A part that changes a thing of the plan shows the old and the new value of each field, and marks the added and the removed words in its text.
+12. **DPR-FR-EMTW** A part that takes a ticket (per `../core/MPR-map-plan-proposals.md` MPR-FR-XTPU) shows `Ticket #N` as a link that opens the issue in the browser of the system. Its text is the text of the ticket.
+12. **DPR-FR-AWMC** Where such a part changes a field of the ticket, one line names each field that changes on GitHub, also a line that the plan writes into its text, such as the HLD line. The part shows the old and the new value on the terms of DPR-FR-IYHP.
+12. **DPR-FR-YFJU** **Keep the ticket as it is** on that line takes the title and the text of the ticket back, as an edit of the author. The line then names what still changes, or says that the ticket stays as it is, and offers **Take the change**. The task text and the fields that the plan needs do not change.
 13. **DPR-FR-CMZE** When the agent changes the proposal, the page shows the new text in place with marks against the text that the author saw before. One line says how many parts changed, and offers the text without marks. A part that is new or that has another title, order, or value has a mark too.
 14. **DPR-FR-GOTB** **Edit** on a part opens its name, its fields, and its text for editing in place, on the terms of `MPV-map-proposal-review.md` MPV-FR-FLED and MPV-FR-LCDR. The edit goes with the decision.
 15. **DPR-FR-KDNW** **Discuss** on a part makes it the subject of the next message, and moves the focus to the composer.

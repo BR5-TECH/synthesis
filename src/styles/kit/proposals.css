@@ -68,7 +68,7 @@
 .pp-op { flex: none; }
 
 /* ---------- Field changes ---------- */
-.pp-fields { display: grid; grid-template-columns: 84px 1fr; gap: 6px var(--sp-3); align-items: center; }
+.pp-fields { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 6px var(--sp-3); align-items: center; }
 .pp-fields__k { font-size: var(--fs-ui-xs); font-weight: 600; letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--fg-3); }
 .pp-fields__v { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-1); min-width: 0; }
 .pp-v { display: inline-flex; align-items: center; gap: 6px; padding: 1px 6px; border-radius: var(--r-xs); font-size: var(--fs-ui-sm); line-height: 1.5; background: var(--bg-sunken); color: var(--fg-2); }
@@ -76,8 +76,8 @@
 .pp-v--old { background: var(--diff-del-bg); color: var(--diff-del-fg); text-decoration: line-through; }
 .pp-v--new { background: var(--diff-add-bg); color: var(--diff-add-fg); }
 .pp-arrow { color: var(--fg-3); }
-.pp-text-old { display: block; padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--diff-del-bg); color: var(--diff-del-fg); text-decoration: line-through; }
-.pp-text-new { display: block; padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--diff-add-bg); color: var(--fg-1); }
+.pp-text-old { display: block; overflow-wrap: anywhere; padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--diff-del-bg); color: var(--diff-del-fg); text-decoration: line-through; }
+.pp-text-new { display: block; overflow-wrap: anywhere; padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--diff-add-bg); color: var(--fg-1); }
 .pp-fields__v--stack { flex-direction: column; align-items: stretch; gap: 2px; }
 
 /* ---------- Rich body diff: same language as the task diff (gutter marker, tinted blocks) ---------- */

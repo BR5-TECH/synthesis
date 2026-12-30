@@ -123,8 +123,12 @@ export function agentWaitsFact(item: InboxItem, nowMs: number): string | null {
   return minutes !== null && minutes > 0 ? `agent waits · ${minutesLeftWords(minutes)}` : null;
 }
 
-/** INB-FR-PJWW, BTD-FR-UKLN: what a package makes. An older backend knows the feature alone. */
-export const newWorkWords = (makes: PackageKind | null | undefined): string => (makes === "defect" ? "new defect" : "new feature");
+/** INB-FR-PJWW, BTD-FR-UKLN: what a package makes, or the ticket that it takes. An older backend knows the feature alone. */
+export const newWorkWords = ({ makes, ticket }: { makes?: PackageKind | null; ticket?: number | null }): string =>
+  ticket ? `ticket #${ticket}` : makes === "defect" ? "new defect" : "new feature";
+
+/** FOR-FR-DITV, FOR-FR-GNRE: the package is one plan item with one task as its text. */
+export const isSingle = (makes: PackageKind | null | undefined): boolean => makes === "defect" || makes === "task";
 
 /** INB-FR-YBGZ: who sent the request, and how many questions wait. */
 export function requestFacts(item: InboxItem): string[] {
@@ -142,7 +146,7 @@ export function goFacts(item: InboxItem): string[] {
   // The feature itself is approved with its work, so it is not counted.
   const requests = go.approves.filter((id) => go.scope.kind !== "feature" || id !== go.scope.itemId).length;
   return [
-    go.scope.kind === "package" ? newWorkWords(go.makes) : null,
+    go.scope.kind === "package" ? newWorkWords(go) : null,
     item.from ? `From ${item.from}` : null,
     requests > 0 ? `${requests} ${requests === 1 ? "task" : "tasks"} to approve` : null,
     go.withoutTask > 0 ? `${go.withoutTask} not in the plan` : null,

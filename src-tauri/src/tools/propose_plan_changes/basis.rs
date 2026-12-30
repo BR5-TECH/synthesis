@@ -46,6 +46,10 @@ pub struct Basis {
     pub first_tasks: HashMap<String, String>,
     /// MPR-FR-HNNV: the feature of the discussion, where it is about one.
     pub subject: Option<String>,
+    /// PPT-FR-OIMA: the ticket of each row that takes one, by the key of the row.
+    pub ticket_rows: HashMap<String, u64>,
+    /// PPT-FR-OIMA: the tickets of the call, as GitHub holds them now.
+    pub tickets: super::tickets::Tickets,
 }
 
 /// PPT-FR-JCPZ: a feature, a task, or a defect, and whether it can take a new
@@ -130,6 +134,8 @@ impl Basis {
             create_types: HashMap::new(),
             first_tasks: HashMap::new(),
             subject: None,
+            ticket_rows: HashMap::new(),
+            tickets: HashMap::new(),
         }
     }
 

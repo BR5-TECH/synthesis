@@ -65,7 +65,9 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 33] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 34] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 35] = [
+    // RTK-FR-ZHGS: no person asks a sub-agent for a ticket.
+    crate::tools::read_ticket::NAME,
     crate::tools::memory_tools::REMEMBER,
     crate::tools::memory_tools::CONFIRM,
     crate::tools::memory_tools::FORGET,
@@ -424,6 +426,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
                 plan_card: &plan_card,
                 cause: None,
                 images: Some(&images),
+                by_person: false,
             },
             document_budget,
             &skill_filter,

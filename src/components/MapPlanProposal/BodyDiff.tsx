@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { bodyCountLabel, diffBody, type BodyBlock, type CodeLine, type Piece } from "../../diff/bodyDiff";
+import { sameText, ticketOf } from "../../state/mapPlan/ticket";
 import type { MapPlanRow } from "../../types";
 import { Icon } from "../icons";
 import { BodyEditor } from "./EditFields";
@@ -120,6 +121,12 @@ export function bodiesOf(row: MapPlanRow): { before: string | null; after: strin
     return { before: text(change.before), after: text(change.after) };
   }
   if (row.kind === "create_issue") {
+    // MPV-FR-XUMS: the text of a ticket is there already.
+    const ticket = ticketOf(row);
+    if (ticket) {
+      const after = row.fields.body ?? "";
+      return ticket.body.trim() === "" && after.trim() === "" ? null : { before: ticket.body, after: sameText(ticket.body, after) ? ticket.body : after };
+    }
     return row.fields.body && row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
   }
   // MPV-FR-MSKC: a milestone row shows its description in the grid of fields.
@@ -162,7 +169,7 @@ export function BodyDiffView({ row }: { row: MapPlanRow }) {
   if ((!bodies || !diff) && !editable) return null;
   const field = row.kind === "new_draft" || row.kind === "modify_draft" ? "prompt" : "body";
   const edited = ctx?.edited.includes(field) ?? false;
-  const name = row.kind === "modify_issue" ? `#${row.fields.number}` : row.kind === "new_draft" ? "new task" : "new issue";
+  const name = row.kind === "modify_issue" ? `#${row.fields.number}` : row.kind === "new_draft" ? "new task" : ticketOf(row) ? `#${ticketOf(row)!.number}` : "new issue";
   const count = !bodies || !diff ? "no change" : bodies.before === null ? "new description" : bodyCountLabel(diff);
   return (
     <section className="pp-doc" aria-label={field === "prompt" ? "Prompt" : "Body"} data-testid="pp-doc">
@@ -208,7 +215,10 @@ export function BodyDiffView({ row }: { row: MapPlanRow }) {
         />
       )}
       {!editing && diff?.items.map((item, i) =>
-        item.type === "fold" ? <Fold key={i} blocks={item.blocks} /> : <BlockView key={i} block={item.block} />,
+        item.type === "fold" ? (
+          // MPV-FR-XUMS: a text with no change is there to be read.
+          diff.items.length === 1 ? item.blocks.map((block, at) => <BlockView key={`${i}:${at}`} block={block} />) : <Fold key={i} blocks={item.blocks} />
+        ) : <BlockView key={i} block={item.block} />,
       )}
     </section>
   );

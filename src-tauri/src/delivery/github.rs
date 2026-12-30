@@ -21,6 +21,7 @@ pub mod plan_fields;
 pub mod plan_milestones;
 pub mod plan_reads;
 pub mod ready;
+pub mod tickets;
 
 use crate::project::OpenProject as _;
 use crate::project_scope::events::EmitToProject;

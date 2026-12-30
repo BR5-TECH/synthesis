@@ -76,6 +76,8 @@ The Factory orchestrator is the deterministic code in the core that decides when
 24. **FOR-FR-LPUN** `seen` holds each item and each unpublished task that the author saw, with its fingerprint. Where one differs from the current one, `go_factory` refuses with `scope_changed` and names it. The refusal comes before the first write and writes nothing. The fingerprint of the feature of a package also covers the milestone that the package creates.
 24. **FOR-FR-DITV** A Go on a package of a defect accepts the defect row and its task row, links the task to the new defect, approves the defect, and sets its level. It adds no other task. `seen`, `approves`, and `starts_now` or `waits` name the defect by the key of its row and never its task row. `creates` is empty.
 24. **FOR-FR-GNME** The fingerprint of that key covers the defect row, the task row, and the milestone that the package creates.
+24. **FOR-FR-GNRE** A package of the kind task (per `MPR-map-plan-proposals.md` MPR-FR-SDHR) follows each rule of a package of a defect (FOR-FR-DITV, FOR-FR-GNME). `makes` is then `task`.
+24. **FOR-FR-FQXE** Where the first row of a package has a ticket that is in the plan, the preview and the Go take its plan item as the item of the package, and show no second item for it. The fingerprint of the row covers the ticket as it was at the proposal.
 24. **FOR-FR-RQTB** Where a Go covers several features, it adds a task to the plan only after the tasks that it waits for, also between the features. An order that makes a cycle between features is refused with `order_cycle` before the first write.
 24. **FOR-FR-WKUE** `go_factory` refuses with `waits_for_left_out` where a task of `seen` waits for one that is not in the plan and is not in `seen`, also a waiting row of the same plan proposal, or where its feature needs an approval and is not in `seen`. The refusal names the task, comes before the first write, and writes nothing.
 24. **FOR-FR-IKPU** A Go approves nothing that `seen` does not name. An item that enters the scope later has the level of the scope and stays `not_approved` until the author approves it.
@@ -247,7 +249,8 @@ Seen = { id, fingerprint }[]                      // id: item id, task id, or th
 GoPreview {
   scope, plan_revision, seen: Seen,
   approves: id[],
-  makes: "feature" | "defect" | null,             // what the package makes; null for another scope
+  makes: "feature" | "defect" | "task" | null,             // what the package makes; null for another scope
+  ticket: number | null,                          // the ticket that a package takes
   creates: { id, task_id, name, feature_id, after: id[] }[],   // id: the task id, or the row key of a package; task_id: null until the row is accepted
   starts_now: id[], waits: { id, on: { kind: "item" | "external" | "author", id, label }[] }[],   // on.id: null outside the plan; the label of "author" is the level
   left_out: { id, reason: "shelved" | "no_text" | "delivered_outside" | "finished" }[],

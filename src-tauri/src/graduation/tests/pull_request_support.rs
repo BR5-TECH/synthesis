@@ -54,6 +54,9 @@ pub(super) struct Remote {
     pub(super) unavailable: Mutex<Option<String>>,
     /// The act to run during the next call of the named kind.
     during: Mutex<Option<(&'static str, During)>>,
+    /// RPR-FR-WPXG: each pull request with the ticket that it was asked to name.
+    pub(super) linked: Mutex<Vec<(u64, String)>>,
+    pub(super) link_error: Mutex<Option<String>>,
 }
 
 impl Default for Remote {
@@ -76,6 +79,8 @@ impl Default for Remote {
             logs: Mutex::new(Ok(Vec::new())),
             unavailable: Default::default(),
             during: Default::default(),
+            linked: Default::default(),
+            link_error: Default::default(),
         }
     }
 }
@@ -225,6 +230,18 @@ impl PullRequestGateway<Runtime> for Remote {
                 Ok(())
             }
         }
+    }
+
+    fn link_issues(
+        &self,
+        _app: &tauri::AppHandle<Runtime>,
+        _site: &Site,
+        number: u64,
+        issues: &[crate::git::pull_requests::link::PullRequestIssueRef],
+    ) -> Result<usize, String> {
+        let named = issues.iter().map(|i| format!("{}/{}#{}", i.owner, i.repository, i.number));
+        self.linked.lock().unwrap().extend(named.map(|name| (number, name)));
+        self.link_error.lock().unwrap().clone().map_or(Ok(0), Err)
     }
 
     /// The merge names a head. GitHub takes it, and the state then reads `merged`.

@@ -15,7 +15,7 @@ use super::rows::{
     echo, given, invalid, no_change, not_a_plan_issue, unknown_milestone, waiting, OP_CREATE,
     OP_CREATE_MILESTONE, OP_MODIFY, OP_MODIFY_MILESTONE,
 };
-use super::PlanRowArg;
+use super::{tickets, PlanRowArg};
 use crate::flow_validation::model::{FlowDocument, Item, Kind};
 use crate::map_plan::flow_rows::{field_value, item, kind_of_type, mapped_types};
 use crate::map_plan::{
@@ -94,12 +94,17 @@ fn create_issue(
     basis: &Basis,
     doc: &FlowDocument,
 ) -> Result<CreateIssueFields, PlanRefusal> {
-    let (issue_type, kind) = match given(&row.type_name) {
-        Some(name) => {
-            let (name, kind) = type_of(basis, name)?;
-            (Some(name), kind)
+    let named = given(&row.type_name).map(|name| type_of(basis, name)).transpose()?;
+    // PPT-FR-WGHH.
+    let ticket = tickets::facts_of(row, at, basis)?;
+    let (issue_type, kind) = match (ticket, named) {
+        (Some(ticket), named) => {
+            let name = tickets::type_of(row, at, basis, ticket, named.map(|(name, _)| name))?;
+            let kind = name.as_deref().and_then(|name| kind_of_type(&basis.settings, name));
+            (name, kind.unwrap_or_else(|| untyped_kind(basis)))
         }
-        None => (None, untyped_kind(basis)),
+        (None, Some((name, kind))) => (Some(name), kind),
+        (None, None) => (None, untyped_kind(basis)),
     };
     let milestone = match &row.milestone {
         Some(Some(name)) => Some(milestone_named(doc, name)?),
@@ -114,8 +119,10 @@ fn create_issue(
         (_, Some(key)) => Some(ParentRef::Row(key.trim().to_string())),
         _ => None,
     };
-    super::changes::check_ticket(row, at, basis, issue_type.as_deref(), parent.as_ref())?;
-    Ok(CreateIssueFields {
+    if ticket.is_none() {
+        super::changes::check_ticket(row, at, basis, issue_type.as_deref(), parent.as_ref())?;
+    }
+    let fields = CreateIssueFields {
         title: given(&row.title).unwrap_or_default().to_string(),
         body: row.body.clone().filter(|b| !b.trim().is_empty()),
         issue_type,
@@ -126,6 +133,11 @@ fn create_issue(
         release: release_of(row, at, kind == Kind::Defect)?.flatten(),
         priority: priority_of(row)?,
         hld: hld_of(row, at, &basis.hld_ids)?.filter(|h| !h.is_empty()),
+        ticket: None,
+    };
+    Ok(match ticket {
+        Some(ticket) => tickets::over_ticket(row, basis, ticket, fields),
+        None => fields,
     })
 }
 

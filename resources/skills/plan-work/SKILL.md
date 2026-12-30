@@ -25,7 +25,11 @@ A new feature, a new task, a new defect, and a new OpenSpec change start with qu
 
 `propose_plan_changes` takes what the author decided in `decided` and what the work touches in `touches`, each in one short line. The card shows both, so do not repeat them in the rationale. The rationale says what you propose, and names each assumption.
 
-Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, or when an event of the Factory started the turn. An edit of an item that exists needs a question only where something is unclear.
+Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, when a ticket that the author gave settles them, or when an event of the Factory started the turn. An edit of an item that exists needs a question only where something is unclear.
+
+## A ticket of GitHub
+
+When the author gives you a ticket, by its address or its number, load the skill `ticket` first. `read_ticket` reads each issue of the repository, also one that is not in the plan. Take the ticket into the plan with `from_ticket` in a `create_issue` row. Never make a second issue for the same work.
 
 ## The HLD
 

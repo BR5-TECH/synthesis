@@ -195,7 +195,7 @@ Voice mode lets a person talk in a discussion instead of typing, on a task, a pu
 
 99. **VOM-FR-HBLE** With response mode Voice, voice mode speaks the pending question set of the voice discussion from the recorded set, one question at a time, whether or not a surface of that discussion is mounted. Question speech is the question text alone. It then waits for an answer.
     - *Why:* the author answers in free form, and the options stay on screen.
-100. **VOM-FR-NWGL** Question speech holds no option label and no option description, and it does not name the own-answer row. Citation markers are removed from it (`DQA-discussion-question-answering.md` DQA-FR-JADB).
+100. **VOM-FR-NWGL** Question speech holds no option label and no option description, and it does not name the own-answer row. Citation markers and `<spoken>` tags are removed from it (`DQA-discussion-question-answering.md` DQA-FR-JADB).
 101. **VOM-FR-UALK** A question speaks when its set arrives and when the block shows another question by any route (`DQA-discussion-question-answering.md` DQA-FR-BXHU). It speaks one time for each arrival and each move. A re-read of the set and a remount of the surface speak nothing.
 102. **VOM-FR-LKKN** Question speech is a reply for playback: VOM-FR-QDWW, VOM-FR-SJYH, VOM-FR-QPFQ, VOM-FR-FVRS, VOM-FR-KVHG, VOM-FR-UNXR, and VOM-FR-ZPOD apply to it.
 103. **VOM-FR-OSAQ** The Stop control leaves the set, its answers, and the question that shows as they are. The question does not speak again until the block moves.

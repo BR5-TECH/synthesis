@@ -248,6 +248,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     let mut corrections = diagram_corrections::DiagramCorrections::default();
     // CVL-FR-OOOL: whether a tool result of this turn stands in the exchange.
     let mut gathered = false;
+    let mut closing_calls = ClosingCalls::default();
 
     let answer = loop {
         // AGC-FR-YLJW: an idle speech ends here too, so a turn that it
@@ -264,7 +265,9 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // logical bound, the turn first stops taking more.
         let closing = closing_time(bounds.timeout, gathered);
         let is_over = || deadline_now() <= std::time::Instant::now();
-        let last_call = model_calls + 1 >= plan.max_model_calls || (gathered && is_over());
+        let last_call = model_calls + 1 >= plan.max_model_calls
+            || closing_calls.begun()
+            || (gathered && is_over());
         if append_steering(app, turns, plan, &mut conversation, last_call) > 0 {
             corrections.forget();
         }
@@ -272,10 +275,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         if (deadline + closing).saturating_duration_since(std::time::Instant::now()).is_zero() {
             log_turn_out_of_time(app, turns, plan, model_calls);
             // CVL-FR-PFIN: a reply that waits for its correction is the answer.
-            match corrections.answer_for(turns, plan, &TurnEnd::TimedOut) {
-                Some(kept) => break final_text(app, turns, plan, kept),
-                None => return Err(TurnEnd::TimedOut),
-            }
+            let end = TurnEnd::TimedOut;
+            break closing_calls.answer_in_place_of(app, turns, plan, &mut corrections, end)?;
         }
 
         // CVL-FR-LCXM .. CVL-FR-HFRL: a turn whose next call is over its
@@ -294,6 +295,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 answer_waits: false,
                 model_calls: model_calls + 1,
                 at_bound: false,
+                may_contribute: false,
                 compaction: true,
                 speech_open: false,
                 recovery: false,
@@ -301,10 +303,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         );
         if let Err(end) = compacted {
             // CVL-FR-PFIN.
-            match corrections.answer_for(turns, plan, &end) {
-                Some(kept) => break final_text(app, turns, plan, kept),
-                None => return Err(end),
-            }
+            break closing_calls.answer_in_place_of(app, turns, plan, &mut corrections, end)?;
         }
 
         // CVL-FR-FSAY: the last invocation under the bound is told so, after the
@@ -312,20 +311,26 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // exchange that call carries.
         // CVL-FR-YLCI: so is the one of a turn whose time is over.
         let time_over = gathered && is_over();
-        if model_calls + 1 == plan.max_model_calls {
-            conversation.exchange.push(rig::completion::Message::user(LAST_CALL_LINE));
-        } else if time_over {
-            conversation.exchange.push(rig::completion::Message::user(TIME_OVER_LINE));
-            log_closing(app, turns, plan, model_calls, closing);
+        // CVL-FR-YHZB: and so is each call after a refused contribution.
+        let may_contribute = closing_calls.may_contribute(plan);
+        if model_calls + 1 >= plan.max_model_calls {
+            let line = last_call_line(may_contribute);
+            conversation.exchange.push(rig::completion::Message::user(line));
+        } else if time_over || closing_calls.begun() {
+            let line = time_over_line(may_contribute);
+            conversation.exchange.push(rig::completion::Message::user(line));
+            if time_over {
+                log_closing(app, turns, plan, model_calls, closing);
+            }
         }
 
         model_calls += 1;
         plan.model_calls.store(model_calls, Ordering::SeqCst);
         // CVL-FR-13: whether this is the invocation the logical bound falls on,
         // which is what decides whether a reply asking for tools carries usable
-        // content. At the bound those calls are never dispatched, so prose is
-        // the whole of what such a reply could still contribute.
-        let at_bound = model_calls >= plan.max_model_calls || time_over;
+        // content. At the bound only a contributing call is dispatched
+        // (CVL-FR-CMKS), so any other reply can give its prose alone.
+        let at_bound = model_calls >= plan.max_model_calls || time_over || closing_calls.begun();
         // CVL-FR-KPOY, CVL-FR-WHEY: a call below the bound, made while the turn
         // is bound to an open speech, can return a placeholder.
         let speech_open = !at_bound && turns.bound_to_open_speech(&plan.turn_id);
@@ -336,6 +341,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             answer_waits: corrections.answer_waits(),
             model_calls,
             at_bound,
+            may_contribute,
             compaction: false,
             speech_open,
             recovery: false,
@@ -352,10 +358,9 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         let reply = match outcome {
             Ok(reply) => reply,
             // CVL-FR-PFIN: a correction that fails does not cost the answer.
-            Err(end) => match corrections.answer_for(turns, plan, &end) {
-                Some(kept) => break final_text(app, turns, plan, kept),
-                None => return Err(end),
-            },
+            Err(end) => {
+                break closing_calls.answer_in_place_of(app, turns, plan, &mut corrections, end)?
+            }
         };
 
         // TPL-FR-WSFI: the next comment of this turn takes the topic of the reply.
@@ -433,20 +438,9 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // CVL-FR-13: at the bound the turn delivers whatever prose this reply
         // carried and dispatches no tool it asked for, so an agent that spent
         // its budget searching still contributes what it had concluded.
-        if at_bound {
-            logging::log_warn(
-                app,
-                turns.buffer(),
-                &[Domain::Ai],
-                "agent turn reached its model-call bound",
-                log_fields! {
-                    "turnId" => &plan.turn_id,
-                    "agent" => &plan.agent.nickname,
-                    "modelCalls" => model_calls,
-                    "undispatchedToolCalls" => reply.tool_calls.len(),
-                    "replyChars" => reply.text.chars().count(),
-                },
-            );
+        // CVL-FR-CMKS: a question or a proposal is a contribution, and it runs.
+        if at_bound && !(may_contribute && holds_contribution(&reply)) {
+            log_at_bound(app, turns, plan, model_calls, &reply);
             break anthropic_search::text_with_sources(&reply);
         }
 
@@ -560,6 +554,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             );
         }
 
+        let mut card_changed = false;
         for (index, call) in reply.tool_calls.iter().enumerate() {
             // Already dispatched above, and its result already in the exchange.
             if Some(index) == ending_first {
@@ -583,6 +578,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             } else if is_over() && !runs_in_closing_time(&call.function.name) {
                 // CVL-FR-OOOL
                 Some(TIME_OVER_NOT_RUN)
+            } else if at_bound && !runs_in_closing_time(&call.function.name) {
+                Some(LAST_CALL_NOT_RUN)
             } else {
                 one_at_a_time(&call.function.name)
             };
@@ -618,6 +615,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             turns.set_dispatching(&plan.turn_id, activity.ids.get(index).cloned().flatten());
             let (result, outcome) = dispatch_tool(app, turns, plan, call, remaining);
             turns.set_dispatching(&plan.turn_id, None);
+            card_changed |= outcome == ToolCallState::Done
+                && call.function.name.as_str() == crate::tools::propose_plan_changes::NAME;
             activity.finish(app, turns, &plan.turn_id, index, outcome);
             result_cap::push_tool_result(
                 app,
@@ -633,6 +632,15 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // the backstop that keeps that true whatever is added above.
         activity.finish_all(app, turns, &plan.turn_id);
         viewed_images::append(&plan.images, &mut conversation.exchange);
+        if at_bound {
+            // CVL-FR-CMKS, CVL-FR-KYBE: the card is the contribution of the turn.
+            if !card_changed {
+                closing_calls.note_refused(app, turns, plan, model_calls, &reply);
+            } else if closing_calls.ends_on_card(app, turns, plan, &reply) {
+                break reply.text;
+            }
+            corrections.keep_closing(&reply);
+        }
     };
 
     // CVL-FR-KYBE: a turn that posted its plan card ends on it. Its answer is
@@ -833,7 +841,8 @@ pub(super) fn log_turn_out_of_time<R: tauri::Runtime>(
 ///
 /// An empty reply is a completion outcome that supplies neither usable prose nor
 /// a tool request. At the logical bound a tool request is not usable either —
-/// CVL-FR-13 dispatches none of them there — so prose is the whole of what such
+/// CVL-FR-13 dispatches none of them there, and the caller gives `at_bound` as
+/// false for a contributing call (CVL-FR-CMKS) — so prose is the whole of what such
 /// a reply could still contribute, which is what makes the bound's own
 /// `empty_reply` the same outcome as any other rather than a special case.
 ///

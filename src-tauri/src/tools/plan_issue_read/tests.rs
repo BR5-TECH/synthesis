@@ -610,6 +610,11 @@ fn the_refusals_are_those_of_the_contract_surface() {
         (broken.kind, broken.retryable, broken.message.as_str()),
         (ToolErrorKind::Other, true, COULD_NOT_READ)
     );
+    // MPR-FR-ZCAM: the first read of an unchecked configuration found it not valid.
+    let invalid = crate::github_polling::records::ERR_STATUS_FIELD_MISSING;
+    let refused = read_refusal(&f.app(), &DeliveryError::new(invalid, "x"));
+    let reason = "The configuration of the GitHub Project is not valid.";
+    assert_eq!((refused.retryable, refused.message), (false, unavailable(reason)));
     assert_eq!(run(&read(&f), json!({ "number": 1 })).unwrap()["number"], 1);
 }
 

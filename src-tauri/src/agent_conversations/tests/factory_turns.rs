@@ -190,20 +190,6 @@ fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
     assert!(ended.iter().all(|t| t.nickname == "Gerald"));
 }
 
-// CVL-FR-YNJS: a factory turn goes on after the twelfth model call, with no
-// plan tool too.
-#[test]
-fn a_factory_turn_goes_on_after_twelve_model_calls() {
-    let mut replies: Vec<Result<ScriptedReply, &'static str>> = (0..12)
-        .map(|_| Ok(ScriptedReply::calls(crate::tools::skill_list::NAME, serde_json::json!({}))))
-        .collect();
-    replies.push(Ok(ScriptedReply::answer(said("Two items wait."))));
-    let h = Harness::scripted(replies);
-    let thread = thread_on(&h, FactorySurface::Floor, "@arch what waits?");
-    first_request(&h, &thread);
-    assert_eq!(h.seam.call_count(), 13);
-}
-
 // AGC-FR-GLYA: a turn on a task of a feature is sent the feature in
 // `discussion_state`.
 #[test]

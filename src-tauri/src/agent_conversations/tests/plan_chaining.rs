@@ -1,7 +1,7 @@
 //! A Map turn that posts a plan card and goes on: later calls update the card
 //! with no comment, and the answer is a closing comment or is discarded
 //! (`CVL-conversation-loop.md` CVL-FR-KYBE, CVL-FR-NUOY, CVL-FR-WJKS,
-//! CVL-FR-YNJS; `PPT-propose-plan-changes-tool.md` PPT-FR-PRPX, PPT-FR-ZMBA,
+//! `PPT-propose-plan-changes-tool.md` PPT-FR-PRPX, PPT-FR-ZMBA,
 //! PPT-FR-IRFE; `AGC-agent-conversations.md` AGC-FR-ZPOI).
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
@@ -153,6 +153,69 @@ fn an_unchanged_card_discards_the_answer() {
     }
 }
 
+// CVL-FR-CMKS, CVL-FR-KYBE: a plan proposal of the last call posts its card, and
+// the turn ends on it with no further call. A refused one gets one more call.
+#[test]
+fn a_plan_proposal_of_the_last_call_posts_its_card() {
+    let card = || Ok(ScriptedReply::calls(PLAN_TOOL, rows_call(&["a"])));
+    let refused = || Ok(ScriptedReply::calls(PLAN_TOOL, rows_call(&[])));
+    for (last, calls) in [(vec![card()], 0), (vec![refused(), card()], 1)] {
+        let (h, thread) = plan_harness(super::closing_calls::at_the_bound(last));
+        let turn = run_turn(&h, &thread);
+        assert_eq!(turn.state, AgentTurnState::AwaitingReply, "{:?}", turn.failure);
+        assert_eq!(h.seam.call_count(), MAX_MODEL_CALLS + calls);
+        assert_eq!(proposals(&h, &thread).len(), 1);
+        assert_eq!(comments_of(&h, &thread).len(), 2, "the opening and the card");
+    }
+}
+
+// CVL-FR-CMKS, CVL-FR-WJKS: in the last call of a turn that has its card, a change
+// of the card runs. The turn ends there where the reply holds the closing comment,
+// and one more call with no tool gives it where the reply does not. A question is
+// refused, and the next call answers.
+#[test]
+fn the_last_call_after_the_card_can_change_it_or_answer() {
+    let change = || ScriptedReply::calls(PLAN_TOOL, add_call("b"));
+    let question = asks("Which milestone?");
+    for (name, last, rows, comments, more) in [
+        ("a change", change(), 2, 3, Some(LAST_CALL_TEXT_LINE)),
+        ("a change with its comment", change().with_text(said("One more task.")), 2, 3, None),
+        ("a question", question, 1, 2, Some(LAST_CALL_LINE)),
+    ] {
+        let mut replies = super::closing_calls::at_the_bound(vec![
+            Ok(last),
+            Ok(ScriptedReply::answer(said("That is the plan."))),
+        ]);
+        replies[0] = Ok(ScriptedReply::calls(PLAN_TOOL, rows_call(&["a"])));
+        let (h, thread) = plan_harness(replies);
+        let turn = run_turn(&h, &thread);
+        assert_eq!(turn.state, AgentTurnState::AwaitingReply, "{name}: {:?}", turn.failure);
+        assert_eq!(proposals(&h, &thread)[0].rows.len(), rows, "{name}");
+        assert_eq!(comments_of(&h, &thread).len(), comments, "{name}");
+        let exchanges = h.seam.exchanges();
+        assert_eq!(exchanges.len(), MAX_MODEL_CALLS + usize::from(more.is_some()), "{name}");
+        let line = rig::completion::Message::user(more.unwrap_or(LAST_CALL_LINE));
+        assert_eq!(exchanges.last().unwrap().last(), Some(&line), "{name}");
+    }
+}
+
+// CVL-FR-YHZB, CVL-FR-KYBE: where the call for the closing comment gives nothing, the turn
+// ends on its card and does not fail.
+#[test]
+fn a_missing_closing_comment_does_not_cost_the_card() {
+    let mut replies = super::closing_calls::at_the_bound(vec![Ok(ScriptedReply::calls(
+        PLAN_TOOL,
+        add_call("b"),
+    ))]);
+    replies.extend((0..MAX_ATTEMPTS).map(|_| Ok(ScriptedReply::unspoken(""))));
+    replies[0] = Ok(ScriptedReply::calls(PLAN_TOOL, rows_call(&["a"])));
+    let (h, thread) = plan_harness(replies);
+    let turn = run_turn(&h, &thread);
+    assert_eq!(turn.state, AgentTurnState::AwaitingReply, "{:?}", turn.failure);
+    assert_eq!(proposals(&h, &thread)[0].rows.len(), 2);
+    assert_eq!(comments_of(&h, &thread).len(), 2, "the opening and the card");
+}
+
 // PPT-FR-PRPX, PPT-FR-ZMBA: a reply that asks for a new card and an update of it
 // dispatches both, in order.
 #[test]
@@ -206,27 +269,6 @@ fn a_question_after_the_card_is_refused() {
         "{results:?}"
     );
     assert_eq!(comments_of(&h, &thread).len(), 2, "no question is posted");
-}
-
-// CVL-FR-YNJS, CVL-FR-FSAY: a Map turn with the plan tools has 12 rounds, and
-// the last of them is told so.
-#[test]
-fn a_planning_turn_has_twelve_rounds() {
-    let list = || {
-        Ok(ScriptedReply::calls(crate::tools::plan_issue_read::LIST_NAME, serde_json::json!({})))
-    };
-    let mut replies: Vec<Result<ScriptedReply, &'static str>> = (0..11).map(|_| list()).collect();
-    replies.push(Ok(ScriptedReply::answer(said("The plan is in order."))));
-    let (h, thread) = plan_harness(replies);
-    let turn = run_turn(&h, &thread);
-    assert_eq!(turn.state, AgentTurnState::Delivered, "{:?}", turn.failure);
-    let exchanges = h.seam.exchanges();
-    assert_eq!(exchanges.len(), 12);
-    let carries_last_line = |exchange: &[rig::completion::Message]| {
-        format!("{exchange:?}").contains(crate::agent_conversations::tool_wiring::LAST_CALL_LINE)
-    };
-    assert!(carries_last_line(&exchanges[11]));
-    assert!(!carries_last_line(&exchanges[7]), "the eighth call is not the last");
 }
 
 // CVL-FR-WJKS: after the card, a question set, an export request, and a

@@ -19,6 +19,8 @@ pub(super) struct ModelCall {
     pub(super) answer_waits: bool,
     pub(super) model_calls: usize,
     pub(super) at_bound: bool,
+    /// CVL-FR-CMKS: at the bound, a contributing call of the reply still runs.
+    pub(super) may_contribute: bool,
     /// CVL-FR-ZLSM: the call is the compaction call that comes before the
     /// invocation `model_calls`, so its usage record has an identity of its
     /// own (CVL-FR-CSLX).
@@ -57,6 +59,7 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         answer_waits,
         model_calls,
         at_bound,
+        may_contribute,
         compaction,
         speech_open,
         recovery,
@@ -248,6 +251,10 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             && outcome
                 .as_ref()
                 .is_ok_and(|reply| reply.tool_calls.is_empty() && answer_is_discarded(plan));
+        // CVL-FR-CMKS: a contributing call runs at the bound too, so such a reply
+        // needs no text there and no spoken part.
+        let at_bound =
+            at_bound && !(may_contribute && outcome.as_ref().is_ok_and(holds_contribution));
         // CVL-FR-NOHO: an answer the provider wrote and billed, with no spoken part.
         // DLG-FR-APWG: a sub-agent's reply is read by no one aloud.
         let no_spoken_part = !placeholder

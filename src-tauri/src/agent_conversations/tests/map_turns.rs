@@ -498,9 +498,8 @@ fn the_plan_tools_of_a_usable_source_reach_every_discussion() {
         assert_eq!(plan_tool_names(&f, other), expected, "{:?}", other.kind());
     }
 
-    // A configuration that no read checked yet, as after the start of the
-    // application.
-    f.h.select_project(Some("PVT_other"));
+    // A Project that nothing read yet, as after each start of the application.
+    f.h.select_project(Some("PVT_not_read_yet"));
     let unchecked = crate::github_polling::delivery_access::configuration(&f.app()).unwrap();
     assert_eq!(unchecked.state, crate::github_polling::ConfigurationState::Unchecked);
     assert_eq!(plan_tool_names(&f, &f.origin()), expected);
@@ -548,21 +547,14 @@ fn another_source_attaches_no_plan_tool() {
     assert!(plan_tool_names(&g, &g.origin()).is_empty());
 }
 
-// CVL-FR-FCWM, PPT-FR-PRPX, CVL-FR-HNGB, CVL-FR-YNJS: `propose_plan_changes`
-// does not end the turn, the three read tools end nothing, an advisor carries
-// none of the plan tools that post a contribution, and a turn that can propose
-// plan changes has the larger bound.
+// CVL-FR-FCWM, PPT-FR-PRPX, CVL-FR-HNGB: `propose_plan_changes` does not
+// end the turn, the three read tools end nothing, and an advisor carries none
+// of the plan tools that post a contribution.
 #[test]
 fn the_plan_proposal_does_not_end_the_turn_and_advisors_lack_it() {
     assert!(!crate::agent_conversations::turn_body::ends_turn(
         crate::tools::propose_plan_changes::NAME
     ));
-    use crate::agent_conversations::tool_wiring::max_model_calls;
-    for (factory, plans, rounds) in
-        [(true, true, 24), (true, false, 24), (false, true, 12), (false, false, 8)]
-    {
-        assert_eq!(max_model_calls(factory, plans), rounds, "factory {factory}, plan {plans}");
-    }
     for read in [
         crate::tools::plan_issue_read::LIST_NAME,
         crate::tools::plan_issue_read::SEARCH_NAME,

@@ -635,12 +635,13 @@ describe("the answer helpers", () => {
     expect(progressLine(set, 0)).toBe("Question 1 of 1 · 0 answered · 1 still needs an answer");
   });
 
-  it("DQA-FR-JADB: hides citation markers in the context, the question, and its options, and submits the recorded value", () => {
-    const span = "\uE200cite\uE202turn0search1\uE201";
+  it("DQA-FR-JADB: hides citation markers and spoken parts in the context, the question, and its options, and submits the recorded value", () => {
+    const span = "\uE200cite\uE202turn0search1\uE201 <spoken>turn0search1 aloud.</spoken>";
     const set = setOf("s1", 1);
     set.context = `It moves the data. ${span}`;
     set.questions[0].text = `Which store? ${span}`;
     set.questions[0].options[0].value = `Postgres ${span}`;
+    set.questions[0].options[0].description = `Known. ${span}`;
     const { onSubmit } = renderBlock(set);
 
     expect(screen.getByTestId("discussion-questions")).not.toHaveTextContent(/turn0search1/);

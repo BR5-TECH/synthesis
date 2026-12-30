@@ -17,7 +17,7 @@ import {
   splitQuestion,
   unescapeMarkdown,
 } from "../TaskDiscussion/stream/questionParse";
-import { stripCitationMarkers } from "../../text/citationMarkers";
+import { questionText } from "../../text/questionText";
 import type { Comment } from "../../types";
 
 /**
@@ -87,7 +87,7 @@ export function QuestionWithDescriptions({
   return (
     <>
       <CommentMarkdown
-        body={readable ? split.text : body}
+        body={questionText(readable ? split.text : body)}
         agentRoster={roster}
         className={bodyClassName}
         diagrams
@@ -97,12 +97,12 @@ export function QuestionWithDescriptions({
           <li key={index} className="comment__option">
             {readable && (
               <span className="comment__option-label">
-                {stripCitationMarkers(unescapeMarkdown(split.values[index]))}
+                {questionText(unescapeMarkdown(split.values[index]))}
               </span>
             )}
-            {/* DQA-FR-JADB: a provider citation marker is hidden. */}
+            {/* DQA-FR-JADB: a provider citation marker and a spoken part are hidden. */}
             <span className="comment__option-description">
-              {stripCitationMarkers(description)}
+              {questionText(description)}
             </span>
           </li>
         ))}

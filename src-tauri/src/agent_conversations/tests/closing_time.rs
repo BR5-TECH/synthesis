@@ -17,12 +17,20 @@ type Reply = Result<ModelReply, &'static str>;
 /// The application, which the model of a test gets after it is made.
 pub(super) type LateApp = Arc<OnceLock<tauri::AppHandle<tauri::test::MockRuntime>>>;
 
-/// End the time of each running turn of `nickname`.
+/// End the time of each running turn of `nickname`, a sub-agent included.
 pub(super) fn end_time_of(app: &LateApp, nickname: &str) {
     let app = app.get().expect("the application");
     let turns = app.state::<TurnRegistry>();
-    for turn in turns.in_flight(None).into_iter().filter(|turn| turn.nickname == nickname) {
-        turns.start_deadline(app, &turn.id, Duration::ZERO);
+    let running: Vec<String> = turns
+        .lock()
+        .live
+        .values()
+        .filter(|live| live.turn.nickname == nickname)
+        .map(|live| live.turn.id.clone())
+        .collect();
+    assert!(!running.is_empty(), "no turn of {nickname} runs");
+    for id in running {
+        turns.start_deadline(app, &id, Duration::ZERO);
     }
 }
 
@@ -99,6 +107,23 @@ fn a_turn_whose_time_is_over_answers_with_what_it_has() {
     next_turn(&h, &h.threads("spec.md")[0], "@arch and now?", 5);
     let later = seam.exchanges().pop().expect("the later turn");
     assert!(later.contains(TIME_OVER_NOT_RUN) && !later.contains(TIME_OVER_LINE), "{later}");
+}
+
+// CVL-FR-YLCI, CVL-FR-CMKS, CVL-FR-YHZB: after the time of the turn, a question still
+// reaches the author, also where the tool refused the first one.
+#[test]
+fn a_turn_whose_time_is_over_can_still_ask() {
+    let ask = |question: String| {
+        Ok(tool_reply(crate::tools::ask_user_comment::NAME, json!({ "question": question })))
+    };
+    let script = vec![search(), search(), ask("No spoken part?".into()), ask(said("One relay?"))];
+    let (h, seam, turn) = turn_on(script, Some(1));
+    assert_eq!(turn.state, AgentTurnState::AwaitingReply, "{:?}", turn.failure);
+    assert_eq!(delivered(&h), Some(said("One relay?")));
+    let exchanges = seam.exchanges();
+    assert_eq!(exchanges.len(), 4);
+    let told = exchanges[3].matches(TIME_OVER_LINE).count();
+    assert_eq!(told, 2, "the call after the refusal is told so too");
 }
 
 // CVL-FR-NMGL: a model that wrote its answer beside a tool call, and then says nothing, has

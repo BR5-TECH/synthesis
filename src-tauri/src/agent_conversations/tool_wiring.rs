@@ -10,40 +10,13 @@ use super::*;
 // The tools (CVL-FR-08)
 // ---------------------------------------------------------------------------
 
-/// CVL-FR-13: how many model calls one turn may make.
+/// CVL-FR-13, CVL-FR-YNJS: how many model calls one turn may make, on each
+/// target and with each tool set.
 ///
-/// The ceiling on a turn's token spend as well as on its length, since each call
-/// carries an exchange larger than the last as fetched material accumulates in
-/// it. Eight leaves room for a search, a few reads, and an answer — the shape of
-/// an agent actually consulting the project — without letting one that keeps
-/// searching become an open-ended expense.
-pub(super) const MAX_MODEL_CALLS: usize = 8;
-
-/// CVL-FR-YNJS: the logical bound of a turn that can propose plan changes.
-/// Such a turn reads issues, posts its card, and updates it, so it takes more
-/// rounds than a turn that answers.
-pub(super) const MAX_PLAN_MODEL_CALLS: usize = 12;
-
-/// CVL-FR-YNJS: the logical bound of a turn on a factory target. Such a turn
-/// compares the HLD, the specifications, and the plan before it proposes.
-pub(super) const MAX_FACTORY_MODEL_CALLS: usize = 24;
-
-/// CVL-FR-YNJS: the logical bound of a turn, from whether its target is a
-/// factory target and whether it is attached `propose_plan_changes`.
-pub(super) fn max_model_calls(factory: bool, plans: bool) -> usize {
-    if factory {
-        MAX_FACTORY_MODEL_CALLS
-    } else if plans {
-        MAX_PLAN_MODEL_CALLS
-    } else {
-        MAX_MODEL_CALLS
-    }
-}
-
-/// CVL-FR-FSAY: the line the loop appends before the last invocation under the
-/// logical bound, so the model answers rather than asks for tools that will not
-/// run.
-pub(super) const LAST_CALL_LINE: &str = "This is your last model call in this turn. No tool call will run. Give your answer now with what you have.";
+/// The time of a turn (CVL-FR-16) decides how long the agent works. This bound
+/// stops a model that asks for tools again and again, because each call
+/// presents an exchange that is larger than the last one.
+pub(super) const MAX_MODEL_CALLS: usize = 25;
 
 /// CVL-FR-33: the most searches a turn reports from a provider's own count
 /// alone, where the provider named no call to report.
@@ -56,19 +29,16 @@ pub(super) const MAX_COUNTED_NATIVE_REPORTS: u32 = 30;
 
 /// MPR-FR-ZCAM: whether a GitHub delivery source allows the plan tools. It is
 /// true for a GitHub Project whose configuration is `valid` or `unchecked`
-/// (`GPP-github-polling.md` GPP-FR-NLPG). The configuration is `unchecked` from
-/// the start of the application until the first read, which checks it. A
-/// `file` source is checked against its Flow file by
+/// (`GPP-github-polling.md` GPP-FR-NLPG). It is `unchecked` after each start,
+/// and a plan of the read cache does not check it, so a turn must not lose its
+/// tools for it. A `file` source is checked against its Flow file by
 /// [`map_plan_tools_enabled`]. Pure.
 pub(crate) fn plan_tools_allowed(source: &crate::delivery::source::DeliverySource) -> bool {
+    use crate::github_polling::ConfigurationState::{Unchecked, Valid};
     matches!(
         source,
         crate::delivery::source::DeliverySource::Github { configuration, .. }
-            if matches!(
-                configuration.state,
-                crate::github_polling::ConfigurationState::Valid
-                    | crate::github_polling::ConfigurationState::Unchecked
-            )
+            if matches!(configuration.state, Valid | Unchecked)
     )
 }
 

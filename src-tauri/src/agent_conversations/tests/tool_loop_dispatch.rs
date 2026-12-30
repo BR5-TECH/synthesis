@@ -363,10 +363,10 @@ fn a_final_reply_with_no_prose_at_all_leaves_nothing_to_deliver() {
 
 #[test]
 fn the_model_call_bound_is_the_value_the_spec_argues_for() {
-    // CVL-FR-13. Both bound tests build their script from the constant, so a
+    // CVL-FR-13, CVL-FR-YNJS. Both bound tests build their script from the constant, so a
     // change to it would keep them green; this is what makes changing the number
     // a deliberate act rather than a silent one.
-    assert_eq!(MAX_MODEL_CALLS, 8);
+    assert_eq!(MAX_MODEL_CALLS, 25);
 }
 
 #[test]

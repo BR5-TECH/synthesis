@@ -31,7 +31,7 @@ import {
 } from "../../types";
 import { composeAnswers } from "./answers";
 import { CommentMarkdown } from "../CommentMarkdown";
-import { stripCitationMarkers } from "../../text/citationMarkers";
+import { questionText } from "../../text/questionText";
 import { noteQuestionShown } from "../../voice/voiceController";
 import {
   forgetSpokenPage,
@@ -56,7 +56,7 @@ const LEAVE_REST = { label: "Just propose it", words: "You decide this. Propose 
  */
 function describe(description: string | null | undefined): Pick<SetQuestion["options"][number], "description" | "recommended"> {
   if (description === undefined || description === null) return { description };
-  const text = stripCitationMarkers(description);
+  const text = questionText(description);
   const rest = text.replace(/^\s*recommended:\s*/i, "");
   if (rest === text) return { description: text };
   return { description: rest.charAt(0).toUpperCase() + rest.slice(1), recommended: true };
@@ -87,15 +87,16 @@ export function DiscussionQuestions({
   setRef.current = set;
 
   // DQA-FR-JADB: every text the block renders, less any provider citation
-  // marker. The recorded set, and the answer a submission sends, are unchanged.
+  // marker and any spoken part. The recorded set, and the answer a submission
+  // sends, are unchanged.
   const questions: SetQuestion[] = useMemo(
     () =>
       set.questions.map((question) => ({
         position: question.position,
-        text: stripCitationMarkers(question.text),
+        text: questionText(question.text),
         options: question.options.map((option) => ({
           position: option.position,
-          label: stripCitationMarkers(option.value),
+          label: questionText(option.value),
           ...describe(option.description),
         })),
       })),
@@ -160,7 +161,7 @@ export function DiscussionQuestions({
       }
       // DQA-FR-RGNX: what the request touches, on each page of the set.
       context={
-        set.context ? <CommentMarkdown body={set.context} className="discussion-questions__context" /> : undefined
+        set.context ? <CommentMarkdown body={questionText(set.context)} className="discussion-questions__context" /> : undefined
       }
       leaveRest={set.context ? LEAVE_REST : undefined}
       compose={() => composeAnswers(set)}

@@ -628,17 +628,18 @@ describe("a discussion holding a question set (DQA-discussion-question-answering
     expect(toggle.closest(".comment__head")).not.toBeNull();
   });
 
-  it("DQA-FR-JADB: an expanded description and label show with provider citation markers hidden", () => {
+  it("DQA-FR-JADB: an expanded question, label, and description show with markers and spoken parts hidden", () => {
     draw([
       opening(),
       {
-        ...comment("s1:01-1q", "One spec or two?\n\n1. One spec \uE200cite\uE201\n2. Paired specs", arch),
-        optionDescriptions: ["Easy to find \uE200cite\uE201 here.", "Each stays small."],
+        ...comment("s1:01-1q", "One spec or two? <spoken>Aloud.</spoken>\n\n1. One spec \uE200cite\uE201 <spoken>Aloud.</spoken>\n2. Paired specs", arch),
+        optionDescriptions: ["Easy to find \uE200cite\uE201 here. <spoken>Aloud.</spoken>", "Each stays small."],
       },
     ]);
     fireEvent.click(screen.getByTestId("option-descriptions-toggle"));
     expect(screen.getByText("Easy to find here.")).toBeInTheDocument();
     expect(document.querySelector(".comment__option-label")?.textContent).toBe("One spec");
+    expect(screen.queryByText(/Aloud/)).toBeNull();
   });
 });
 

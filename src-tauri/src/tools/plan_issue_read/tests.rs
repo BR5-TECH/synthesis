@@ -556,6 +556,10 @@ fn the_refusals_are_those_of_the_contract_surface() {
         (broken.kind, broken.retryable, broken.message.as_str()),
         (ToolErrorKind::Other, true, COULD_NOT_READ)
     );
+    // MPR-FR-ZCAM: the first read of an unchecked configuration found it not valid.
+    let invalid = crate::github_polling::records::ERR_STATUS_FIELD_MISSING;
+    let unavailable = read_refusal(&DeliveryError::new(invalid, "x"));
+    assert_eq!((unavailable.retryable, unavailable.message.as_str()), (false, PLAN_UNAVAILABLE));
     assert_eq!(run(&read(&f), json!({ "number": 1 })).unwrap()["number"], 1);
 }
 

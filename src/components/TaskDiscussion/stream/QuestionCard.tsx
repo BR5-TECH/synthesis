@@ -26,7 +26,7 @@ import { TypeChip } from "./TypeChip";
 import { formatRelative } from "../../ProjectPicker";
 import type { QuestionCardModel } from "./questionParse";
 import type { AgentRoster } from "../../agentTags";
-import { stripCitationMarkers } from "../../../text/citationMarkers";
+import { questionText } from "../../../text/questionText";
 import {
   isExternalAgent,
   participantName,
@@ -133,7 +133,7 @@ export function QuestionCard({
       {/* DQA-FR-XQOR: the recorded text, exactly as it was recorded. */}
       <div className="dds-question__ask">
         <CommentMarkdown
-          body={card.text}
+          body={questionText(card.text)}
           agentRoster={roster}
           className="dds-question__ask-body"
           diagrams
@@ -156,16 +156,16 @@ export function QuestionCard({
             <span className="dds-question__number" aria-hidden="true">
               {option.number}
             </span>
-            {/* DQA-FR-JADB: a provider citation marker is hidden. */}
+            {/* DQA-FR-JADB: a provider citation marker and a spoken part are hidden. */}
             <span className="dds-question__value">
-              {stripCitationMarkers(option.value)}
+              {questionText(option.value)}
               {/* DQA-FR-XRLK: directly beneath its option's label. */}
               {expanded && paired && descriptions[option.number - 1] && (
                 <span
                   className="dds-question__description"
                   data-testid="dds-question-description"
                 >
-                  {stripCitationMarkers(descriptions[option.number - 1])}
+                  {questionText(descriptions[option.number - 1])}
                 </span>
               )}
             </span>
@@ -176,7 +176,7 @@ export function QuestionCard({
         <ol className="dds-question__descriptions" data-testid="option-descriptions">
           {descriptions.map((description, index) => (
             <li key={index} className="dds-question__description">
-              {stripCitationMarkers(description)}
+              {questionText(description)}
             </li>
           ))}
         </ol>

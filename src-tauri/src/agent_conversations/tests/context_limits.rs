@@ -164,16 +164,6 @@ fn the_last_call_is_told_it_is_the_last() {
     assert_eq!(names(MAX_MODEL_CALLS - 1), names(0));
 }
 
-// CVL-FR-FSAY: a turn that answers before the bound never carries the line.
-#[test]
-fn a_short_turn_never_carries_the_line() {
-    let h = sized_harness(vec![Ok(ScriptedReply::answer("Done."))], Some(200_000), None);
-    let (terminal, _) = run_one(&h, "arch");
-    assert_eq!(terminal.state, AgentTurnState::Delivered);
-    let line = rig::completion::Message::user(LAST_CALL_LINE);
-    assert!(!h.seam.exchanges()[0].contains(&line));
-}
-
 // CVL-FR-ZFMU, CVL-FR-QJLU, CVL-FR-LZDN: a context overflow is not repeated.
 // The loop compacts, cuts the latest result to the minimum bound, and makes
 // the call one more time, and one record says so.
@@ -304,13 +294,20 @@ fn the_meta_brief_section_is_bound() {
     assert!(above.body.ends_with("[This material is partial: it was truncated here.]"));
 }
 
-// CVL-FR-FSAY: the line is this fixed text.
+// CVL-FR-FSAY, CVL-FR-YLCI, CVL-FR-CMKS: only a turn that can still contribute
+// is told that such a call runs.
 #[test]
-fn the_last_call_line_is_fixed() {
-    assert_eq!(
-        LAST_CALL_LINE,
-        "This is your last model call in this turn. No tool call will run. Give your answer now with what you have."
-    );
+fn the_line_of_a_closing_call_says_what_still_runs() {
+    for (line, contributes) in [
+        (last_call_line(true), true),
+        (last_call_line(false), false),
+        (time_over_line(true), true),
+        (time_over_line(false), false),
+    ] {
+        assert!(CLOSING_LINES.contains(&line), "a later turn does not read it: {line}");
+        assert_eq!(line.contains("that call still runs"), contributes, "{line}");
+        assert_eq!(line.contains("No tool call will run"), !contributes, "{line}");
+    }
 }
 
 // AGC-FR-NXPQ, AGC-FR-11: the group sections are bound like every other

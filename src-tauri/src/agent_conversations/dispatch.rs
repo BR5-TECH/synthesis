@@ -568,12 +568,6 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         Some(GroupRole::Synthesis) => vec![comments::Attachment::Synthesis],
         _ => Vec::new(),
     };
-    // CVL-FR-YNJS: a factory turn, and a turn that can propose plan changes,
-    // take more rounds.
-    let max_model_calls = max_model_calls(
-        origin.is_factory(),
-        tools.iter().any(|t| t.definition().name == crate::tools::propose_plan_changes::NAME),
-    );
     // ERP-FR-OPRO: the agent's own earlier exchanges, planned once the tools are
     // final. The material then moves into the first opening.
     let trigger_comment_id = match trigger {
@@ -621,7 +615,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         tool_server,
         plan_card,
         images,
-        max_model_calls,
+        max_model_calls: MAX_MODEL_CALLS,
         request: AgentRequest {
             // CVL-FR-04 / CVL-FR-03: the prompt the origin kind selects, with the
             // persona composed into it. What differs between two turns of one kind

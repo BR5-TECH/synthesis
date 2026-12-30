@@ -49,11 +49,11 @@ describe("the blocks that voice mode can reach", () => {
 });
 
 describe("questionSpeech", () => {
-  it("VOM-FR-HBLE, VOM-FR-NWGL: the question text alone, with no label and no description", () => {
+  it("VOM-FR-HBLE, VOM-FR-NWGL: the question text alone, with no label, no description, and no spoken part", () => {
     expect(
       questionSpeech({
         position: 1,
-        text: "Which **one**?",
+        text: "Which **one**? <spoken>Two points are open.</spoken>",
         options: [
           { position: 1, value: "First", description: "Not spoken." },
           { position: 2, value: "Second" },

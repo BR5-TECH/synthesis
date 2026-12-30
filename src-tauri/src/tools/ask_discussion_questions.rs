@@ -56,7 +56,7 @@ pub const NAME: &str = "ask_discussion_questions";
 /// Written so a model reading every tool description in a discussion turn can
 /// tell this one from `ask_user_comment`'s on its first sentence: this one asks
 /// several things with options, that one asks one thing openly.
-pub const DESCRIPTION: &str = "Put several questions to the author at once, when more than one thing about this discussion is unsettled and you can propose the likely answers to each. Ask up to ten, each with two or three options the author picks between. Give each option a short label of at most 7 words and 50 characters, and a description of at most 300 characters that says its pros, cons, and impact, so the author can decide. Where the author needs a fact for all the questions, for example what a request touches, or what the last answers changed, give it in `context`. Reach for it instead of guessing and instead of answering every reading in turn. Your questions are recorded against this discussion and your turn ends there — this call brings you no answer back, and you will be asked again later with every question and the author's chosen answers in front of you. Ask everything you are stuck on here: anything else you asked for in the same message is not carried out. Use it only where you can propose options; for one open question with no options to offer, use `ask_user_comment` instead. While a set already waits for the author's answers, do not call it: reply to the author's comment with a comment, and the set that waits stays. It records against the discussion you were asked in and nowhere else, and it changes no file of the project.";
+pub const DESCRIPTION: &str = "Put several questions to the author at once, when more than one thing about this discussion is unsettled and you can propose the likely answers to each. Ask up to ten, each with two or three options the author picks between. Give each option a short label of at most 7 words and 50 characters, and a description of at most 300 characters that says its pros, cons, and impact, so the author can decide. Where the author needs a fact for all the questions, for example what a request touches, or what the last answers changed, give it in `context`. Reach for it instead of guessing and instead of answering every reading in turn. Your questions are recorded against this discussion and your turn ends there — this call brings you no answer back, and you will be asked again later with every question and the author's chosen answers in front of you. Ask everything you are stuck on here: anything else you asked for in the same message is not carried out. Use it only where you can propose options; for one open question with no options to offer, use `ask_user_comment` instead. While a set already waits for the author's answers, do not call it: reply to the author's comment with a comment, and the set that waits stays. Write no `<spoken>` tag in any of these texts: a voice reads the question itself. It records against the discussion you were asked in and nowhere else, and it changes no file of the project.";
 
 const CONTEXT_DESCRIPTION: &str = "What the author must know for all the questions, at most 2 KiB of Markdown: what the request touches, with the names of the specifications and the plan items, or what the last answers changed and why you ask again. The author reads it above the questions. Leave it out when the questions say enough.";
 
@@ -234,6 +234,9 @@ pub fn parameters() -> serde_json::Value {
 /// position is assigned **here** rather than taken from the model (ADQ-FR-TWNS):
 /// two questions may read alike, so an answer matched by text would attach to
 /// whichever matched first.
+///
+/// ADQ-FR-UGZQ: a spoken part that the model wrote into any of the texts is
+/// taken out before the checks, so the author never reads the tag.
 pub fn normalize(questions: &[AskedQuestion]) -> Result<Vec<PendingQuestion>, ToolRefusal> {
     if questions.len() < MIN_QUESTIONS || questions.len() > MAX_QUESTIONS {
         return Err(ToolRefusal::InvalidArguments(WRONG_QUESTION_SET_COUNT));
@@ -243,7 +246,8 @@ pub fn normalize(questions: &[AskedQuestion]) -> Result<Vec<PendingQuestion>, To
         // ADQ-FR-CJRM: the position the author would count from, so a refusal
         // names the question at fault rather than leaving the model to guess.
         let position = index + 1;
-        let text = asked.question.trim();
+        let visible = comments::visible_body(&asked.question);
+        let text = visible.trim();
         if text.is_empty() {
             return Err(ToolRefusal::InvalidQuestion(SET_QUESTION_BLANK, position));
         }
@@ -255,12 +259,12 @@ pub fn normalize(questions: &[AskedQuestion]) -> Result<Vec<PendingQuestion>, To
         }
         let mut options = Vec::with_capacity(asked.options.len());
         for (option_index, option) in asked.options.iter().enumerate() {
-            let (label, description) = normalize_option(option)
+            let (value, description) = normalize_option(option)
                 .map_err(|message| ToolRefusal::InvalidQuestion(message, position))?;
             options.push(QuestionOption {
                 position: option_index + 1,
-                value: label.to_string(),
-                description: Some(description.to_string()),
+                value,
+                description: Some(description),
             });
         }
         out.push(PendingQuestion { position, text: text.to_string(), options });
@@ -271,7 +275,8 @@ pub fn normalize(questions: &[AskedQuestion]) -> Result<Vec<PendingQuestion>, To
 /// ADQ-FR-EXXW, ADQ-FR-ZBQH: the trimmed context of the set. A blank one is no
 /// context, because the questions can stand without it.
 fn normalize_context(context: Option<&str>) -> Result<Option<String>, ToolRefusal> {
-    let Some(text) = context.map(str::trim).filter(|text| !text.is_empty()) else {
+    let visible = comments::visible_body(context.unwrap_or_default());
+    let Some(text) = Some(visible.trim()).filter(|text| !text.is_empty()) else {
         return Ok(None);
     };
     if text.len() > CONTEXT_LIMIT {
@@ -282,8 +287,9 @@ fn normalize_context(context: Option<&str>) -> Result<Option<String>, ToolRefusa
 
 /// Check one option and return its trimmed label and description, or the
 /// message of the refusal it causes (ADQ-FR-PVXK, ADQ-FR-ZBQH, ADQ-FR-LGKM).
-fn normalize_option(option: &AskedOption) -> Result<(&str, &str), &'static str> {
-    let label = option.label.trim();
+fn normalize_option(option: &AskedOption) -> Result<(String, String), &'static str> {
+    let label = comments::visible_body(&option.label);
+    let label = label.trim();
     if label.is_empty() {
         return Err(SET_OPTION_BLANK);
     }
@@ -293,14 +299,15 @@ fn normalize_option(option: &AskedOption) -> Result<(&str, &str), &'static str> 
     if label.chars().count() > LABEL_CHAR_LIMIT {
         return Err(SET_OPTION_TOO_LONG);
     }
-    let description = option.description.trim();
+    let description = comments::visible_body(&option.description);
+    let description = description.trim();
     if description.is_empty() {
         return Err(SET_OPTION_DESCRIPTION_BLANK);
     }
     if description.chars().count() > DESCRIPTION_CHAR_LIMIT {
         return Err(SET_OPTION_DESCRIPTION_TOO_LONG);
     }
-    Ok((label, description))
+    Ok((label.to_string(), description.to_string()))
 }
 
 /// Which refusal a failed reservation is.

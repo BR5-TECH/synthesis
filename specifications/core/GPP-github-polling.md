@@ -122,7 +122,7 @@ GithubPollingView {
 GithubClaimResult { task_id, task_name }
 ```
 
-`unchecked` is the state of a selected Project that no poll, no settings write, and no delivery plan load (per `GDP-github-delivery-plan.md` GDP-FR-QSHX) has validated yet in this session. It permits polling, and it permits a delivery plan load.
+`unchecked` is the state of a selected Project that no poll, no settings write, and no delivery plan load (per `GDP-github-delivery-plan.md` GDP-FR-QSHX) has validated yet in this session. It permits polling, it permits a delivery plan load, and it permits the plan tools of an agent (per `MPR-map-plan-proposals.md` MPR-FR-ZCAM).
 
 ### Tauri commands
 - `"list github projects"` → `list_github_projects()` → `GithubProjectOption[]` (GPP-FR-WYRP).

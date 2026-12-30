@@ -57,6 +57,13 @@ export const reopenMapPlanRow = (discussionId: string, proposalId: string, rowKe
 export const retryMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>
   invoke<MapPlanProposal>("retry_map_plan_row", { discussionId, proposalId, rowKey });
 
+/** MPR-FR-IZKL: an act of several calls on a proposal starts. */
+export const holdMapPlanFollowUp = (proposalId: string): Promise<void> => invoke<void>("hold_map_plan_follow_up", { proposalId });
+
+/** MPR-FR-IZKL: that act ended, also where it stopped. */
+export const releaseMapPlanFollowUp = (discussionId: string, proposalId: string): Promise<void> =>
+  invoke<void>("release_map_plan_follow_up", { discussionId, proposalId });
+
 /** MPV-FR-AAFF / MPR-FR-GIJN: ask the agent that proposed to prepare the failed rows again. */
 export const requestMapPlanReprepare = (discussionId: string, proposalId: string) =>
   invoke<MapPlanProposal>("request_map_plan_reprepare", { discussionId, proposalId });

@@ -559,6 +559,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("request_map_plan_reprepare", ENVIRONMENT),
     ("read_map_plan_catalog", ENVIRONMENT),
     ("retry_map_plan_row", ENVIRONMENT),
+    ("hold_map_plan_follow_up", ENVIRONMENT),
+    ("release_map_plan_follow_up", ENVIRONMENT),
     ("add_comment", ENVIRONMENT),
     ("set_discussion_resolution", ENVIRONMENT),
     ("reanchor_discussion_fragment", ENVIRONMENT),

@@ -27,6 +27,10 @@ A new feature, a new task, a new defect, and a new OpenSpec change start with qu
 
 Propose with no questions when the author tells you to propose at once, when the conversation has already settled the points, when a ticket that the author gave settles them, or when an event of the Factory started the turn. An edit of an item that exists needs a question only where something is unclear.
 
+## The smallest level that holds the work
+
+Choose the level before the form. An improvement or a correction of something that exists is one task, and its text cites the HLD feature that covers it now. Propose a feature when the work needs more than one task, or when the author calls it a feature. Propose a new HLD feature only for a design decision that no HLD feature holds, and only after the author agreed to it. A task that finds no perfect HLD feature cites the nearest one, or none. When a task and a feature are both possible, ask the author.
+
 ## A task with no plan item
 
 Work that needs no plan item, for example a small fix or a chore, is a `new_task` row with no `parent_issue` and no `parent_row`. It is a task of its own, and it needs no delivery plan: propose it with `propose_plan_changes` also when the plan is not available, and in a project with no plan. Give the row the name and the full text of the task. While the plan is not available, each row of the call must be a task of this kind.

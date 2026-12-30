@@ -237,7 +237,7 @@ fn a_new_signal_starts_one_event_turn() {
     assert!(state.turn.is_none() && state.turn_ended_at.is_some());
 }
 
-// MNT-FR-RXLH, FFL-FR-LJHT, DCC-FR-BFIX, DSH-FR-CCGI: the frontend finds the lines of
+// MNT-FR-RXLH, FFL-FR-LJHT, DCC-FR-BFIX, DSH-FR-CCGI, MPR-FR-VVSF: the frontend finds the lines of
 // the application by these words, so both sides read them from one file.
 #[test]
 fn the_comment_of_an_event_starts_with_the_words_of_the_contract() {
@@ -249,6 +249,10 @@ fn the_comment_of_an_event_starts_with_the_words_of_the_contract() {
     assert_eq!(decided, contract["decided"].as_str().unwrap());
     let ended = crate::conversation::answering::DRIFT_LEAD;
     assert_eq!(ended, contract["driftEnded"].as_str().unwrap());
+    let follow_up = crate::conversation::answering::FOLLOW_UP_LEAD;
+    assert_eq!(follow_up, contract["followUp"].as_str().unwrap());
+    let ends = crate::conversation::answering::REPREPARE_ENDS;
+    assert_eq!(serde_json::json!(ends), contract["reprepareEnds"]);
     let floor = crate::comments::FactorySurface::Floor;
     let opening = crate::factory::discussions::opening_line(floor, None);
     assert!(opening.starts_with(contract["opening"].as_str().unwrap()), "{opening}");

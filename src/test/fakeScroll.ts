@@ -86,6 +86,11 @@ export function resizeAll(): void {
   [...observers].forEach((o) => o.fire());
 }
 
+/** Fire each observer that observes `target`: its size changed, and no other one. */
+export function resizeOf(target: Element): void {
+  [...observers].filter((o) => o.targets.has(target)).forEach((o) => o.fire());
+}
+
 /** How many observers observe at least one element now. */
 export function activeResizeObservers(): number {
   return [...observers].filter((o) => o.targets.size > 0).length;

@@ -5,6 +5,7 @@
 use super::super::follow_up::{
     follow_up_body, request_deferred, reset_deferred_for_test, wants_follow_up, TurnRunsSeam,
 };
+use super::super::follow_up;
 use super::super::reprepare::TurnRequest;
 use super::*;
 use crate::comments::Comment;
@@ -39,6 +40,25 @@ fn stale_row(key: &str, number: u64) -> MapPlanRow {
         f.base_updated_at = "2025-12-31T00:00:00Z".into();
     }
     row
+}
+
+// MPR-FR-IZKL, MPR-FR-YKRL: while an act of several calls is open, the last
+// decision starts no turn. Its release starts one, which says what is true of the
+// task then, and a second release starts none.
+#[test]
+fn an_open_act_holds_the_follow_up_until_its_release() {
+    reset_deferred_for_test();
+    let plan = setup();
+    let proposal = record(&plan, vec![task_row("c", "Relay", "x")]);
+    follow_up::hold(&proposal.id);
+    accept(&plan, &proposal, "c").unwrap();
+    assert!(turns(&plan).is_empty(), "the act is open");
+    for _ in 0..2 {
+        follow_up::release(&plan.app().clone(), &plan.discussion, &proposal.id);
+        assert_eq!(turns(&plan).len(), 1);
+    }
+    let body = &synthesis_comments(&plan)[0].body;
+    assert!(body.contains("The task \"Relay\" is not in the plan."), "{body}");
 }
 
 // MPR-FR-IANE, MPR-FR-LAAK, MPR-FR-LDJH: the last decision of a proposal with
@@ -112,10 +132,10 @@ fn the_body_names_urls_and_error_codes() {
     proposal.rows[1].state = RowState::Failed;
     proposal.rows[1].error =
         Some(RowError { code: "label_unknown".into(), message: "m".into(), ..Default::default() });
-    let body = follow_up_body(&proposal, "arch");
+    let body = follow_up_body(&proposal, "arch", &|_| None);
     assert!(body.contains("Accepted: #57 \"Epic\" (https://github.com/acme/widgets/issues/57)."));
     assert!(body.contains("Failed: #7 \"Issue 7\" (label_unknown)."), "{body}");
-    assert!(body.ends_with("You do not have to propose."));
+    assert!(body.contains("You do not have to propose. Do not propose or show again"));
 }
 
 // MPR-FR-IANE: a proposal whose rows are all rejected gets no follow-up.

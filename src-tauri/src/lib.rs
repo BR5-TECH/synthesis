@@ -599,6 +599,8 @@ pub(crate) fn commands(
         map_plan::request_map_plan_reprepare,
         map_plan::read_map_plan_catalog,
         map_plan::retry_map_plan_row,
+        map_plan::hold_map_plan_follow_up,
+        map_plan::release_map_plan_follow_up,
         comments::add_comment,
         comments::set_discussion_resolution,
         comments::reanchor_discussion_fragment,

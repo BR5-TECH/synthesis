@@ -9,7 +9,7 @@ The author has an idea. Your work is to find what the author wants to get from i
 
 ## The loop
 
-1. **Find the blast radius.** Before the first question, find what the request touches: the HLD features, the specifications, the plan items, the open tasks, and the runs in progress. Then look for what depends on them, and for an earlier decision that the request contradicts. Read the parts that matter, and not only their titles. You see no source code, so say so where only the code can show an effect.
+1. **Find the blast radius.** Before the first question, find what the request touches: the HLD features, the specifications, the plan items, the open tasks, and the runs in progress. Then look for what depends on them, and for an earlier decision that the request contradicts. Read the parts that matter, and not only their titles. Say to yourself what the smallest work is that gives the author the result: a change of one task, one new task, a feature, or a change of the design. You see no source code, so say so where only the code can show an effect.
 2. **Ask one round.** Put all the questions of the round in one call of `ask_discussion_questions`. Say in its `context` what the request touches. Read `references/questions.md` before the first round.
 3. **Check the blast radius again.** Read each answer and each note. Read the documents that an answer brings in. Then decide:
    - **Ask again** when there is a reason: the work touches more now, two answers disagree, an answer opens the next decision, or an answer does not settle its question. Go to step 2, with questions about the new part only. Say in the `context` what changed and why you ask again. When the work became much larger, let one question offer to divide it.
@@ -25,6 +25,7 @@ There is no fixed number of rounds. Small work often needs one, and large work n
 - **Look up before you ask.** A question that the HLD, a specification, the plan, or this conversation answers costs the author time and trust. Use the answer that you found, and name its source in the `context`.
 - **The blast radius sets the size of a round.** Ask 2 to 4 questions for small work and up to 10 for large work. A later round is often one question.
 - **Order by dependency.** Ask first what other decisions depend on. When the options of a question depend on an answer that you do not have yet, keep it for the next round. One round holds only questions that do not depend on each other.
+- **Do not make the work larger.** Where one task can hold it, do not plan a feature. Where two levels are possible, ask it as one question, with the smaller one recommended.
 - **Challenge the idea.** For a new idea, at least one question of the first round asks if this is the right work: a simpler way to the same result, a reason not to do it, or the strongest risk. Be honest and concrete. An idea that survives is a better idea. The breakdown of work that the author accepted already needs no such question.
 - **Recommend.** Put the option that you recommend first, and start its description with "Recommended:" and the reason. The author can then answer fast or disagree with something.
 - **An answer can leave the decision to you.** "You decide this" settles the question. Take the option that you recommended, name it as an assumption in the proposal, and ask nothing more about it.

@@ -8,7 +8,7 @@
 //! that agent, on the terms of the re-prepare request (MPR-FR-QIJF,
 //! MPR-FR-LOUI). It runs inside the turn of a decision (MPR-FR-HKYH).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use super::errors::{announce, error, store_unavailable};
@@ -18,12 +18,46 @@ use super::reprepare::{join, proposer, start_turn, TurnRequest};
 use super::store;
 use crate::comments::{Participant, Stamp};
 use crate::delivery::github::ERR_CHANGED_ON_TRACKER;
+use crate::factory::hld::TaskText;
+use crate::factory::orchestrator::effects::LiveEffects;
+use crate::factory::orchestrator::model::{FactoryItem, ItemStatus};
+use crate::factory::orchestrator::ops_control::get_state_impl;
 use crate::fs::RootFs;
 use crate::logging::{Domain, BUFFER};
 
 /// MPR-FR-BCKW: the proposals whose follow-up waits for a running turn of the
 /// agent that proposed. Kept in memory only: a deferral ends with the session.
 static DEFERRED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// MPR-FR-IZKL, MPR-FR-BOZN: the proposals whose act of the author needs more
+/// calls. Kept in memory only: an act that never ends requests no follow-up.
+static HELD: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+fn held() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
+    HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// MPR-FR-IZKL: an act of more than one call on the proposal starts.
+pub fn hold(proposal_id: &str) {
+    held().get_or_insert_with(HashSet::new).insert(proposal_id.to_string());
+}
+
+/// MPR-FR-IZKL: the act ended, also where it stopped, so the follow-up is
+/// checked now.
+pub fn release<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+    proposal_id: &str,
+) {
+    if let Some(set) = held().as_mut() {
+        set.remove(proposal_id);
+    }
+    follow_up_of(app, discussion_id, proposal_id);
+}
+
+fn is_held(proposal_id: &str) -> bool {
+    held().as_ref().is_some_and(|set| set.contains(proposal_id))
+}
 
 fn deferred() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
     DEFERRED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -113,8 +147,13 @@ fn subject(row: &MapPlanRow) -> String {
 
 /// MPR-FR-LAAK: the text of the follow-up. It names each accepted, rejected,
 /// and failed row, and it asks the agent, by its handle, to propose the next
-/// step or to say that the step is done.
-pub fn follow_up_body(proposal: &MapPlanProposal, handle: &str) -> String {
+/// step or to say that the step is done. MPR-FR-YKRL: `stands` says what is
+/// true now of the task of an accepted row.
+pub fn follow_up_body(
+    proposal: &MapPlanProposal,
+    handle: &str,
+    stands: &dyn Fn(&str) -> Option<&'static str>,
+) -> String {
     let named = |state: RowState| -> Vec<String> {
         proposal.rows.iter().filter(|r| r.state == state).map(subject).collect()
     };
@@ -127,7 +166,7 @@ pub fn follow_up_body(proposal: &MapPlanProposal, handle: &str) -> String {
             format!("{} ({code})", subject(r))
         })
         .collect();
-    let mut sentences = vec!["The author decided every row of the proposal.".to_string()];
+    let mut sentences = vec![crate::conversation::answering::FOLLOW_UP_LEAD.to_string()];
     // MPR-FR-LAAK: a row that the author edited, and a row that had no effect.
     let edited: Vec<String> = proposal
         .rows
@@ -161,10 +200,53 @@ pub fn follow_up_body(proposal: &MapPlanProposal, handle: &str) -> String {
             sentences.push(format!("{label}: {}.", join(&rows)));
         }
     }
+    // MPR-FR-YKRL.
+    for row in proposal.rows.iter().filter(|r| r.state == RowState::Accepted) {
+        let task = row.result.as_ref().and_then(|r| r.task_id.as_deref());
+        if let Some(words) = task.and_then(stands) {
+            sentences.push(format!("The task \"{}\" {words}.", row.title()));
+        }
+    }
     sentences.push(format!(
-        "@{handle}, propose the next step that depends on these, or say in one or two sentences that this step is done. You do not have to propose."
+        "@{handle}, propose the next step that depends on these, or say in one or two sentences that this step is done. You do not have to propose. Do not propose or show again what already waits for the author."
     ));
     sentences.join(" ")
+}
+
+/// MPR-FR-YKRL: what is true of a task in the Factory, in words about it.
+fn stand_of(status: Option<ItemStatus>) -> &'static str {
+    use ItemStatus as S;
+    match status {
+        None => "is not in the plan",
+        Some(S::Running | S::AwaitingAuthor) => "is approved, and an agent works on it now",
+        Some(S::AwaitingMerge) => "is done and waits for its merge",
+        Some(S::Merged) => "is merged",
+        Some(S::Failed) => "is approved, and its run failed",
+        Some(S::Dropped) => "is dropped",
+        Some(S::NotApproved | S::NoTaskText) => "is in the plan and not approved",
+        Some(S::Shelved | S::Waiting | S::Ready | S::Held) => {
+            "is in the plan and approved, and has not started"
+        }
+    }
+}
+
+/// MPR-FR-YKRL: the status of each task that is an item now, by its id. A state
+/// that cannot be read says nothing.
+fn task_stands<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    proposal: &MapPlanProposal,
+) -> Option<HashMap<String, ItemStatus>> {
+    let makes_task =
+        |r: &MapPlanRow| r.result.as_ref().is_some_and(|result| result.task_id.is_some());
+    if !proposal.rows.iter().any(makes_task) {
+        return None;
+    }
+    let state = get_state_impl(app, &BUFFER, &LiveEffects).ok()?;
+    let task = |item: &FactoryItem| match &item.task_text {
+        Some(TaskText::Task { task_id }) => Some((task_id.clone(), item.status)),
+        _ => None,
+    };
+    Some(state.items.iter().filter_map(task).collect())
 }
 
 /// The counts of accepted, rejected, and failed rows, for the log record.
@@ -216,6 +298,8 @@ fn request<R: tauri::Runtime>(
 ) -> Result<(), MapPlanError> {
     let comment_id = crate::notes::new_note_id();
     let now = crate::notes::now_rfc3339();
+    let stands = task_stands(app, proposal);
+    let words = |id: &str| stands.as_ref().map(|all| stand_of(all.get(id).copied()));
     // MPR-FR-KDTQ: the comment goes to the discussion of the proposal.
     // AGC-FR-YBJC: the comment of no turn, so it carries no tool list.
     let appended = crate::comments::append_agent_answer_with(
@@ -224,7 +308,7 @@ fn request<R: tauri::Runtime>(
         &proposal.discussion_id,
         comment_id.clone(),
         crate::comments::AnswerContent {
-            body: follow_up_body(proposal, &handle),
+            body: follow_up_body(proposal, &handle, &words),
             attachments: Vec::new(),
             tool_calls: Vec::new(),
         },
@@ -261,7 +345,8 @@ fn request_if_wanted<R: tauri::Runtime>(
     store: &RootFs,
     proposal: &mut MapPlanProposal,
 ) {
-    if !wants_follow_up(proposal) {
+    // MPR-FR-IZKL: the release of the act checks it again.
+    if is_held(&proposal.id) || !wants_follow_up(proposal) {
         return;
     }
     let handle = match proposer(store, proposal) {
@@ -347,4 +432,5 @@ pub fn request_deferred<R: tauri::Runtime>(app: &tauri::AppHandle<R>, discussion
 #[cfg(test)]
 pub fn reset_deferred_for_test() {
     *deferred() = None;
+    *held() = None;
 }

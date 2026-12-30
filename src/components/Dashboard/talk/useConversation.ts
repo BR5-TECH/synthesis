@@ -12,7 +12,7 @@ import { useDiscussions, type UseDiscussionsResult } from "../../../hooks/useDis
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { useMessageSubject } from "../../../state/messageSubject";
-import { isForAgentAlone } from "../../../text/factoryEvent";
+import { shownComments } from "../../../text/factoryEvent";
 import type { Discussion, FactoryDiscussionTarget } from "../../../types";
 import type { DecisionEntry } from "../../../types/conversation";
 import { noteConversation } from "./focusComposer";
@@ -148,7 +148,7 @@ export function useConversation(): Conversation {
 
   // DSH-FR-CCGI, DCC-FR-BFIX: a line for the agent alone is no message.
   const thread = useMemo(
-    () => (newest && held ? { ...newest, comments: held.comments.filter((c) => !isForAgentAlone(c)), earlierComments: held.earlier } : null),
+    () => (newest && held ? { ...newest, comments: shownComments(held.comments), earlierComments: held.earlier } : null),
     [newest, held],
   );
   return {

@@ -289,7 +289,7 @@ impl Encoder {
     ) -> Event {
         let shown = discussion.comments.iter().rev();
         let shown =
-            shown.filter(|c| !crate::factory::discussions::is_opening_line(c)).take(HISTORY);
+            shown.filter(|c| !crate::conversation::answering::is_for_agent_alone(c)).take(HISTORY);
         let message = |c: &comments::Comment| {
             let text = comments::visible_body(&c.body);
             match &c.author {

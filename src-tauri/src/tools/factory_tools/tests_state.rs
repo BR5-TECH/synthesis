@@ -313,10 +313,11 @@ fn propose_focus_records_a_proposal_and_sets_nothing() {
     assert_eq!(record.focus, None, "only the author sets the focus");
 }
 
-// FTL-FR-BXFR, FTL-FR-PIQM, FTL-FR-JCGI: `show_decisions` shows the named inbox
+// FTL-FR-BXFR, FTL-FR-PIQM, FTL-FR-JCGI, FTL-FR-XSUR: `show_decisions` shows the named inbox
 // items in the given order in one comment with one attachment, and ends the
 // turn. It decides nothing. A count that is not 1 to 3, an id that the inbox
-// does not hold, and a blank reason post no comment.
+// does not hold, and a blank reason post no comment. An item whose card the
+// author sees already gets no second card until the author writes.
 #[test]
 fn show_decisions_shows_inbox_items_and_decides_nothing() {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -371,6 +372,24 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
     };
     let items = vec![card(second), card(first)];
     assert_eq!(comment.attachments, [crate::comments::Attachment::DecisionCards { items }]);
+
+    let out = run("The first one still waits.", &[&first.id]).unwrap();
+    assert_eq!((out.shown, out.already_shown), (false, vec![first.id.clone()]));
+    let last = comments().pop().unwrap();
+    assert_eq!((last.body.as_str(), last.attachments.len()), ("The first one still waits.", 0));
+    let (store, id) = (h.machine_store(), origin.discussion_id());
+    let thread = crate::comments::locate_discussion_of(&store, &origin.target, id).unwrap();
+    let ada = crate::comments::Participant::Human {
+        login: "ada".into(),
+        display_name: Some("Ada".into()),
+        email: None,
+        account_id: None,
+    };
+    let (log, at) = (thread.log_ref(), &crate::notes::now_rfc3339());
+    let said = ("c-ada".to_string(), "Which one?".to_string());
+    crate::comments::add_comment_with_id(&store, log, id, said.0, said.1, &ada, at).unwrap();
+    assert!(run("This one.", &[&first.id]).unwrap().already_shown.is_empty());
+    assert_eq!(comments().pop().unwrap().attachments.len(), 1);
     assert_eq!(decided(&h), before);
 }
 

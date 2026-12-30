@@ -160,12 +160,13 @@ pub fn request_body(proposal: &MapPlanProposal, handle: &str) -> String {
     if !other.is_empty() {
         sentences.push(format!("{} could not be applied.", names(&other)));
     }
+    let [one, more] = crate::conversation::answering::REPREPARE_ENDS;
     let ask = if changed.len() + other.len() == 1 {
-        "read this issue again and propose the change again"
+        format!("read this issue again {one}")
     } else {
-        "read these issues again and propose the changes again"
+        format!("read these issues again {more}")
     };
-    sentences.push(format!("@{handle}, {ask}."));
+    sentences.push(format!("@{handle}, {ask}"));
     sentences.join(" ")
 }
 

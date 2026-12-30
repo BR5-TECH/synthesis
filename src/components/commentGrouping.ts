@@ -10,6 +10,7 @@
  * transport.
  */
 import { ownerLabelOf } from "../state/ownerAvailability";
+import { shownComments } from "../text/factoryEvent";
 import { visibleBody } from "../text/spokenPart";
 import { attachmentName, discussionFragment } from "../types";
 import type { Comment, DiscussionListItem } from "../types";
@@ -54,7 +55,7 @@ export function firstComment(item: DiscussionListItem): Comment | undefined {
  * is what the row renders no reply count for.
  */
 export function replyCount(item: DiscussionListItem): number {
-  return Math.max(0, item.discussion.comments.length - 1);
+  return Math.max(0, shownComments(item.discussion.comments).length - 1);
 }
 
 /**

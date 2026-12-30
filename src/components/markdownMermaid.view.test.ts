@@ -498,11 +498,11 @@ describe("render requests", () => {
     expect(renderedSources()).toEqual(["graph TD\nA-->B", "graph TD\nsentinel"]);
   });
 
-  it("EDT-FR-JIBV, EDT-FR-UYEN: a change of theme reports the change of fence height", async () => {
+  it("EDT-FR-JIBV, EDT-FR-UYEN, DCR-FR-NSXS: a change of theme reports the change of fence height to what stands over the text", async () => {
     const ed = mount(FENCE);
     await rendered(ed);
     const heard = vi.fn();
-    ed.view.dom.addEventListener(DIAGRAM_LAYOUT_EVENT, heard);
+    ed.view.dom.parentElement!.addEventListener(DIAGRAM_LAYOUT_EVENT, heard);
     document.documentElement.dataset.theme = "dark";
     await vi.waitFor(() =>
       expect(figureOf(ed)?.querySelector("svg")?.getAttribute("data-theme")).toBe("dark"),

@@ -22,6 +22,7 @@ import {
 import { mapThreadKey, sameMapNode } from "../../state/specMap/discussion";
 import { changesOnlyItem } from "../../state/mapPlan/derive";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
+import { shownComments } from "../../text/factoryEvent";
 import type { AttachmentInput, Discussion, DiscussionTarget, MapNodeRef, ProposalUpdateCounts } from "../../types";
 import { DiscussionColumn, discussionsLoadFailures } from "../TaskDiscussion/DiscussionColumn";
 import type { IssueViewDiscussion } from "../Flow";
@@ -44,7 +45,7 @@ export function selectIssueThread(node: MapNodeRef, threadId: string): void {
 
 /** MIV-FR-UQFX: the messages in the open threads. */
 export function messageCount(threads: readonly Discussion[]): number {
-  return threads.reduce((sum, t) => sum + (t.resolved ? 0 : t.comments.length), 0);
+  return threads.reduce((sum, t) => sum + (t.resolved ? 0 : shownComments(t.comments).length), 0);
 }
 
 function IssueDiscussionColumn({

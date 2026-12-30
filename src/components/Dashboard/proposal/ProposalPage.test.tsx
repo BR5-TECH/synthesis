@@ -245,6 +245,17 @@ describe("a ticket", () => {
 describe("the decision", () => {
   const second = [createRow("g", "Second", {}, { body: "B." }), task("u1", "Its task", "C.", { parentRow: "g" })];
 
+  it("DPR-FR-GLLQ: the answer of the agent waits until the complete act ended, also where it stopped", async () => {
+    show(PACKAGE);
+    backend.answers.go_feature_tasks = refuse("plan_unavailable");
+    await press("Go");
+    await waitFor(() => expect(backend.calls("release_map_plan_follow_up")).toEqual([{ discussionId: THREAD_ID, proposalId: "pp-1" }]));
+    const order = invokeMock.mock.calls.map(([name]) => name).filter((n) => /follow_up$|^go_f/.test(n));
+    expect(order[0]).toBe("hold_map_plan_follow_up");
+    expect(order[order.length - 1]).toBe("release_map_plan_follow_up");
+    expect(order).toContain("go_factory");
+  });
+
   it("DPR-FR-YBQI, DCC-FR-JRZT: the Go names what the author saw in each package, and then accepts what is left", async () => {
     const change = modifyRow("c", 7, "Other", [{ field: "priority", before: "low", after: "high" }]);
     show([...PACKAGE, ...second, change]);

@@ -4,9 +4,11 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRef } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { installFakeResizeObserver, resizeOf } from "../../test/fakeScroll";
+import { DIAGRAM_LAYOUT_EVENT } from "../markdownMermaid";
 import { HunkChip } from "./HunkChip";
 import { HUNK_ATTR, hunkLabel, type DecoratedHunk } from "./hunkDecorations";
 
@@ -56,6 +58,27 @@ function mount(h: DecoratedHunk) {
 const hosts: HTMLElement[] = [];
 afterEach(() => {
   for (const host of hosts.splice(0)) host.remove();
+});
+
+describe("DCR-FR-NSXS: where the chip stands", () => {
+  const at = (top: number) => ({ top, left: 0, right: 0, bottom: top + 40, width: 0, height: 40, x: 0, y: top }) as DOMRect;
+
+  it.each<[string, (host: HTMLElement) => void]>([
+    ["the content grows and the scroller does not", (host) => resizeOf(host.firstElementChild!)],
+    ["a diagram of the text is drawn", (host) => host.firstElementChild!.dispatchEvent(new CustomEvent(DIAGRAM_LAYOUT_EVENT, { bubbles: true }))],
+  ])("DCR-FR-NSXS: it follows its edit when %s", (_name, change) => {
+    const uninstall = installFakeResizeObserver();
+    try {
+      mount(hunk());
+      const [host] = hosts;
+      const block = host.firstElementChild!;
+      vi.spyOn(block, "getBoundingClientRect").mockReturnValue(at(300));
+      act(() => change(host));
+      expect(screen.getByTestId("hunk-chip")).toHaveStyle({ top: "300px" });
+    } finally {
+      uninstall();
+    }
+  });
 });
 
 describe("DCR-FR-12: what the chip holds", () => {

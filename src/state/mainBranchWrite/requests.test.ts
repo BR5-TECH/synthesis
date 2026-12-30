@@ -46,6 +46,10 @@ describe("the refusals of the check (MBW-FR-YSMC)", () => {
     expect(parseMainBranchRefusal(new Error(unconfirmedRefusal()))?.code).toBe(
       "main_branch_write_unconfirmed",
     );
+    // A typed error of the Factory has the guard as a field.
+    const guard = mainGuard();
+    expect(parseMainBranchRefusal({ code: "main_branch_write_unconfirmed", message: "", guard })?.guard).toEqual(guard);
+    expect(parseMainBranchRefusal({ code: "io", message: "" })).toBeNull();
     expect(parseMainBranchRefusal("main_branch_write_unconfirmed")).toEqual({
       code: "main_branch_write_unconfirmed",
       guard: null,

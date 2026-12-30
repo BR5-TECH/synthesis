@@ -1,4 +1,5 @@
 // Drift checks (`DRF-drift-checks.md` contract surface).
+import type { BranchWriteGuard } from "./mainBranchWrite";
 
 /** DRF-FR-XTBT: what a difference needs from the author. */
 export type DriftKind = "old_text" | "missing_work" | "your_call";
@@ -103,11 +104,18 @@ export interface DriftAnswerInput {
   reason?: string;
 }
 
+export interface DriftError {
+  code: string;
+  message: string;
+  /** MBW-FR-YSMC: on `main_branch_write_unconfirmed` alone. */
+  guard?: BranchWriteGuard;
+}
+
 /** One entry of the answer of `decide_drift` and of `undo_drift`. */
 export interface DriftOutcome {
   id: string;
   result: "applied" | "refused";
-  error: { code: string; message: string } | null;
+  error: DriftError | null;
 }
 
 /** DRF-FR-VBVF. */

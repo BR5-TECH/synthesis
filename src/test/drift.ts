@@ -1,5 +1,5 @@
 /** Drift checks for tests (`DRF-drift-checks.md` contract surface), and a core with fixed answers. */
-import type { DriftAnswerInput, DriftCheck, DriftDifference, DriftKind, DriftOutcome, DriftPart, HldEdit } from "../types";
+import type { DriftAnswerInput, DriftCheck, DriftDifference, DriftError, DriftKind, DriftOutcome, DriftPart, HldEdit } from "../types";
 
 const edit = (old: string, next: string): HldEdit => ({ path: "docs/HLD.md", heading: null, old, new: next });
 
@@ -77,7 +77,7 @@ export function driftCore(first: DriftCheck) {
     /** What an answered difference becomes, by its id. */
     becomes: {} as Record<string, DriftDifference["state"]>,
     /** The refusals of the next call, by difference. */
-    refuse: {} as Record<string, { code: string; message: string }>,
+    refuse: {} as Record<string, DriftError>,
     /** The list of `list_drift_checks`, beside this check. */
     others: [] as DriftCheck["summary"][],
     change(id: string, over: Partial<DriftDifference>) {

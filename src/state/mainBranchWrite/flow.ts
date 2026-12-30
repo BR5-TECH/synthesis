@@ -32,6 +32,11 @@ export interface MainBranchRefusal {
 }
 
 export function parseMainBranchRefusal(error: unknown): MainBranchRefusal | null {
+  // A typed error of the Factory carries the guard as a field.
+  if (error !== null && typeof error === "object" && "code" in error && error.code === ERR_UNCONFIRMED) {
+    const { guard } = error as { guard?: BranchWriteGuard };
+    return { code: ERR_UNCONFIRMED, guard: guard ?? null };
+  }
   const raw = String(error instanceof Error ? error.message : error ?? "")
     .replace(/^Error:\s*/, "")
     .trim();

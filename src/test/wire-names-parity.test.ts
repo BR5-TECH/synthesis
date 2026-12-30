@@ -91,9 +91,17 @@ const TYPES: Array<[string, string, string, string]> = [
   ["DriftCheckSummary", "drift", "DriftCheckSummary", "factory/drift/model.rs"],
   ["DriftDifference", "drift", "Difference", "factory/drift/model.rs"],
   ["DriftPart", "drift", "Part", "factory/drift/model.rs"],
+  ["BranchWriteGuard", "mainBranchWrite", "BranchWriteGuard", "git/write_guard.rs"],
   ["DriftChangedPayload", "drift", "DriftChanged", "factory/drift/model.rs"],
   ["SynthesisSyncState", "synthesisStatus", "SyncState", "synthesis_store/status.rs"],
 ];
+
+it("DRF-FR-OKNP, MBW-FR-YSMC: the error of a refused drift entry has the fields of a Factory error, the guard included", () => {
+  const names = (struct: string) => [...withoutComments(bodyOf(`${RUST}/factory/error.rs`, new RegExp(`pub struct ${struct}\\s*\\{`)).body).matchAll(/pub (\w+):/g)].map(([, field]) => field);
+  const backend = [...names("FactoryError"), ...names("MergeRefusal")];
+  expect(tsFields("src/types/drift.ts", "DriftError").filter((field) => !backend.includes(field))).toEqual([]);
+  expect(tsFields("src/types/drift.ts", "DriftOutcome")).toEqual([...withoutComments(bodyOf(`${RUST}/factory/drift/deciding.rs`, /pub struct DriftResult\s*\{/).body).matchAll(/pub (\w+):/g)].map(([, field]) => field));
+});
 
 describe("PVC-FR-ODXM: a record has one name for each field on both sides", () => {
   it.each(TYPES)("%s", (type, file, struct, path) => {

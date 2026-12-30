@@ -22,7 +22,7 @@ import type { DriftCheck, DriftDecision, DriftDifference, DriftKind, DriftOutcom
 import { editsOf, settle, toAnswer, type DriftPlace } from "./driftRules";
 import { saveFiles } from "./driftFiles";
 import { factoryErrorCode, factoryErrorMessage } from "./factoryErrors";
-import { runMainBranchWrite, WRITE_CANCELLED } from "./mainBranchWrite";
+import { ERR_UNCONFIRMED, runMainBranchWrite, WRITE_CANCELLED, type WriteCancelled } from "./mainBranchWrite";
 import { alsoAfterResync } from "./resync";
 
 /** DRV-FR-KMMA: why an answer was refused. */
@@ -245,8 +245,35 @@ const countsOf = (entries: readonly DriftEntry[]) => {
 
 const refusalOf = (e: unknown) => ({ code: factoryErrorCode(e), message: factoryErrorMessage(e) });
 
+const idsIn = (outcomes: readonly DriftOutcome[], result: DriftOutcome["result"]) => new Set(outcomes.filter((o) => o.result === result).map((o) => o.id));
+
+/**
+ * MBW-FR-RMCO, MBW-FR-YSMC: send entries that can write the HLD. The core refuses an
+ * unconfirmed write for each entry and not for the call, so the author confirms, and the
+ * refused entries alone go again. An entry in no outcome was not sent, or was cancelled.
+ */
+async function writeHld(ids: string[], writes: boolean, call: (ids: string[]) => Promise<DriftOutcome[]>): Promise<DriftOutcome[] | WriteCancelled> {
+  if (!writes) return call(ids);
+  const done: DriftOutcome[] = [];
+  let open: DriftOutcome[] = [];
+  try {
+    const answer = await runMainBranchWrite("accept_change", async () => {
+      const outcomes = await call(open.length > 0 ? open.map((o) => o.id) : ids);
+      open = outcomes.filter((o) => o.error?.code === ERR_UNCONFIRMED);
+      done.push(...outcomes.filter((o) => !open.includes(o)));
+      if (open.length > 0) throw open[0].error;
+      return done;
+    });
+    return answer === WRITE_CANCELLED && done.length > 0 ? done : answer;
+  } catch (e) {
+    // The branch is confirmed, and the core refuses it all the same.
+    if (open.length === 0) throw e;
+    return [...done, ...open];
+  }
+}
+
 /** One act at a time. A failure of the act as a whole keeps what shows. */
-async function act<T>(id: string, kind: string, paths: string[], call: () => Promise<T>, then: (answer: T) => Promise<void>): Promise<void> {
+async function act<T>(id: string, kind: string, paths: string[], call: () => Promise<T | WriteCancelled>, then: (answer: T) => Promise<void>): Promise<void> {
   if (readDrift(id).isBusy) return;
   const of = project;
   set(id, { isBusy: true, failed: null });
@@ -257,10 +284,10 @@ async function act<T>(id: string, kind: string, paths: string[], call: () => Pro
   };
   try {
     if (!(await saveFiles(paths))) return fail("not_saved", "Your text of the HLD file could not be saved, so nothing was changed.");
-    const answer = paths.length > 0 ? await runMainBranchWrite("accept_change", call) : await call();
+    const answer = await call();
     if (of !== project) return;
     if (answer === WRITE_CANCELLED) return set(id, { moved: readDrift(id).moved + 1 });
-    await then(answer as T);
+    await then(answer);
   } catch (e) {
     const { code, message } = refusalOf(e);
     fail(code, message);
@@ -273,9 +300,11 @@ async function act<T>(id: string, kind: string, paths: string[], call: () => Pro
 export function decideDifferences(id: string, entries: readonly DriftEntry[], say: (applied: readonly DriftEntry[]) => string): Promise<void> {
   const paths = entries.flatMap(({ difference, answer }) => editsOf(difference, answer).map((edit) => edit.path));
   const answers = entries.map(({ difference, answer, reason }) => ({ id: difference.id, answer, basis: difference.basis, ...(reason ? { reason } : {}) }));
-  return act(id, "decide", paths, () => decideDrift(id, answers), async (outcomes: DriftOutcome[]) => {
+  const send = (ids: string[]) => decideDrift(id, answers.filter((a) => ids.includes(a.id)));
+  return act(id, "decide", paths, () => writeHld(answers.map((a) => a.id), paths.length > 0, send), async (outcomes: DriftOutcome[]) => {
+    const isApplied = idsIn(outcomes, "applied");
     const isRefused = new Map(outcomes.filter((o) => o.result === "refused").map((o) => [o.id, o.error]));
-    const applied = entries.filter((e) => !isRefused.has(e.difference.id));
+    const applied = entries.filter((e) => isApplied.has(e.difference.id));
     const held = readDrift(id);
     const refused = new Map([...held.refused].filter(([row]) => !entries.some((e) => e.difference.id === row)));
     for (const { difference, answer } of entries) {
@@ -291,7 +320,7 @@ export function decideDifferences(id: string, entries: readonly DriftEntry[], sa
       isChosen: false,
       later: new Set([...held.later, ...left]),
       // The rows that moved to Your call leave with the act.
-      shown: held.shown.filter((row) => isRefused.has(row)),
+      shown: held.shown.filter((row) => !isApplied.has(row) && entries.some((e) => e.difference.id === row)),
     });
     await refresh(id);
     const now = readDrift(id);
@@ -318,10 +347,11 @@ export function undoDifferences(id: string, { ids, later }: Pick<DriftAct, "ids"
     const d = of(row);
     return d ? editsOf(d, d.answer).map((edit) => edit.path) : [];
   });
-  const call = (): Promise<DriftOutcome[]> => (ids.length > 0 ? undoDrift(id, ids) : Promise.resolve([]));
-  return act(id, "undo", paths, call, async (outcomes) => {
+  const call = () => (ids.length > 0 ? writeHld(ids, paths.length > 0, (rows) => undoDrift(id, rows)) : Promise.resolve([]));
+  return act(id, "undo", paths, call, async (outcomes: DriftOutcome[]) => {
+    const isApplied = idsIn(outcomes, "applied");
     const refused = outcomes.filter((o) => o.result === "refused");
-    const back = [...ids, ...later].filter((row) => !refused.some((o) => o.id === row));
+    const back = [...ids.filter((row) => isApplied.has(row)), ...later];
     logInfo(["frontend"], "drift answers taken back", { applied: back.length, refused: refused.length });
     const held = readDrift(id);
     // The first one that is open again shows first.

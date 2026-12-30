@@ -9,6 +9,7 @@
  * - `?drift=part` has a part that was not checked.
  * - `?drift=refuse` refuses the first answers: edits that wait, a text that is gone,
  *   and a difference that changed.
+ * - `?drift=guard` refuses the first HLD edits for a main branch of another repository.
  * - `?drift=none` found nothing, and `=noplan` gives no proposal for the work.
  */
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -210,8 +211,11 @@ let tellPlan: () => void = () => undefined;
 export const onDriftPlan = (tell: () => void) => void (tellPlan = tell);
 
 const waits = new Set(mode === "refuse" ? ["proposal_pending", "text_changed", "difference_changed"] : []);
-function refusal(c: Check, d: Item, basis: string): Item | null {
+let isConfirmed = false;
+function refusal(c: Check, d: Item, basis: string, writes: boolean): Item | null {
   const refuse = (code: string, message: string) => ({ code, message });
+  if (mode === "guard" && !isConfirmed && writes)
+    return { ...refuse("main_branch_write_unconfirmed", "The branch main needs a confirmation."), guard: { branch: "main", isDefault: true, protection: "unprotected", isMain: true, confirmed: false, repository: "design" } };
   if (d.basis !== basis) return refuse("difference_changed", "The difference changed.");
   if (waits.has("proposal_pending") && d === c.differences[0]) return waits.delete("proposal_pending"), refuse("proposal_pending", "A proposal waits.");
   if (waits.has("text_changed") && d === c.differences[1]) return waits.delete("text_changed"), refuse("text_changed", "The text is gone.");
@@ -232,6 +236,9 @@ export function driftInvoke(cmd: string, a: Record<string, any>): unknown {
   const held = checks.find((c) => c.id === (a.checkId ?? a.continues));
   const unknown = () => Promise.reject({ code: "unknown_check", message: "The project has no such drift check." });
   switch (cmd) {
+    case "confirm_main_branch_write":
+      isConfirmed = true;
+      return NOT_HANDLED;
     case "read_drift_check":
       return held ? view(held) : unknown();
     case "start_drift_check": {
@@ -245,7 +252,7 @@ export function driftInvoke(cmd: string, a: Record<string, any>): unknown {
       if (!held) return unknown();
       const out = a.answers.map(({ id, answer: key, basis, reason }: Item) => {
         const d = held.differences.find((x) => x.id === id)!;
-        const error = refusal(held, d, basis);
+        const error = refusal(held, d, basis, (d.answers[key]?.edits.length ?? 0) > 0);
         if (error) return { id, result: "refused", error };
         if (key !== "later") Object.assign(d, { state: key === "keep" ? "kept" : d.answers[key].work ? "to_plan" : "decided", answer: key, reason: reason ?? null, decidedAt: new Date().toISOString() });
         return { id, result: "applied", error: null };

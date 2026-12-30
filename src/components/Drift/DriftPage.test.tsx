@@ -103,6 +103,19 @@ describe("Old text", () => {
     expect(await title("Question a?")).toBeInTheDocument();
   });
 
+  it("MBW-FR-YSMC, DRF-FR-FGMR: an entry that the core refuses for a main branch goes again after the confirmation, and no other one does", async () => {
+    // The guard of the branch asks nothing. The HLD file is in another repository, and the core knows.
+    await show(checkOf([old("a"), old("b")]));
+    const guard = mainGuard({ repository: "design" });
+    core.refuse = { b: { code: "main_branch_write_unconfirmed", message: "", guard } };
+    await press("Update the HLD in 2 places");
+    await waitFor(() => expect(currentMainBranchWrite()?.guard).toEqual(guard));
+    settleMainBranchWrite(true);
+    expect(await title("The HLD is true again for what was checked")).toBeInTheDocument();
+    expect(answers().map((sent) => (sent as { id: string }[]).map((a) => a.id))).toEqual([["a", "b"], ["b"]]);
+    expect(screen.getByText(/The HLD is updated in 2 places\./)).toBeInTheDocument();
+  });
+
   it("DRV-FR-ZACW: four edits show two at first, and an added text names its heading", async () => {
     const { answers: both } = old("a");
     const edits = ["One.", "Two.", "Three.", "Four."].map((next, i) => ({ path: "docs/HLD.md", heading: i === 0 ? "Refunds" : null, old: i === 0 ? "" : "Old.", new: next }));

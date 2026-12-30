@@ -1,6 +1,6 @@
 /** What the page says where it asks nothing (`DRV-drift-review.md` DRV-FR-ZFRP to DRV-FR-TJEM). Pure. */
 import type { DriftView } from "../../state/driftChecks";
-import { openIn, openTotal, placesOf } from "../../state/driftRules";
+import { comparedNothing, openIn, openTotal, placesOf } from "../../state/driftRules";
 import type { DriftCheck } from "../../types";
 import { count, knownWords, partsWords, plannedWords, STEP_NAMES } from "./words";
 
@@ -50,10 +50,7 @@ function lastOf(check: DriftCheck, planning: DriftView["planning"], agent: strin
     const left = `${count(summary.toPlan, "thing")} ${summary.toPlan === 1 ? "is" : "are"} left to build.`;
     return { title: "Everything is decided", lead: places > 0 ? `The HLD is updated in ${count(places, "place")}, and ${left}` : left, plans: true };
   }
-  if (summary.parts.total > 0 && check.parts.every((part) => part.state === "waiting" || part.state === "not_checked")) {
-    return { title: "The check compared nothing", lead: "" };
-  }
-  if (summary.parts.total === 0) return { title: "The check compared nothing", lead: "It ended before the work was divided into parts." };
+  if (comparedNothing(check)) return { title: "The check compared nothing", lead: summary.parts.total === 0 ? "It ended before the work was divided into parts." : "" };
   // DRV-FR-PUZE: the HLD is not true while a known difference is open.
   if (summary.knownOpen > 0) return { title: differences.length > 0 ? "Everything new is decided" : "Nothing new", lead: knownWords(summary), isKnown: true };
   if (differences.length === 0 && (summary.state === "stopped" || summary.state === "failed")) return { title: "No difference so far", lead: "" };

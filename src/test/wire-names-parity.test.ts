@@ -106,6 +106,7 @@ it("DRF-FR-OKNP, MBW-FR-YSMC: the error of a refused drift entry has the fields 
 it.each([
   ["DriftArea", "Area"],
   ["DriftKind", "Kind"],
+  ["DriftGap", "Gap"],
   ["DriftLevel", "Level"],
   ["DriftEndReason", "EndReason"],
 ])("DRF-FR-HOOL, DRF-FR-XTBT, DRF-FR-OOVH: %s has the values that the core writes", (type, name) => {

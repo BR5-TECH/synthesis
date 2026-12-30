@@ -9,7 +9,7 @@ import * as api from "../../../api";
 import { cliVendorName } from "../../../cliVendors";
 import { askDriftFocus, checkNextPart, continueDrift, findKnownCheck, stopDrift, undoDifferences, useDrift } from "../../../state/driftChecks";
 import { useDefaultAgentName } from "../../../state/defaultAgentName";
-import { openTotal, placesOf, undoable } from "../../../state/driftRules";
+import { comparedNothing, openTotal, placesOf, undoable } from "../../../state/driftRules";
 import type { DriftCheck, DriftCheckSummary, GraduationQueue } from "../../../types";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { AREA_NAMES, count, knownWords, partsWords, plannedWords, runningWords } from "../../Drift/words";
@@ -58,11 +58,11 @@ function RunningCard({ check, request, onClose }: { check: DriftCheck; request: 
 }
 
 /** DCC-FR-VZRU, DCC-FR-NWSK: how a check goes on: in the same run, or with a new check of the parts that are left. */
-function GoOn({ check, stop, onShow }: { check: DriftCheck; stop: DriftStop | null; onShow: (checkId: string) => void }) {
+function GoOn({ check, stop, onShow }: { check: DriftCheck; stop: DriftStop | null | undefined; onShow: (checkId: string) => void }) {
   const { id, parts } = check.summary;
   const { isBusy } = useDrift(id);
   const agent = useDefaultAgentName();
-  if (parts.left === 0 && !stop) return null;
+  if (stop === undefined || (parts.left === 0 && !stop)) return null;
   const act = stop?.runId
     ? { name: "Continue", run: () => void continueDrift(id, stop.runId!) }
     : parts.left > 0
@@ -81,7 +81,7 @@ function GoOn({ check, stop, onShow }: { check: DriftCheck; stop: DriftStop | nu
 }
 
 /** DCC-FR-MGIY: a check that found nothing new. It says so, and never goes away without a word. */
-function NothingFound({ check, stop, host }: { check: DriftCheck; stop: DriftStop | null; host: CardHost }) {
+function NothingFound({ check, stop, host }: { check: DriftCheck; stop: DriftStop | null | undefined; host: CardHost }) {
   const { id, knownOpen, request } = check.summary;
   const { isBusy, failed } = useDrift(id);
   const known = knownWords(check.summary);
@@ -102,7 +102,7 @@ function NothingFound({ check, stop, host }: { check: DriftCheck; stop: DriftSto
           )
         }
       >
-        {known !== "" ? `Nothing new. ${known}` : stop ? <Name onOpen={() => show(id)}>{request}</Name> : "The check found no difference."} {more}
+        {known !== "" ? `Nothing new. ${known}` : stop !== null ? <Name onOpen={() => show(id)}>{request}</Name> : comparedNothing(check) ? "The check compared nothing." : "The check found no difference."} {more}
       </QuietLine>
       {failed && (
         <p className="dash-card__error" role="alert">
@@ -115,7 +115,7 @@ function NothingFound({ check, stop, host }: { check: DriftCheck; stop: DriftSto
 }
 
 /** DCC-FR-VZRU: the line of a decided check. */
-function DecidedLine({ check, stop, host }: { check: DriftCheck; stop: DriftStop | null; host: CardHost }) {
+function DecidedLine({ check, stop, host }: { check: DriftCheck; stop: DriftStop | null | undefined; host: CardHost }) {
   const { id } = check.summary;
   const view = useDrift(id);
   const more = plannedWords(check.summary);

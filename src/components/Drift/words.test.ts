@@ -44,7 +44,7 @@ describe("the words of the steps", () => {
   });
 
   it("DRV-FR-DROF: the line counts the corrections that become work", () => {
-    expect(correctionWords([differenceOf("a", "small"), differenceOf("b", "small")])).toBe("2 corrections for the plan. You can undo it.");
+    expect(correctionWords([differenceOf("a", "small"), differenceOf("b", "small", { recommended: { answer: "built", reason: "" } })])).toBe("1 correction for the plan. You can undo it.");
   });
 
   it.each<[string, Partial<DriftDifference>, string]>([

@@ -52,7 +52,7 @@
 .drift-row b { font-size: var(--fs-ui-title); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
 .drift-row small { grid-column: 1; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow-wrap: anywhere; }
 /* A closed row is for a look. The open one shows the full text. */
-.drift-promise__name[aria-expanded="false"], .drift-row[aria-expanded="false"] :is(b, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.drift-row[aria-expanded="false"] :is(b, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .drift-row svg { grid-row: 1 / 3; grid-column: 2; color: var(--fg-3); transition: transform 120ms; }
 .drift-row[aria-expanded="true"] svg { transform: rotate(180deg); }
 .drift-row:hover b { text-decoration: underline; text-decoration-color: var(--border-3); text-underline-offset: 3px; }
@@ -60,6 +60,7 @@
 [data-moved] > .drift-row b { color: var(--fg-3); }
 .drift-row + :is(.drift-refusal, .drift-state) { margin: -4px 28px 12px 0; }
 .drift-row__in { padding: 0 28px 16px 0; }
+.drift-edits, .drift-edits > div { outline: none; }
 .drift-edits { display: grid; gap: 8px; margin-bottom: 8px; }
 :is(.drift-edits__place, .drift-edits__more) { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .drift-edits .pp-doc { margin: 0; padding: 0; border: 0; background: none; font-size: var(--fs-ui-title); line-height: 1.6; color: var(--fg-2); }

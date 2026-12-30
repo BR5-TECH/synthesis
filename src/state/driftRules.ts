@@ -107,6 +107,9 @@ export function firstChoice(d: DriftDifference): DriftAnswerKey | "later" {
 /** DRV-FR-DROF: the recommended answer of a small correction. The core gives each one a recommendation (DRF-FR-TESQ). */
 export const bestOf = (d: DriftDifference): DriftAnswerKey => d.recommended?.answer ?? "built";
 
+/** No part has a result, so the check says nothing about the project. */
+export const comparedNothing = ({ parts }: DriftCheck): boolean => parts.every((part) => part.state === "waiting" || part.state === "not_checked");
+
 /** DRF-FR-KNXC: what **Undo** of a decided check can take back. */
 export const undoable = (check: DriftCheck): string[] =>
   check.differences.filter((d) => d.state === "decided" || d.state === "to_plan" || d.state === "kept").map((d) => d.id);

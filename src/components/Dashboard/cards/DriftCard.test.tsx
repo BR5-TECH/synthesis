@@ -105,10 +105,12 @@ describe("after the end", () => {
     expect(backend.calls("start_drift_check")).toEqual([]);
   });
 
-  it("DCC-FR-MGIY: a check with no difference says so in one line", async () => {
-    show(checkOf([]));
-    expect(await screen.findByTestId("drift-nothing")).toHaveTextContent("The check found no difference.");
-    expect(screen.queryByRole("button")).toBeNull();
+  it.each([
+    ["found no difference", [partOf("Merges")], "The check found no difference."],
+    ["compared nothing", [partOf("Merges", { state: "not_checked" })], "The check compared nothing."],
+  ])("DCC-FR-MGIY: a check that %s says so in one line", async (_name, parts, words) => {
+    show(checkOf([], {}, parts));
+    expect(await screen.findByTestId("drift-nothing")).toHaveTextContent(words);
   });
 
   it("DCC-FR-MGIY, DRV-FR-PUZE: a check that found known differences alone leads to the check that holds them", async () => {
@@ -127,16 +129,26 @@ describe("after the end", () => {
     backend.answers.continue_graduation_run = run;
     show(checkOf([], { state: "stopped", end: null }, HALF));
     expect(await screen.findByText("The check stopped, because you paused it. 1 of 2 parts is checked, and 1 is left.")).toBeInTheDocument();
+    // It is not at its end, so it does not say that it found nothing.
+    expect(screen.getByTestId("drift-nothing")).toHaveTextContent(/^Is the HLD still true about merges\?\s*$/);
     await press("Continue");
     expect(backend.calls("continue_graduation_run")).toEqual([{ runId: "run-1" }]);
     expect(backend.calls("start_drift_check")).toEqual([]);
   });
 
-  it("DCC-FR-NWSK: a failed check with a difference has its rows, its reason, and Check the next part", async () => {
+  it("DCC-FR-NWSK: a check that was stopped before it had parts offers no act that the core refuses", async () => {
+    backend.answers.list_graduation_queue = makeQueue([]);
+    show(checkOf([], { state: "stopped", end: null }, []));
+    expect(await screen.findByText("The check was stopped. Ask Gerald to start it again.")).toBeInTheDocument();
+    for (const name of ["Continue", "Check the next part"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("DCC-FR-NWSK, DCC-FR-LSPZ: a failed check with a missing test has its rows, its reason, and Check the next part", async () => {
     backend.answers.list_graduation_queue = makeQueue([makeDriftRun("run-1", "failed", { failure: { code: "x", message: "Three parts gave no answer.", retryable: false } })]);
-    show(checkOf([differenceOf("a", "old_text")], { state: "failed", end: null }, HALF));
+    show(checkOf([differenceOf("a", "missing_test")], { state: "failed", end: null }, HALF));
     const card = await screen.findByTestId("card-drift");
     await waitFor(() => expect(card).toHaveTextContent("The check failed. Three parts gave no answer. 1 of 2 parts is checked, and 1 is left."));
+    expect(card).toHaveTextContent("1 Work is missingSome behaviors have no test. Say if they need one.");
     expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
     await press("Check the next part");
     await waitFor(() => expect(backend.calls("start_drift_check")).toEqual([{ request: null, continues: "dc1" }]));

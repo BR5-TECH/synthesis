@@ -21,12 +21,13 @@ export function stopWords(state: "stopped" | "failed", run: GraduationRun | unde
   return reason ? `The check stopped, because ${interruptionCause(reason)}.` : "The check was stopped.";
 }
 
-/** Null for a check that goes on or that reached its end, and until the queue is read. */
-export function useDriftStop(check: DriftCheck | null): DriftStop | null {
+/** Null for a check that goes on or that reached its end. Undefined until the queue says if the run can go on. */
+export function useDriftStop(check: DriftCheck | null): DriftStop | null | undefined {
   const { state = "ended", runId = null } = check?.summary ?? {};
   const isStopped = state === "stopped" || state === "failed";
   const { data, error } = useFactoryLoad<GraduationQueue>("drift_run", listGraduationQueue, { enabled: isStopped && runId !== null, key: runId ?? "", events: ["run"] });
-  if (!isStopped || (runId !== null && data === null && error === null)) return null;
+  if (!isStopped) return null;
+  if (runId !== null && data === null && error === null) return undefined;
   const run = data?.runs.find((r) => r.id === runId);
   return { words: stopWords(state, run), runId: run && actionsFor(run).includes("continue") ? run.id : null };
 }

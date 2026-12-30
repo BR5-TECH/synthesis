@@ -36,7 +36,7 @@ function Row({ id, view, difference, onShowFile }: { id: string; view: DriftView
           <Says sides={difference.sides.filter((side) => side.quote !== null)} />
           {!isMoved && (
             <>
-              <Answer answer={difference.answers[other]} disabled={view.isBusy} onClick={() => void decideDifferences(id, [{ difference, answer: other }], doneWords)} />
+              <Answer answer={difference.answers[other]} disabled={view.isBusy || difference.rewriting} onClick={() => void decideDifferences(id, [{ difference, answer: other }], doneWords)} />
               <Link disabled={view.isBusy} onClick={() => void questionDifference(id, difference.id)}>
                 This is not right
               </Link>

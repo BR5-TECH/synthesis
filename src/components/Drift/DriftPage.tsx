@@ -70,7 +70,7 @@ export function DriftPage({ checkId, agent, sent, onShowFile, onShowCheck }: Dri
   const isRunning = check !== null && goesOn(check);
   const stop = useDriftStop(check);
   const toPlan = check?.summary.toPlan ?? 0;
-  const hasNext = check !== null && !isRunning && check.summary.parts.left > 0;
+  const hasNext = check !== null && !isRunning && stop !== undefined && (check.summary.parts.left > 0 || Boolean(stop?.runId));
 
   if (!check) {
     return (

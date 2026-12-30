@@ -37,6 +37,9 @@ export interface HldEdit {
   new: string;
 }
 
+/** Why the author can believe that missing work is done or planned. */
+export type DriftGap = "closed" | "no_task";
+
 /** One behavior that no test proves. With no path, its `ref` is a plan item. */
 export interface DriftBehavior {
   text: string;
@@ -64,7 +67,7 @@ export interface DriftDifference {
   question: string;
   statement: string;
   /** On a promise that is not built: its feature is closed, or no open task holds it. */
-  gap: "closed" | "no_task" | null;
+  gap: DriftGap | null;
   /** On a missing test alone. */
   behaviors: DriftBehavior[];
   featureIds: string[];

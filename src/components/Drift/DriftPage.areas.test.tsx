@@ -19,6 +19,7 @@ import { configureFactoryShell, type FactoryShellRoutes } from "../../state/fact
 import { resetMainBranchWriteForTest } from "../../state/mainBranchWrite";
 import { setMessageSubject } from "../../state/messageSubject";
 import { checkOf, differenceOf, driftCore, partOf } from "../../test/drift";
+import { makeDriftRun, makeQueue } from "../../test/graduationFixtures";
 import type { DriftCheck, DriftDifference } from "../../types";
 import { DriftPage } from "./DriftPage";
 
@@ -187,6 +188,16 @@ describe("the end", () => {
       "MergesThe keyIt is not in the repository.",
       "TrustThe full partBecause the agent turn could not start.",
     ]);
+  });
+
+  it("DRV-FR-TJEM, DCC-FR-NWSK: a paused check says why, and Continue goes on in its run", async () => {
+    const run = makeDriftRun("run-1", "interrupted", { interruption: { reason: "author_pause", at: "2026-12-28T10:20:00Z", detail: "" } });
+    more = { list_graduation_queue: makeQueue([run]), continue_graduation_run: run };
+    await show(checkOf([], { state: "stopped", end: null }, [partOf("Merges"), partOf("Trust", { state: "waiting" })]));
+    expect(await screen.findByText("The check stopped, because you paused it.")).toBeInTheDocument();
+    await press("Continue");
+    expect(calls("continue_graduation_run")).toEqual([{ runId: "run-1" }]);
+    expect(calls("start_drift_check")).toEqual([]);
   });
 
   it("DRV-FR-PUZE: a check that found known differences alone never says that the HLD is true, and leads to them", async () => {

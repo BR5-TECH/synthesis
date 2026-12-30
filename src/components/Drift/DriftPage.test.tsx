@@ -18,7 +18,7 @@ import { resetDriftChecksForTest } from "../../state/driftChecks";
 import { currentMainBranchWrite, resetMainBranchWriteForTest, settleMainBranchWrite } from "../../state/mainBranchWrite";
 import { readMessageSubject, setMessageSubject } from "../../state/messageSubject";
 import { configureDriftShell } from "../../state/driftFiles";
-import { configureFactoryShell, type FactoryShellRoutes } from "../../state/factoryTabs";
+import { configureFactoryShell, takeHldRequest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { FactoryTabSurface } from "../Factory/tabs/FactoryTabView";
 import { checkOf, differenceOf, driftCore, partOf } from "../../test/drift";
 import { mainGuard, scriptedReads } from "../../test/mainBranchWriteFixtures";
@@ -114,6 +114,26 @@ describe("Old text", () => {
     expect(await title("The HLD is true again for what was checked")).toBeInTheDocument();
     expect(answers().map((sent) => (sent as { id: string }[]).map((a) => a.id))).toEqual([["a", "b"], ["b"]]);
     expect(screen.getByText(/The HLD is updated in 2 places\./)).toBeInTheDocument();
+  });
+
+  it.each<[string, string, string, string | null]>([
+    ["a diagram", "flowchart TD\n  a --> b", "flowchart TD\n  a --> archive", "A diagram changes too."],
+    ["a piece of a diagram", "a[Work] --> b[Merge]", "a[Work] --> c[Pull request]", "A diagram changes too."],
+    ["a long text", "x".repeat(400), "y".repeat(401), "A long text changes too."],
+    ["a text at the limit", "x".repeat(400), "y".repeat(400), null],
+  ])("DRV-FR-SQHV: %s", async (_name, before, after, line) => {
+    const { answers: both } = old("a");
+    await show(checkOf([old("a", { answers: { ...both, built: { ...both.built, edits: [{ path: "docs/HLD.md", heading: null, old: before, new: after }] } } })]));
+    const row = screen.getByTestId("drift-row");
+    if (line === null) {
+      expect(row).toHaveTextContent(after);
+      return;
+    }
+    expect(row).toHaveTextContent(line);
+    expect(row).not.toHaveTextContent(after.slice(-6));
+    await press("Show it");
+    expect(row).toHaveTextContent(after.slice(-6));
+    expect(row).toContainElement(document.activeElement as HTMLElement);
   });
 
   it("DRV-FR-ZACW: four edits show two at first, and an added text names its heading", async () => {
@@ -220,12 +240,13 @@ describe("Missing work", () => {
     await press("FA-1 in HLD.md, line 12");
     await press("finish.rs, line 8");
     expect(openFile.mock.calls).toEqual([["docs/HLD.md"], ["src/finish.rs"]]);
+    expect(takeHldRequest("docs/HLD.md")).toEqual({ featureId: "FA-1" });
   });
 });
 
 describe("Your call", () => {
-  it("DRV-FR-JBEV, DRV-FR-ZRJK, DRV-FR-ZLVO: one question with its two answers, the reason of the agent, and the quotes behind one click", async () => {
-    await show(checkOf([call("a", { recommended: { answer: "built", reason: "It is safe." } }), call("b")]));
+  it("DRV-FR-JBEV, DRV-FR-ZRJK, DRV-FR-ZLVO, DRV-FR-XYVK: one question with its two answers, the reason of the agent, and the quotes behind one click", async () => {
+    await show(checkOf([call("a", { recommended: { answer: "built", reason: "It is safe." } }), call("b", { question: `Must \`refund_rate\` ${"always ".repeat(12)}hold?` })]));
     expect(await title("Question a?")).toBeInTheDocument();
     expect(screen.getByText("Question 1 of 2")).toBeInTheDocument();
     expect(screen.getByText("I lean to “Drop it”. It is safe.")).toBeInTheDocument();
@@ -234,8 +255,11 @@ describe("Your call", () => {
     expect(screen.getByTestId("drift-says")).toBeInTheDocument();
     await press(/^Build it/);
     expect(answers()).toEqual([[{ id: "a", answer: "design", basis: "basis a" }]]);
-    const next = await title("Question b?");
+    const next = await title(/^Must refund_rate always/);
     await waitFor(() => expect(next).toHaveFocus());
+    // A long question is a paragraph, and a name between back quotes is code.
+    expect(next).toHaveAttribute("data-long");
+    expect(next.querySelector("code")).toHaveTextContent("refund_rate");
     expect(screen.getByText("Question 2 of 2")).toBeInTheDocument();
     expect(screen.queryByText(/I lean to/)).toBeNull();
     // DRV-FR-APTU: Undo asks the same question again.
@@ -271,6 +295,7 @@ describe("the end", () => {
     core.becomes = { a: "to_plan" };
     await press("Update the HLD in 1 place");
     await title("Question a?");
+    expect(button("Old text, done")).toBeInTheDocument();
     await press(/^Build it/);
     const end = await title("Everything is decided");
     await waitFor(() => expect(end).toHaveFocus());

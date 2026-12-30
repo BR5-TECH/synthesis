@@ -1,5 +1,5 @@
 /** The parts that the steps of the drift review share (`DRV-drift-review.md`). */
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { editsOf } from "../../state/driftRules";
 import { leaveDriftSet, rewriteDifference, type DriftRefusal } from "../../state/driftChecks";
@@ -134,20 +134,29 @@ const FIRST_EDITS = 2;
 
 /** Above this count of characters, an edit is no sentence that the author reads in passing. */
 const LONG_EDIT = 800;
-const DIAGRAM = /^\s*(?:```mermaid|flowchart|graph|sequenceDiagram|stateDiagram|classDiagram|erDiagram)\b/m;
+/** The first line of a diagram, or an arrow, because an edit can hold a piece of one. */
+const DIAGRAM = /^\s*(?:```mermaid|flowchart|graph|sequenceDiagram|stateDiagram|classDiagram|erDiagram|gantt|mindmap|timeline|journey|C4)|(?:--|==|-\.-|->)>/m;
 
 function EditView({ edit }: { edit: HldEdit }) {
   const isDiagram = DIAGRAM.test(edit.old) || DIAGRAM.test(edit.new);
   const [isShown, setIsShown] = useState(!isDiagram && edit.old.length + edit.new.length <= LONG_EDIT);
+  const box = useRef<HTMLDivElement>(null);
   if (!isShown) {
+    // The link goes away, so the text takes the focus (DRV-FR-VWEJ).
+    const show = () => {
+      setIsShown(true);
+      box.current?.focus();
+    };
     return (
-      <p className="drift-edits__more">
-        {isDiagram ? "A diagram changes too." : "A long text changes too."} <Link onClick={() => setIsShown(true)}>Show it</Link>
-      </p>
+      <div ref={box} tabIndex={-1}>
+        <p className="drift-edits__more">
+          {isDiagram ? "A diagram changes too." : "A long text changes too."} <Link onClick={show}>Show it</Link>
+        </p>
+      </div>
     );
   }
   return (
-    <div>
+    <div ref={box} tabIndex={-1}>
       {edit.old === "" && edit.heading && <p className="drift-edits__place">New under {edit.heading}</p>}
       <TextDiff before={edit.old} after={edit.new} />
     </div>
@@ -158,12 +167,17 @@ function EditView({ edit }: { edit: HldEdit }) {
 export function Edits({ edits }: { edits: readonly HldEdit[] }) {
   const [isWhole, setIsWhole] = useState(false);
   const shown = isWhole || edits.length <= FIRST_EDITS + 1 ? edits : edits.slice(0, FIRST_EDITS);
+  const box = useRef<HTMLDivElement>(null);
+  const showAll = () => {
+    setIsWhole(true);
+    box.current?.focus();
+  };
   return (
-    <div className="drift-edits">
+    <div className="drift-edits" ref={box} tabIndex={-1}>
       {shown.map((edit, i) => (
         <EditView key={i} edit={edit} />
       ))}
-      {shown.length < edits.length && <Link onClick={() => setIsWhole(true)}>Show the other {edits.length - shown.length}</Link>}
+      {shown.length < edits.length && <Link onClick={showAll}>Show the other {edits.length - shown.length}</Link>}
     </div>
   );
 }

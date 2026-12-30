@@ -65,9 +65,10 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 33] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 36] = [
-    // RTK-FR-ZHGS: no person asks a sub-agent for a ticket.
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 37] = [
+    // RTK-FR-ZHGS, LUI-FR-HZNE: no person asks a sub-agent for a ticket.
     crate::tools::read_ticket::NAME,
+    crate::tools::list_unplanned_issues::NAME,
     crate::tools::memory_tools::REMEMBER,
     crate::tools::memory_tools::CONFIRM,
     crate::tools::memory_tools::FORGET,

@@ -69,6 +69,8 @@ pub struct FakeState {
     pub outside: Vec<IssueLink>,
     /// Fail every read with this code.
     pub read_error: Option<String>,
+    /// Fail `read_project` alone with this code.
+    pub project_read_error: Option<String>,
     /// Fail `read_issue` of this issue alone with this code, so the other
     /// reads still answer.
     pub read_issue_error: Option<(u64, String)>,
@@ -183,6 +185,7 @@ impl FakeTracker {
                 last_issue: 0,
                 outside: Vec::new(),
                 read_error: None,
+                project_read_error: None,
                 read_issue_error: None,
                 clock: 0,
                 pause: None,
@@ -306,6 +309,7 @@ impl FakeTracker {
     /// The Project as the fake holds it now.
     fn project_now(&self, project_id: &str) -> Result<ProjectRead, String> {
         let s = self.read(format!("read_project {project_id}"))?;
+        s.project_read_error.clone().map_or(Ok(()), Err)?;
         let items = s
             .board
             .iter()
@@ -601,6 +605,19 @@ impl TrackerAdapter for FakeTracker {
             writer: Some("mira".into()),
             comments: 2,
         })))
+    }
+
+    fn read_open_issues(&self) -> Result<OpenIssues, String> {
+        let s = self.read("read_open_issues".into())?;
+        let open = s.issues.iter().filter(|i| i.state == "open");
+        let issues = open.map(|i| OpenIssue {
+            number: i.number,
+            url: i.url.clone(),
+            title: i.title.clone(),
+            issue_type: i.issue_type.clone(),
+            labels: s.issue_labels.get(&i.number).cloned().unwrap_or_default(),
+        });
+        Ok(OpenIssues { issues: issues.collect(), cut: false })
     }
 
     fn read_issue_detail(

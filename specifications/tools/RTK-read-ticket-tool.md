@@ -4,7 +4,7 @@
 **HLD:** FA-15, KN-4
 
 ## Intent
-The tool that an agent uses to read a GitHub issue that the author puts into the conversation, by its address or its number. A **ticket** is such an issue: a feature, a defect, or a task, in any form, that can be in the delivery plan or not. The agent reads it to understand the work before it asks and proposes. The tool also says if the ticket has a place in the plan and a task already, so that no work is planned two times. It writes nothing. Out of scope: the text of the comments and the images of a ticket, a ticket of another repository, a search of the issues of the repository, and taking the ticket into the plan, which is `PPT-propose-plan-changes-tool.md`.
+The tool that an agent uses to read a GitHub issue that the author puts into the conversation, by its address or its number. A **ticket** is such an issue: a feature, a defect, or a task, in any form, that can be in the delivery plan or not. The agent reads it to understand the work before it asks and proposes. The tool also says if the ticket has a place in the plan and a task already, so that no work is planned two times. It writes nothing. Out of scope: the text of the comments and the images of a ticket, a ticket of another repository, a search of the issues of the repository, the list of the issues that are not in the plan, which is `LUI-list-unplanned-issues-tool.md`, and taking the ticket into the plan, which is `PPT-propose-plan-changes-tool.md`.
 
 ## Functional requirements
 1. **RTK-FR-PZOX** `read_ticket` is a `rig` portable tool that conforms to `TLC-tool-conventions.md` in full, and is declared read-only (per TLC-FR-17). It changes nothing on GitHub, writes no file, and mutates no store.

@@ -62,6 +62,7 @@ pub mod file_read;
 pub mod follow_up_text;
 pub mod intake;
 pub mod legacy_names;
+pub mod list_unplanned_issues;
 pub mod measure_document;
 pub mod memory_tools;
 pub mod milestone_tool;

@@ -5,9 +5,11 @@
 //! The read needs no delivery plan, only the repository and the token of the
 //! project.
 
+use std::sync::Arc;
+
 use tauri::{AppHandle, Runtime};
 
-use super::adapter::{IssueAddress, TicketDetail, TicketRead};
+use super::adapter::{IssueAddress, OpenIssues, TicketDetail, TicketRead, TrackerAdapter};
 use super::edits::external::issue_address;
 use super::plan::{issue_id, parse_item_id, PlanRef};
 use super::plan_fields::ticket_url;
@@ -65,16 +67,27 @@ fn can_pass(error: &DeliveryError) -> bool {
     .contains(&error.code.as_str())
 }
 
+/// The adapter of the polling repository.
+fn adapter_of<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<dyn TrackerAdapter>, TicketError> {
+    super::connect(app).map_err(|e| match can_pass(&e) {
+        true => TicketError::Unreadable,
+        false => TicketError::NoRepository,
+    })
+}
+
+/// LUI-FR-WMBT, LUI-FR-XAUZ: the open issues of the repository as GitHub holds
+/// them now.
+pub(crate) fn open_issues<R: Runtime>(app: &AppHandle<R>) -> Result<OpenIssues, TicketError> {
+    adapter_of(app)?.read_open_issues().map_err(|_| TicketError::Unreadable)
+}
+
 /// RTK-FR-TMLD, RTK-FR-WOLG, RTK-FR-ETSG: the ticket as GitHub holds it now. An
 /// address of another repository sends no request.
 pub(crate) fn read_ticket<R: Runtime>(
     app: &AppHandle<R>,
     reference: &TicketReference,
 ) -> Result<TicketDetail, TicketError> {
-    let adapter = super::connect(app).map_err(|e| match can_pass(&e) {
-        true => TicketError::Unreadable,
-        false => TicketError::NoRepository,
-    })?;
+    let adapter = adapter_of(app)?;
     let repository = adapter.repository();
     let number = match reference {
         TicketReference::Number(number) => *number,

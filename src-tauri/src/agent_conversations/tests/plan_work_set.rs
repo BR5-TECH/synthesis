@@ -193,7 +193,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     }
     // CVL-FR-JQUM.
     if !intake {
-        tail.push("read_ticket");
+        tail.extend(["read_ticket", "list_unplanned_issues"]);
     }
     // MRT-FR-YTMG, DLG-FR-DJSK: after the set, the tool that reads an earlier
     // discussion and the tool that delegates.
@@ -240,20 +240,28 @@ fn a_turn_on_every_target_with_a_plan_is_offered_the_plan_tools_and_the_plan_wor
     }
 }
 
-// CVL-FR-JQUM, RTK-FR-ZHGS: each turn has `read_ticket`, and it answers only where a
-// comment of a person started the turn. A comment of the application, as an event or a
-// follow-up appends it, opens no ticket.
+// CVL-FR-JQUM, RTK-FR-ZHGS, LUI-FR-HZNE: each turn has `read_ticket` and
+// `list_unplanned_issues`, and each one answers only where a comment of a person
+// started the turn. A comment of the application, as an event or a follow-up appends
+// it, opens no ticket. This harness holds no delivery project, so a person gets the
+// plan refusal of `list_unplanned_issues`.
 #[test]
-fn only_a_person_lets_a_turn_read_a_ticket() {
-    use crate::tools::read_ticket::{NAME, NOT_AN_ADDRESS, NO_PERSON};
+fn only_a_person_lets_a_turn_read_the_tickets() {
+    use crate::tools::list_unplanned_issues as unplanned;
+    use crate::tools::read_ticket as ticket;
     let floor = DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None };
-    for (target, author, answer) in [
-        (floor.clone(), human("ada"), NOT_AN_ADDRESS),
-        (floor, Participant::synthesis(), NO_PERSON),
-        (DiscussionTarget::Project, human("ada"), NOT_AN_ADDRESS),
+    let one = serde_json::json!({ "ticket": "that ticket" });
+    let list = serde_json::json!({});
+    let system = Participant::synthesis;
+    for (name, arguments, target, author, answer) in [
+        (ticket::NAME, &one, floor.clone(), human("ada"), ticket::NOT_AN_ADDRESS),
+        (ticket::NAME, &one, floor.clone(), system(), ticket::NO_PERSON),
+        (ticket::NAME, &one, DiscussionTarget::Project, human("ada"), ticket::NOT_AN_ADDRESS),
+        (unplanned::NAME, &list, floor.clone(), human("ada"), unplanned::PLAN_NOT_READ),
+        (unplanned::NAME, &list, floor, system(), unplanned::NO_PERSON),
     ] {
         let h = Harness::scripted(vec![
-            Ok(ScriptedReply::calls(NAME, serde_json::json!({ "ticket": "that ticket" }))),
+            Ok(ScriptedReply::calls(name, arguments.clone())),
             Ok(ScriptedReply::answer(said("ok"))),
         ]);
         h.mount();
@@ -273,6 +281,6 @@ fn only_a_person_lets_a_turn_read_a_ticket() {
             .expect("dispatch");
         wait_for_terminal(&h, &turn.id);
         let results = tool_results(&h.seam.exchanges()[1]);
-        assert!(results.iter().any(|r| r.contains(answer)), "{author:?}: {results:?}");
+        assert!(results.iter().any(|r| r.contains(answer)), "{name} {author:?}: {results:?}");
     }
 }

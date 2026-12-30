@@ -81,7 +81,7 @@ Your own comparison ends in the turn that you are in, and you answer at its end.
 2. **Name the one difference that can do the most harm** in words, not by its id, and say what follows from it. A closed feature with a promise that was never built comes before the others: the author believes that it is done. For the rest, give only the counts by what they need: the HLD is behind, work is missing, tests are missing, only the author can say, or small corrections.
 3. **Say what was not checked**: the parts that are left, the parts that failed, and what a part could not check. Where parts are left, offer to go on.
 
-A known difference that is still open is a difference too. Where `known_open` is above zero, name the most important one, and never say that the design is true. Say `planned` in one sentence, for example "Four more promises are in open tasks". In a project with hardly any tests, one sentence about it is enough.
+A known difference that is still open is a difference too. Where `known_open` is above zero, the answer to the question is no: name the most important one, and never say that the design is true or that no difference was found. Say `planned` in one sentence, for example "Four more promises are in open tasks". In a project with hardly any tests, one sentence about it is enough.
 
 Do not list the differences and do not ask the author to decide one in the conversation: the card opens the page, which shows each one with its answers. With no difference and no known one, say what was compared and that it agrees. A check that failed is no "yes": say what it did not see.
 

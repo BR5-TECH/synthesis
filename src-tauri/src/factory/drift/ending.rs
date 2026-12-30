@@ -22,8 +22,9 @@ pub fn tells_the_agent(check: &StoredCheck, run: GraduationRunState) -> bool {
         && matches!(run, GraduationRunState::Completed | GraduationRunState::Failed)
 }
 
-/// DRF-FR-HAVS: the comment. It holds counts, and the words of the request.
-pub fn end_body(check: &StoredCheck, run: GraduationRunState) -> String {
+/// DRF-FR-HAVS: the comment. It holds counts, and the words of the request. `known_open`
+/// is that of `DriftFile::known_open` (DRF-FR-BVEA).
+pub fn end_body(check: &StoredCheck, known_open: usize, run: GraduationRunState) -> String {
     let (open, parts) = (check.open_counts(), check.part_counts());
     let end = match check.end {
         Some(end) => end.as_str(),
@@ -31,12 +32,17 @@ pub fn end_body(check: &StoredCheck, run: GraduationRunState) -> String {
         None => "unknown",
     };
     let request = crate::comments::one_line(&check.request, MAX_REQUEST_SHOWN);
+    let known = match known_open {
+        0 => "0".to_string(),
+        count => format!("{count}. So what the check compared does not agree"),
+    };
     format!(
         "{DRIFT_LEAD}\n\n\
          - Check: `{}`\n\
          - The request that you wrote: \"{request}\"\n\
          - End: `{end}`\n\
          - Differences that wait for the author: {} old_text, {} missing_work, {} missing_test, {} your_call, {} small\n\
+         - Known differences that it found again and that the author did not settle: {known}\n\
          - Promises that open work of the plan holds: {}\n\
          - Parts: {} of {} checked, {} left\n\n\
          Answer the author now. The author sees the differences on a card of this conversation. \
@@ -66,7 +72,9 @@ pub fn tell_later<R: Runtime>(app: &AppHandle<R>, check: &StoredCheck, run: Grad
         let tell = || {
             let floor = DiscussionTarget::floor();
             let thread = crate::factory::discussions::open_impl(&app, &BUFFER, &floor)?;
-            let (thread, comment_id) = write_request(&app, &thread.id, end_body(&check, run))
+            let known_open = super::load_home(&app)?.1.known_open(&check);
+            let body = end_body(&check, known_open, run);
+            let (thread, comment_id) = write_request(&app, &thread.id, body)
                 .ok_or_else(FactoryError::state_unavailable)?;
             crate::factory::discussions::routing::dispatch_slot_turn(&app, &thread, &comment_id)
                 .map_err(|reason| FactoryError::passed_on(&reason))

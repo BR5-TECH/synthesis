@@ -683,7 +683,7 @@ fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
         check.cause = cause;
         assert_eq!(tells_the_agent(&check, run), tells, "{cause:?} {run:?}");
     }
-    let body = end_body(&check, Completed);
+    let body = end_body(&check, 0, Completed);
     for part in [
         "- Check: `dc1`",
         "\"Is it true?\"",
@@ -694,7 +694,13 @@ fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
         assert!(body.contains(part), "{part}: {body}");
     }
     check.end = None;
-    assert!(end_body(&check, Failed).contains("- End: `failed`"));
+    let body = end_body(&check, 2, Failed);
+    assert!(body.contains("- End: `failed`"));
+    // DRF-FR-BVEA: a check that found only known ones did not find that all is well.
+    assert!(
+        body.contains("did not settle: 2. So what the check compared does not agree"),
+        "{body}"
+    );
 
     let lines = || w.talk().into_iter().filter(|c| c.body.starts_with(DRIFT_LEAD)).count();
     on_run_changed(&w.app(), "dc1", Interrupted);

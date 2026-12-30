@@ -37,7 +37,7 @@ The backend of the brief: the answer to the question "where are we?" for one pro
 
 ## Contract surface
 ### Tauri commands
-- `"get factory brief (since)"` → `get_factory_brief(since?)` → `FactoryBrief`. Invoked by `../ui/DSH-dashboard.md` and `../ui/PRL-project-line.md`, and in-process by `../tools/FTL-factory-tools.md` and `FDS-factory-discussions.md`.
+- `"get factory brief (since)"` → `get_factory_brief(since?)` → `FactoryBrief`. Invoked by `../ui/DSH-dashboard.md`, `../ui/PRL-project-line.md`, and `../ui/IMQ-implementation-queue.md`, and in-process by `../tools/FTL-factory-tools.md` and `FDS-factory-discussions.md`.
 - `"mark factory brief seen (at)"` → `mark_factory_brief_seen(at)` → nothing. Invoked by `../ui/DSH-dashboard.md`.
 - `"set factory focus (focus)"` → `set_factory_focus(focus)` → `FactoryBrief`. Invoked by `../ui/PRL-project-line.md`.
 - `"decide focus proposal (proposal_id, decision)"` → `decide_focus_proposal(proposal_id, decision)` → `FactoryBrief`. Invoked by `../ui/FFL-factory-floor.md`.

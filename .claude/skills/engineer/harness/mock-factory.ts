@@ -33,6 +33,7 @@ import { briefInvoke } from "./mock-factory-brief";
 import { acceptedRows, goInvoke, goRows, mergeOf, recommendedRows } from "./mock-factory-go";
 import { deliveryIsGithub } from "./mock-delivery";
 import { MANY_TASKS } from "./mock-flow-plan";
+import { LARGE_PLAN } from "./mock-large-plan";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
@@ -164,6 +165,17 @@ let state: Item = {
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
 
+// `?largeplan`: the items of the large plan, after the seeded ones in the order.
+for (const i of LARGE_PLAN.factoryItems) {
+  state.items.push(
+    item(i.itemId, i.kind, i.status, {
+      hld: i.hld,
+      latestRun: i.status === "running" ? run(`run-${i.itemId}`, "working", 1, "review") : null,
+    }),
+  );
+  if (i.kind === "task") state.order.push(i.itemId);
+}
+
 let settings: Item = {
   // HLI-FR-MNWL: `factoryHldUnset` serves the unset paths as null.
   hldPaths: flag("factoryHldUnset") ? null : flag("factoryNone") ? [] : ["flows/payments-hld.md"],
@@ -198,7 +210,7 @@ function hldIndex() {
         path: "flows/payments-hld.md",
         component: flag("factoryComponents") ? "checkout" : null,
         missing: false,
-        features: FEATURES.map(([id, title, capability], i) => ({
+        features: [...FEATURES, ...LARGE_PLAN.hldFeatures].map(([id, title, capability], i) => ({
           id,
           title,
           capability,
@@ -212,7 +224,7 @@ function hldIndex() {
 }
 
 const gaps = () => ({
-  unplanned: ["PAY-6"],
+  unplanned: ["PAY-6", ...LARGE_PLAN.unplanned],
   specified: ["PAY-5"],
   specifications: [{ featureId: "PAY-5", paths: ["specifications/ui/LIB-library.md"] }],
   offHldSpecifications: ["specifications/ui/TRM-terminals.md", "specifications/core/PLG-plugins-system.md"],

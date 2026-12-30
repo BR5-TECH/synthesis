@@ -13,8 +13,13 @@ One line on top of the Dashboard answers "where is the project?" with no word of
 4. **PRL-FR-PFQB** The kinds of a mark are: filled green for merged, filled blue for with you, filled orange for an agent that works, a dashed outline for work that waits, a red outline for failed, and a thin outline for not started. Shape and words carry the kind, never the colour alone.
 5. **PRL-FR-SAQH** The kind follows the status of `"get factory state"`: `awaiting_author`, `awaiting_merge` that needs the author, `not_approved` with a task, and `ready` that only the author starts (per `../core/DIB-decision-inbox.md` DIB-FR-RRRB) are with you. `running` and a pending merge are an agent that works. `waiting`, `held`, and `shelved` wait.
 6. **PRL-FR-HFVU** In the full form, the features of the current milestone have their name and one short state in words under their marks: `3 to approve`, `asks you`, `2 wait for you`, `failed`, `runs`, `merged`, or `waits`. The other stops have their name and one muted word, such as `due 31 Mar`.
-7. **PRL-FR-LNNO** Where the names of the current milestone do not fit, only the features that need the author, run, or failed have words. The others show their marks alone. Where the marks do not fit either, the line scrolls sideways, and the current milestone is in view first.
-8. **PRL-FR-XNNA** The thin form shows the stops and the marks in one row with no names of features, no goal, and no dates.
+7. **PRL-FR-LNNO** Where the line with every stop does not fit its width, the line **folds**, in both forms. A line that fits is not folded. A folded line that does not fit scrolls sideways, also with a wheel that turns up and down, and the current milestone is in view first. A stop that has the focus keeps it when the line folds or unfolds. Where the new form does not show that stop, the focus goes to a count of the line.
+7. **PRL-FR-GEQS** A folded line shows, in this order: **HLD**; `✓ N finished` for the finished milestones, with the count of their merged tasks; the current milestone; in the full form, at most four features of the current milestone that failed, are with the author, or run, chosen in that order and shown in plan order; one stop `+ N more` for its other features; the next two later milestones by name, each with `N of M`; and one stop `N later` for the others.
+7. **PRL-FR-HIZV** The current milestone of a folded line has a progress bar of its tasks in the tones of the marks: merged, with the author, with an agent, and failed. Under it stands `N of M` and its due date. Its spoken name states the same counts.
+7. **PRL-FR-WOVB** The thin form of a folded line shows no name of a feature. It shows **HLD**, `✓ N`, the current milestone with its bar and `N/M`, the count of its features that need the author, the count of those that run, and `N later` for all later milestones.
+7. **PRL-FR-XAQS** The features of the HLD with no plan fold into one stop `+ N not planned`.
+7. **PRL-FR-BKME** Activating `✓ N finished`, `+ N more`, `N later`, `+ N not planned`, or a count of the thin form opens all features (per `AFT-all-features.md`) in the side. Activating a count that the line still shows while all features show closes the side.
+8. **PRL-FR-XNNA** The thin form shows the stops and the marks in one row with no names of features, no goal, and no dates. A folded thin form follows PRL-FR-WOVB.
 9. **PRL-FR-DYWH** Hover and keyboard focus on a stop show its details: for a feature its name, `N of M merged`, and each task with what is next, such as `approve it` or `after the merge`; for a milestone its name, `N of M merged`, its due date, and its release; for **HLD** the count of features.
 10. **PRL-FR-VMGU** The details of **HLD** also state the features with no plan and those that changed after the plan. A feature that is in the HLD and not planned shows at the end of the line, with an empty mark. Nothing of this has a warning tone, and nothing is blocked.
 11. **PRL-FR-VIAO** The details of a feature whose task coverage is old add the line of `TCC-task-coverage-card.md` TCC-FR-PNFF.
@@ -35,6 +40,7 @@ One line on top of the Dashboard answers "where is the project?" with no word of
 25. **PRL-FR-WTPW** While a limit is reached, the line shows `The limit is reached` in the danger tone, in both forms. Activating it opens the dialog.
 26. **PRL-FR-TVLZ** **Show component** exists where the project settings name components. It offers **Program** and each component in settings order. **Program** is selected first, and the choice is restored per project.
 27. **PRL-FR-YHJH** A selected component filters the line, the milestone view, and the list of what waits to the items whose cited HLD features are in an HLD file of that component. An item that cites no HLD feature shows under **Program** alone. The line names the selected component.
+27. **PRL-FR-QDLA** Where the project has a plan, the trailing end of the line holds the button **Queue** before the menu, in both forms. It opens the implementation queue (per `IMQ-implementation-queue.md`) in the side and closes it again, and it carries `aria-pressed` while the queue shows. The line shows no part of the queue itself.
 28. **PRL-FR-UTNW** The stops and the menu are in the tab order as one group. The arrow keys move between the stops, `Enter` opens one, and `Escape` closes its details.
 29. **PRL-FR-UVZK** The line reads again on `"factory changed"`, `"factory brief changed"`, `"hld index changed"`, `"delivery source changed"`, `"github delivery plan changed"`, and `"project tree changed"`, and with a refresh of the source on `"github polling changed"`. The states of a part are those of DSH-FR-17 to DSH-FR-19 of `DSH-dashboard.md`.
 30. **PRL-FR-WZTB** An answer of the delivery source that is marked `stale` leaves the line as it is, and the details of the milestones state the time of the read.
@@ -46,6 +52,14 @@ One line on top of the Dashboard answers "where is the project?" with no word of
 - As an author, I want the line to get out of the way while I talk, so that I read the conversation.
 
 ## Wireframes
+```
+Folded, full form
+ HLD ── (✓ 3 finished) ── Beta ▓▓▓░░ ── ■┆■■■ ── ▪■■ ── □ ── (+ 13 more) ── GA ── v2.1     Queue …
+              47 merged    39 of 58 · due 31 Mar  Card capture  Refunds  Decline   waits          0 of 14  0 of 5
+
+Folded, thin form
+ HLD ── (✓ 3) ── Beta ▓▓░ 39/58 ── ■ 3 ── ■ 3 ── (2 later)                Queue Clear view …
+```
 ```
 Full form
               Card capture and refunds are ready for the private beta by the end of the week

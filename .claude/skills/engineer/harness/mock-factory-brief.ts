@@ -3,6 +3,8 @@
  * `?briefQuiet` serves a project where nothing changed, `?briefFails` refuses
  * the read, and `?briefPartial` serves parts that could not be read.
  */
+import { LARGE_PLAN } from "./mock-large-plan";
+
 type Item = Record<string, any>;
 
 const fireBusEvent = (name: string, payload: Item) => (window as any).__fireBusEvent?.(name, payload);
@@ -54,6 +56,7 @@ function brief(since: string | null, inbox: Item[]): Item {
           { itemId: "f5", before: "waiting", after: "not_approved", at: daysAgo(2) },
           { itemId: "t7", before: "ready", after: "running", at: daysAgo(2) },
           { itemId: "f3", before: null, after: "waiting", at: daysAgo(2) },
+          ...LARGE_PLAN.mergedToday.map((itemId) => ({ itemId, before: "running", after: "merged", at: daysAgo(0) })),
         ],
     running: [{ itemId: "t7", latestRun: { runId: "run-t7", state: "working", pass: 2, phase: "work", proof: null, pullRequest: null } }],
     waits: {

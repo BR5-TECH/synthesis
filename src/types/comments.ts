@@ -16,7 +16,7 @@ export { COMMENT_ERRORS, COMMENT_IDENTITY_ERRORS } from "./commentErrors";
 import type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 export type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 import type { ChangeActionRequestReference } from "./changeRuns";
-import type { DecisionCardsReference, RunStartProposalReference } from "./factory";
+import type { DecisionCardsReference, RunStartProposalReference, WorkQueueReference } from "./factory";
 import type { DriftCheckReference } from "./drift";
 import type { MapNodeAttachment, MapNodeRef, MapPlanProposalReference } from "./mapPlan";
 import type { FactoryDiscussionTarget } from "./factory";
@@ -230,6 +230,7 @@ export type Attachment =
   /** CMS-FR-WRGQ: the Factory items an agent proposes to start. */
   | RunStartProposalReference
   | DecisionCardsReference
+  | WorkQueueReference
   /** CMS-FR-DRQX: a drift check that an agent started. */
   | DriftCheckReference
   /** CMS-FR-RWQQ: a panel an agent showed the author. */
@@ -289,6 +290,7 @@ export function attachmentName(a: Attachment): string {
   if (a.kind === "runStartProposal") return "Start proposal";
   if (a.kind === "decisionCards") return a.items.map((item) => item.title).join(", ");
   if (a.kind === "driftCheck") return a.request;
+  if (a.kind === "workQueue") return "Work queue";
   if (a.kind === "agentSurface") return "Panel";
   if (a.kind === "synthesis") return "Synthesis";
   if (a.kind === "advisors") return "Advisors";
@@ -320,6 +322,7 @@ export function isImageAttachment(a: Attachment): boolean {
     a.kind === "runStartProposal" ||
     a.kind === "decisionCards" ||
     a.kind === "driftCheck" ||
+    a.kind === "workQueue" ||
     a.kind === "synthesis" ||
     a.kind === "advisors" ||
     a.kind === "mapNode" ||

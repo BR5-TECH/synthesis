@@ -7,6 +7,7 @@
 .dash-line__lead { height: 46px; display: flex; align-items: center; min-width: 0; }
 .dash-line__component { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--r-sm); background: var(--bg-sunken); font-size: var(--fs-ui-sm); color: var(--fg-2); }
 .dash-line__acts { height: 46px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.dash-line__acts .btn[aria-pressed="true"] { background: var(--bg-active); color: var(--accent-text); }
 .dash-line__note { margin: 0; padding: 0 16px 10px; text-align: center; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-line__row > .dash-line__note { padding: 14px 0; }
 .dash-line__note[data-tone="warn"] { color: var(--warn-text); }
@@ -44,8 +45,19 @@
 .dash-stop__words small[data-tone="agent"] { color: var(--live-text); font-weight: 500; }
 .dash-stop__words small[data-tone="failed"] { color: var(--danger); font-weight: 500; }
 .dash-stop__words small[data-tone="merged"] { color: var(--ok-text); }
-/* PRL-FR-LNNO: the names that do not fit go. Those that need somebody stay. */
-.dash-track__row[data-full="true"][data-tight="true"] .dash-stop[data-feature]:not([data-keep]) .dash-stop__words { display: none; }
+/* PRL-FR-GEQS, PRL-FR-HIZV, PRL-FR-WOVB: the folded line. Its joints are short, so that it fits. */
+.dash-track__row[data-folded="true"] .dash-stop__joint { width: 10px; margin-inline: 4px; }
+.dash-stop__pill { box-sizing: border-box; height: 18px; display: inline-flex; align-items: center; padding: 0 9px; border: 1px solid var(--border-2); border-radius: 999px; font-size: var(--fs-ui-sm); font-weight: 500; color: var(--fg-2); white-space: nowrap; }
+.dash-stop:hover .dash-stop__pill { color: var(--fg-1); background: var(--bg-hover); }
+.dash-meter { display: flex; width: 104px; height: 6px; margin-top: 4px; overflow: hidden; border-radius: 3px; background: var(--bg-active); }
+.dash-meter i { display: block; height: 100%; }
+.dash-meter i[data-kind="merged"] { background: var(--ok); }
+.dash-meter i[data-kind="you"] { background: var(--accent); }
+.dash-meter i[data-kind="agent"] { background: var(--live); }
+.dash-meter i[data-kind="failed"] { background: var(--danger); }
+.dash-track__row[data-full="false"] .dash-stop[data-inline] { flex-direction: row; align-items: center; gap: 6px; height: 18px; }
+.dash-track__row[data-full="false"] .dash-stop[data-inline] .dash-meter { width: 56px; margin-top: 0; }
+.dash-track__row[data-full="false"] .dash-stop[data-inline] .dash-stop__words { display: block; }
 .dash-track > .dash-tip { top: calc(100% - 8px); transform: translateX(-50%); }
 
 .dash-goal { max-width: 760px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: calc(var(--font-ui-size) * 18 / 13); line-height: 1.4; font-weight: 600; color: var(--fg-1); text-align: center; text-wrap: balance; cursor: text; }

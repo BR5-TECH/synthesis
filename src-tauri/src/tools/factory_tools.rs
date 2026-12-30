@@ -25,6 +25,7 @@ mod reads;
 mod refusal;
 mod run_start;
 mod show_decisions;
+mod show_work_queue;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -58,6 +59,7 @@ pub use reads::{
 pub use refusal::FactoryToolRefusal;
 pub use run_start::ProposeRunStartTool;
 pub use show_decisions::ShowDecisionsTool;
+pub use show_work_queue::ShowWorkQueueTool;
 
 /// FTL-FR-VMCA: the names of the set.
 pub const READ_FACTORY_BRIEF: &str = "read_factory_brief";
@@ -72,6 +74,7 @@ pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
 pub const PROPOSE_RUN_START: &str = "propose_run_start";
 pub const PROPOSE_FOCUS: &str = "propose_focus";
 pub const SHOW_DECISIONS: &str = "show_decisions";
+pub const SHOW_WORK_QUEUE: &str = "show_work_queue";
 pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
 pub const READ_RUN_ACTIVITY: &str = "read_run_activity";
 pub const MESSAGE_RUN: &str = "message_run";
@@ -85,7 +88,7 @@ pub const READ_TASK_COVERAGE: &str = "read_task_coverage";
 pub const REPORT_TASK_COVERAGE: &str = "report_task_coverage";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 18] = [
+pub const NAMES: [&str; 19] = [
     READ_FACTORY_BRIEF,
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
@@ -98,6 +101,7 @@ pub const NAMES: [&str; 18] = [
     PROPOSE_RUN_START,
     PROPOSE_FOCUS,
     SHOW_DECISIONS,
+    SHOW_WORK_QUEUE,
     PAUSE_FACTORY_RUNS,
     READ_RUN_ACTIVITY,
     MESSAGE_RUN,
@@ -125,6 +129,7 @@ pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work
 pub const PROPOSE_RUN_START_DESCRIPTION: &str = "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.";
 pub const PROPOSE_FOCUS_DESCRIPTION: &str = "Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.";
 pub const SHOW_DECISIONS_DESCRIPTION: &str = "Show the author 1 to 3 items of the decision inbox as cards in this conversation, so that the author decides them here. It decides nothing and changes no item. Read the inbox first, because each id must be in it now. Your turn ends after this call, and the decision of the author starts your next turn.";
+pub const SHOW_WORK_QUEUE_DESCRIPTION: &str = "Open the implementation queue beside this conversation: what runs now and the approved work that comes next, in order. Use it when the author asks what is being built, what comes next, or for the plan of the work. Put your short answer in the reason, because it is your message. Your turn ends after this call.";
 pub const PAUSE_FACTORY_RUNS_DESCRIPTION: &str = "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.";
 
 /// RTC contract surface: the fixed descriptions (TLC-FR-05).

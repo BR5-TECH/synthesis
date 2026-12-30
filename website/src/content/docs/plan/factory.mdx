@@ -1,7 +1,7 @@
 ---
 title: The Factory
 description: The Factory builds a whole product from a design document. You decide what to build and when work starts. Agents plan it, build it, and review it.
-specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR, RTK, LUI]
+specs: [DSH, PRL, IMQ, AFT, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR, RTK, LUI]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -69,7 +69,7 @@ You drive the Factory from the **Dashboard**. The project line is at the top, an
 
 ### The project line
 
-The line goes from **HLD** through each milestone and its features. Each task of a feature is one mark. Finished milestones fold into one stop.
+The line goes from **HLD** through each milestone and its features. Each task of a feature is one mark. Two or more finished milestones show as one stop.
 
 | Mark | Meaning |
 | --- | --- |
@@ -82,7 +82,33 @@ The line goes from **HLD** through each milestone and its features. Each task of
 
 Point at a stop to see its tasks and what comes next. Select it to open the feature, the milestone, or the design beside the conversation. Defects and small tasks with no feature are in **Other work**.
 
+When the line is too long for the window, it shows counts in place of a part of the work:
+
+| Stop | What it stands for |
+| --- | --- |
+| **✓ N finished** | The finished milestones |
+| **+ N more** | The other features of the current milestone. The line names at most four: those that failed, wait for you, or run |
+| **N later** | Milestones after those that the line names |
+| **+ N not planned** | Features of the design with no plan |
+
+The current milestone then has a progress bar of its tasks. Select a count to open [all features](#find-a-feature). Beside the conversation, the line is thin: it names no feature, and shows how many wait for you and how many run.
+
 The **…** button at the end of the line is **Project controls**. This menu has what applies to the whole Factory: how work starts, the pause, the spend and the limit, and the Factory settings.
+
+### Find a feature
+
+Select a count on the line to open **Features**. The features stand in groups, one for each milestone, and the group of the current milestone is open. Select **Open**, **Needs you**, **Running**, or **All**, or enter a part of a name in **Find a feature**. Select a feature to open it. **Back** returns to the list.
+
+### See the work queue
+
+Select **Queue** at the end of the line, or ask Gerald what is being built. The **Work queue** opens beside the conversation:
+
+- **Running now**: the tasks that agents work on, and the used slots.
+- **Next, in this order**: the approved tasks that did not start, and why each one waits. Work that you did not approve is not in this list.
+- **Waits for you, not in the queue**: the count of the work that needs your decision. Select it to open **Waits for you**.
+- **Merged today**: the tasks that merged since the start of the day.
+
+**Pause new runs** and **Resume new runs** are here too. To change the order, open the milestone and select **Order**.
 
 ### The goal
 

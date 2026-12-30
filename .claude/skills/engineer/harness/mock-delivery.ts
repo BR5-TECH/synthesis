@@ -22,6 +22,7 @@
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
+import { LARGE_PLAN } from "./mock-large-plan";
 import { GITHUB_PROJECT, applyGithubEdit, githubIssueRead, githubPlanAnswer, githubPlanBody } from "./mock-github-plan";
 
 const FLOW_ID = "flows/release.flow.md";
@@ -128,6 +129,10 @@ const MILESTONES = [
     release: "R2 Growth",
   },
 ];
+
+// `?largeplan`: finished milestones before Beta, and later ones after v2.1.
+MILESTONES.unshift(...(LARGE_PLAN.before as typeof MILESTONES));
+MILESTONES.push(...(LARGE_PLAN.after as typeof MILESTONES));
 
 /** DSR-FR-NFFP / DSR-FR-CPYM: the checks the backend makes on a write. */
 function refusal(next: Settings): { code: string; message: string } | null {

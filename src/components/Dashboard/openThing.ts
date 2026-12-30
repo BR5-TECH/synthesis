@@ -26,7 +26,7 @@ export function openThing(thing: SideThing): void {
     requestDashboardAttention(true);
     return;
   }
-  if (thing.kind === "proposal" || thing.kind === "follow_up") {
+  if (thing.kind === "proposal" || thing.kind === "follow_up" || thing.kind === "queue" || thing.kind === "features") {
     requestDashboardThing(thing);
     return;
   }

@@ -7,6 +7,7 @@
  * The seeded conversation ends more than 4 hours ago, so the Dashboard shows
  * its rest view. Flags:
  * - `?talkNow` ends it some minutes ago with two decision cards in it.
+ * - `?talkQueue` answers a sent message with the work queue.
  * - `?talkEdits` (with `?hunkBlocks`) ends it with the edits of a document with a drawing.
  * - `?talkEmpty` has no message. Use it with `?factoryNone&deliveryNone` for a
  *   new project.
@@ -418,7 +419,11 @@ export function conversationInvoke(cmd: string, a: Record<string, any>): unknown
       }
       setTimeout(() => {
         all.push(
-          say(GERALD, "<spoken>I looked at the plan.</spoken>\n\nI looked at the plan for this. Card form is next, and nothing else changes.", new Date().toISOString(), { topicId: "tp-refunds" }),
+          say(GERALD, "<spoken>I looked at the plan.</spoken>\n\nI looked at the plan for this. Card form is next, and nothing else changes.", new Date().toISOString(), {
+            topicId: "tp-refunds",
+            // `?talkQueue`: the answer shows the work queue (DSD-FR-NDVV, CMS-FR-ZTEP).
+            attachments: flag("talkQueue") ? [{ kind: "workQueue" }] : [],
+          }),
         );
         fire("discussion-changed", floorThread());
         fire("conversation-topics-changed");

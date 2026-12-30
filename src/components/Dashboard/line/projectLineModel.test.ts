@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { coverageResult, factoryState, gaps, hldIndex, item, plan } from "../../../test/factoryFixtures";
 import type { DeliveryMilestones, FactoryItem, FactoryState } from "../../../types";
-import { dueWords, featureWords, gapWords, markOf, needsWords, projectLine, type MarkKind, type ProjectLineInput, type TaskMark } from "./projectLineModel";
+import { dueWords, featureWords, gapWords, markOf, projectLine, type MarkKind, type ProjectLineInput, type TaskMark } from "./projectLineModel";
 
 const milestones = (current = "m1"): DeliveryMilestones =>
   ({
@@ -57,20 +57,18 @@ describe("the mark of an item", () => {
 
 describe("the words of a feature", () => {
   const mark = (kind: MarkKind, next = ""): TaskMark => ({ id: next + kind, itemId: null, name: "", kind, next });
-  it.each<[string, TaskMark[], string, boolean]>([
-    ["no task", [], "not planned", false],
-    ["a failure wins over all", [mark("you", "answer it"), mark("failed")], "failed", true],
-    ["only approvals", [mark("you", "approve it"), mark("you", "approve it"), mark("merged")], "2 to approve", true],
-    ["one question", [mark("you", "answer it"), mark("agent")], "asks you", true],
-    ["different decisions", [mark("you", "answer it"), mark("you", "merge it")], "2 wait for you", true],
-    ["a run", [mark("agent"), mark("waits")], "runs", true],
-    ["all merged", [mark("merged"), mark("merged")], "merged", false],
-    ["only waits", [mark("merged"), mark("waits")], "waits", false],
-    ["nothing started", [mark("none")], "not started", false],
-  ])("PRL-FR-HFVU, PRL-FR-LNNO: %s", (_name, marks, words, keeps) => {
-    const feature = { ...featureWords(marks) };
-    expect(feature.words).toBe(words);
-    expect(needsWords(feature as Parameters<typeof needsWords>[0])).toBe(keeps);
+  it.each<[string, TaskMark[], string]>([
+    ["no task", [], "not planned"],
+    ["a failure wins over all", [mark("you", "answer it"), mark("failed")], "failed"],
+    ["only approvals", [mark("you", "approve it"), mark("you", "approve it"), mark("merged")], "2 to approve"],
+    ["one question", [mark("you", "answer it"), mark("agent")], "asks you"],
+    ["different decisions", [mark("you", "answer it"), mark("you", "merge it")], "2 wait for you"],
+    ["a run", [mark("agent"), mark("waits")], "runs"],
+    ["all merged", [mark("merged"), mark("merged")], "merged"],
+    ["only waits", [mark("merged"), mark("waits")], "waits"],
+    ["nothing started", [mark("none")], "not started"],
+  ])("PRL-FR-HFVU: %s", (_name, marks, words) => {
+    expect(featureWords(marks).words).toBe(words);
   });
 });
 

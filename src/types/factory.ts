@@ -608,6 +608,10 @@ export interface DecisionCardsReference {
   /** 1 to 3 items, each with its title at the time of the comment. */
   items: { inboxId: string; title: string }[];
 }
+export interface WorkQueueReference {
+  /** CMS-FR-ZTEP: the agent showed the implementation queue. */
+  kind: "workQueue";
+}
 export interface RunStartProposalReference {
   kind: "runStartProposal";
   /** The plan items and the ad-hoc items, in queue order. */

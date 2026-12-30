@@ -39,7 +39,7 @@ Read the text of each feature of the part, each specification of the part, and t
 
 **This is a difference:** two of the three say things about the behavior of the system that cannot both be true. A promise of the HLD that nothing does is one too.
 
-To tell a difference from a detail, think of a reader who knows only the one text. A reader who would then **expect something that does not happen** has found a difference. A reader who would only **know less** has not. So a general sentence that is false for a case that exists is a difference, also where a specification states the exception and its reason.
+To tell a difference from a detail, think of a reader who knows only the one text. A reader who would then **expect something that does not happen** has found a difference. A reader who would only **know less** has not. So a general sentence that is false for a case that exists is a difference, also where a specification states the exception and its reason. An exception that changes nothing for a reader who relies on the sentence is a detail. More exceptions of one sentence are one difference, with one corrected sentence.
 
 **This is no difference:**
 

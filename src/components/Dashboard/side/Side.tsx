@@ -3,12 +3,13 @@
  * time, with its name, the way back, its tab, and **Close**. The content of a
  * thing is that of its tab, with no discussion column (DSD-FR-YRMU).
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 
 import { logDebug } from "../../../logging";
 import { MAX_SIDE_SHARE, MIN_SIDE_SHARE, type SideThing } from "../../../state/dashboardView";
 import { Icon } from "../../icons";
 import { AskSelection } from "./AskSelection";
+import { SideMemory } from "./useKept";
 import { EmbeddedSurface } from "../../TaskDiscussion/embeddedSurface";
 import { FactoryTabSurface } from "../../Factory/tabs/FactoryTabView";
 import type { FactoryTabTarget } from "../../../types";
@@ -63,7 +64,8 @@ export function Side({
   clicked?: RefObject<HTMLElement | null>;
   /** Absent where the thing has no tab. */
   onOpenTab?: () => void;
-  onClose: () => void;
+  /** `stop`: the stop of the project line that opened the side, or null (DSD-FR-FXZT). */
+  onClose: (stop: string | null) => void;
   /** DSD-FR-UVLB: `1 of 2` with the way to the other documents. */
   pager?: ReactNode;
   /** The nickname of the agent, for **Ask**. */
@@ -127,6 +129,14 @@ export function Side({
   };
 
   const tab = tabOf(thing);
+  const close = () => onClose(opener.current?.dataset.stop ?? null);
+  // AFT-FR-CUPL: what the lists of the side showed, until the side closes.
+  const [memory] = useState(() => new Map<string, unknown>());
+  const body = useRef<HTMLDivElement>(null);
+  const list = thing.kind === "features" || thing.kind === "queue" ? `scroll:${thing.kind}` : null;
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = (list && (memory.get(list) as number | undefined)) || 0;
+  }, [list, memory]);
   return (
     <aside
       ref={root}
@@ -139,7 +149,7 @@ export function Side({
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
         e.stopPropagation();
-        onClose();
+        close();
       }}
     >
       <div
@@ -169,26 +179,34 @@ export function Side({
             <Icon.ExternalLink size={14} />
           </button>
         )}
-        <button type="button" className="btn btn--ghost btn--icon-sm" aria-label="Close" title="Close" data-testid="side-close" onClick={onClose}>
+        <button type="button" className="btn btn--ghost btn--icon-sm" aria-label="Close" title="Close" data-testid="side-close" onClick={close}>
           <Icon.X size={14} />
         </button>
       </header>
-      <div className="dash-side__body">
-        {/* The conflicts get the composer of this conversation, so they are no copy of the tab. */}
-        {thing.kind === "document" || thing.kind === "conflicts" ? (
-          children
-        ) : (
-          <AskSelection agent={agent} onAsk={onAsk}>
-            {/* The page of a drift check gets the composer of this conversation too. */}
-            {tab && thing.kind !== "drift" ? (
-              <EmbeddedSurface value={true}>
-                <FactoryTabSurface key={`${thing.kind}:${"itemId" in thing ? thing.itemId : ""}`} target={tab} />
-              </EmbeddedSurface>
-            ) : (
-              children
-            )}
-          </AskSelection>
-        )}
+      <div
+        ref={body}
+        className="dash-side__body"
+        onScroll={(e) => {
+          if (list) memory.set(list, e.currentTarget.scrollTop);
+        }}
+      >
+        <SideMemory value={memory}>
+          {/* The conflicts get the composer of this conversation, so they are no copy of the tab. */}
+          {thing.kind === "document" || thing.kind === "conflicts" ? (
+            children
+          ) : (
+            <AskSelection agent={agent} onAsk={onAsk}>
+              {/* The page of a drift check gets the composer of this conversation too. */}
+              {tab && thing.kind !== "drift" ? (
+                <EmbeddedSurface value={true}>
+                  <FactoryTabSurface key={`${thing.kind}:${"itemId" in thing ? thing.itemId : ""}`} target={tab} />
+                </EmbeddedSurface>
+              ) : (
+                children
+              )}
+            </AskSelection>
+          )}
+        </SideMemory>
       </div>
     </aside>
   );

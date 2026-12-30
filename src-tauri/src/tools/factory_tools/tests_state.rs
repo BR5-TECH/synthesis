@@ -12,6 +12,7 @@ use super::reads::{
 };
 use super::run_start::ProposeRunStartArgs;
 use super::show_decisions::ShowDecisionsArgs;
+use super::show_work_queue::ShowWorkQueueArgs;
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
@@ -412,6 +413,40 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
         let shown = super::show_decisions::is_shown(std::slice::from_ref(last), &edits);
         assert_eq!(shown, is_shown, "{proposal_id}");
     }
+}
+
+// FTL-FR-JMPA, CMS-FR-ZTEP: `show_work_queue` posts the reason with one
+// `work_queue` attachment and ends the turn. It changes nothing. A blank reason
+// posts no comment.
+#[test]
+fn show_work_queue_posts_the_link_and_changes_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let h = decided_project();
+    let app = h.handle();
+    let origin = floor_origin(&h);
+    let comments = || {
+        let store = h.machine_store();
+        let id = origin.discussion_id();
+        crate::comments::locate_discussion_of(&store, &origin.target, id).unwrap().comments
+    };
+    let (count, before) = (comments().len(), decided(&h));
+    let shown = Arc::new(AtomicBool::new(false));
+    let tool =
+        ShowWorkQueueTool::new(app.clone(), roots(&h), origin.clone(), agent(), shown.clone());
+    let run =
+        |reason: &str| tool.run(args::<ShowWorkQueueArgs>(serde_json::json!({ "reason": reason })));
+    assert_eq!(run(" ").unwrap_err().code, "blank_reason");
+    assert_eq!(comments().len(), count);
+    assert!(!shown.load(Ordering::SeqCst));
+
+    assert!(run(" Two run now. ").unwrap().shown);
+    assert!(shown.load(Ordering::SeqCst));
+    let posted = comments();
+    assert_eq!(posted.len(), count + 1);
+    let comment = posted.last().unwrap();
+    assert_eq!(comment.body, "Two run now.");
+    assert_eq!(comment.attachments, [crate::comments::Attachment::WorkQueue]);
+    assert_eq!(decided(&h), before);
 }
 
 // FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of

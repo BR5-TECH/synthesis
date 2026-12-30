@@ -92,6 +92,7 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 38] = [
     crate::tools::factory_tools::PROPOSE_RUN_START,
     crate::tools::factory_tools::PROPOSE_FOCUS,
     crate::tools::factory_tools::SHOW_DECISIONS,
+    crate::tools::factory_tools::SHOW_WORK_QUEUE,
     crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,
     crate::tools::factory_tools::PAUSE_FACTORY_RUNS,
     crate::tools::factory_tools::MESSAGE_RUN,

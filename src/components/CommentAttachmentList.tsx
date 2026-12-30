@@ -30,6 +30,7 @@ import {
 } from "../state/taskProposals";
 import { changeCountSummary, updateSummary } from "./proposalSummary";
 import { setFocusedHunk } from "../state/taskDiscussion";
+import { requestDashboardThing } from "../state/dashboardRequests";
 import {
   showPromptProposal,
   usePromptProposalReference,
@@ -338,6 +339,7 @@ function AttachmentView({
         | "runStartProposal"
         | "decisionCards"
         | "driftCheck"
+        | "workQueue"
         | "synthesis"
         | "advisors"
         | "changeProposal"
@@ -516,7 +518,17 @@ export function CommentAttachmentList({
             ) : a.kind === "newChangeProposal" ? (
               // OCW-FR-BGDN: a reference control that opens the original change.
               <NewChangeReferenceControl key={i} attachment={a} />
-            ) : a.kind === "newDraftSubject" || a.kind === "newChangeSubject" ? null : a.kind === "runStartProposal" || a.kind === "decisionCards" || a.kind === "driftCheck" ? null : a.kind === "synthesis" ? null : a.kind === "exportRequest" ? (
+            ) : a.kind === "newDraftSubject" || a.kind === "newChangeSubject" ? null : a.kind === "runStartProposal" || a.kind === "decisionCards" || a.kind === "driftCheck" ? null : a.kind === "synthesis" ? null : a.kind === "workQueue" ? (
+              // CMS-FR-ZTEP: the link that opens the implementation queue.
+              <button
+                key={i}
+                type="button"
+                className="btn btn--default btn--sm"
+                onClick={() => requestDashboardThing({ kind: "queue" })}
+              >
+                Work queue
+              </button>
+            ) : a.kind === "exportRequest" ? (
               // CMT-FR-HFXL / EXD-FR-UQUD: the export request card.
               <ExportRequestCard key={i} attachment={a} />
             ) : a.kind === "changeActionRequest" ? (

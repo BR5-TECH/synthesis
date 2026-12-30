@@ -58,11 +58,11 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is eighteen tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is nineteen tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_eighteen_tools_with_fixed_definitions() {
+fn the_set_has_nineteen_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
@@ -79,6 +79,7 @@ fn the_set_has_eighteen_tools_with_fixed_definitions() {
         <ProposeRunStartTool<M> as PortableTool>::NAME,
         <ProposeFocusTool<M> as PortableTool>::NAME,
         <ShowDecisionsTool<M> as PortableTool>::NAME,
+        <ShowWorkQueueTool<M> as PortableTool>::NAME,
         <PauseFactoryRunsTool<M> as PortableTool>::NAME,
         <ReadRunActivityTool<M> as PortableTool>::NAME,
         <MessageRunTool<M> as PortableTool>::NAME,

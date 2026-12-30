@@ -4,7 +4,7 @@
  * `projectLineModel.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -106,6 +106,80 @@ describe("the two forms", () => {
     await userEvent.click(within(line).getByRole("button", { name: /^HLD/ }));
     await userEvent.click(within(screen.getByRole("menu", { name: "HLD" })).getAllByRole("menuitem")[1]);
     expect(screen.getByTestId("shown")).toHaveTextContent("null");
+  });
+});
+
+describe("the folded line", () => {
+  const sizes = { row: 800 };
+  const resized: (() => void)[] = [];
+  beforeEach(() => {
+    sizes.row = 800;
+    resized.length = 0;
+    // jsdom has no layout: the whole line needs 2000 px in a row of `sizes.row`.
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => sizes.row);
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(2000);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(done: () => void) {
+          resized.push(done);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("PRL-FR-GEQS: the folded line stops to name less as soon as it fits", async () => {
+    // It needs 200 px for each named feature over the row.
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+      return 500 + 200 * this.querySelectorAll('[data-feature="true"]').length;
+    });
+    sizes.row = 950;
+    render(<Host full />);
+    await screen.findByRole("button", { name: /^HLD, 4 features/ });
+    await screen.findByRole("button", { name: /^Beta/ });
+    await waitFor(() => expect(screen.getByRole("toolbar", { name: "Project" }).querySelectorAll('[data-feature="true"]')).toHaveLength(2));
+  });
+
+  it.each([
+    { full: true, count: "1 feature of the HLD with no plan" },
+    { full: false, count: "2 finished milestones, 0 merged" },
+  ])("PRL-FR-LNNO, PRL-FR-BKME: a line that does not fit folds, a count opens all features, and a wider row measures again (full: $full)", async ({ full, count }) => {
+    backend.answers.load_hld_gaps = { unplanned: ["FA-3"], changedSincePlanned: [] };
+    backend.answers.load_delivery_milestones = {
+      source: { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" },
+      planName: "Plan",
+      milestones: [
+        { itemId: "d1", name: "Alpha", due: null, release: null, current: false },
+        { itemId: "d2", name: "Preview", due: null, release: null, current: false },
+        { itemId: "m1", name: "Beta", due: "2027-03-31", release: "R1", current: true },
+      ],
+      readAt: null,
+      stale: false,
+    };
+    render(<Host full={full} />);
+    // Every loader answered: the plan, the state, the milestones, and the gaps of the HLD.
+    await screen.findByRole("button", { name: /^HLD, 4 features, 1 / });
+    await screen.findByRole("button", { name: /^Beta/ });
+    await screen.findByRole("button", { name: count });
+    // PRL-FR-HIZV: the bar of the current milestone has a part for each state.
+    const bar = screen.getByRole("button", { name: /^Beta/ }).querySelectorAll(".dash-meter i");
+    expect([...bar].map((part) => part.getAttribute("data-kind"))).toContain("you");
+    expect(screen.getByRole("toolbar", { name: "Project" })).toHaveAttribute("data-folded", "true");
+    await press(count);
+    expect(screen.getByTestId("shown")).toHaveTextContent('{"kind":"features"}');
+    await press(count);
+    expect(screen.getByTestId("shown")).toHaveTextContent("null");
+
+    sizes.row = 2400;
+    act(() => resized.forEach((done) => done()));
+    expect(screen.getByRole("toolbar", { name: "Project" })).toHaveAttribute("data-folded", "false");
+    expect(screen.queryByRole("button", { name: count })).toBeNull();
   });
 });
 

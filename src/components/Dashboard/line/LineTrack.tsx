@@ -1,207 +1,34 @@
 /**
- * The stops and the marks of the project line (`PRL-project-line.md`
- * PRL-FR-FZXI to PRL-FR-CFOE, PRL-FR-UTNW). One set of details stands under the
+ * The track of the project line (`PRL-project-line.md` PRL-FR-LNNO,
+ * PRL-FR-UTNW). One set of details stands under the
  * track for the stop that has the pointer or the focus: the track can scroll
  * sideways, and details inside it would be cut.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import type { SideThing } from "../../../state/dashboardView";
 import { sameThing } from "../../../state/dashboardView";
-import {
-  dueWords,
-  gapWords,
-  needsWords,
-  type LineFeature,
-  type LineMilestone,
-  type ProjectLineModel,
-  type TaskMark,
-} from "./projectLineModel";
+import { showCurrent, useKeptFocus } from "./lineFocus";
+import { FOLD_NAMES, foldedStopsOf, Mark, stopsOf, type LineTarget, type Meter, type Stop } from "./lineStops";
+import type { ProjectLineModel } from "./projectLineModel";
 
-/** What activating a stop asks for. */
-export type LineTarget = { kind: "side"; thing: SideThing } | { kind: "hld"; path: string; gaps: boolean };
+export { Mark, type LineTarget };
 
-interface Stop {
-  key: string;
-  label: ReactNode;
-  /** The small word under the stop in the full form. */
-  word: ReactNode;
-  tone?: string;
-  marks?: readonly TaskMark[];
-  current?: boolean;
-  /** The whole stop in words, for a reader that does not see it. */
-  spoken: string;
-  details: ReactNode;
-  target: LineTarget | null;
-  /** PRL-FR-IZUO: several HLD files give a choice. */
-  choices?: readonly { label: string; target: LineTarget }[];
-}
-
-export function Mark({ kind }: { kind: TaskMark["kind"] }) {
-  return <i className="dash-mark" data-kind={kind} aria-hidden="true" />;
-}
-
-function FeatureDetails({ feature }: { feature: LineFeature }) {
+/** PRL-FR-HIZV: the bar of the current milestone, in the tones of the marks. */
+function Bar({ meter }: { meter: Meter }) {
   return (
-    <>
-      <div className="dash-tip__title">{feature.name}</div>
-      <div className="dash-tip__fact">
-        {feature.outside
-          ? "Delivered outside the Factory"
-          : feature.kind === "hld_feature"
-            ? "In the HLD, not planned yet"
-            : feature.marks.length === 0
-              ? "No task yet"
-              : `${feature.merged} of ${feature.marks.length} merged`}
-      </div>
-      {feature.gap === "changed" && <div className="dash-tip__fact">The HLD text changed after the plan</div>}
-      {feature.coverageOld && <div className="dash-tip__fact">Task coverage is old</div>}
-      {!feature.outside && feature.marks.length > 0 && (
-        <ul className="dash-tip__tasks">
-          {feature.marks.map((mark) => (
-            <li key={mark.id}>
-              <Mark kind={mark.kind} />
-              <span>{mark.name}</span>
-              <em>{mark.next}</em>
-            </li>
-          ))}
-        </ul>
+    <span className="dash-meter" aria-hidden="true">
+      {(["merged", "you", "agent", "failed"] as const).map(
+        (kind) => meter[kind] > 0 && <i key={kind} data-kind={kind} style={{ width: `${(100 * meter[kind]) / meter.total}%` }} />,
       )}
-    </>
+    </span>
   );
-}
-
-const milestoneFacts = (m: LineMilestone): string =>
-  [
-    m.total > 0 ? `${m.merged} of ${m.total} merged` : `${m.features.length} ${m.features.length === 1 ? "feature" : "features"}`,
-    m.due ? `due ${dueWords(m.due, true)}` : "no date yet",
-    m.release ? `release ${m.release}` : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
-const featureSpoken = (f: LineFeature): string =>
-  f.marks.length > 0 && !f.outside
-    ? `${f.name}, ${f.words}: ${f.marks.map((m) => `${m.name} ${m.next}`).join(", ")}`
-    : `${f.name}, ${f.outside ? "delivered outside the Factory" : f.words}`;
-
-function stopsOf(model: ProjectLineModel, agent: string, readAt: string | null): Stop[] {
-  const stops: Stop[] = [];
-  const files = model.hld.files;
-  const gaps = gapWords(model.hld);
-  const featuresWord = `${model.hld.features} ${model.hld.features === 1 ? "feature" : "features"}`;
-  const nameOfFile = (path: string) => path.split("/").pop() ?? path;
-  stops.push({
-    key: "hld",
-    label: "HLD",
-    word: files.length === 0 ? `write it with ${agent}` : featuresWord,
-    spoken: files.length === 0 ? `HLD, not written yet` : `HLD, ${featuresWord}${gaps ? `, ${gaps}` : ""}`,
-    details: (
-      <>
-        <div className="dash-tip__title">HLD</div>
-        <div className="dash-tip__fact">
-          {files.length === 0 ? "The high-level design is not written yet" : `${featuresWord} in ${files.map(nameOfFile).join(", ")}`}
-        </div>
-        {gaps && <div className="dash-tip__fact">{gaps}</div>}
-      </>
-    ),
-    target: files.length === 1 ? { kind: "hld", path: files[0], gaps: false } : null,
-    choices:
-      files.length > 1
-        ? files.map((path) => ({ label: nameOfFile(path), target: { kind: "hld" as const, path, gaps: false } }))
-        : undefined,
-  });
-
-  const feature = (f: LineFeature, names: boolean): Stop => ({
-    key: f.id,
-    label: names ? f.name : null,
-    word: names ? f.words : null,
-    tone: f.tone,
-    marks: f.marks.length > 0 ? f.marks : [{ id: f.id, itemId: null, name: f.name, kind: "none", next: f.words }],
-    spoken: featureSpoken(f),
-    details: <FeatureDetails feature={f} />,
-    target:
-      f.kind === "feature"
-        ? { kind: "side", thing: { kind: "feature", itemId: f.id } }
-        : f.kind === "hld_feature" && files.length > 0
-          ? { kind: "hld", path: files[0], gaps: true }
-          : null,
-  });
-  const milestone = (m: LineMilestone): Stop => ({
-    key: m.id,
-    label: m.name,
-    word: m.due ? `due ${dueWords(m.due)}` : "no date",
-    current: m.current,
-    spoken: `${m.name}, ${milestoneFacts(m)}`,
-    details: (
-      <>
-        <div className="dash-tip__title">{m.name}</div>
-        <div className="dash-tip__fact">{milestoneFacts(m)}</div>
-        {readAt && <div className="dash-tip__fact">The plan was read {readAt}</div>}
-      </>
-    ),
-    target: { kind: "side", thing: { kind: "milestone", itemId: m.id } },
-  });
-
-  if (model.done.length === 1) stops.push(milestone(model.done[0]));
-  else if (model.done.length > 1) {
-    const merged = model.done.reduce((n, m) => n + m.merged, 0);
-    stops.push({
-      key: "done",
-      label: `${model.done.length} finished`,
-      word: `${merged} merged`,
-      spoken: `${model.done.length} finished milestones: ${model.done.map((m) => m.name).join(", ")}`,
-      details: (
-        <>
-          <div className="dash-tip__title">{model.done.length} finished milestones</div>
-          <ul className="dash-tip__tasks">
-            {model.done.map((m) => (
-              <li key={m.id}>
-                <Mark kind="merged" />
-                <span>{m.name}</span>
-                <em>{m.due ? dueWords(m.due, true) : ""}</em>
-              </li>
-            ))}
-          </ul>
-        </>
-      ),
-      target: null,
-      choices: model.done.map((m) => ({
-        label: m.name,
-        target: { kind: "side" as const, thing: { kind: "milestone" as const, itemId: m.id } },
-      })),
-    });
-  }
-  for (const m of model.milestones) {
-    stops.push(milestone(m));
-    for (const f of m.features) {
-      const stop = feature(f, m.current);
-      if (f.kind === "other") stop.target = { kind: "side", thing: { kind: "milestone", itemId: m.id } };
-      stops.push(stop);
-    }
-  }
-  if (model.milestones.length === 0 && model.done.length === 0 && files.length === 0) {
-    stops.push({
-      key: "plan",
-      label: "Plan",
-      word: "comes after the HLD",
-      spoken: "Plan, comes after the HLD",
-      details: (
-        <>
-          <div className="dash-tip__title">Plan</div>
-          <div className="dash-tip__fact">Comes after the HLD</div>
-        </>
-      ),
-      target: null,
-    });
-  }
-  model.loose.forEach((f) => stops.push(feature(f, model.milestones.length === 0 && model.loose.length <= 8)));
-  return stops;
 }
 
 export function LineTrack({
   model,
   full,
+  room,
   agent,
   readAt,
   shown,
@@ -210,6 +37,8 @@ export function LineTrack({
   model: ProjectLineModel;
   /** PRL-FR-YOOZ: the full form, with names, words, and dates. */
   full: boolean;
+  /** The buttons at the end of the row take more room, so the line is measured again. */
+  room: boolean;
   /** The nickname of the default agent. */
   agent: string;
   /** PRL-FR-WZTB: when a stale plan was read, in words. */
@@ -224,39 +53,46 @@ export function LineTrack({
   const [near, setNear] = useState<{ key: string; x: number } | null>(null);
   const [choosing, setChoosing] = useState<string | null>(null);
   const [entry, setEntry] = useState<string | null>(null);
-  // PRL-FR-LNNO: the names that do not fit go, and those that need somebody stay.
-  const [tight, setTight] = useState(false);
-  const stops = stopsOf(model, agent, readAt);
-  const keep = new Set(
-    [...model.milestones.flatMap((m) => m.features), ...model.loose].filter(needsWords).map((f) => f.id),
-  );
-  const key = stops.map((s) => `${s.key}:${typeof s.word === "string" ? s.word : ""}`).join("|");
+  // PRL-FR-LNNO: where the line with every stop does not fit, it folds. `width`
+  // is the width of the row at which it did not fit, and each `level` over one
+  // names less (PRL-FR-GEQS).
+  const [fold, setFold] = useState<{ sig: string; width: number; level: number } | null>(null);
+  const all = stopsOf(model, agent, readAt);
+  const sig = `${full}:${room}:${all.map((s) => `${s.key}:${typeof s.word === "string" ? s.word : ""}`).join("|")}`;
+  const level = fold?.sig === sig ? fold.level : 0;
+  const folded = level > 0;
+  // The thin form names no feature, so it folds one time.
+  const levels = full ? FOLD_NAMES.length : 1;
+  const stops: Stop[] = folded ? foldedStopsOf(model, agent, readAt, full, FOLD_NAMES[level - 1]) : all;
+  useKeptFocus(root);
 
   const measure = useCallback(() => {
     const el = track.current;
-    if (!el) return;
-    el.dataset.tight = "false";
+    const row = root.current?.parentElement;
+    if (!el || !row) return;
+    const width = row.clientWidth;
     const over = el.scrollWidth > el.clientWidth + 1;
-    el.dataset.tight = over ? "true" : "false";
-    setTight(over);
-  }, []);
-  useLayoutEffect(() => {
-    if (!full) return;
-    measure();
-    if (typeof ResizeObserver === "undefined" || !track.current) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(track.current);
-    return () => observer.disconnect();
-  }, [full, key, measure]);
-
-  // PRL-FR-LNNO: the current milestone is in view first.
+    setFold((held) => {
+      if (held?.sig !== sig) return over ? { sig, width, level: 1 } : held;
+      // A folded row that grew shows every stop again, and it is measured once more.
+      if (width > held.width) return null;
+      return over && held.level < levels ? { sig, width, level: held.level + 1 } : held;
+    });
+  }, [sig, levels]);
   const currentKey = model.milestones.find((m) => m.current)?.id ?? null;
-  useEffect(() => {
-    const el = track.current;
-    if (!el || !currentKey || el.scrollWidth <= el.clientWidth) return;
-    const stop = el.querySelector<HTMLElement>(`[data-stop="${CSS.escape(currentKey)}"]`);
-    if (stop) el.scrollLeft = Math.max(0, stop.offsetLeft - 80);
-  }, [currentKey, full, tight]);
+  useLayoutEffect(() => {
+    measure();
+    const row = root.current?.parentElement;
+    if (typeof ResizeObserver === "undefined" || !track.current || !row) return;
+    const observer = new ResizeObserver(() => {
+      measure();
+      showCurrent(track.current, currentKey);
+    });
+    observer.observe(track.current);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [level, measure, currentKey]);
+  useEffect(() => showCurrent(track.current, currentKey), [currentKey, full, level]);
 
   const show = (stopKey: string, el: HTMLElement) => {
     const box = root.current?.getBoundingClientRect();
@@ -300,13 +136,24 @@ export function LineTrack({
   const isShown = (stop: Stop) =>
     stop.key === "hld"
       ? shown?.kind === "document" && model.hld.files.includes(shown.path)
-      : stop.target?.kind === "side" && !stop.key.startsWith("other:") && sameThing(stop.target.thing, shown);
+      : stop.target?.kind === "side" && !stop.key.startsWith("other:") && !stop.key.startsWith("fold:") && sameThing(stop.target.thing, shown);
   const tabStop = entry && stops.some((s) => s.key === entry) ? entry : (currentKey ?? stops[0]?.key);
   const open = stops.find((s) => s.key === near?.key);
 
   return (
     <div className="dash-track" ref={root} onKeyDown={onKeyDown} onMouseLeave={hide}>
-      <div ref={track} className="dash-track__row" role="toolbar" aria-label="Project" data-full={full} data-tight={tight}>
+      <div
+        ref={track}
+        className="dash-track__row"
+        role="toolbar"
+        aria-label="Project"
+        data-full={full}
+        data-folded={folded}
+        // The line has no scrollbar, so a wheel that turns up and down moves it sideways.
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+        }}
+      >
         {stops.map((stop, at) => (
           <span key={stop.key} className="dash-stop__cell">
             {at > 0 && <span className="dash-stop__joint" aria-hidden="true" />}
@@ -315,7 +162,7 @@ export function LineTrack({
               className="dash-stop"
               data-stop={stop.key}
               data-current={stop.current || undefined}
-              data-keep={keep.has(stop.key) || undefined}
+              data-inline={stop.inline || undefined}
               data-feature={stop.marks ? "true" : undefined}
               aria-current={isShown(stop) || undefined}
               aria-label={stop.spoken}
@@ -346,8 +193,9 @@ export function LineTrack({
                   ))}
                 </span>
               ) : (
-                <b className="dash-stop__name">{stop.label}</b>
+                <b className={stop.pill ? "dash-stop__pill" : "dash-stop__name"}>{stop.label}</b>
               )}
+              {stop.meter && <Bar meter={stop.meter} />}
               <span className="dash-stop__words">
                 {stop.marks && stop.label && <span className="dash-stop__label">{stop.label}</span>}
                 {stop.word && <small data-tone={stop.tone}>{stop.word}</small>}

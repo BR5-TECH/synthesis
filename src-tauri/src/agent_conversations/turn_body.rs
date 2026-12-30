@@ -88,6 +88,7 @@ pub(super) fn ends_turn(name: &str) -> bool {
         crate::tools::factory_tools::PROPOSE_RUN_START,
         crate::tools::factory_tools::PROPOSE_FOCUS,
         crate::tools::factory_tools::SHOW_DECISIONS,
+        crate::tools::factory_tools::SHOW_WORK_QUEUE,
     ]
     .contains(&name)
 }

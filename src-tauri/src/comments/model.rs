@@ -326,6 +326,8 @@ pub enum Attachment {
     /// decision, and an input of the author that carries one is refused.
     #[serde(rename_all = "camelCase")]
     DecisionCards { items: Vec<DecisionCardItem> },
+    /// CMS-FR-ZTEP: the agent showed the implementation queue (FTL-FR-JMPA).
+    WorkQueue,
     /// CMS-FR-DRQX: a drift check that the agent started (`DRT-drift-tools.md`
     /// DRT-FR-FHKP). It holds no state, and an input of the author that carries one
     /// is refused.
@@ -528,6 +530,7 @@ pub enum AttachmentInput {
     /// CMS-FR-LHGM: decision cards come from a tool of the agent alone. The
     /// input exists so that the append refuses it as `malformed_attachment`.
     DecisionCards {},
+    WorkQueue {},
     /// CMS-FR-DRQX: as for decision cards.
     DriftCheck {},
     /// CMS-FR-KAXQ: stored verbatim as an [`Attachment::NewTaskSubject`].
@@ -540,71 +543,17 @@ pub enum AttachmentInput {
     },
     /// CMS-FR-MTUL: stored verbatim as an [`Attachment::NewChangeSubject`].
     #[serde(rename_all = "camelCase")]
-    NewChangeSubject { proposal_id: String, stream_id: String, change: String },
+    NewChangeSubject {
+        proposal_id: String,
+        stream_id: String,
+        change: String,
+    },
     /// CMS-FR-OIUO / MPR-FR-PMLX: the focus node of a Map comment, stored
     /// verbatim as an [`Attachment::MapNode`].
     #[serde(rename_all = "camelCase")]
-    MapNode { node: MapNodeRef },
-}
-
-/// MPR-FR-CEKS: the lens of the Map that a node belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MapLens {
-    Delivery,
-    Specifications,
-}
-
-impl MapLens {
-    /// The lens as the wire spells it.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            MapLens::Delivery => "delivery",
-            MapLens::Specifications => "specifications",
-        }
-    }
-}
-
-/// MPR-FR-CEKS: what kind of node a node reference names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MapNodeKind {
-    Item,
-    Milestone,
-    Index,
-    Spec,
-}
-
-impl MapNodeKind {
-    /// The kind as the wire spells it.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            MapNodeKind::Item => "item",
-            MapNodeKind::Milestone => "milestone",
-            MapNodeKind::Index => "index",
-            MapNodeKind::Spec => "spec",
-        }
-    }
-}
-
-/// CMS-FR-SJTY / MPR-FR-CEKS: a reference to one node of the Map.
-///
-/// Two references name the same node when `lens`, `kind`, and `id` are equal.
-/// `label` is the name shown to the author and takes no part in the match.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MapNodeRef {
-    pub lens: MapLens,
-    pub kind: MapNodeKind,
-    pub id: String,
-    pub label: String,
-}
-
-impl MapNodeRef {
-    /// MPR-FR-MYLA: whether two references name the same node.
-    pub fn names_same_node(&self, other: &MapNodeRef) -> bool {
-        self.lens == other.lens && self.kind == other.kind && self.id == other.id
-    }
+    MapNode {
+        node: MapNodeRef,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

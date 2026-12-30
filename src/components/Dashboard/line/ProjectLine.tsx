@@ -166,6 +166,7 @@ export function ProjectLine({
           <LineTrack
             model={model}
             full={full}
+            room={Boolean(onClear)}
             agent={agent}
             readAt={milestones?.stale && milestones.readAt ? formatRelative(milestones.readAt) : null}
             shown={view.side}
@@ -173,6 +174,18 @@ export function ProjectLine({
           />
         )}
         <div className="dash-line__acts" ref={foot}>
+          {(plan?.items.length ?? 0) > 0 && (
+            // PRL-FR-QDLA: the queue opens on demand alone.
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              data-testid="line-queue"
+              aria-pressed={view.side?.kind === "queue"}
+              onClick={() => open({ kind: "side", thing: { kind: "queue" } })}
+            >
+              Queue
+            </button>
+          )}
           {onClear && (
             <button type="button" className="btn btn--ghost btn--sm" data-testid="clear-view" onClick={onClear}>
               Clear view

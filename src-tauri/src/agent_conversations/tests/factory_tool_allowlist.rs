@@ -71,10 +71,11 @@ const PAUSE: [&str; 8] = [
     "revise_follow_up",
 ];
 
-/// FTL-FR-CWDG, CFT-FR-YXYG, DRT-FR-DDAA: the tools that only the surface `floor`
+/// FTL-FR-CWDG, FTL-FR-NUDS, CFT-FR-YXYG, DRT-FR-DDAA: the tools that only the surface `floor`
 /// takes.
-const CARDS: [&str; 7] = [
+const CARDS: [&str; 8] = [
     "show_decisions",
+    "show_work_queue",
     "read_conflicts",
     "suggest_conflict_answers",
     "check_drift",
@@ -148,7 +149,7 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // (`read_file`, the two HLD read tools, and `propose_new_task`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
 // `propose_run_start` and `pause_factory_runs`. The surface `floor` alone is
-// offered `show_decisions` (FTL-FR-CWDG), the drift tools (DRT-FR-DDAA), and the
+// offered `show_decisions` (FTL-FR-CWDG), `show_work_queue` (FTL-FR-NUDS), the drift tools (DRT-FR-DDAA), and the
 // five plan tools, also with no delivery plan (CVL-FR-NTZZ). The surface
 // `intake` is offered fewer
 // (FDS-FR-OLLE). Each one but `reconcile` and `intake` is offered `show_surface`.

@@ -29,6 +29,10 @@ export type SideThing =
   /** DPR-FR-OZTN: a follow-up that a run proposed. */
   | { kind: "follow_up"; runId: string; followUpId: string }
   | { kind: "waits" }
+  /** IMQ: the implementation queue. */
+  | { kind: "queue" }
+  /** AFT: all features. */
+  | { kind: "features" }
   | { kind: "conflicts" }
   /** DRV-FR-EFCV: the differences of one drift check. */
   | { kind: "drift"; checkId: string };
@@ -98,6 +102,10 @@ export function readSide(value: unknown): SideThing | null {
   switch (saved.kind) {
     case "waits":
       return { kind: "waits" };
+    case "queue":
+      return { kind: "queue" };
+    case "features":
+      return { kind: "features" };
     case "conflicts":
       return { kind: "conflicts" };
     case "document":
@@ -139,6 +147,8 @@ function idOf(side: SideThing): string | null {
     case "follow_up":
       return `${side.runId} ${side.followUpId}`;
     case "waits":
+    case "queue":
+    case "features":
     case "conflicts":
       return null;
     default:

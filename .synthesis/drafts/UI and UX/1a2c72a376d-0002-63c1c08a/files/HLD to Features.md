@@ -53,7 +53,7 @@ Terms:
 
 ### Conversion
 
-- A project that uses HLD IDs can convert. All known links between passages, tickets, and specifications become confirmed links.
+- A project that uses HLD IDs can convert. All known links between passages and tickets become confirmed links. A specification that named an HLD feature references the tickets of that feature, where tickets exist. A passage that a specification named, but that has no ticket, becomes a passage that needs no ticket. The conversion lists these passages, and the author can reject each one. A rejected passage shows as a gap.
 - The author confirms the conversion before it changes the HLD, the tickets, or the specifications.
 - After the conversion, the HLD, the tickets, and the specifications hold no HLD feature ID. References between HLD parts use names in plain words.
 - When a part can not be converted, the conversion reports it and keeps its ID. It loses no link.

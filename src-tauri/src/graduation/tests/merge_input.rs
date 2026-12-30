@@ -53,6 +53,7 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         work_backend: None,
         pending_permissions: Vec::new(),
         agent_notes: Vec::new(),
+        branch_updates: Vec::new(),
         follow_ups: Vec::new(),
         blocker: None,
         interruption: None,

@@ -223,6 +223,10 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   color: var(--fg-1);
 }
 .run-tl__tags { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
+/* RTL-FR-BUPD: a long path of a conflict wraps inside the column. */
+.run-tl .run-tl__updates { display: flex; flex-direction: column; gap: var(--sp-1); }
+.run-tl__updates .run-tl__tags { display: flex; margin-top: 2px; }
+.run-tl .run-tl__tag--path { white-space: normal; overflow-wrap: anywhere; }
 .run-tl__tag {
   padding: 0 var(--sp-1);
   border-radius: var(--r-xs);

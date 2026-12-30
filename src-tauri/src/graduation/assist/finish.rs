@@ -6,6 +6,7 @@ use std::path::Path;
 
 use super::super::pull_request_end::gateway::{self, Site};
 use super::super::*;
+use crate::graduation::branch_update::parents;
 use crate::project::OpenProject as _;
 use crate::project_scope::ProjectStores;
 
@@ -138,8 +139,9 @@ fn commit(
         let oid = git2::Oid::from_str(id).ok();
         oid.is_some_and(|oid| repo.graph_descendant_of(head.id(), oid).unwrap_or(false))
     };
+    let updated = run.checkpoint.branch_update.merged_heads.clone();
     let Some(parent) = attempt.merge_parent.as_deref().filter(|id| !merged(id)) else {
-        if let Some(committed) = commit_run_work(worktree, &base, &message)? {
+        if let Some(committed) = commit_run_work(worktree, &base, &message, &updated)? {
             run.commits.push(committed.revision);
         }
         let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(text)?;
@@ -148,7 +150,9 @@ fn commit(
     let derived = run_tree(worktree, &base)?;
     let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
         .ok_or_else(|| "the repository index is held by another write".to_string())?;
-    let merged = git2::Oid::from_str(parent).and_then(|id| repo.find_commit(id)).map_err(text)?;
+    // RBU-FR-SFLC: the merge of the attempt and each branch update of the run.
+    let heads: Vec<String> = std::iter::once(parent.to_string()).chain(updated).collect();
+    let merged = parents::extra(&repo, head.id(), &heads)?;
     let tree = match derived {
         Some(derived) => repo.find_tree(derived.tree).map_err(text)?,
         None => {
@@ -156,10 +160,13 @@ fn commit(
             repo.find_commit(base).and_then(|c| c.tree()).map_err(text)?
         }
     };
+    if !parents::marked(&repo, head.tree_id(), tree.id())?.is_empty() {
+        return Err(parents::UNRESOLVED_CONFLICT.to_string());
+    }
     let signature = repo.signature().map_err(text)?;
-    let oid = repo
-        .commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&head, &merged])
-        .map_err(text)?;
+    let all: Vec<&git2::Commit<'_>> = std::iter::once(&head).chain(merged.iter()).collect();
+    let oid =
+        repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &all).map_err(text)?;
     let committed = repo.find_object(oid, None).map_err(text)?;
     repo.reset(&committed, git2::ResetType::Mixed, None).map_err(text)?;
     repo.cleanup_state().map_err(text)?;

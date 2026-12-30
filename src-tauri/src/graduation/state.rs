@@ -180,6 +180,12 @@ impl GraduationState {
         }
     }
 
+    /// Whether [`GraduationState::write_guard`] is held now.
+    #[cfg(test)]
+    pub(crate) fn is_write_held(&self) -> bool {
+        self.lock.try_lock().is_err()
+    }
+
     /// GRD-FR-NYSH: take the hold of one dispatch pass.
     pub fn dispatch_guard(&self) -> std::sync::MutexGuard<'_, ()> {
         match self.dispatch_lock.lock() {

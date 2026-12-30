@@ -98,6 +98,27 @@ fn each_turn_force_pushes_a_new_snapshot() {
     assert_eq!(remote_branch(&f, &second.branch).unwrap().to_string(), second.base_commit);
 }
 
+// RBU-FR-HFYP, GBX-FR-MRUE: the merged base of an updated run travels as the
+// second parent, so the remote turn can read it.
+#[test]
+fn the_snapshot_of_an_updated_run_carries_its_merged_base() {
+    let f = fixture();
+    let head = head_of(&f.work);
+    let repo = Repository::open(&f.work).unwrap();
+    let signature = git2::Signature::now("t", "t@localhost").unwrap();
+    let parent = repo.find_commit(head).unwrap();
+    let base = repo
+        .commit(None, &signature, &signature, "base", &parent.tree().unwrap(), &[&parent])
+        .unwrap();
+    repo.reference(&update_base_ref("run-3"), base, true, "update").unwrap();
+
+    let ticket = prepare(&f, "run-3");
+
+    let tip = git2::Oid::from_str(&ticket.base_commit).unwrap();
+    let snapshot = repo.find_commit(tip).unwrap();
+    assert_eq!(snapshot.parent_ids().collect::<Vec<_>>(), vec![head, base]);
+}
+
 // GBX-FR-YTPA, GBX-FR-AKRE: a tip that descends from the snapshot is written
 // to the working copy as uncommitted changes, with the commit and file
 // counts. HEAD and the index do not move.

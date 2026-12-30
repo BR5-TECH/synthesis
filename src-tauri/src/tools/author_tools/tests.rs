@@ -20,6 +20,8 @@ struct FakeDesk {
     notes: Mutex<Vec<(NoteLevel, String)>>,
     follow_ups: Mutex<Vec<FollowUpArgs>>,
     messages: Mutex<Vec<AuthorMessage>>,
+    /// The turn offers `request_branch_update`, with the answer of the desk.
+    update: Option<Result<String, String>>,
 }
 
 impl FakeDesk {
@@ -35,6 +37,7 @@ impl FakeDesk {
             notes: Mutex::new(Vec::new()),
             follow_ups: Mutex::new(Vec::new()),
             messages: Mutex::new(Vec::new()),
+            update: None,
         }
     }
 }
@@ -45,6 +48,14 @@ impl AuthorDesk for FakeDesk {
     }
 
     fn limit_question_wait(&self, _longest: Duration) {}
+
+    fn offers_branch_update(&self) -> bool {
+        self.update.is_some()
+    }
+
+    fn request_branch_update(&self) -> Result<String, String> {
+        self.update.clone().unwrap_or_else(|| Err(String::new()))
+    }
 
     fn escalate(
         &self,
@@ -627,4 +638,42 @@ async fn a_slow_call_is_answered_before_the_cli_cancels_it() {
             );
         }
     }
+}
+
+// RBT-FR-EQLD, RBT-FR-KNWA, RBT-FR-CXSJ, RBT-FR-OUDG, RBT-FR-VYPT,
+// RBT-FR-HZAM: the tool is there only where the desk offers it, takes no
+// argument, and answers what the desk recorded.
+#[test]
+fn the_branch_update_tool_is_served_where_the_desk_offers_it() {
+    let desk = |update| {
+        let mut desk = FakeDesk::ending(EscalationEnd::WaitEnded);
+        desk.update = update;
+        Arc::new(desk)
+    };
+    let without = tools(Some(desk(None)));
+    assert!(!names(&without).contains(&BRANCH_UPDATE_TOOL.to_string()));
+    assert!(without.call(BRANCH_UPDATE_TOOL, json!({})).is_none());
+
+    let offered = desk(Some(Ok("main".to_string())));
+    let with = tools(Some(offered.clone()));
+    let definition = with.definitions().into_iter().find(|d| d["name"] == BRANCH_UPDATE_TOOL);
+    let definition = definition.expect("the tool");
+    assert_eq!(definition["description"], BRANCH_UPDATE_DESCRIPTION);
+    assert_eq!(definition["inputSchema"]["properties"], json!({}));
+
+    let ToolAnswer::Data(data) = block_on(with.call(BRANCH_UPDATE_TOOL, json!({})).unwrap()) else {
+        panic!("a recorded request answers data");
+    };
+    assert_eq!(data["requested"], true);
+    assert_eq!(data["source_branch"], "main");
+    assert_eq!(data["next"], BRANCH_UPDATE_NEXT);
+
+    let with_argument = with.call(BRANCH_UPDATE_TOOL, json!({ "branch": "x" })).unwrap();
+    let ToolAnswer::Refused(text) = block_on(with_argument) else { panic!("refused") };
+    assert!(text.contains("`branch`"), "{text}");
+    assert_eq!(offered.refused.lock().unwrap().as_slice(), [BRANCH_UPDATE_TOOL]);
+
+    let refusing = tools(Some(desk(Some(Err("fixed text".to_string())))));
+    let answer = block_on(refusing.call(BRANCH_UPDATE_TOOL, json!({})).unwrap());
+    assert!(matches!(answer, ToolAnswer::Refused(text) if text == "fixed text"));
 }

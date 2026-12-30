@@ -292,7 +292,7 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
             );
             let pass = run.pass();
             run.checkpoint.record_findings(pass, &mut verdict, false);
-            super::drive::revise_or_rest(app, run, &verdict)
+            super::revise::revise_or_rest(app, run, &verdict)
         }
         Err(MergeApplyFailure::GuardHeld(reason)) => {
             block_apply(app, run, "merge_guard_held", reason)

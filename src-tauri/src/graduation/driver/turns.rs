@@ -300,7 +300,8 @@ pub(super) fn finish<R: tauri::Runtime>(
     }
     let base = run.base_commit.clone().unwrap_or_default();
     let message = graduation_message(run);
-    match commit::commit_run_work(worktree, &base, &message) {
+    let merged = run.checkpoint.branch_update.merged_heads.clone();
+    match commit::commit_run_work(worktree, &base, &message, &merged) {
         Ok(Some(committed)) => {
             run.commits.push(committed.revision);
             run.checkpoint.changed_paths = committed.paths;
@@ -472,7 +473,8 @@ pub(super) fn commit_stopped_turn<R: tauri::Runtime>(
             "{ABANDONED_TITLE}\n\nThis turn of \"{}\" stopped before it was reviewed.",
             run.listing_name()
         );
-        match commit::commit_run_work(worktree, &base, &message) {
+        let merged = run.checkpoint.branch_update.merged_heads.clone();
+        match commit::commit_run_work(worktree, &base, &message, &merged) {
             Ok(Some(made)) => {
                 run.commits.push(made.revision);
                 run.checkpoint.changed_paths = made.paths;

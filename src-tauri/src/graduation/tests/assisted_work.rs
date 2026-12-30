@@ -1,6 +1,7 @@
 //! Assisted work (`AWK-assisted-work.md`): the waiting run, its watch and its
 //! maintainer attempts, with GitHub and the agent scripted.
 
+use super::branch_update::{asking, Answers};
 use super::pull_request_support::*;
 use super::*;
 use crate::graduation::{
@@ -445,10 +446,14 @@ fn a_push_by_the_author_ends_the_running_attempt() {
         remote.set_head(&branch, "0123456789012345678901234567890123456789");
         crate::graduation::assist::watch(&app);
     };
-    let turn = Turn::work().writing(WORK_FILE, "2\n").doing(push_of_the_author);
+    move_target(&w, "src/other.ts", "1\n");
+    let answers = Answers::default();
+    let asks = asking(&answers).writing(WORK_FILE, "2\n");
+    let (run, _) = w.attempt(vec![asks, Turn::work().doing(push_of_the_author)]);
 
-    let (run, _) = w.attempt(vec![turn]);
-
+    // RBU-FR-WNDI: the restored working copy records no target parent.
+    assert_eq!(run.branch_updates.len(), 1);
+    assert_eq!(run.checkpoint.branch_update.merged_heads, Vec::<String>::new());
     assert_eq!(run.state, GraduationRunState::Waiting);
     assert_eq!(last_action(&run), Some(AssistActionKind::AuthorPushed));
     // FMR-FR-XANN: a head of another person is not one that the application pushed.
@@ -550,23 +555,25 @@ fn a_github_that_does_not_answer_postpones_the_attempt() {
     assert_eq!(blocked.blocker.as_ref().map(|b| b.code.as_str()), Some("assist_prepare_failed"));
 }
 
+/// Commit `file` on the `release` branch, after `parent`.
+fn on_release(root: &Path, parent: git2::Oid, file: &str) -> String {
+    let repo = git2::Repository::open(root).unwrap();
+    let parent = repo.find_commit(parent).unwrap();
+    let mut tree = repo.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+    tree.insert(file, repo.blob(b"r\n").unwrap(), 0o100644).unwrap();
+    let tree = repo.find_tree(tree.write().unwrap()).unwrap();
+    let signature = repo.signature().unwrap();
+    let to = Some("refs/heads/release");
+    repo.commit(to, &signature, &signature, file, &tree, &[&parent]).unwrap().to_string()
+}
+
 // AWK-FR-EDVC, RPR-FR-SRXY: the attempt merges the base that the pull request has
 // now, and the target that the run recorded stays.
 #[test]
 fn an_attempt_merges_the_present_base_of_the_pull_request() {
     let w = Waiting::new();
-    let release = {
-        let repo = w.fx.repo();
-        let head = repo.head().unwrap().peel_to_commit().unwrap();
-        let mut tree = repo.treebuilder(Some(&head.tree().unwrap())).unwrap();
-        tree.insert("release.txt", repo.blob(b"r\n").unwrap(), 0o100644).unwrap();
-        let tree = repo.find_tree(tree.write().unwrap()).unwrap();
-        let signature = repo.signature().unwrap();
-        let id = repo
-            .commit(Some("refs/heads/release"), &signature, &signature, "R", &tree, &[&head])
-            .unwrap();
-        id.to_string()
-    };
+    let head = w.fx.repo().head().unwrap().peel_to_commit().unwrap().id();
+    let release = on_release(&w.fx.root(), head, "release.txt");
     {
         let mut read = w.remote.watch.lock().unwrap();
         read.behind = true;
@@ -575,9 +582,21 @@ fn an_attempt_merges_the_present_base_of_the_pull_request() {
     w.fail_check("ci");
     w.watch();
 
-    let (done, dispatch) = w.attempt(vec![Turn::work(), Turn::ready()]);
+    // RBU-FR-ZKPA, RBU-FR-SFLC: the base moves again, and the agent takes it.
+    let (root, first) = (w.fx.root(), git2::Oid::from_str(&release).unwrap());
+    let answers = Answers::default();
+    let asks = asking(&answers).doing(move || {
+        on_release(&root, first, "later.txt");
+    });
+    let (done, dispatch) = w.attempt(vec![asking(&answers), asks, Turn::work(), Turn::ready()]);
 
     assert_eq!(last_action(&done), Some(AssistActionKind::Pushed));
+    // RBU-FR-VNTA: the attempt merged the base itself and committed nothing yet.
+    assert_eq!(done.branch_updates[0].result, BranchUpdateResult::UpToDate);
+    let later = w.fx.repo().refname_to_id("refs/heads/release").unwrap().to_string();
+    assert_eq!(done.branch_updates[1].source_branch, "release");
+    assert_eq!(done.branch_updates[1].target_commit.as_deref(), Some(later.as_str()));
+    assert!(holds(&w, &w.head(), &later));
     assert!(holds(&w, &w.head(), &release));
     assert_eq!(dispatch.seen()[0].input["maintenance"]["target_branch"], "release");
     assert_eq!(done.target_branch, w.run.target_branch);

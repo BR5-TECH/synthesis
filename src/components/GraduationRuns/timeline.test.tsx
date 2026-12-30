@@ -340,6 +340,33 @@ describe("the parts of a pass", () => {
     expect(screen.queryByTestId("run-timeline-carried")).toBeNull();
   });
 
+  it("RTL-FR-BUPD: a pass lists its own branch updates, and names the paths that conflicted", async () => {
+    const update = {
+      requestedAt: "2026-09-06T09:10:00Z",
+      completedAt: "2026-09-06T09:10:05Z",
+      sourceBranch: "main",
+      failure: null,
+      updatedPaths: 1,
+    };
+    await show(
+      runAt("working", [revised(1), second], {
+        branchUpdates: [
+          { ...update, pass: 1, result: "up_to_date", conflictingPaths: [] },
+          { ...update, pass: 2, result: "updated", conflictingPaths: ["src/a.rs"] },
+        ],
+      }),
+    );
+    const listed = screen.getByRole("list", { name: "Branch updates of pass 2" });
+    expect(within(listed).getAllByRole("listitem")).toHaveLength(1);
+    expect(listed).toHaveTextContent("Update from main: merged, with conflicts.src/a.rs");
+    expect(screen.queryByRole("list", { name: "Branch updates of pass 1" })).toBeNull();
+    const earlier = within(screen.getByTestId("run-timeline-pass-1"));
+    await userEvent.click(earlier.getByRole("button", { expanded: false }));
+    expect(screen.getByRole("list", { name: "Branch updates of pass 1" })).toHaveTextContent(
+      "Update from main: nothing new.",
+    );
+  });
+
   it("RTL-FR-DARU: what the host says of the work stands at the current pass alone", async () => {
     await show(runAt("working", [revised(1), second]), { workDetail: <p>2 of 4 tasks</p> });
     expect(screen.getByTestId("run-timeline-work")).toHaveTextContent("2 of 4 tasks");

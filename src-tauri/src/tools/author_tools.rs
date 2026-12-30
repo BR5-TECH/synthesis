@@ -30,6 +30,9 @@ use crate::tools::follow_up_text::{self, checked_text, FollowUpParts};
 use crate::tools::milestone_tool::MilestoneTools;
 use crate::tools::pull_request_tools::PullRequestTools;
 
+mod branch_update;
+pub use branch_update::{BRANCH_UPDATE_DESCRIPTION, BRANCH_UPDATE_NEXT, BRANCH_UPDATE_TOOL};
+
 /// ESU-FR-PPLP: the name of the tool form.
 pub const ESCALATE_TOOL: &str = "escalate_to_user";
 /// RDC-FR-CQJV: the name of the read decisions tool.
@@ -231,6 +234,17 @@ pub trait AuthorDesk: Send + Sync {
 
     /// RAM-FR-QBZZ: how many messages of the author wait now.
     fn messages_waiting(&self) -> usize;
+
+    /// RBT-FR-KNWA: this turn offers `request_branch_update`.
+    fn offers_branch_update(&self) -> bool {
+        false
+    }
+
+    /// RBT-FR-OUDG: record one branch update request. `Ok` holds the source
+    /// branch, `Err` the refusal text.
+    fn request_branch_update(&self) -> Result<String, String> {
+        Err(String::new())
+    }
 
     /// RST-FR-PPUU: the executor attached the author tools to the launch, so
     /// the agent can read the author's messages from now on.
@@ -635,6 +649,9 @@ impl ServedTools for LaunchTools {
                 "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
             }));
         }
+        if self.desk.as_ref().is_some_and(|desk| desk.offers_branch_update()) {
+            definitions.push(branch_update::definition());
+        }
         if let Some(pull_requests) = &self.pull_requests {
             definitions.extend(pull_requests.definitions());
         }
@@ -675,6 +692,9 @@ impl LaunchTools {
             (ESCALATE_TOOL, Some(desk)) => Some(self.escalate(desk, arguments)),
             (READ_DECISIONS_TOOL, Some(desk)) => Some(self.read_decisions(desk, arguments).into()),
             (READ_MESSAGES_TOOL, Some(desk)) => Some(read_messages(desk, arguments).into()),
+            (BRANCH_UPDATE_TOOL, Some(desk)) if desk.offers_branch_update() => {
+                Some(branch_update::call(desk, arguments).into())
+            }
             (NOTIFY_TOOL, Some(desk)) => Some(recorded(
                 desk,
                 NOTIFY_TOOL,

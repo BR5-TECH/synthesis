@@ -63,6 +63,14 @@ pub const MESSAGE_LIMIT: usize = 300;
 
 /// The prefix of the private ref that holds the snapshot of a run.
 const SNAPSHOT_REF_PREFIX: &str = "refs/synthesis/exchange/";
+/// The prefix of the private ref that holds the merged base of an updated run.
+const UPDATE_BASE_REF_PREFIX: &str = "refs/synthesis/update/";
+
+/// RBU contract surface: the ref of the merged base of `run_id`.
+pub(crate) fn update_base_ref(run_id: &str) -> String {
+    format!("{UPDATE_BASE_REF_PREFIX}{run_id}")
+}
+
 /// The prefix of the private ref that holds the fetched tip of a run.
 const TIP_REF_PREFIX: &str = "refs/synthesis/exchange-tip/";
 
@@ -249,7 +257,9 @@ fn prepare_inner(
     let secrets: Vec<&str> = token.iter().map(String::as_str).collect();
     let local = |e: git2::Error| ExchangeError::local(&e, &secrets);
     let repo = git2::Repository::open(directory).map_err(local)?;
-    let commit = snapshot::snapshot_commit(&repo, ignored).map_err(local)?;
+    // GBX-FR-MRUE: the merged base of an updated run travels with the snapshot.
+    let base = repo.refname_to_id(&update_base_ref(run_id)).ok();
+    let commit = snapshot::snapshot_commit(&repo, ignored, base).map_err(local)?;
     repo.reference(&snapshot_ref(run_id), commit, true, "exchange snapshot").map_err(local)?;
     let branch = exchange_branch(run_id);
     transfer::push(&repo, &endpoint, &format!("+{}:refs/heads/{branch}", snapshot_ref(run_id)))?;

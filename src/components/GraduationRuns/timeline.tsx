@@ -11,6 +11,7 @@
 import { useState, type ReactNode } from "react";
 
 import {
+  branchUpdateSentence,
   carriedInto,
   endEntryState,
   endLabel,
@@ -27,6 +28,7 @@ import {
   proofEntryState,
   restsOnSpentBudget,
   reviewFindingCount,
+  updatesOfPass,
   type EntryState,
   type PassView,
   type PhaseKind,
@@ -177,6 +179,30 @@ function CarriedIn({ run, view }: { run: GraduationRun; view: PassView }) {
   );
 }
 
+/** RTL-FR-BUPD: each branch update of the pass, and the paths that conflicted. */
+function BranchUpdates({ run, pass }: { run: GraduationRun; pass: number }) {
+  const updates = updatesOfPass(run, pass);
+  if (updates.length === 0) return null;
+  return (
+    <ul className="run-tl__updates" aria-label={`Branch updates of pass ${pass}`}>
+      {updates.map((update, place) => (
+        <li key={place} className="run-tl__note">
+          {branchUpdateSentence(update)}
+          {update.conflictingPaths.length > 0 && (
+            <span className="run-tl__tags">
+              {update.conflictingPaths.map((path) => (
+                <span key={path} className="run-tl__tag run-tl__tag--path t-meta">
+                  {path}
+                </span>
+              ))}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Timeline(props: TimelineProps) {
   const { run, views, nowMs, onActivateStage } = props;
   const words = phaseWords(run);
@@ -238,6 +264,7 @@ export function Timeline(props: TimelineProps) {
             testId="run-timeline-work"
           >
             <CarriedIn run={run} view={current} />
+            <BranchUpdates run={run} pass={current.pass} />
             {props.workDetail}
             <RecordText
               summary="What this pass was asked to do"
@@ -431,6 +458,7 @@ function EarlierPass({
             {log(PHASE_STAGE.work, `pass ${view.pass} ${words.work}`, view.pass)}
           </div>
           <CarriedIn run={run} view={view} />
+          <BranchUpdates run={run} pass={view.pass} />
           <RecordText summary="What this pass was asked to do" text={view.record?.task} />
           {read ? (
             <StepList

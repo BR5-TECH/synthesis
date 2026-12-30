@@ -25,7 +25,7 @@ Write one request for `check_drift` in plain words. The coding agent sees this t
 
 - Say **what to compare**, with the words of the author. Add an HLD id or a path only where you know it from this turn. Do not look it up for the request: the agent finds the parts itself.
 - Say **what to leave out**. An exclusion that is not in the request is checked, against the wish of the author. Before the call, read the message of the author again: each "leave out", "not", and "never mind" of it is a sentence of the request, in the form "Leave out …".
-- Say **what the author suspects**, if they said it.
+- Say **what the author suspects** only where the author said it. A question is no suspicion, so invent none: it would lead the agent to an answer.
 - Do not make it larger or smaller than the wish. "Everything" is the whole HLD, all the specifications, and the code behind them.
 - Do not ask the author to describe the scope better first. The check divides the work itself and starts with what can do the most harm.
 

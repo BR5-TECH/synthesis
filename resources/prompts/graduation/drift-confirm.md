@@ -52,7 +52,7 @@ Return each difference that stays, whole, with its `id` and with corrected text 
 Each difference that you return follows these rules, which the application checks:
 
 - A quote stands in its file word for word. Only white space can differ. A level that says nothing is a side with its `level` alone.
-- An edit names an HLD file. Its `old` stands exactly one time in that file, byte for byte. To add a text, `old` is empty and `heading` is the text of the heading that the new text follows.
+- An edit names an HLD file. Its `old` stands exactly one time in that file, byte for byte. To add a text, `old` is empty and `heading` is the text of the heading that the new text follows. The edits of one answer apply one after the other, and a diagram that they change must still draw.
 - Each answer has at least one edit or a `work`.
 - The question, the statement, the labels, and the consequences are plain, short sentences for a reader who does not read code. They name no function, no file, and no requirement id.
 

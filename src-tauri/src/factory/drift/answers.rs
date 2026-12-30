@@ -10,12 +10,12 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::hld_edits::that_do_not_fit;
 use super::model::{
     Answers, Difference, DifferenceState, HldEdit, Kind, Level, NotChecked, Part, Recommended,
     Side, MAX_DIFFERENCES, MAX_SIDES,
 };
 use super::sources::Sources;
-use super::text::apply_edit;
 
 /// DRF-FR-XQZZ.
 pub const MAX_PARTS: usize = 200;
@@ -215,16 +215,16 @@ fn check_side(side: &mut Side, known: &Known<'_>, problems: &mut Vec<String>) {
     side.path = Some(path);
 }
 
-/// DRF-FR-YBXV: the problem of an edit. Its path becomes the project path.
-fn check_edit(edit: &mut HldEdit, known: &Known<'_>) -> Option<String> {
-    let path = known.sources.project_path(&edit.path).filter(|p| known.sources.is_hld(p));
-    let Some(path) = path else {
-        return Some(format!("an edit names `{}`, which is no HLD file", cut(&edit.path)));
+/// DRF-FR-YBXV, DRF-FR-MHQC: the problems of the edits of the answer `key`. Each path
+/// becomes the project path.
+fn check_edits(key: &str, edits: &mut [HldEdit], known: &Known<'_>) -> Vec<String> {
+    let hld = |path: &str| {
+        let path = known.sources.project_path(path).filter(|p| known.sources.is_hld(p))?;
+        let text = known.sources.text(&path)?;
+        Some((path, text))
     };
-    let text = known.sources.text(&path).unwrap_or_default();
-    edit.path = path;
-    let refusal = apply_edit(&text, edit).err()?;
-    Some(format!("an edit of `{}` does not match: {}", edit.path, refusal.sentence()))
+    let wrong = that_do_not_fit(edits, hld).into_iter();
+    wrong.map(|(at, reason)| format!("edit {} of the answer `{key}`: {reason}", at + 1)).collect()
 }
 
 /// DRF-FR-OCRO to DRF-FR-YBXV: the problems of one difference.
@@ -255,7 +255,7 @@ fn check_difference(found: &mut AgentDifference, known: &Known<'_>) -> Vec<Strin
         if answer.edits.is_empty() && answer.work.is_none() {
             problems.push(format!("the answer `{key}` has no edit and no work"));
         }
-        problems.extend(answer.edits.iter_mut().filter_map(|edit| check_edit(edit, known)));
+        problems.extend(check_edits(key, &mut answer.edits, known));
     }
     problems
 }

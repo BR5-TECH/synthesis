@@ -12,6 +12,7 @@ use super::model::{HldEdit, WrittenEdit};
 use super::text::{applied_already, take_back, write_edit};
 use super::{ERR_PROPOSAL_PENDING, ERR_TEXT_CHANGED};
 use crate::conversation::answering::DECIDED_LEAD;
+use crate::diagram_source::{broken_file_lines, WrittenFile};
 use crate::factory::error::ERR_HLD_NOT_WRITTEN;
 use crate::factory::settings::read_record;
 use crate::factory::FactoryError;
@@ -177,26 +178,45 @@ where
     })
 }
 
-/// Whether the edits of `path` in `edits` fit the HLD of the active worktree
-/// (DRT-FR-NVXD). Answers the position of the first one that does not, with the
-/// reason.
+/// DRF-FR-YBXV, DRF-FR-MHQC: the edits of one answer that do not fit, each by its
+/// position and with the reason. The edits are applied one after the other, as an
+/// answer of the author applies them. `known` gives the project path and the text of an
+/// HLD file, and each edit gets that path.
+pub fn that_do_not_fit(
+    edits: &mut [HldEdit],
+    known: impl Fn(&str) -> Option<(String, String)>,
+) -> Vec<(usize, String)> {
+    let mut texts: BTreeMap<String, (String, String, usize)> = BTreeMap::new();
+    let mut out = Vec::new();
+    for (at, edit) in edits.iter_mut().enumerate() {
+        let Some((path, text)) = known(&edit.path) else {
+            out.push((at, "its `path` is no HLD file of the project".to_string()));
+            continue;
+        };
+        edit.path = path.clone();
+        let (_, now, last) = texts.entry(path).or_insert_with(|| (text.clone(), text, at));
+        match write_edit(now, edit) {
+            Ok((next, _)) => (*now, *last) = (next, at),
+            Err(refusal) => out.push((at, refusal.sentence().to_string())),
+        }
+    }
+    for (path, (before, after, last)) in &texts {
+        let file = WrittenFile { path, content: after, known: &[before] };
+        if let Some(lines) = broken_file_lines(&[file]) {
+            out.push((*last, format!("with it, a diagram does not draw. {lines}")));
+        }
+    }
+    out
+}
+
+/// [`that_do_not_fit`] against the HLD of the active worktree (DRT-FR-NVXD), for the
+/// first one.
 pub fn first_that_does_not_fit(root: &RootFs, edits: &mut [HldEdit]) -> Option<(usize, String)> {
     let files = HldFiles::of(root);
-    let mut texts: BTreeMap<String, String> = BTreeMap::new();
-    for (at, edit) in edits.iter_mut().enumerate() {
-        let path = super::sources::clean_path(&edit.path);
-        let known = path.and_then(|path| {
-            let text = texts.get(&path).cloned().or_else(|| files.text(&path))?;
-            Some((path, text))
-        });
-        let Some((path, text)) = known else {
-            return Some((at, "its `path` is no HLD file of the project".to_string()));
-        };
-        edit.path = path;
-        match write_edit(&text, edit) {
-            Ok((next, _)) => texts.insert(edit.path.clone(), next),
-            Err(refusal) => return Some((at, refusal.sentence().to_string())),
-        };
-    }
-    None
+    let known = |path: &str| {
+        let path = super::sources::clean_path(path)?;
+        let text = files.text(&path)?;
+        Some((path, text))
+    };
+    that_do_not_fit(edits, known).into_iter().next()
 }

@@ -10,7 +10,7 @@ use crate::logging::BUFFER;
 use crate::prompt_proposals::{list_proposals_impl, PromptProposalState};
 
 // PCP-FR-TFQW, DRF-FR-FGMR: each file of a call gets a proposal of its own, and a file
-// that can not be written takes the other ones back.
+// that can not be written takes the other ones back. A text can stand in a diagram.
 #[test]
 fn a_call_writes_each_of_its_files_or_none() {
     use crate::fs::permission_probe::{skip_without_enforcement, Injection};
@@ -19,6 +19,8 @@ fn a_call_writes_each_of_its_files_or_none() {
         return;
     }
     const OTHER: &str = "plans/HLD.md";
+    const DIAGRAM: &str =
+        "# Plan\n\n```mermaid\nflowchart TD\n  a[It waits.] --> b[It stops.]\n```\n";
     let both = |id: &str, from: &str, to: &str| {
         difference(id, vec![edit(from, to), HldEdit { path: OTHER.into(), ..edit(from, to) }])
     };
@@ -27,7 +29,7 @@ fn a_call_writes_each_of_its_files_or_none() {
         both("d2", "It stops.", "It ends."),
         difference("d3", Vec::new()),
     ]);
-    w.h.write(OTHER, TEXT);
+    w.h.write(OTHER, DIAGRAM);
     let settings = crate::factory::settings::FactorySettings {
         hld_paths: Some(vec![HLD.into(), OTHER.into()]),
         ..Default::default()
@@ -39,8 +41,8 @@ fn a_call_writes_each_of_its_files_or_none() {
     };
 
     assert_eq!(w.decide(&[("d1", GivenAnswer::Built)]), ["applied"]);
-    let after = TEXT.replace("It waits.", "It waits for you.");
-    assert_eq!((w.hld(), other()), (after.clone(), after.clone()));
+    let after = |text: &str| text.replace("It waits.", "It waits for you.");
+    assert_eq!((w.hld(), other()), (after(TEXT), after(DIAGRAM)));
     let one = [PromptProposalState::Accepted];
     assert_eq!((states(HLD), states(OTHER)), (one.to_vec(), one.to_vec()));
 
@@ -50,7 +52,7 @@ fn a_call_writes_each_of_its_files_or_none() {
     let results = w.decide(&[("d2", GivenAnswer::Built), ("d3", GivenAnswer::Keep)]);
     std::fs::set_permissions(&folder, restore).unwrap();
     assert_eq!(results, ["hld_not_written", "applied"]);
-    assert_eq!((w.hld(), other()), (after.clone(), after), "the first file is as before");
+    assert_eq!((w.hld(), other()), (after(TEXT), after(DIAGRAM)), "the first file is as before");
     assert_eq!((states(HLD), states(OTHER)), (one.to_vec(), one.to_vec()), "none is open");
     assert_eq!(w.states(), [S::Decided, S::Open, S::Kept]);
 }

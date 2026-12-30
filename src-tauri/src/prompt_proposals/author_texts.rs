@@ -104,7 +104,7 @@ where
         .iter()
         .map(|(path, text)| ProposedDocument {
             artifact_id: path,
-            change: ProposedChange::Content(text),
+            change: ProposedChange::Decided(text),
         })
         .collect();
     let new = NewPromptProposals {
@@ -115,6 +115,7 @@ where
     };
     let recorded =
         record_prompt_proposals(app, &stores.root, &stores.repo_store, new).map_err(|refused| {
+            log_refusal(app, act.operation, &format!("{:?}", refused.refusal));
             match refused.refusal {
                 RecordRefusal::ProposalPending => ERR_PROPOSAL_PENDING.to_string(),
                 _ => ERR_WRITE_FAILED.to_string(),

@@ -284,7 +284,7 @@ fn features() -> BTreeSet<String> {
 /// A project with one HLD file, one specification, and one code file.
 fn small_project() -> (Project, Sources) {
     let project = Project::new();
-    let hld = format!("### Runs\n\n- **RUN-1 End.** {OLD_TEXT}\n");
+    let hld = format!("### Runs\n\n- **RUN-1 End.** {OLD_TEXT}\n\n```mermaid\nflowchart TD\n  run --> merge\n```\n");
     project.commit(0, &[(HLD, Some(&hld)), (SPEC, Some(NEW_TEXT)), (CODE, Some("fn end() {}\n"))]);
     let sources = project.sources(&hld);
     (project, sources)
@@ -368,11 +368,17 @@ fn checked(answer: Vec<Value>, tested: Option<&BTreeSet<String>>) -> Checked {
     check_findings(findings.differences, &known, &earlier, tested)
 }
 
-// DRF-FR-OCRO, DRF-FR-OOVH, DRF-FR-ZHQV, DRF-FR-LZMS, DRF-FR-YBXV, DRF-FR-XTBT,
+// DRF-FR-OCRO, DRF-FR-OOVH, DRF-FR-ZHQV, DRF-FR-LZMS, DRF-FR-YBXV, DRF-FR-MHQC, DRF-FR-XTBT,
 // DRF-FR-WIDF: a difference holds where
 // each name, quote, and edit does. A wrong one is counted, with its problem.
 #[test]
 fn a_difference_holds_only_with_its_quotes_and_edits() {
+    let edit = |old: &str, new: &str| json!({ "path": HLD, "old": old, "new": new });
+    let mut drawn = good();
+    drawn["answers"]["built"]["edits"] =
+        json!([edit("run --> merge", "run --> done"), edit("run --> done", "run --> request")]);
+    let held = checked(vec![drawn], None);
+    assert_eq!((held.good.len(), held.wrong), (1, 0), "{:?}", held.problems);
     let held = checked(vec![good()], None);
     assert_eq!((held.good.len(), held.wrong), (1, 0), "{:?}", held.problems);
     assert_eq!(held.good[0].sides[0].line, Some(3), "the application finds the line");
@@ -402,6 +408,18 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
             "/answers/built/edits/0/old",
             json!("gone"),
             "byte for byte",
+        ),
+        (
+            "two edits of one text",
+            "/answers/built/edits",
+            json!([edit(OLD_TEXT, NEW_TEXT), edit(OLD_TEXT, "It ends.")]),
+            "edit 2 of the answer `built`: the file does not hold",
+        ),
+        (
+            "an edit that breaks a diagram",
+            "/answers/built/edits",
+            json!([edit("run --> merge", "run --> [merge"), edit(OLD_TEXT, NEW_TEXT)]),
+            "a diagram does not draw",
         ),
         ("an edit of the code", "/answers/built/edits/0/path", json!(CODE), "no HLD file"),
     ] {

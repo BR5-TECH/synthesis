@@ -179,11 +179,13 @@ pub const EFFORT_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max", "u
 const BYPASS_FLAG: &str = "--dangerously-bypass-approvals-and-sandbox";
 
 /// CDX-FR-14: every result contract, in the order the launch files list them.
-pub const RESULT_CONTRACTS: [ResultContract; 4] = [
+pub const RESULT_CONTRACTS: [ResultContract; 6] = [
     ResultContract::ReviewVerdict,
     ResultContract::GraduationVerdict,
     ResultContract::PullRequestSummary,
     ResultContract::WorkResult,
+    ResultContract::DriftScope,
+    ResultContract::DriftFindings,
 ];
 
 /// CDX-FR-14: the file that holds the strict schema of `contract`.
@@ -193,6 +195,8 @@ pub fn output_schema_file(contract: ResultContract) -> &'static str {
         ResultContract::GraduationVerdict => "output-schema-graduation_verdict.json",
         ResultContract::PullRequestSummary => "output-schema-pull_request_summary.json",
         ResultContract::WorkResult => "output-schema-work_result.json",
+        ResultContract::DriftScope => "output-schema-drift_scope.json",
+        ResultContract::DriftFindings => "output-schema-drift_findings.json",
     }
 }
 

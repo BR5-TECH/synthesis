@@ -1,0 +1,135 @@
+---
+title: Check the design for drift
+description: Find where the design, the features, the specifications, the code, and the tests do not agree, and decide which one is right. A check changes nothing until you decide.
+specs: [DRV, DRF, DRT, DCC, INB, GRU]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Your high-level design (HLD) becomes features, then specifications, then code and tests. With time, these move apart. This is *drift*. A drift check finds it, and gives you the differences in plain words.
+
+**What you need**: an HLD in the project, and an [AI provider](/synthesis/setup/ai-providers/) for Gerald. To compare with the code, you also need a [coding agent](/synthesis/setup/coding-agents/).
+
+## The two checks
+
+Your question decides who compares, and what. The card of a check names what was compared.
+
+| You ask, for example | Who compares | What |
+| --- | --- | --- |
+| "Do the specifications still say what I designed for refunds?" | Gerald, in the conversation | The HLD and the features of the plan with the specifications |
+| "Is the refund limit really built?", "Does the code still do what the documents say?" | The coding agent, in the background | The HLD and the specifications with the code and the tests |
+| "Is the design of refunds still true?", "Check everything" | Both, first Gerald and then the coding agent | Each one its own part. You get two cards |
+
+You decide the differences of both checks in the same way.
+
+## Start a check
+
+<Steps>
+
+1. On the **Dashboard**, open **Project controls**, which is the **…** button at the end of the project line. Select **Check for drift**. The message field gets the start of a request.
+
+2. Write what to compare and what to leave out, for example "how refunds work, but not the fraud rules". Then send the message.
+
+3. Wait for the end. A card in the conversation shows the part that is compared. On the card of a coding agent, **Stop** ends the check, and what it found until then stays. To end the part of Gerald, select **Stop** at the answer.
+
+4. Select **Start** on the card.
+
+</Steps>
+
+You can also ask Gerald in your own words, with no menu.
+
+A small request gives a short check. A check of the full design starts with the parts where a difference can do the most harm.
+
+<Shot name="drift" alt="The first step of a drift check beside the conversation: five things that were decided later than the HLD, with the changed words of the first one, and the button Update the HLD in 5 places" />
+
+## Decide the differences
+
+The page has four steps, and shows only the steps that have a difference. You can open each step at any time, and stop after each one. What is open stays in [**Waits for you**](/synthesis/plan/decisions-and-limits/#decide-what-waits-for-you).
+
+| Step | What it has | What you do |
+| --- | --- | --- |
+| **Old text** | You decided something after the HLD was written. The specifications follow the newer decision | Confirm the new text of the HLD |
+| **Missing work** | The HLD or a feature promises something that is not built, or behaviors have no test | Select an answer for each one |
+| **Your call** | No decision explains the difference | Answer one question at a time |
+| **Small corrections** | A small difference that does not change the HLD | Look at the list, and take all of it |
+
+### Old text
+
+Select a row to see the words that go and the words that come. **Update the HLD in … places** writes the edits of each row that shows.
+
+If you do not agree with a row, open it and select **This is not right**. The difference then becomes a question in **Your call**. **Small corrections** has the same action.
+
+### Missing work
+
+The agent selects an answer for each row and gives its reason. Change the ones that you see differently, then select **Continue**.
+
+| Choice | What happens |
+| --- | --- |
+| **Build** | The work goes into a proposal at the end |
+| **Drop** | The promise leaves the HLD, or the text of the feature |
+| **Later** | The difference stays open |
+
+A promise that is not built and that no open task holds is a *gap*. The line below the promise says what kind it is:
+
+- **The feature is closed.** The plan says that the work is done, but this part of it is not there. These rows stand first, because you do not expect them.
+- **No task holds it.** The feature is open, but none of its tasks builds this part.
+
+Work that an open task holds is no gap. The end of the page only counts it.
+
+A row about tests is a suggestion, and not a fault. It names a part of the product with behaviors that no test proves. Select the text of the row to see them. Then select **Add tests**, **Not needed**, or **Later**.
+
+### Your call
+
+<Shot name="drift-question" width={480} alt="One question of a drift check, with two answers and what follows from each one, and the opinion of the agent below them" />
+
+Each answer says what follows from it. Select the one that you want. **Decide later** leaves the question open. With **Both can stay…**, the difference is as you want it, and a later check does not report it again until one of the texts changes.
+
+### Small corrections
+
+A wrong number in a specification, or an old name in a test: these differences do no harm, whichever side you select. Each row shows the answer that the agent recommends. **Take these …** takes the answer of each row that shows, and makes work for the plan from it.
+
+For another answer, open the row. You see the quotes, and the other answer. Select it to decide this row alone. You can also leave this step open and come back later.
+
+### See the evidence
+
+The quotes of the HLD, the feature, the specification, the code, and the test are behind **Show what each one says**. In **Missing work** and **Small corrections**, select the text of the row. Each quote has a link to its file, or to its place in the plan.
+
+To talk about a difference, write in the message field beside the page. Gerald knows which difference is open, and can change its text or its answers when you ask.
+
+### Take an answer back
+
+After each answer, a line at the foot of the page says what was done. Select **Undo** there. After the last answer, the card in the conversation has **Undo** for the full check. Work that Gerald planned already cannot be taken back in this way.
+
+## Build what is missing
+
+When all is decided, the page counts what is left to build. Correct your last answer with **Undo** if you must, and then select **Plan the work**. Gerald makes a proposal of tasks, which opens in the place of the page. Read it, and [select **Go**](/synthesis/plan/factory/#decide-a-proposal).
+
+If you left something for later, **Plan the work** is in the last step.
+
+## Check the next part
+
+One check gives at most 100 differences, and a step shows 10 at a time. When parts are left, the page and the card say how many. Select **Check the next part** to continue where the check stopped.
+
+A part can also fail, and an agent cannot always check each detail. The end of the page then says how many things were not checked. Select **Show them** to read them with their reasons. **Check the next part** tries a failed part again.
+
+If you pause a check, or if it fails, its card stays and gives the reason. Select **Continue** or **Check the next part** there. A check that stops when you close Synthesis goes on at the next start.
+
+**Nothing new** says that the check found only differences that an earlier check has already. Select **Show them** to decide those.
+
+## Select the agent
+
+A drift check of the code uses the coding agent of the project. To use another one, select the **Drift check agent** in **Settings**, **Runs**, **Implementation**. To use another model for the same agent, open **Per task** in **Settings**, **AI providers**, **Agentic AI**, and set **Drift check**.
+
+<Aside title="Other runs go first">
+A drift check of the code is a run, but it starts only when no other run waits. After each part, it also gives its place to a run that waits. You see it in the **Runs** panel, where **Open the differences** leads to the page.
+</Aside>
+
+## If it does not work
+
+| What you see | What to do |
+| --- | --- |
+| The agent of the drift check cannot start | Verify the agent in **Settings**, **AI providers**, **Agentic AI**, or select another **Drift check agent** |
+| Other edits of this file wait for you | Select **Open the edits**, decide them, and confirm the row again |
+| The HLD text changed after the check, or another answer of yours changed this sentence | Select **Ask Gerald for a new text**. Wait until the row shows it, read it, and confirm the row again |
+| The work has no plan yet | Select **Plan the work** again, or tell Gerald what you want |

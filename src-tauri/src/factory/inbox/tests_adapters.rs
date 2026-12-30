@@ -37,6 +37,7 @@ impl Fx {
                 run_entries: &entries,
                 waiting_requests: &[],
                 conflicts: None,
+                drift: &[],
             },
             reads,
         )
@@ -68,7 +69,7 @@ fn live(run_id: &str, until: Option<&str>) -> HashMap<String, LiveQuestion> {
     HashMap::from([(run_id.to_string(), LiveQuestion { live_until: until.map(str::to_string) })])
 }
 
-// DIB-FR-YAIQ, DIB-FR-BWMG: the registry holds the eleven adapters of the
+// DIB-FR-YAIQ, DIB-FR-BWMG: the registry holds the twelve adapters of the
 // spec, and each kind has exactly one adapter.
 #[test]
 fn each_kind_has_exactly_one_adapter() {
@@ -86,7 +87,8 @@ fn each_kind_has_exactly_one_adapter() {
             "focus_proposals",
             "merges",
             "follow_ups",
-            "conflicts"
+            "conflicts",
+            "drift"
         ]
     );
     for kind in InboxKind::ALL {
@@ -130,6 +132,7 @@ fn the_core_gives_ids_groups_and_order() {
         run_entries: &no_entries,
         waiting_requests: &[],
         conflicts: None,
+        drift: &[],
     };
     let out = assemble_with(&registry, &sources, &Reads::default());
     let shape: Vec<(&str, InboxKind, InboxGroup)> =
@@ -173,6 +176,7 @@ fn a_request_from_outside_asks_and_its_package_names_the_source() {
         run_entries: &HashMap::new(),
         waiting_requests: &waiting,
         conflicts: None,
+        drift: &[],
     };
     let items = assemble(&sources, &Reads::default()).items;
     let at = items.iter().position(|i| i.id == "request_question:q1").expect("the request");

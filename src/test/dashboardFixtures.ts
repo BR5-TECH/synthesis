@@ -9,6 +9,7 @@ import type { Mock } from "vitest";
 import { resetAgentRegistry } from "../state/agentRegistry";
 import { resetBatchDecisionForTest } from "../state/batchDecision";
 import { resetConflictsForTest } from "../state/conflicts";
+import { resetDriftChecksForTest } from "../state/driftChecks";
 import { resetDashboardRequestsForTest } from "../state/dashboardRequests";
 import { resetDashboardViewForTest } from "../state/dashboardView";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -82,6 +83,7 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
   resetAgentRegistry();
   resetBatchDecisionForTest();
   resetConflictsForTest();
+  resetDriftChecksForTest();
   resetDashboardRequestsForTest();
   resetDashboardViewForTest();
   resetDiscussionFocus();

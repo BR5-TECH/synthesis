@@ -171,6 +171,8 @@ resume
 | `/opt/synthesis/vendor/output-schema-graduation_verdict.json` | the strict schema of CDX-FR-XIGW for `graduation_verdict` | every launch |
 | `/opt/synthesis/vendor/output-schema-pull_request_summary.json` | the strict schema of CDX-FR-XIGW for `pull_request_summary` | every launch |
 | `/opt/synthesis/vendor/output-schema-work_result.json` | the strict schema of CDX-FR-XIGW for `work_result` | every launch |
+| `/opt/synthesis/vendor/output-schema-drift_scope.json` | the strict schema of CDX-FR-XIGW for `drift_scope` | every launch |
+| `/opt/synthesis/vendor/output-schema-drift_findings.json` | the strict schema of CDX-FR-XIGW for `drift_findings` | every launch |
 | `/opt/synthesis/vendor/milestone-reminder.sh` | the reminder script of `../tools/EAC-execute-agent-cli.md` EAC-FR-AXJP | every launch |
 
 The directory holds the same files for every Codex launch of one build. A turn names only the files it uses: the schema of its own contract, and the reminder script only when it carries the milestone reminder. The directory is read-only in the container. Writing and mounting it is `../tools/EAC-execute-agent-cli.md`'s.

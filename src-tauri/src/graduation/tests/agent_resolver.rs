@@ -51,7 +51,7 @@ fn backend(id: &str, protocol: Protocol, transport: Transport) -> ProtocolBacken
 // with no override takes the CLI of the project.
 #[test]
 fn each_role_binds_the_agent_that_its_stage_selects() {
-    use AgentRole::{PrMaintenance, Review, SemanticRebase, Work};
+    use AgentRole::{DriftCheck, PrMaintenance, Review, SemanticRebase, Work};
     let fx = Fixture::new();
     fx.allow_execution();
     let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
@@ -68,6 +68,7 @@ fn each_role_binds_the_agent_that_its_stage_selects() {
     store.save_agentic_stage_override(&key, "work", Some("protocol:remote")).expect("work");
     store.save_agentic_stage_override(&key, "review", Some("codex")).expect("review");
     store.save_agentic_stage_override(&key, "semantic_rebase", Some("codex")).expect("rebase");
+    store.save_agentic_stage_override(&key, "drift_check", Some("codex")).expect("drift");
     let item =
         std::collections::BTreeMap::from([("review".to_string(), "protocol:served".to_string())]);
 
@@ -78,6 +79,7 @@ fn each_role_binds_the_agent_that_its_stage_selects() {
         (Work, Some(&item), "a2a:remote", SteeringWay::Prompt),
         (SemanticRebase, None, "cli:codex", SteeringWay::OnRead),
         (PrMaintenance, Some(&item), "cli:claude_code", SteeringWay::OnRead),
+        (DriftCheck, None, "cli:codex", SteeringWay::OnRead),
     ] {
         let agent = resolver::agent_for(&fx.app, &key, role, overrides).expect("an agent");
         let bound = match agent.identity() {

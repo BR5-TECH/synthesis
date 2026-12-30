@@ -13,6 +13,7 @@ import { readDefaultAgentName } from "../defaultAgentName";
 import { blockerSentence } from "./blockers";
 import { alreadyMergedSentence, failureStatement, isMergeRun } from "./merge";
 import { changeRunOutcome, changeRunStageWord, changeRunStages } from "./openspecRuns";
+import { DRIFT_STAGES, driftOutcome, driftWorkingSentence, isDriftRun, isTasklessRun } from "./drift";
 import { isPrSummaryRun, PR_SUMMARY_STAGES } from "./prSummary";
 import {
   CHECKS_NOT_PASSED_HEADLINE,
@@ -107,6 +108,8 @@ export const MERGE_STAGES_NOT_MERGED: ProgressStage[] = MERGE_STAGES.map((stage)
 export function stageDescriptorsFor(run: GraduationRun): ProgressStage[] {
   // GRU-FR-AQKZ: a PR summary run has three stages and no review.
   if (isPrSummaryRun(run)) return PR_SUMMARY_STAGES;
+  // GRU-FR-YREV: so has a drift run.
+  if (isDriftRun(run)) return DRIFT_STAGES;
   // GRU-FR-SOFY / GOB-FR-CAXV: an apply run and a rework run have the words
   // of their phase.
   const change = changeRunStages(run);
@@ -142,6 +145,7 @@ export function conditionOf(run: GraduationRun): StageCondition {
 function queueWord(run: GraduationRun): string {
   // GRU-FR-WEBM: a PR summary run waits in the queue of its head branch.
   if (isPrSummaryRun(run)) return "head branch's queue";
+  if (isDriftRun(run)) return "queue of the drift checks";
   return run.directTarget && !run.streamId ? "worktree's queue" : "stream";
 }
 
@@ -180,7 +184,7 @@ export function conditionSentence(
             ? `Next in the ${queueWord(run)}`
             : typeof queuePosition === "number"
               ? `${queuePosition} ahead of it in the ${queueWord(run)}`
-              : isPrSummaryRun(run)
+              : isTasklessRun(run)
                 ? "Waiting to start"
                 : run.directTarget
                   ? "Waiting for the worktree"
@@ -192,6 +196,7 @@ export function conditionSentence(
     case "working":
       // GRU-FR-AQKZ: a PR summary run has one turn and shows no pass.
       if (isPrSummaryRun(run)) return "Summarizing";
+      if (isDriftRun(run)) return driftWorkingSentence(run);
       // GRU-FR-YSTV: a merge run reconciles where a task run works.
       // GOB-FR-CAXV: an OpenSpec change run says the word of its phase.
       return withPermissionWait(
@@ -379,8 +384,8 @@ export function passBudgetOf(run: GraduationRun): number | null {
 /** RPV-FR-09: the label the condition line carries. */
 export function iterationLabel(run: GraduationRun): string | null {
   if (!hasReadableProgress(run.observability)) return null;
-  // GRU-FR-AQKZ: a PR summary run shows no pass.
-  if (isPrSummaryRun(run)) return null;
+  // GRU-FR-AQKZ, GRU-FR-YREV: a PR summary run and a drift run show no pass.
+  if (isTasklessRun(run)) return null;
   const pass = passOf(run);
   return pass > 1 ? `pass ${pass} of ${passBoundOf(run)}` : null;
 }
@@ -430,6 +435,7 @@ export function outcomeStatement(run: GraduationRun): string | null {
         return null;
     }
   }
+  if (isDriftRun(run)) return driftOutcome(run);
   // GRU-FR-IKEQ: a rework run commits nothing; it ends with its proposal.
   const change = changeRunOutcome(run);
   if (change !== undefined) return change;

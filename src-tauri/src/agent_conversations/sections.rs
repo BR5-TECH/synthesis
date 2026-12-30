@@ -253,6 +253,10 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
             with_step(line, step.as_ref())
         }
         comments::Attachment::DecisionCards { items } => decision_cards_line(items),
+        // CMS-FR-DRQX: the state of the check comes from `read_drift`.
+        comments::Attachment::DriftCheck { check_id, request } => {
+            format!("[started the drift check {check_id}: \"{request}\"]")
+        }
         // AGC-FR-ZZWP: a new-task reference reads from the proposal store.
         comments::Attachment::NewTaskProposal { .. }
         | comments::Attachment::NewTaskSubject { .. } => {

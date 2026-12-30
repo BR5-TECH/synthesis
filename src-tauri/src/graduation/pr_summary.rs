@@ -26,10 +26,16 @@ pub fn is_pr_queue_key(key: &str) -> bool {
     key.starts_with(PR_QUEUE_PREFIX)
 }
 
-/// GRD-FR-ZVNO / GRD-FR-HMDW: whether a queue key names no work stream, so
+/// EXP-FR-HERE: whether each run of a queue works on this machine and uses no
+/// executor: the queue of a PR summary run or of the drift runs.
+pub fn is_local_queue_key(key: &str) -> bool {
+    is_pr_queue_key(key) || is_drift_queue_key(key)
+}
+
+/// GRD-FR-ZVNO / GRD-FR-HMDW / GRD-FR-VVZH: whether a queue key names no work stream, so
 /// that no stream record is marked busy or released for it.
 pub fn is_streamless_queue_key(key: &str) -> bool {
-    is_worktree_queue_key(key) || is_pr_queue_key(key)
+    is_worktree_queue_key(key) || is_local_queue_key(key)
 }
 
 /// GRD-FR-UUGP / GRL-FR-FRNJ: a title and a description that a pull request can

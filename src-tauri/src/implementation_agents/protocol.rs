@@ -22,11 +22,16 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+mod drift;
 mod envelope;
 mod envelope_schema;
+mod prose;
 pub mod strict;
+pub use drift::{DRIFT_FINDINGS_SCHEMA, DRIFT_SCOPE_SCHEMA};
+use drift::{DRIFT_FINDINGS_SCHEMA_VALUE, DRIFT_SCOPE_SCHEMA_VALUE};
 pub use envelope::*;
 pub use envelope_schema::ENVELOPE_SCHEMA;
+pub use prose::read_answer;
 
 /// The one protocol version this build speaks.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -407,6 +412,12 @@ pub enum ResultContract {
     /// `../ai/GRL-graduation-loop.md` GRL-FR-IJTT that a `work` and a
     /// `merge_work` turn answer success with.
     WorkResult,
+    /// EAC-FR-FVMZ: the `DriftScope` of `../ai/GRL-graduation-loop.md`
+    /// GRL-FR-ZWOV: the parts of a drift check.
+    DriftScope,
+    /// EAC-FR-FVMZ, EAC-FR-TOMQ: the `DriftFindings` of GRL-FR-ZWOV: the
+    /// differences of one part.
+    DriftFindings,
 }
 
 impl ResultContract {
@@ -416,6 +427,8 @@ impl ResultContract {
             ResultContract::GraduationVerdict => "graduation_verdict",
             ResultContract::PullRequestSummary => "pull_request_summary",
             ResultContract::WorkResult => "work_result",
+            ResultContract::DriftScope => "drift_scope",
+            ResultContract::DriftFindings => "drift_findings",
         }
     }
 
@@ -426,6 +439,8 @@ impl ResultContract {
             ResultContract::GraduationVerdict => GRADUATION_VERDICT_SCHEMA,
             ResultContract::PullRequestSummary => PULL_REQUEST_SUMMARY_SCHEMA,
             ResultContract::WorkResult => WORK_RESULT_SCHEMA,
+            ResultContract::DriftScope => DRIFT_SCOPE_SCHEMA,
+            ResultContract::DriftFindings => DRIFT_FINDINGS_SCHEMA,
         }
     }
 
@@ -437,6 +452,8 @@ impl ResultContract {
             ResultContract::GraduationVerdict => &GRADUATION_VERDICT_SCHEMA_VALUE,
             ResultContract::PullRequestSummary => &PULL_REQUEST_SUMMARY_SCHEMA_VALUE,
             ResultContract::WorkResult => &WORK_RESULT_SCHEMA_VALUE,
+            ResultContract::DriftScope => &DRIFT_SCOPE_SCHEMA_VALUE,
+            ResultContract::DriftFindings => &DRIFT_FINDINGS_SCHEMA_VALUE,
         }
     }
 }

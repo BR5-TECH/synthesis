@@ -63,6 +63,29 @@ pub(super) fn with_turn_marks(
     attachments
 }
 
+/// The cards that wait for the next comment of a turn: conversation, agent, card.
+static CARDS: Mutex<Vec<(String, String, Attachment)>> = Mutex::new(Vec::new());
+
+fn cards() -> std::sync::MutexGuard<'static, Vec<(String, String, Attachment)>> {
+    CARDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// DRT-FR-FHKP: the next comment that `author` appends in `thread_id` carries `card`.
+/// A tool calls this whose call does not end the turn.
+pub fn add_turn_card(thread_id: &str, author: &Participant, card: Attachment) {
+    if let Some(agent) = key_of(author) {
+        cards().push((thread_id.to_string(), agent.to_string(), card));
+    }
+}
+
+/// The cards of [`add_turn_card`], one time. The end of a turn that appended no
+/// comment takes them too, so that no later turn shows them.
+pub fn take_turn_cards(thread_id: &str, by: &Participant) -> Vec<Attachment> {
+    let Some(agent) = key_of(by) else { return Vec::new() };
+    let is_mine = |held: &mut (String, String, Attachment)| held.0 == thread_id && held.1 == agent;
+    cards().extract_if(.., is_mine).map(|(_, _, card)| card).collect()
+}
+
 /// AGC-FR-YBJC: where the comments that the tools of a running turn append read
 /// that turn's tool list from.
 pub type ToolListSource = std::sync::Arc<dyn Fn() -> Vec<SavedToolCall> + Send + Sync>;

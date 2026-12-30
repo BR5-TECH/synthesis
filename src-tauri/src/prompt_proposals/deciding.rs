@@ -98,6 +98,7 @@ where
                 discussion,
                 feedback,
                 by,
+                tells: true,
             },
             tracker,
         );
@@ -215,6 +216,8 @@ pub(super) struct BatchRequest<'a> {
     pub(super) hunk_ids: &'a [String],
     pub(super) feedback: Option<&'a str>,
     pub(super) by: &'a Participant,
+    /// PCP-FR-TFQW: whether the acceptance appends its decision comment.
+    pub(super) tells: bool,
 }
 
 /// PCP-FR-ZIHB / PCP-FR-XTSA: accept the named hunks, in order, as one
@@ -230,7 +233,7 @@ pub(super) fn accept_batch<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let BatchRequest { proposal_id, hunk_ids, feedback, by } = request;
+    let BatchRequest { proposal_id, hunk_ids, feedback, by, tells } = request;
     let held = read_proposal(root, proposal_id)?;
     // PCP-FR-14: as for one hunk, a batch is refused while an acceptance runs.
     if is_accepting(proposal_id) {
@@ -294,6 +297,7 @@ where
             discussion,
             feedback,
             by,
+            tells,
         },
         tracker,
     )

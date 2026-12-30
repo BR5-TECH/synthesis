@@ -41,6 +41,7 @@ pub enum DecisionKind {
     Limit,
     Resume,
     Topic,
+    Drift,
 }
 
 impl DecisionKind {
@@ -62,6 +63,7 @@ impl DecisionKind {
             Self::Limit => "limit",
             Self::Resume => "resume",
             Self::Topic => "topic",
+            Self::Drift => "drift",
         }
     }
 }

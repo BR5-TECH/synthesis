@@ -27,6 +27,7 @@ export const KIND_LOOK: Readonly<Record<InboxKind, { badge: string; tone: Tone; 
   focus_proposal: { badge: "goal", tone: null, action: "Review" },
   follow_up: { badge: "follow-up", tone: null, action: "Review" },
   conflict: { badge: "conflict", tone: "warn", action: "Decide now" },
+  drift: { badge: "drift", tone: null, action: "Review" },
   merge: { badge: "merge", tone: "accent", action: "Review" },
 };
 
@@ -58,6 +59,19 @@ export function conflictTitle(item: InboxItem): string {
 export function conflictFacts(item: InboxItem): string[] {
   const suggested = item.conflict?.suggested ?? 0;
   return suggested === 0 ? [] : [suggested === 1 ? "1 answer of the agent" : `${suggested} answers of the agent`];
+}
+
+/** INB-FR-VRUM: what a drift check asks, in counts that are not zero. A missing test is missing work. */
+export function driftFacts({ drift }: InboxItem): string[] {
+  if (!drift) return [];
+  const counts: [number, string][] = [
+    [drift.oldText, "old text"],
+    [drift.missingWork + drift.missingTest, "missing work"],
+    [drift.yourCall, "your call"],
+    [drift.small, "small"],
+    [drift.toPlan, "to plan"],
+  ];
+  return counts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`);
 }
 
 /** INB-FR-OYWQ: why the merge needs the author: `green, ready to merge`, or its first reason with `+N`. */

@@ -22,6 +22,8 @@ pub fn turn_kind(run: &GraduationRun, part: &str) -> TurnKind {
         "review" => TurnKind::Review,
         "proof" => TurnKind::Proof,
         "semantic_merge" => TurnKind::Merge,
+        // SPL-FR-CGTX.
+        _ if run.is_drift() => TurnKind::DriftCheck,
         _ if run.is_merge() => TurnKind::Merge,
         _ => TurnKind::Work,
     }
@@ -99,6 +101,14 @@ pub fn record_turn<R: Runtime>(
     part: &str,
     outcome: &Result<TurnReport, TurnFailure>,
 ) {
+    // SPL-FR-CGTX: a drift run belongs to no item, so its spend counts in the
+    // project scope alone.
+    if run.is_drift() {
+        if let Some(usage) = usage_of(outcome) {
+            record_drift_turn(app, run, part, usage);
+        }
+        return;
+    }
     let state = match home(app).and_then(|h| load(&h)) {
         Ok(state) => state,
         Err(e) => return warn(app, &e.code),
@@ -119,6 +129,28 @@ pub fn record_turn<R: Runtime>(
     };
     let Some(record) = spend_record_of(&item_id, run, part, outcome, scopes) else { return };
     // `record_spend` logs its own refusal.
+    let _ = super::ops::record_spend(app, &BUFFER, record);
+}
+
+/// SPL-FR-CGTX: the spend of one turn of a drift run.
+fn record_drift_turn<R: Runtime>(
+    app: &AppHandle<R>,
+    run: &GraduationRun,
+    part: &str,
+    usage: TurnUsage,
+) {
+    let record = SpendRecord {
+        at: crate::notes::now_rfc3339(),
+        turn: turn_kind(run, part),
+        run_id: Some(run.id.clone()),
+        item_id: None,
+        conversation_id: None,
+        milestone: None,
+        release: None,
+        input: usage.input,
+        output: usage.output,
+        money: usage.money,
+    };
     let _ = super::ops::record_spend(app, &BUFFER, record);
 }
 

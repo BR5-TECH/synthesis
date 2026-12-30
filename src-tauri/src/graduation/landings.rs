@@ -54,9 +54,10 @@ impl GraduationRun {
         self.landings.iter().find(|landing| landing.branch == branch)
     }
 
-    /// Whether this run has a task: not a merge run and not a PR summary run.
+    /// Whether this run has a task: not a merge run, a PR summary run, or a drift
+    /// run.
     pub fn is_task_run(&self) -> bool {
-        !self.is_merge() && !self.is_pr_summary()
+        !self.is_merge() && !self.is_taskless()
     }
 }
 
@@ -181,7 +182,7 @@ pub(crate) fn branch_completed_runs_blocking<R: tauri::Runtime>(
     let candidates = index
         .runs
         .iter()
-        .filter(|entry| entry.work_is_done() && !entry.merge && !entry.pr_summary)
+        .filter(|entry| entry.work_is_done() && !entry.merge && !entry.is_taskless())
         .filter_map(|entry| match store::read_run_record(&fs, &base, &entry.run_id) {
             Ok(run) => Some(run),
             Err(_) => {

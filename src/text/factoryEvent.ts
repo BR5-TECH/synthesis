@@ -18,15 +18,18 @@ const OPENING_LEAD = "This is the discussion of";
 /** The start of the line that asks the agent to answer a decision on its card. The backend holds the same words in `DECIDED_LEAD`. */
 const DECIDED_LEAD = "The author decided on a card of this conversation.";
 
+/** The start of the line that tells the agent the end of a drift check. The backend holds the same words in `DRIFT_LEAD`. */
+const DRIFT_LEAD = "A drift check that you started ended.";
+
 /**
- * DSH-FR-CCGI, DCC-FR-BFIX: a line that the application writes for the agent alone:
- * the one that opens the conversation, and the one of a decided card, which the
- * card shows itself.
+ * DSH-FR-CCGI, DCC-FR-BFIX, DRF-FR-HAVS: a line that the application writes for the
+ * agent alone: the one that opens the conversation, the one of a decided card, which
+ * the card shows itself, and the one of a drift check that ended.
  */
 export const isForAgentAlone = ({ author, body }: Comment): boolean =>
   author.kind === "agent" &&
   author.agentId === SYNTHESIS_AGENT_ID &&
-  (body.startsWith(OPENING_LEAD) || body.startsWith(DECIDED_LEAD));
+  [OPENING_LEAD, DECIDED_LEAD, DRIFT_LEAD].some((lead) => body.startsWith(lead));
 
 /**
  * FFL-FR-DWCR: why an event needed no turn of the agent, or null where it started one or

@@ -46,6 +46,7 @@ function backend(
     review: inherited(),
     semanticRebase: inherited(),
     prMaintenance: inherited(),
+    driftCheck: inherited(),
     choosable: ["claude_code", "codex"],
     ...initial,
   };
@@ -72,7 +73,7 @@ function backend(
         const { stage, vendor } = args as { stage: string; vendor: StageAgentRef | null };
         if (b.refuse) return Promise.reject(b.refuse);
         b.sets.push({ stage, vendor });
-        const field = { semantic_rebase: "semanticRebase", pr_maintenance: "prMaintenance" }[stage] ?? stage;
+        const field = { semantic_rebase: "semanticRebase", pr_maintenance: "prMaintenance", drift_check: "driftCheck" }[stage] ?? stage;
         state = { ...state, [field]: vendor ? overridden(vendor) : inherited() };
         return Promise.resolve(state);
       }
@@ -86,7 +87,7 @@ function backend(
 /** SET-FR-FCGN: the disabled entry of an empty Protocol backends group. */
 const NO_BACKENDS = "Add backends in Settings → AI providers → Agentic AI";
 
-type RowName = "work" | "review" | "reconciliation" | "pr-maintenance";
+type RowName = "work" | "review" | "reconciliation" | "pr-maintenance" | "drift-check";
 const row = (stage: RowName) =>
   within(screen.getByTestId(`graduation-stage-${stage}`));
 const select = (stage: RowName) =>
@@ -140,12 +141,13 @@ describe("GraduationStageClis", () => {
     render(<GraduationStageClis />);
     expect(await screen.findByLabelText("Work agent")).toBeInTheDocument();
     expect(screen.getByLabelText("Review agent")).toBeInTheDocument();
-    for (const stage of ["work", "review"] as const) {
+    for (const stage of ["work", "review", "drift-check"] as const) {
       expect(optionTexts(stage)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex", NO_BACKENDS]);
     }
     // No protocol backend serves these two, so they have no group of them.
     expect(screen.getByLabelText("Reconciliation agent")).toBe(select("reconciliation"));
     expect(screen.getByLabelText("PR maintenance agent")).toBe(select("pr-maintenance"));
+    expect(screen.getByLabelText("Drift check agent")).toBe(select("drift-check"));
     for (const name of ["reconciliation", "pr-maintenance"] as const) {
       expect(optionTexts(name)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex"]);
     }
@@ -155,6 +157,7 @@ describe("GraduationStageClis", () => {
     expect(note).toHaveTextContent(/The Review agent reviews it\./);
     expect(note).toHaveTextContent(/The Reconciliation agent joins a stream update that Git cannot join\./);
     expect(note).toHaveTextContent(/The PR maintenance agent writes pull request text\./);
+    expect(note).toHaveTextContent(/The Drift check agent compares the HLD, the specifications, and the code, and changes nothing\./);
     expect(screen.getByText(/applies to your own runs only/)).toBeInTheDocument();
     expect(screen.getByText(/protocol backend accepts steering while it runs/)).toBeInTheDocument();
     expect(screen.getByText(/own model and\s+effort from Settings → AI providers → Agentic AI/)).toBeInTheDocument();
@@ -180,6 +183,7 @@ describe("GraduationStageClis", () => {
   it.each([
     ["reconciliation", "semantic_rebase"],
     ["pr-maintenance", "pr_maintenance"],
+    ["drift-check", "drift_check"],
   ] as const)("SET-FR-NCSF: a choice of the %s row saves the stage %s", async (name, stage) => {
     const b = backend();
     const user = userEvent.setup();
@@ -192,11 +196,12 @@ describe("GraduationStageClis", () => {
   });
 
   it("SET-FR-EHKP: an answer with fewer stages shows the rows of its stages alone", async () => {
-    backend({ semanticRebase: undefined, prMaintenance: undefined });
+    backend({ semanticRebase: undefined, prMaintenance: undefined, driftCheck: undefined });
     render(<GraduationStageClis />);
     expect(await screen.findByLabelText("Review agent")).toBeInTheDocument();
     expect(screen.queryByLabelText("Reconciliation agent")).toBeNull();
     expect(screen.queryByLabelText("PR maintenance agent")).toBeNull();
+    expect(screen.queryByLabelText("Drift check agent")).toBeNull();
   });
 
   it("SET-FR-NCSF: the select keeps the focus while its choice saves", async () => {
@@ -296,6 +301,9 @@ describe("GraduationStageClis with protocol backends", () => {
     expect(groups("work")).toEqual(["Local CLIs", "Protocol backends"]);
     expect(groups("reconciliation")).toEqual(["Local CLIs"]);
     expect(groups("pr-maintenance")).toEqual(["Local CLIs"]);
+    // A drift check uses the review binding of a backend.
+    expect(groups("drift-check")).toEqual(["Local CLIs", "Protocol backends"]);
+    expect(optionTexts("drift-check")).toEqual(optionTexts("review"));
     const local = select("work").querySelector('optgroup[label="Local CLIs"]');
     expect(Array.from(local?.querySelectorAll("option") ?? []).map((o) => o.textContent)).toEqual([
       "Claude Code",

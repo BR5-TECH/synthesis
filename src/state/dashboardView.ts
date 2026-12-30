@@ -29,7 +29,9 @@ export type SideThing =
   /** DPR-FR-OZTN: a follow-up that a run proposed. */
   | { kind: "follow_up"; runId: string; followUpId: string }
   | { kind: "waits" }
-  | { kind: "conflicts" };
+  | { kind: "conflicts" }
+  /** DRV-FR-EFCV: the differences of one drift check. */
+  | { kind: "drift"; checkId: string };
 
 /** WQU-FR-PBWO. */
 export type QueueView = "who" | "order";
@@ -100,6 +102,8 @@ export function readSide(value: unknown): SideThing | null {
       return { kind: "conflicts" };
     case "document":
       return id ? { kind: "document", path: id } : null;
+    case "drift":
+      return id ? { kind: "drift", checkId: id } : null;
     case "run":
       return id ? { kind: "run", runId: id, view: "run" } : null;
     case "proposal":
@@ -128,6 +132,8 @@ function idOf(side: SideThing): string | null {
       return side.path;
     case "run":
       return side.runId;
+    case "drift":
+      return side.checkId;
     case "proposal":
       return `${side.discussionId} ${side.proposalId}`;
     case "follow_up":

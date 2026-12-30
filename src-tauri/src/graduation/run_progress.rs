@@ -20,10 +20,13 @@ pub const PROGRESS_KIND_GRADUATION: &str = "graduation";
 
 /// GRD-FR-ZHNV: the label names the run's title — the task's name for a task
 /// run, `Merge <stream>` for a merge run, `Summarize <head>` for a PR summary
-/// run, and `Apply <change>` or `Rework <change>` for an OpenSpec change run.
+/// run, the start of the request for a drift run, and `Apply <change>` or `Rework <change>` for an OpenSpec change run.
 pub(super) fn label_of(run: &GraduationRun) -> String {
     if let Some(data) = run.pr_summary.as_ref() {
         return format!("{}…", data.name);
+    }
+    if let Some(data) = run.drift.as_ref() {
+        return format!("{}…", data.name.trim_end_matches('…'));
     }
     // OCR-FR-FZVF: `Apply <change>` or `Rework <change>`.
     if let Some(title) = run.change_run_title() {

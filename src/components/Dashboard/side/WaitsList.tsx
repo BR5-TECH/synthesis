@@ -26,6 +26,7 @@ import {
   agentWaitsFact,
   conflictFacts,
   conflictTitle,
+  driftFacts,
   groupToOpen,
   keepSelection,
   goFacts,
@@ -75,6 +76,7 @@ function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string 
     ...goFacts(item),
     ...requestFacts(item),
     ...conflictFacts(item),
+    ...driftFacts(item),
     ...mergeFacts(item),
     item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
     // DIB-FR-FSBB: a go with no instant of its own waits since the call.

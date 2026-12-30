@@ -87,6 +87,7 @@ fn refusal_of<R: tauri::Runtime>(
     }
     let serves = match stage {
         "work" => backend.suitability.work.serves,
+        // PAB-FR-FUAV: the review, and a drift check, which uses its binding.
         _ => backend.suitability.review.serves,
     };
     if !serves {

@@ -99,14 +99,15 @@ fn a_stage_override_names_a_backend_that_serves_it() {
     assert!(listed.get("ref").is_some(), "the reference crosses the IPC boundary as `ref`: {wire}");
     assert!(listed.get("reference").is_none());
     // The frontend hides the row of a stage that the answer does not name.
-    for stage in ["semanticRebase", "prMaintenance"] {
+    for stage in ["semanticRebase", "prMaintenance", "driftCheck"] {
         assert_eq!(wire[stage]["resolution"], "inherited", "{stage}: {wire}");
     }
 }
 
 // AIC-FR-STRK: a reference to no backend returns `unknown_backend`, one to a
 // backend that does not serve the stage returns `stage_not_served`, and
-// neither is stored. AIC-FR-PQKU: no backend serves the other two stages.
+// neither is stored. AIC-FR-PQKU: a backend with no `review` binding
+// does not serve a drift check, and no backend serves the two between them.
 #[test]
 fn a_backend_override_that_cannot_serve_is_refused_and_stores_nothing() {
     let h = protocol_harness(vec![acp_backend("pab-acp")], FakeKeychain::new());
@@ -114,7 +115,7 @@ fn a_backend_override_that_cannot_serve_is_refused_and_stores_nothing() {
         set_project_stage_impl(&h.store, &h.ai, PROJECT, stage, Some(reference)).unwrap_err()
     };
     assert_eq!(refuse("work", "protocol:nobody"), ERR_UNKNOWN_BACKEND);
-    for stage in ["review", "semantic_rebase", "pr_maintenance"] {
+    for stage in ["review", "semantic_rebase", "pr_maintenance", "drift_check"] {
         assert_eq!(refuse(stage, "protocol:pab-acp"), ERR_STAGE_NOT_SERVED, "{stage}");
     }
     assert!(h.store.load_agentic_stage_overrides(PROJECT).unwrap().is_empty());
@@ -143,7 +144,7 @@ fn a_bearer_backend_without_its_secret_serves_no_stage() {
 // AIC-FR-ZTTQ, AIC-FR-19: `work` and `merge_work` read the `work` override and
 // resolve to the backend's id and protocol, with no model and no effort.
 #[test]
-fn work_and_merge_work_turns_resolve_to_the_backend() {
+fn the_turns_of_a_served_stage_resolve_to_the_backend() {
     let h =
         protocol_harness(vec![acp_backend("pab-acp"), a2a_backend("pab-a2a")], FakeKeychain::new());
     set_project_stage_impl(&h.store, &h.ai, PROJECT, "work", Some("protocol:pab-acp")).unwrap();
@@ -156,7 +157,11 @@ fn work_and_merge_work_turns_resolve_to_the_backend() {
             "{kind}"
         );
     }
-    for kind in ["review", "merge_review"] {
+    // AIC-FR-PQKU, PAB-FR-FUAV: a drift turn uses the `review` binding of the
+    // backend that its own override names.
+    set_project_stage_impl(&h.store, &h.ai, PROJECT, "drift_check", Some("protocol:pab-a2a"))
+        .unwrap();
+    for kind in ["review", "merge_review", "drift_check"] {
         assert_eq!(
             resolve_agentic_invocation(&h.store, &h.ai, PROJECT, Some(kind)).unwrap(),
             AgenticInvocation::Protocol { backend_id: "pab-a2a".into(), protocol: Protocol::A2a },

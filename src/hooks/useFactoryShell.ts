@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 
 import { configureConflictShell } from "../state/conflictRoutes";
+import { configureDriftShell } from "../state/driftFiles";
 import { configureFactoryShell } from "../state/factoryTabs";
 import type { useShellSession } from "./useShellSession";
 
@@ -43,8 +44,17 @@ export function useFactoryShell(
       openSettings: (section) => latest.current.s.openProjectSettings(section),
       showNotes: () => latest.current.s.setPanelSurface("notes"),
     });
+    configureDriftShell({
+      saveFile: async (path) => {
+        const { sessions } = latest.current.s;
+        const session = sessions.get(path);
+        // A file with two versions asks the author in its tab, as before each other edit.
+        return !session?.dirty || session.conflict || (await sessions.flush(path)).ok;
+      },
+    });
     return () => {
       configureFactoryShell(null);
+      configureDriftShell(null);
       configureConflictShell(null);
     };
   }, []);

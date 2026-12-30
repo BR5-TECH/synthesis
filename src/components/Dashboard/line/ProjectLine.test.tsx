@@ -46,6 +46,7 @@ function Host({ full }: { full: boolean }) {
         limitAsked={{ n: 0 }}
         onOpenMap={vi.fn()}
         onReconcile={onReconcile}
+        onDrift={vi.fn()}
       />
       <output data-testid="shown">{JSON.stringify(view.side)}</output>
     </>

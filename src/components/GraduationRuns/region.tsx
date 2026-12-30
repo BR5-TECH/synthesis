@@ -39,7 +39,7 @@ import {
   runConflicts,
   runsRemovedByDiscard,
   hasReadableProgress,
-  isPrSummaryRun,
+  isTasklessRun,
   iterationLabel,
   retryStatement,
   outcomeStatement,
@@ -240,9 +240,9 @@ export function RunRegion({
     [blockerKey, run.openspec?.change],
   );
   // GRU-FR-CKOB, GRU-FR-IZKI: a record this build does not recognise has no
-  // timeline, and a PR summary run has a stage row.
-  const summaryRun = isPrSummaryRun(run);
-  const timeline = !summaryRun && hasReadableProgress(run.observability);
+  // timeline, and a PR summary run or a drift run (GRU-FR-YREV) has a stage row.
+  const taskless = isTasklessRun(run);
+  const timeline = !taskless && hasReadableProgress(run.observability);
   const condition = conditionLine(run, queue, capacity, nowMs);
   const steering = (
     // GRU-FR-UEYS: keyed by run and by name. A sibling keyed by the run id alone
@@ -363,8 +363,8 @@ export function RunRegion({
         </p>
       )}
 
-      {/* GRU-FR-IZKI, GRU-FR-AQKZ: the three stages of a PR summary run. */}
-      {summaryRun && hasReadableProgress(run.observability) && (
+      {/* GRU-FR-IZKI, GRU-FR-AQKZ, GRU-FR-YREV: the three stages of a PR summary run or a drift run. */}
+      {taskless && hasReadableProgress(run.observability) && (
         <div className="graduation__stage-row">
           <RunProgress
             // GRU-FR-ZBMU / GRU-FR-TQJW: each stage carries whether the run's
@@ -388,10 +388,10 @@ export function RunRegion({
         </div>
       )}
       {/* GRU-FR-NPQY: the progress line of a PR summary run. */}
-      {summaryRun && <ProgressLine key={`progress:${run.id}`} run={run} />}
+      {taskless && <ProgressLine key={`progress:${run.id}`} run={run} />}
       {/* GRU-FR-BRJS: what the run does or waits for, or how it ended. The stage
           row of a PR summary run says it. */}
-      {condition && !(summaryRun && hasReadableProgress(run.observability)) && (
+      {condition && !(taskless && hasReadableProgress(run.observability)) && (
         <p
           className="graduation__provenance"
           role="status"
@@ -562,7 +562,7 @@ export function RunRegion({
             conflicts={runConflicts(run, null, { steps: null, live: false }, false)}
           />
           {/* GRU-FR-AQKZ: a PR summary run shows no change set. */}
-          {!summaryRun && <RunPathLists run={run} />}
+          {!taskless && <RunPathLists run={run} />}
           {notes}
           {decisions}
           {end}

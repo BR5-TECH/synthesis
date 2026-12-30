@@ -7,7 +7,8 @@ import type { GraduationRun, GraduationRunState } from "../../types/graduation";
 import { holdsQueue, isAgentWork, isDoneState, isTerminalRun, isWorkDone } from "../../types/graduation";
 import { holdsOpenPullRequest } from "./assist";
 import { isMergeRun, mergeProvenanceLine } from "./merge";
-import { isPrSummaryRun, prSummaryProvenanceLine } from "./prSummary";
+import { DRIFT_PROVENANCE_LINE, DRIFT_QUEUE_KEY, isDriftRun, isTasklessRun } from "./drift";
+import { prSummaryProvenanceLine } from "./prSummary";
 import { changeRunPhase, isChangeRun } from "./openspecRuns";
 import { hasPullRequestEnd } from "./pullRequest";
 
@@ -105,10 +106,9 @@ const ACTION_ORDER: RunAction[] = [
 export function actionsFor(run: GraduationRun): RunAction[] {
   // GRU-FR-ELFZ: a merge run has no task, so it offers no way to open one.
   const merge = isMergeRun(run);
-  // GRU-FR-LJUY: a PR summary run has no task either, and offers no Restart
-  // and no Revert.
-  const prSummary = isPrSummaryRun(run);
-  const taskless = merge || prSummary;
+  // GRU-FR-LJUY, GRU-FR-YREV: a PR summary run and a drift run have no task
+  // either, and offer no Restart and no Revert.
+  const taskless = merge || isTasklessRun(run);
   // GRU-FR-HABG: an apply run and a rework run have no task either, but
   // they restart and an apply run reverts like a task run.
   const offered = new Set<RunAction>(taskless || isChangeRun(run) ? [] : ["open-task"]);
@@ -209,6 +209,8 @@ export function isDirectRun(run: GraduationRun): boolean {
 export function runQueueKey(run: GraduationRun): string {
   // GRD-FR-HMDW: a PR summary run waits in the queue `pr:<head>`.
   if (run.prSummary) return `pr:${run.prSummary.head}`;
+  // GRD-FR-VVZH.
+  if (isDriftRun(run)) return DRIFT_QUEUE_KEY;
   if (run.streamId) return run.streamId;
   return run.directTarget ? `worktree:${run.directTarget.worktreePath}` : "";
 }
@@ -217,6 +219,7 @@ export function runQueueKey(run: GraduationRun): string {
 export function targetName(run: GraduationRun): string {
   // GRU-FR-WEBM: a PR summary run names its head branch.
   if (run.prSummary) return run.prSummary.head;
+  if (isDriftRun(run)) return "Drift check";
   return run.directTarget ? run.directTarget.worktreeName : run.streamName;
 }
 
@@ -226,6 +229,8 @@ export function provenanceLine(run: GraduationRun, streamExists: boolean): strin
   if (run.merge) return mergeProvenanceLine(run);
   // GRU-FR-WEBM: a PR summary run names the head, the base and the mode.
   if (run.prSummary) return prSummaryProvenanceLine(run);
+  // GRU-FR-YREV.
+  if (isDriftRun(run)) return DRIFT_PROVENANCE_LINE;
   const target = run.directTarget;
   if (target) {
     // GRU-FR-LORX: a direct run on an ordinary worktree names no stream.

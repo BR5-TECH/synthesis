@@ -35,6 +35,10 @@ pub fn cause_of<R: Runtime>(
     if matches!(author, Participant::Human { .. }) {
         return Some(ActionCause::Author);
     }
+    // DRF-FR-SZBL: the author asked for the next part of a check on its page.
+    if crate::factory::drift::report::is_start(app, comment_id) {
+        return Some(ActionCause::Author);
+    }
     // MNT-FR-RXLH: the comment of the application that starts an event turn. No
     // comment of an agent has its id.
     let file = home(app).and_then(|home| load(&home)).ok()?;

@@ -36,13 +36,13 @@ pub use refusals::forget_pull_request_refusals;
 pub const ERR_PULL_REQUEST_NOT_APPLICABLE: &str = "pull_request_not_applicable";
 
 /// RPR-FR-SOHA: whether a run is of a kind that ends in a pull request: it has
-/// a stream and a target branch, and it is not a merge, a pull, a rework or a
-/// PR summary run.
+/// a stream and a target branch, and it is not a merge, a pull, a rework, a
+/// PR summary, or a drift run.
 pub(crate) fn applies(run: &GraduationRun) -> bool {
     !run.stream_id.is_empty()
         && run.target_branch.is_some()
         && !run.is_merge()
-        && !run.is_pr_summary()
+        && !run.is_taskless()
         && !run.is_change_rework()
 }
 

@@ -21,7 +21,7 @@ export const SECTIONS = [
   ],
   [
     "Plan a product",
-    ["plan/factory", "plan/roadmap", "plan/tasks", "plan/decisions-and-limits", "plan/map", "plan/openspec"],
+    ["plan/factory", "plan/roadmap", "plan/tasks", "plan/decisions-and-limits", "plan/drift-check", "plan/map", "plan/openspec"],
   ],
   [
     "Work on other computers",

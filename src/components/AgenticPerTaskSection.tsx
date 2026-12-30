@@ -21,10 +21,11 @@ import { AGENTIC_TURN_KINDS } from "../types";
  * "how many kinds of work are configured apart?" rather than "how many controls
  * were touched?".
  *
- * The four rows are labelled for the author rather than by the identifier each
+ * The five rows are labelled for the author rather than by the identifier each
  * carries: Reconciliation is the semantic-rebase turn under the name the rest
- * of the application gives it, and PR maintenance is the turn that writes pull
- * request text. The summary reads out of four (AII-FR-PMZK).
+ * of the application gives it, PR maintenance is the turn that writes pull
+ * request text, and Drift check is the turn that compares the HLD, the
+ * specifications, and the code. The summary reads out of five (AII-FR-PMZK).
  */
 export function PerTaskSection({
   modelOverrides,

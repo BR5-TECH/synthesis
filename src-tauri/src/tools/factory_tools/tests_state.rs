@@ -378,10 +378,11 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
 // the agent tools names none of the operations that only the author's surface
 // calls: a Go, a level, the shelf, the merge rule, a merge, the focus, the ID of an HLD
 // feature, the acceptance of recommendations, and the rejection of an item. The same holds for the drop of a
-// topic, the record of a decision, and an undo (TPL-FR-QHKG, DCC-FR-TBHD).
+// topic, the record of a decision, an undo (TPL-FR-QHKG, DCC-FR-TBHD), and the answers
+// to a drift check (DRF-FR-ULOI).
 #[test]
 fn no_agent_tool_names_an_operation_of_the_author() {
-    const AUTHOR_ONLY: [&str; 19] = [
+    const AUTHOR_ONLY: [&str; 24] = [
         "go_impl",
         "set_autonomy_impl",
         "set_shelf_impl",
@@ -401,6 +402,12 @@ fn no_agent_tool_names_an_operation_of_the_author() {
         "drop_topic_impl",
         "record_author_decision",
         "undo_acceptance",
+        // DRF-FR-ULOI: the answers to a drift check, and the plan of its work.
+        "drift::deciding",
+        "drift::planning",
+        "drift::rewriting",
+        "question_impl",
+        "undo_impl",
     ];
     let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools");
     let source = crate::fs::RootFs::for_root(&tools);

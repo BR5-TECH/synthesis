@@ -28,6 +28,13 @@ pub trait ImplementationAgent: Send + Sync {
     /// alone. The refusal is a code of GSU.
     fn check_start(&self, role: AgentRole, step: StartStep) -> Result<(), String>;
 
+    /// IMA-FR-JZOB, GBX-FR-MRUE: whether the agent reads the code from a pushed branch, and
+    /// not from the directory of the turn. A file that Git ignores does not reach
+    /// such an agent.
+    fn reads_pushed_code(&self) -> bool {
+        false
+    }
+
     /// Runs one turn. After an answered turn of a work kind, the changes of
     /// the agent are in the directory of the turn (IMA-FR-VLRO).
     fn run_turn(&self, turn: AgentTurn) -> TurnFuture<'_>;
@@ -79,6 +86,7 @@ pub enum AgentRole {
     Review,
     SemanticRebase,
     PrMaintenance,
+    DriftCheck,
 }
 
 impl AgentRole {
@@ -90,6 +98,7 @@ impl AgentRole {
             Self::Review => "review",
             Self::SemanticRebase => "semantic_rebase",
             Self::PrMaintenance => "pr_maintenance",
+            Self::DriftCheck => "drift_check",
         }
     }
 }
@@ -103,6 +112,7 @@ impl TurnKind {
             Self::Review | Self::MergeReview => AgentRole::Review,
             Self::SemanticRebase => AgentRole::SemanticRebase,
             Self::PrMaintenance => AgentRole::PrMaintenance,
+            Self::DriftCheck => AgentRole::DriftCheck,
         }
     }
 }

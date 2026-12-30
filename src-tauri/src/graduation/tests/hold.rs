@@ -255,6 +255,41 @@ fn a_discard_removes_the_runs_behind_a_direct_run_on_an_ordinary_worktree() {
     assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);
 }
 
+// GRD-FR-KKKN, GRD-FR-BNTC, GRD-FR-DWAQ, GRD-FR-QCZF: a drift run at rest holds no queue
+// and no slot, so with one slot a run of the author and the next check start. Its discard
+// removes no other check.
+#[test]
+fn a_drift_run_at_rest_holds_nothing_and_its_discard_removes_nothing() {
+    use GraduationRunState::{AwaitingAuthor, Blocked, Interrupted};
+    let fx = quiet_fixture();
+    set_limit(&fx, GraduationConcurrency::limited(1));
+    let [held, behind] = ["dc1", "dc2"].map(|check| {
+        let mut run = crate::graduation::new_drift_run(&fx.app, check, "Is it true?").unwrap();
+        crate::graduation::enqueue_drift_run(&fx.app, &mut run).unwrap();
+        run
+    });
+    let started = || {
+        let mut started = Vec::new();
+        crate::graduation::scheduler::dispatch_drift_with(&fx.app, |run_id, _| {
+            started.push(run_id.to_string());
+            true
+        });
+        started
+    };
+    for state in [Interrupted, Blocked, AwaitingAuthor] {
+        let resting = rest(&fx, &held, state);
+        assert!(!resting.holds_queue() && !resting.holds_slot(), "{}", state.as_str());
+        assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);
+        assert_eq!(started(), [behind.id.as_str()], "{}: the next check", state.as_str());
+    }
+    let own = fx.enqueue_for(&fx.stream("editor"), "own", "d1");
+    assert_eq!(offers(&fx), [own.id], "the run of the author");
+    let (app, id) = (fx.app.clone(), held.id.clone());
+    crate::graduation::discard_graduation_run(app, id, None, Default::default())
+        .expect("discarded");
+    assert_eq!(fx.reload(&behind.id).state, GraduationRunState::Queued);
+}
+
 // GRD-FR-QCZF: the discard of a run that never held its queue removes nothing
 // else, and a run that is `queued` after a Continue does hold it.
 #[test]

@@ -359,6 +359,21 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         tools.push(erase_tool(crate::tools::conflict_tools::SuggestConflictAnswersTool::new(
             app.clone(),
         )));
+        // DRT-FR-DDAA.
+        tools.push(erase_tool(ftl::CheckDriftTool::new(
+            app.clone(),
+            origin.discussion_id(),
+            author.clone(),
+            cause,
+        )));
+        tools.push(erase_tool(ftl::ReportDriftTool::new(
+            app.clone(),
+            origin.discussion_id(),
+            author.clone(),
+            cause,
+        )));
+        tools.push(erase_tool(ftl::ReadDriftTool::new(app.clone())));
+        tools.push(erase_tool(ftl::ReviseDriftTool::new(app.clone(), cause)));
     }
     // CVL-FR-ETSC, SSF-FR-DNZK: a panel, such as a report, on each surface where
     // the author reads. A comparison ends with its result, and a request from

@@ -311,6 +311,17 @@ impl<R: tauri::Runtime> ImplementationAgent for AcpAgent<R> {
         super::connected::check_start(&self.app, &self.project_key, role, &self.backend_id, step)
     }
 
+    /// EAP-FR-SKNF.
+    fn reads_pushed_code(&self) -> bool {
+        super::connected::stores(&self.app).is_ok_and(|(store, _)| {
+            store.load_protocol_registry().is_ok_and(|records| {
+                records.iter().any(|record| {
+                    record.id == self.backend_id && record.code_exchange == CodeExchange::GitBranch
+                })
+            })
+        })
+    }
+
     fn run_turn(&self, turn: AgentTurn) -> TurnFuture<'_> {
         Box::pin(async move {
             let started = Instant::now();

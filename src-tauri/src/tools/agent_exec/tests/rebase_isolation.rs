@@ -373,13 +373,14 @@ fn eac_ts_tuaa_an_ordinary_checkout_is_pinned_in_place() {
 fn eac_ts_xbkr_the_turn_kind_selects_the_model_and_the_effort_and_nothing_else() {
     use super::super::TurnKind;
     let harness = harness_for("claude_code");
-    // EAC-FR-IRRD: a `pr_maintenance` turn resolves the author's own
-    // `pr_maintenance` selections.
-    const KINDS: [(TurnKind, &str, &str, &str); 4] = [
+    // EAC-FR-IRRD: a `pr_maintenance` and a `drift_check` turn each resolve
+    // the author's own selections for that kind.
+    const KINDS: [(TurnKind, &str, &str, &str); 5] = [
         (TurnKind::Work, "work", "opus", "low"),
         (TurnKind::Review, "review", "haiku", "high"),
         (TurnKind::SemanticRebase, "semantic_rebase", "opus", "xhigh"),
         (TurnKind::PrMaintenance, "pr_maintenance", "sonnet", "medium"),
+        (TurnKind::DriftCheck, "drift_check", "haiku", "medium"),
     ];
     for (_, kind, model, effort) in KINDS {
         agentic::set_model_impl(
@@ -681,21 +682,22 @@ fn records_for_container(container: &str) -> Vec<crate::logging::LogRecord> {
         .collect()
 }
 
-/// EAC-FR-02, EAC-FR-IRRD, GXD-FR-KOEX: the turn kind is a closed set of seven
+/// EAC-FR-02, EAC-FR-IRRD, GXD-FR-KOEX: the turn kind is a closed set of eight
 /// names, each the identifier its log records carry, and each resolves to the
-/// selection key of the author's own selections. `pr_maintenance` is resolved
-/// with its own selections, the two merge kinds with the work and review
+/// selection key of the author's own selections. `pr_maintenance` and
+/// `drift_check` are resolved with their own selections, the two merge kinds with the work and review
 /// selections, and the proof kind with the work selections.
 #[test]
-fn the_turn_kind_is_a_closed_set_of_seven_with_their_selection_keys() {
+fn the_turn_kind_is_a_closed_set_of_eight_with_their_selection_keys() {
     use super::super::TurnKind;
-    // An exhaustive match, so an eighth kind cannot be added without a
+    // An exhaustive match, so a ninth kind cannot be added without a
     // decision here.
     let key_of = |kind: TurnKind| match kind {
         TurnKind::Work | TurnKind::MergeWork | TurnKind::Proof => "work",
         TurnKind::Review | TurnKind::MergeReview => "review",
         TurnKind::SemanticRebase => "semantic_rebase",
         TurnKind::PrMaintenance => "pr_maintenance",
+        TurnKind::DriftCheck => "drift_check",
     };
     let all = [
         (TurnKind::Work, "work"),
@@ -705,6 +707,7 @@ fn the_turn_kind_is_a_closed_set_of_seven_with_their_selection_keys() {
         (TurnKind::MergeReview, "merge_review"),
         (TurnKind::PrMaintenance, "pr_maintenance"),
         (TurnKind::Proof, "proof"),
+        (TurnKind::DriftCheck, "drift_check"),
     ];
     for (kind, name) in all {
         assert_eq!(kind.as_str(), name);

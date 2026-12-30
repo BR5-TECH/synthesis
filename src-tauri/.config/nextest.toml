@@ -31,7 +31,7 @@ command = 'cargo build --locked --manifest-path ../tools/agentic-cli-mock/Cargo.
 
 [[profile.default.scripts]]
 filter = '''
-test(/^graduation::tests::e2e::(binary_protocol|protocol_runs)::/)
+test(/^graduation::tests::e2e::(binary_protocol|drift_journey|protocol_runs)::/)
 | test(/^tools::agent_exec::tests::mock_tests::/)
 '''
 setup = 'agentic-cli-mock'

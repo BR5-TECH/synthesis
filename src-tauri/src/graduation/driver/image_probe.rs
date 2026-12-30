@@ -97,7 +97,7 @@ pub fn verdict_of(outcome: &Result<ToolCheckOutcome, TurnFailure>) -> ProbeVerdi
 
 /// OFP-FR-BZDP: whether `run` is a propose, an apply, or a rework run.
 fn probes(run: &GraduationRun) -> bool {
-    run.openspec.is_some() && !run.is_merge() && !run.is_pr_summary()
+    run.openspec.is_some() && !run.is_merge() && !run.is_taskless()
 }
 
 /// OFP-FR-BZDP, OFP-FR-WACS, OFP-FR-NQPY: the probe before the first work

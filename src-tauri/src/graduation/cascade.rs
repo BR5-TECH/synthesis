@@ -7,12 +7,16 @@ use super::*;
 /// Read from the run order's index alone. A run counts when it comes later in
 /// the order than `run`, belongs to the same queue, and waits in `queued`
 /// without ever having been dispatched. A run ahead of `run`, and a run that
-/// has ended, are history and stay.
+/// has ended, are history and stay. A drift check does not build on the one before
+/// it, so no run counts behind a drift run.
 pub(super) fn queued_behind(
     fs: &fsa::FsAccess,
     base: &StoreBase,
     run: &GraduationRun,
 ) -> Vec<QueueIndexEntry> {
+    if run.is_drift() {
+        return Vec::new();
+    }
     let index = store::read_queue_index(fs, base, &run.project_key);
     let key = run.queue_key();
     let Some(position) = index.runs.iter().position(|entry| entry.run_id == run.id) else {

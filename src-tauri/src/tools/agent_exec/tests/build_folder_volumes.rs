@@ -224,6 +224,7 @@ fn no_other_launch_asks_for_a_volume() {
         TurnKind::Review,
         TurnKind::MergeReview,
         TurnKind::PrMaintenance,
+        TurnKind::DriftCheck,
         TurnKind::SemanticRebase,
     ];
     for kind in kinds {

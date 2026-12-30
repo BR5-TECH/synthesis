@@ -22,6 +22,7 @@ An implementation agent is the agent that does one turn of a graduation run: the
 12. **IMA-FR-OSUH** `may_still_run` is true where the adapter could not confirm that a local process of the agent ended. It is always false for a remote agent.
 13. **IMA-FR-LTAM** `steering()` states how a steering message reaches the agent: `prompt` for an agent that takes a new prompt in each turn, or `on_read` for an agent that reads its messages through the author tools (per `GXD-graduation-execution.md` GXD-FR-IOWL).
 14. **IMA-FR-WQCP** `check_start(role, step)` answers if the agent can start the role, from stored state alone. It opens no connection and reads no credential value. The step `configuration` checks the settings of the agent, and the step `machine` checks what the agent needs on this machine. The refusal codes are those of `GSU-graduation-start.md`.
+14. **IMA-FR-JZOB** `reads_pushed_code()` answers if the agent reads the code from a pushed branch (per `GBX-git-branch-exchange.md`) and not from the directory of the turn.
 15. **IMA-FR-JYFX** `check_tool` runs one fixed tool check in the environment of the agent. An adapter with no environment of its own answers `not_applicable`, and its turn goes on.
 16. **IMA-FR-EUHN** The graduation loop, the start checks of a run, the stream update turn, and the spend ledger name no adapter, no CLI vendor, and no place where an agent runs. A source check proves this.
 17. **IMA-FR-SARK** `CliAgent` is the port through which the CLI adapter reaches one CLI. Its adapters are Claude Code, Codex, and Mistral Vibe. Each one transcribes one protocol specification (per `../tools/EAC-execute-agent-cli.md` EAC-FR-11, EAC-FR-12, EAC-FR-MEEC).
@@ -46,6 +47,7 @@ trait ImplementationAgent {
   steering()                → "prompt" | "on_read"
   check_start(role, step)   → ok | refusal code        // step: "configuration" | "machine"
   run_turn(turn: AgentTurn) → TurnReport | TurnFailure
+  reads_pushed_code()      → boolean
   check_tool(check)         → ran | skipped | not_applicable | TurnFailure
 }
 

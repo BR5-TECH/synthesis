@@ -44,6 +44,7 @@ import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RunPlaceActions, type RunPlaceHandlers } from "./placeActions";
 import { SendBackForm } from "../Factory/tabs/SendBackForm";
 import { RestartRegionControl } from "./restart";
+import { showDrift } from "../../state/driftRoutes";
 import { openOpenSpecChange } from "../../state/openspec/changeRoutes";
 
 /** The action-row control an act was issued from, and the run it acted on. */
@@ -407,6 +408,12 @@ export function RunActionRow({
             <RunPlaceActions key={run.id} run={run} places={places} />
           )}
           {actions.slice(endings).map(control)}
+          {/* GRU-FR-YREV: it only navigates, so it stays enabled. */}
+          {run.drift && (
+            <button type="button" className="btn btn--sm btn--default" data-action="open-differences" onClick={() => showDrift(run.drift!.checkId)}>
+              Open the differences
+            </button>
+          )}
           {/* GRU-FR-LTWN: a completed propose run opens the change it wrote, on
               its stream, and an apply run or a rework run opens its change in
               every state. It only navigates, so it stays enabled. GRU-FR-IKEQ:

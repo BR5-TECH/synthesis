@@ -87,8 +87,35 @@ const TYPES: Array<[string, string, string, string]> = [
   ["ConflictSuggestion", "conflicts", "Suggestion", "synthesis_store/conflicts/ledger.rs"],
   ["ConflictUnit", "conflicts", "Unit", "synthesis_store/conflicts/tree.rs"],
   ["ConflictPlanEntry", "conflicts", "PlanEntry", "synthesis_store/conflicts/desk.rs"],
+  ["DriftCheck", "drift", "DriftCheck", "factory/drift/model.rs"],
+  ["DriftCheckSummary", "drift", "DriftCheckSummary", "factory/drift/model.rs"],
+  ["DriftDifference", "drift", "Difference", "factory/drift/model.rs"],
+  ["DriftPart", "drift", "Part", "factory/drift/model.rs"],
+  ["BranchWriteGuard", "mainBranchWrite", "BranchWriteGuard", "git/write_guard.rs"],
+  ["DriftChangedPayload", "drift", "DriftChanged", "factory/drift/model.rs"],
   ["SynthesisSyncState", "synthesisStatus", "SyncState", "synthesis_store/status.rs"],
 ];
+
+it("DRF-FR-OKNP, MBW-FR-YSMC: the error of a refused drift entry has the fields of a Factory error, the guard included", () => {
+  const names = (struct: string) => [...withoutComments(bodyOf(`${RUST}/factory/error.rs`, new RegExp(`pub struct ${struct}\\s*\\{`)).body).matchAll(/pub (\w+):/g)].map(([, field]) => field);
+  const backend = [...names("FactoryError"), ...names("MergeRefusal")];
+  expect(tsFields("src/types/drift.ts", "DriftError").filter((field) => !backend.includes(field))).toEqual([]);
+  expect(tsFields("src/types/drift.ts", "DriftOutcome")).toEqual([...withoutComments(bodyOf(`${RUST}/factory/drift/deciding.rs`, /pub struct DriftResult\s*\{/).body).matchAll(/pub (\w+):/g)].map(([, field]) => field));
+});
+
+it.each([
+  ["DriftArea", "Area"],
+  ["DriftKind", "Kind"],
+  ["DriftGap", "Gap"],
+  ["DriftLevel", "Level"],
+  ["DriftEndReason", "EndReason"],
+])("DRF-FR-HOOL, DRF-FR-XTBT, DRF-FR-OOVH: %s has the values that the core writes", (type, name) => {
+  const values = new RegExp(`export type ${type} = ([^;]+);`).exec(read("src/types/drift.ts"))?.[1] ?? "";
+  const { before, body } = bodyOf(`${RUST}/factory/drift/model.rs`, new RegExp(`pub enum ${name}\\s*\\{`));
+  expect(before.slice(before.lastIndexOf("#[derive"))).toContain('rename_all = "snake_case"');
+  const snake = (variant: string) => variant.replace(/(?!^)[A-Z]/g, "_$&").toLowerCase();
+  expect([...values.matchAll(/"(\w+)"/g)].map(([, value]) => value)).toEqual([...withoutComments(body).matchAll(/^\s*([A-Z]\w+),/gm)].map(([, variant]) => snake(variant)));
+});
 
 describe("PVC-FR-ODXM: a record has one name for each field on both sides", () => {
   it.each(TYPES)("%s", (type, file, struct, path) => {

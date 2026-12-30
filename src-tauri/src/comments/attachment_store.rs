@@ -124,8 +124,10 @@ pub(super) fn stage_attachment(
                 bytes: None,
             })
         }
-        // CMS-FR-LHGM: only a tool of the agent shows decision cards.
-        AttachmentInput::DecisionCards {} => Err(ERR_MALFORMED_ATTACHMENT.to_string()),
+        // CMS-FR-LHGM, CMS-FR-DRQX: only a tool of the agent shows these cards.
+        AttachmentInput::DecisionCards {} | AttachmentInput::DriftCheck {} => {
+            Err(ERR_MALFORMED_ATTACHMENT.to_string())
+        }
         // CMS-FR-MTUL: recorded verbatim; every part names something, and the
         // stream and the change name a valid change owner.
         AttachmentInput::NewChangeSubject { proposal_id, stream_id, change } => {

@@ -13,7 +13,7 @@ use crate::compute::registry::ProviderRecord;
 use crate::compute::set_aside::AsideKind;
 use crate::compute::{ComputeError, ERR_HOST_KEY_UNCONFIRMED, ERR_PROVIDER_MISSING, ERR_SPEND};
 use crate::global_settings::GlobalSettingsStore;
-use crate::graduation::{pr_summary::is_pr_queue_key, queue, store, GraduationState};
+use crate::graduation::{pr_summary::is_local_queue_key, queue, store, GraduationState};
 use crate::project::OpenProject as _;
 use crate::project_scope::ProjectStores;
 use crate::project_settings::executor_pool::{
@@ -274,7 +274,7 @@ fn uses<R: Runtime>(app: &AppHandle<R>, manager: &ComputeManager) -> Vec<Use> {
         if let Some(state) = app.try_project_store::<GraduationState>() {
             queues.extend(state.claimed_queues());
         }
-        queues.retain(|key| !is_pr_queue_key(key));
+        queues.retain(|key| !is_local_queue_key(key));
         queues.sort();
         queues.dedup();
         uses.extend(queues.into_iter().map(|queue_key| {

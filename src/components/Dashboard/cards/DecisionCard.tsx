@@ -17,6 +17,7 @@ import { QueueProposalCard } from "../../Factory/floor/QueueProposalCard";
 import { hldFileOf } from "../side/waitsModel";
 import { ClosedLine, DecidedCard, QuietLine } from "./CardParts";
 import { ConflictsCard } from "./ConflictsCard";
+import { DriftCard } from "./DriftCard";
 import { RequestCard } from "./RequestCard";
 import { EditsCard } from "./EditsCard";
 import { PlanProposalCard } from "../proposal/ProposalCard";
@@ -42,6 +43,8 @@ export interface CardHost {
   onShow: (thing: SideThing) => void;
   /** DPR-FR-BPCL: the proposal or the follow-up that the side shows, by its id. */
   shownProposal?: string | null;
+  /** DCC-FR-VZRU: the drift check that the side shows. */
+  shownDrift?: string | null;
   /** DPR-FR-RVEH, DPR-FR-ZGNI: post a message of the author in the discussion that holds the proposal. */
   onSay: (text: string, discussionId: string) => unknown;
   /** DCC-FR-LLJC: open the dialog of the limit. */
@@ -161,6 +164,8 @@ export function DecisionCard({
       return <RequestCard {...props} />;
     case "conflict":
       return <ConflictsCard {...props} />;
+    case "drift":
+      return item.proposalRef ? <DriftCard checkId={item.proposalRef.id} request={item.title} host={host} onClose={onClose} /> : null;
     case "merge":
       return <MergeCard {...props} />;
     case "follow_up":

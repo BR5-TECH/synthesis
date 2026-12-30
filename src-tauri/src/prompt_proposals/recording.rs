@@ -205,7 +205,7 @@ fn plan_document(
     // PCP-FR-BPII: an Architecture file takes diagram hunks alone, and a
     // `content` change is converted into text hunks.
     let diagrams_only = match new.change {
-        ProposedChange::Content(_) => false,
+        ProposedChange::Content(_) | ProposedChange::Decided(_) => false,
         ProposedChange::Hunks(hunks) => hunks.iter().all(|hunk| hunk.diagram),
     };
     let artifact_path =

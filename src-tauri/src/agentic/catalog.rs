@@ -86,7 +86,8 @@ pub struct CliConfigMount {
 }
 
 /// AIC-FR-10 / AIC-FR-TGJV: the closed set of turn kinds an override may be
-/// held against: `work`, `review`, `semantic_rebase` and `pr_maintenance`.
+/// held against: `work`, `review`, `semantic_rebase`, `pr_maintenance`,
+/// and `drift_check`.
 ///
 /// They are the selection keys of `crate::implementation_agents::TurnKind`, which
 /// is where a turn's kind is decided; this module only holds a selection against
@@ -96,7 +97,8 @@ pub struct CliConfigMount {
 /// read, exactly as AIC-FR-11 drops a model the refreshed list no longer
 /// offers, so a record written by an older build falls back rather than
 /// resolving a kind this build cannot dispatch.
-pub(super) const TURN_KINDS: &[&str] = &["work", "review", "semantic_rebase", "pr_maintenance"];
+pub(super) const TURN_KINDS: &[&str] =
+    &["work", "review", "semantic_rebase", "pr_maintenance", "drift_check"];
 
 /// AIC-FR-QVWX: the overrides whose turn kind this build still offers.
 pub(super) fn offered_kinds_only(

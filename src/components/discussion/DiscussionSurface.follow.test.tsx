@@ -157,6 +157,21 @@ describe("a move that the list makes itself", () => {
     expect(box.top).toBe(1200);
   });
 
+  it("CVP-FR-SWDH, CVP-FR-MPDK: content that becomes smaller while the composer grows keeps the list at the foot", () => {
+    const box = atFoot();
+    // The browser moves the offset to the new end, and then the list box loses 30.
+    box.height = 700;
+    list().scrollTop = 800;
+    box.client = 170;
+    fireEvent.scroll(list());
+    expect(getDiscussionSession("d1").atTail).toBe(true);
+    expect(box.top).toBe(530);
+    // A scroll of the author after it is read as one.
+    list().scrollTop = 300;
+    fireEvent.scroll(list());
+    expect(getDiscussionSession("d1").atTail).toBe(false);
+  });
+
   it("CVP-FR-SWDH, CVP-FR-TWRL: a scroll of the author away from the foot still stops the follow", () => {
     const box = atFoot();
     box.height = 1400;

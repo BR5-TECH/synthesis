@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import type { SideThing } from "../../../state/dashboardView";
 import { sameThing } from "../../../state/dashboardView";
 import { showCurrent, useKeptFocus } from "./lineFocus";
-import { foldedStopsOf, Mark, stopsOf, type LineTarget, type Meter, type Stop } from "./lineStops";
+import { FOLD_NAMES, foldedStopsOf, Mark, stopsOf, type LineTarget, type Meter, type Stop } from "./lineStops";
 import type { ProjectLineModel } from "./projectLineModel";
 
 export { Mark, type LineTarget };
@@ -54,12 +54,16 @@ export function LineTrack({
   const [choosing, setChoosing] = useState<string | null>(null);
   const [entry, setEntry] = useState<string | null>(null);
   // PRL-FR-LNNO: where the line with every stop does not fit, it folds. `width`
-  // is the width of the row at which it did not fit.
-  const [fold, setFold] = useState<{ sig: string; width: number } | null>(null);
+  // is the width of the row at which it did not fit, and each `level` over one
+  // names less (PRL-FR-GEQS).
+  const [fold, setFold] = useState<{ sig: string; width: number; level: number } | null>(null);
   const all = stopsOf(model, agent, readAt);
   const sig = `${full}:${room}:${all.map((s) => `${s.key}:${typeof s.word === "string" ? s.word : ""}`).join("|")}`;
-  const folded = fold?.sig === sig;
-  const stops: Stop[] = folded ? foldedStopsOf(model, agent, readAt, full) : all;
+  const level = fold?.sig === sig ? fold.level : 0;
+  const folded = level > 0;
+  // The thin form names no feature, so it folds one time.
+  const levels = full ? FOLD_NAMES.length : 1;
+  const stops: Stop[] = folded ? foldedStopsOf(model, agent, readAt, full, FOLD_NAMES[level - 1]) : all;
   useKeptFocus(root);
 
   const measure = useCallback(() => {
@@ -69,11 +73,12 @@ export function LineTrack({
     const width = row.clientWidth;
     const over = el.scrollWidth > el.clientWidth + 1;
     setFold((held) => {
+      if (held?.sig !== sig) return over ? { sig, width, level: 1 } : held;
       // A folded row that grew shows every stop again, and it is measured once more.
-      if (held?.sig === sig) return width > held.width ? null : held;
-      return over ? { sig, width } : held;
+      if (width > held.width) return null;
+      return over && held.level < levels ? { sig, width, level: held.level + 1 } : held;
     });
-  }, [sig]);
+  }, [sig, levels]);
   const currentKey = model.milestones.find((m) => m.current)?.id ?? null;
   useLayoutEffect(() => {
     measure();
@@ -86,8 +91,8 @@ export function LineTrack({
     observer.observe(track.current);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [folded, measure, currentKey]);
-  useEffect(() => showCurrent(track.current, currentKey), [currentKey, full, folded]);
+  }, [level, measure, currentKey]);
+  useEffect(() => showCurrent(track.current, currentKey), [currentKey, full, level]);
 
   const show = (stopKey: string, el: HTMLElement) => {
     const box = root.current?.getBoundingClientRect();

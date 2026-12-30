@@ -240,10 +240,22 @@ const foldStop = (key: string, label: string | null, word: string | null, spoken
   target: ALL,
 });
 
-/** PRL-FR-GEQS: at most four features that failed, are with the author, or run, chosen in that order and shown in plan order. */
-export function namedFeatures(features: readonly LineFeature[]): LineFeature[] {
+/** PRL-FR-GEQS: how many features and later milestones a folded line names, from the most to none. */
+export const FOLD_NAMES = [
+  { features: 4, later: 2 },
+  { features: 4, later: 1 },
+  { features: 4, later: 0 },
+  { features: 3, later: 0 },
+  { features: 2, later: 0 },
+  { features: 1, later: 0 },
+  { features: 0, later: 0 },
+] as const;
+export type FoldNames = (typeof FOLD_NAMES)[number];
+
+/** PRL-FR-GEQS: at most `max` features that failed, are with the author, or run, chosen in that order and shown in plan order. */
+export function namedFeatures(features: readonly LineFeature[], max = 4): LineFeature[] {
   const chosen = new Set(
-    (["failed", "you", "agent"] as const).flatMap((tone) => features.filter((f) => f.tone === tone)).slice(0, 4),
+    (["failed", "you", "agent"] as const).flatMap((tone) => features.filter((f) => f.tone === tone)).slice(0, max),
   );
   return features.filter((f) => chosen.has(f));
 }
@@ -267,7 +279,13 @@ const meterWords = (m: Meter): string =>
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** PRL-FR-GEQS to PRL-FR-XAQS: the stops of a line that does not fit, in the full form and in the thin one. */
-export function foldedStopsOf(model: ProjectLineModel, agent: string, readAt: string | null, full: boolean): Stop[] {
+export function foldedStopsOf(
+  model: ProjectLineModel,
+  agent: string,
+  readAt: string | null,
+  full: boolean,
+  names: FoldNames = FOLD_NAMES[0],
+): Stop[] {
   const files = model.hld.files;
   const stops: Stop[] = [hldStop(model, agent)];
   const done = model.done.length;
@@ -295,7 +313,7 @@ export function foldedStopsOf(model: ProjectLineModel, agent: string, readAt: st
       spoken: `${current.name}, ${meterWords(meter)}, ${current.due ? `due ${dueWords(current.due, true)}` : "no date yet"}`,
     });
     if (full) {
-      const named = namedFeatures(current.features);
+      const named = namedFeatures(current.features, names.features);
       for (const f of named) {
         const stop = featureStop(f, true, files);
         if (f.kind === "other") stop.target = { kind: "side", thing: { kind: "milestone", itemId: current.id } };
@@ -306,7 +324,7 @@ export function foldedStopsOf(model: ProjectLineModel, agent: string, readAt: st
         const words = `${plural(rest, "more feature", "more features")} in ${current.name}`;
         stops.push(foldStop("more", `+ ${rest} more`, null, words));
       }
-      for (const m of later.slice(0, 2)) stops.push({ ...milestoneStop(m, readAt), word: `${m.merged} of ${m.total}` });
+      for (const m of later.slice(0, names.later)) stops.push({ ...milestoneStop(m, readAt), word: `${m.merged} of ${m.total}` });
     } else {
       const counted = (tone: "you" | "agent", n: number, word: string, spoken: string) => {
         if (n === 0) return;
@@ -324,7 +342,7 @@ export function foldedStopsOf(model: ProjectLineModel, agent: string, readAt: st
       counted("agent", run, `${run}`, plural(run, "feature runs", "features run"));
     }
   }
-  const hidden = full ? later.slice(2) : later;
+  const hidden = full ? later.slice(names.later) : later;
   if (hidden.length > 0) {
     const words = `${plural(hidden.length, "later milestone", "later milestones")}: ${hidden.map((m) => m.name).join(", ")}`;
     stops.push(foldStop("later", `${hidden.length} later`, null, words));

@@ -1,7 +1,7 @@
 /** The folded form of the project line (`PRL-project-line.md`). */
 import { describe, expect, it } from "vitest";
 
-import { foldedStopsOf, namedFeatures, stopsOf } from "./lineStops";
+import { FOLD_NAMES, foldedStopsOf, namedFeatures, stopsOf } from "./lineStops";
 import type { LineFeature, LineMilestone, MarkKind, ProjectLineModel } from "./projectLineModel";
 
 const feature = (id: string, tone: MarkKind): LineFeature => ({
@@ -69,6 +69,28 @@ describe("the folded line", () => {
       ["v2", "v2"],
       ["fold:later", "2 later"],
       ["fold:unplanned", "+ 2 not planned"],
+    ]);
+  });
+
+  it("PRL-FR-GEQS: a line that still does not fit names fewer later milestones, then fewer features, down to none", () => {
+    const named = FOLD_NAMES.map((names) => {
+      const stops = foldedStopsOf(model, "Gerald", null, true, names);
+      const word = (key: string) => stops.find((s) => s.key === key)?.label;
+      return [
+        stops.filter((s) => current.some((f) => f.id === s.key)).length,
+        stops.filter((s) => ["GA", "v2", "v3", "v4"].includes(s.key)).length,
+        word("fold:more"),
+        word("fold:later"),
+      ];
+    });
+    expect(named).toEqual([
+      [4, 2, "+ 4 more", "2 later"],
+      [4, 1, "+ 4 more", "3 later"],
+      [4, 0, "+ 4 more", "4 later"],
+      [3, 0, "+ 5 more", "4 later"],
+      [2, 0, "+ 6 more", "4 later"],
+      [1, 0, "+ 7 more", "4 later"],
+      [0, 0, "+ 8 more", "4 later"],
     ]);
   });
 

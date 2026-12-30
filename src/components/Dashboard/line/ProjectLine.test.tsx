@@ -134,6 +134,18 @@ describe("the folded line", () => {
     vi.unstubAllGlobals();
   });
 
+  it("PRL-FR-GEQS: the folded line stops to name less as soon as it fits", async () => {
+    // It needs 200 px for each named feature over the row.
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+      return 500 + 200 * this.querySelectorAll('[data-feature="true"]').length;
+    });
+    sizes.row = 950;
+    render(<Host full />);
+    await screen.findByRole("button", { name: /^HLD, 4 features/ });
+    await screen.findByRole("button", { name: /^Beta/ });
+    await waitFor(() => expect(screen.getByRole("toolbar", { name: "Project" }).querySelectorAll('[data-feature="true"]')).toHaveLength(2));
+  });
+
   it.each([
     { full: true, count: "1 feature of the HLD with no plan" },
     { full: false, count: "2 finished milestones, 0 merged" },

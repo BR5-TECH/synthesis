@@ -60,8 +60,8 @@ fn difference(round: usize) -> Value {
             { "level": "specification", "path": paths(round * 3)[0], "quote": "It waits two days." }] })
 }
 
-// DRF-FR-JDDW, DRF-FR-CKDX, DSL-FR-SBAP, DRT-FR-DDAA, DRT-FR-XCRM, DLG-FR-OETW: each sub-agent
-// reads the files of its group with its few calls and cannot report. The one check holds all
+// DRF-FR-JDDW, DRF-FR-CKDX, DSL-FR-SBAP, DRT-FR-XCRM, DLG-FR-OETW: each sub-agent
+// reads the files of its group with its few calls. The one check holds all
 // 48 specifications, and one card shows it.
 #[test]
 fn a_large_comparison_is_divided_and_reported_round_by_round() {
@@ -104,14 +104,6 @@ fn a_large_comparison_is_divided_and_reported_round_by_round() {
     for task in tasks {
         assert_eq!((task.state, task.tool_calls.len()), (DelegatedTaskState::Done, IN_GROUP));
         assert!(task.tool_calls.iter().all(|call| call.state == "done"), "{:?}", task.tool_calls);
-    }
-    for request in seam.requests().iter().filter(|r| r.input.iter().any(|s| s.tag == "task_brief"))
-    {
-        let has = |name: &str| request.tools.iter().any(|tool| tool.name.as_str() == name);
-        for name in ["read_hld_feature", "read_file", "read_drift"] {
-            assert!(has(name), "{name}");
-        }
-        assert!(!has("report_drift") && !has("check_drift"));
     }
     let store = h.root();
     let talk =

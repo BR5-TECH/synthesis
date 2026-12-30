@@ -215,6 +215,38 @@ fn the_default_agent_reports_its_own_comparison() {
     }
 }
 
+// DRF-FR-AUSK, DRF-FR-QDRM, DRF-FR-QEZN: one call takes 20 differences, and a check 100. The
+// others come back, and a full check with a part that is left says why it ended.
+#[test]
+fn a_call_and_a_check_have_their_limits() {
+    let w = world();
+    let some = |from: usize, count: usize| -> Vec<Value> {
+        (from..from + count).map(|n| old_text(&format!("Number {n}."))).collect()
+    };
+    let asked = Report {
+        request: Some("Q".into()),
+        parts: vec![part("Refunds", PartState::PartlyChecked)],
+        differences: some(0, 21),
+        ..Report::default()
+    };
+    let done = report(&w, asked).expect("reported");
+    assert_eq!((done.stored, done.refused.len(), done.refused[0].index), (20, 1, 20));
+    let more = |from: usize, count, ended| Report {
+        check_id: Some(done.check.id.clone()),
+        differences: some(from, count),
+        ended,
+        ..Report::default()
+    };
+    for from in [20, 40, 60] {
+        assert_eq!(report(&w, more(from, 20, false)).expect("reported").stored, 20);
+    }
+    assert_eq!(report(&w, more(80, 19, false)).expect("reported").stored, 19);
+    let last = report(&w, more(99, 2, true)).expect("reported");
+    assert_eq!((last.stored, last.refused[0].index), (1, 1));
+    assert!(last.refused[0].problems[0].contains("100 differences"), "{:?}", last.refused);
+    assert_eq!(last.check.end, Some(EndReason::PageFull));
+}
+
 // DRF-FR-JSID: a plan that cannot be read refuses the quotes of it, and nothing else.
 #[test]
 fn a_plan_that_cannot_be_read_refuses_its_quotes_alone() {
@@ -225,6 +257,24 @@ fn a_plan_that_cannot_be_read_refuses_its_quotes_alone() {
     let done = report(&w, asked).expect("reported");
     assert_eq!((done.stored, done.refused.len()), (1, 1));
     assert!(done.refused[0].problems[0].starts_with("plan_unavailable"));
+}
+
+// DRF-FR-WIDF, DRF-FR-JFGW: a kept difference about a plan item is known while the item
+// holds its quote, and comes back when the text of the item changed.
+#[test]
+fn a_kept_difference_of_a_feature_comes_back_with_its_text() {
+    let w = world();
+    let differences = vec![missing("A letter goes out.", "f1", PROMISE)];
+    let asked = Report { request: Some("Q".into()), differences, ..Report::default() };
+    let id = report(&w, asked).expect("reported").check.id;
+    super::change_check(&w.app(), &id, |check| {
+        check.differences[0].state = super::model::DifferenceState::Kept;
+    })
+    .unwrap();
+    let known = || known_now(&w.app()).expect("the known ones").len();
+    assert_eq!(known(), 1);
+    w.h.write(FLOW, &w.h.read(FLOW).replace("send a letter", "send two letters"));
+    assert_eq!(known(), 0);
 }
 
 fn gap(h: &Harness, items: &[&str]) -> Option<Gap> {
@@ -284,6 +334,18 @@ fn the_plan_gives_the_gap_of_a_feature() {
         .unwrap();
         assert_eq!(gap(&h, &["f1"]), Some(expected), "Flow, {task} is merged");
     }
+    // A task that is not in the plan yet is open work, and a shelved feature promises nothing.
+    let id = crate::tasks::create_task_impl(&h.root(), Some("More"), None).unwrap().task.id;
+    update(&home(&h.handle()).unwrap(), |state| {
+        let more = crate::factory::orchestrator::store::UnpublishedTask::new("f1", &id);
+        state.unpublished.push(more);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(gap(&h, &["f1"]), Some(Gap::NoTask), "Flow, a task that is not in the plan");
+    let shelve = crate::factory::orchestrator::ops_shelf::shelve_items_impl;
+    shelve(&h.handle(), &BUFFER, &FakeEffects::default(), &["f1".to_string()], None).unwrap();
+    assert_eq!(gap(&h, &["f1"]), None, "Flow, on the shelf");
 }
 
 // DRF-FR-QEZN, DRF-FR-EDXA: the end of the turn of the agent ends its check, also after a
@@ -376,6 +438,16 @@ fn the_author_goes_on_with_a_turn_of_the_default_agent() {
     assert_eq!(check(&w, &started.id).summary.state, CheckState::Running);
     on_project_opened(&w.app(), &turns);
     assert_eq!(check(&w, &started.id).summary.state, CheckState::Running, "its turn still runs");
+    // The agent ends the check with a part that it does not name.
+    let other = Report {
+        check_id: Some(started.id.clone()),
+        parts: vec![part("Another subject", PartState::Checked)],
+        ended: true,
+        ..Report::default()
+    };
+    let done = report(&w, other).expect("reported");
+    assert!(done.first, "the turn shows the card of the next part");
+    assert_eq!((done.check.end, done.check.parts.left), (Some(EndReason::TurnEnd), 1));
     let mut turn = floor_turn(&w, "turn-1");
     turn.agent_id = "gerald".into();
     on_turn_ended(&w.app(), &turn);

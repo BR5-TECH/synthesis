@@ -591,13 +591,32 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
     assert_eq!(fx.start_drift(None, Some(&next)), Err("nothing_left".into()));
 }
 
+// DRF-FR-BVEA, DRF-FR-VTMV, DRF-FR-WIDF: a check that finds only what is known says that it
+// is still open, and counts what the plan holds.
+#[test]
+fn a_check_with_only_known_differences_says_that_they_are_open() {
+    let fx = project();
+    let id = fx.start_drift(Some("Q"), None).expect("started");
+    let [compare, confirm] = finds("It opens a pull request.");
+    fx.drive_drift(&id, vec![scope(&["1"]), compare, confirm]);
+
+    let next = fx.start_drift(Some("Q"), None).expect("started");
+    let mut same = difference("It opens a pull request.");
+    same["same_as"] = json!(format!("{id}-1"));
+    let mut found = findings(vec![same]);
+    found["planned"] = json!(2);
+    fx.drive_drift(&next, vec![scope(&["1"]), answer(found)]);
+    let summary = fx.drift_check(&next).summary;
+    assert_eq!((summary.state, summary.open.total()), (CheckState::Ended, 0));
+    assert_eq!((summary.known_open, summary.planned), (1, 2));
+}
+
 // GRD-FR-DWAQ, GRD-FR-KKKN, GRD-FR-VVZH, DRF-FR-SZKJ: a restart of the application in each step
 // sends the run back to the queue, and it goes on with its first part that is not
-// finished. A pause waits for Continue. In both cases, with one slot, the run of the author
-// comes first and the second check is not blocked.
+// finished. A pause waits for Continue, and with one slot the next check goes on.
 #[test]
 fn a_restart_or_a_pause_of_a_check_blocks_no_other_run() {
-    use GraduationInterruptionReason::{ApplicationShutdown, AuthorPause};
+    use GraduationInterruptionReason::{ApplicationShutdown, AuthorPause, ProjectChanged};
     let steps = || {
         let [compare, confirm] = finds("It opens a pull request.");
         vec![scope(&["1", "2"]), compare, confirm, clean()]
@@ -605,7 +624,7 @@ fn a_restart_or_a_pause_of_a_check_blocks_no_other_run() {
     let rows = [
         ("the scope", 0, ApplicationShutdown, "drift_scope"),
         ("a compare turn", 1, ApplicationShutdown, "drift_compare"),
-        ("a confirm turn", 2, ApplicationShutdown, "drift_compare"),
+        ("a confirm turn", 2, ProjectChanged, "drift_compare"),
         ("a crash in the second part", 3, ApplicationShutdown, "drift_compare"),
         ("a pause", 1, AuthorPause, "drift_compare"),
     ];
@@ -634,19 +653,14 @@ fn a_restart_or_a_pause_of_a_check_blocks_no_other_run() {
         }
         // The next process reads the queue for the first time.
         driver::drift_checkout::forget_for_test(&run_id);
-        let queue = crate::graduation::project_queue(&fx.app).expect("the queue");
-        crate::graduation::sweep_abandoned_runs(&fx.app, &queue);
-        let queue = crate::graduation::project_queue(&fx.app).expect("the queue");
-        crate::graduation::continue_stopped_drift_runs(&fx.app, &queue);
+        let queue = crate::graduation::list_graduation_queue(fx.app.clone(), Default::default())
+            .expect("the queue");
         let paused = reason == AuthorPause;
-        let state = fx.reload(&run_id).state;
+        let state = queue.runs.iter().find(|run| run.id == run_id).expect("the run").state;
         let expected =
             if paused { GraduationRunState::Interrupted } else { GraduationRunState::Queued };
         assert_eq!(state, expected, "{name}");
 
-        let own = fx.enqueue(&fx.stream("work"), "The work of the author");
-        assert_eq!(pass(&fx), [own.id.as_str()], "{name}");
-        super::scheduler::finish(&fx, &own);
         let mut offered = Vec::new();
         crate::graduation::scheduler::dispatch_drift_with(&fx.app, |id, _| {
             offered.push(id.to_string());

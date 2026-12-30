@@ -134,6 +134,8 @@ struct Taken<'a> {
     entry: &'a DriftAnswer,
     answer: GivenAnswer,
     state: State,
+    /// Whether the answer changes the HLD, also where another entry wrote its text.
+    edits: bool,
     written: Vec<WrittenEdit>,
 }
 
@@ -224,7 +226,7 @@ fn take<'a>(
             let Some(effect) = effect_of(found, answer) else {
                 let keeps = answer == GivenAnswer::Keep;
                 let state = if keeps { State::Kept } else { State::Open };
-                return Ok(Taken { entry, answer, state, written: Vec::new() });
+                return Ok(Taken { entry, answer, state, edits: false, written: Vec::new() });
             };
             let mine = taken.iter().flat_map(|one| &one.written);
             let held: Vec<&WrittenEdit> = earlier.iter().copied().chain(mine).collect();
@@ -235,7 +237,7 @@ fn take<'a>(
                 }
             })?;
             let state = if effect.work.is_some() { State::ToPlan } else { State::Decided };
-            Ok(Taken { entry, answer, state, written })
+            Ok(Taken { entry, answer, state, edits: !effect.edits.is_empty(), written })
         };
         let done = one().map(|one| taken.push(one));
         outcomes.push((entry.id.clone(), done));
@@ -287,10 +289,8 @@ where
             Err(error) => {
                 // DRF-FR-FGMR: no file is written, so each entry with an edit is
                 // refused. The others stand.
-                let lost: BTreeSet<String> = taken
-                    .extract_if(.., |one| !one.written.is_empty())
-                    .map(|one| one.entry.id.clone())
-                    .collect();
+                let lost: BTreeSet<String> =
+                    taken.extract_if(.., |one| one.edits).map(|one| one.entry.id.clone()).collect();
                 for (id, done) in &mut outcomes {
                     if done.is_ok() && lost.contains(id) {
                         *done = Err(error.clone());

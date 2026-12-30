@@ -118,7 +118,10 @@ impl QueueIndexEntry {
 
     /// GRD-FR-KKKN: whether this run holds a project slot.
     pub fn holds_slot(&self) -> bool {
-        !self.slot_free && holds_slot_in(self.state, self.dispatched, self.failure_frees())
+        // GRD-FR-DWAQ: an entry of an earlier build has no mark for a drift run at rest.
+        (!self.drift || self.state.is_agent_work())
+            && !self.slot_free
+            && holds_slot_in(self.state, self.dispatched, self.failure_frees())
     }
 
     /// GRD-FR-DPQX: whether the work of the run is done. A record of an older

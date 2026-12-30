@@ -88,6 +88,7 @@ pub struct Reported {
 struct Project {
     sources: Sources,
     features: BTreeSet<String>,
+    specifications: BTreeSet<String>,
     plan: PlanNow,
 }
 
@@ -103,12 +104,16 @@ impl Project {
         let sources =
             Sources::new(repo, commit, &offset, hld_texts(&root)?).in_worktree(root.clone());
         let features = features(&sources).into_iter().map(|feature| feature.id).collect();
-        Ok(Self { sources, features, plan: read_plan(app) })
+        let links = crate::factory::hld::specs::list_specification_links(app, &root);
+        let specifications = links.into_iter().map(|link| link.path).collect();
+        Ok(Self { sources, features, specifications, plan: read_plan(app) })
     }
 
     fn known(&self) -> Known<'_> {
         let plan: Option<&PlanItems> = self.plan.items.as_ref();
-        Known { area: Area::Design, sources: &self.sources, features: &self.features, plan }
+        let (sources, features) = (&self.sources, &self.features);
+        let specifications = &self.specifications;
+        Known { area: Area::Design, sources, features, specifications, plan }
     }
 
     /// DRF-FR-WIDF: the differences of all checks that are not settled.
@@ -317,10 +322,8 @@ pub fn report_impl<R: Runtime>(
                     }
                 }
             }
-            check.planned += report.planned;
-            // DRF-FR-BVEA: one of this check is no earlier one.
-            let own = format!("{}-", check.id);
-            check.known.extend(known.into_iter().filter(|id| !id.starts_with(&own)));
+            check.planned = check.planned.saturating_add(report.planned);
+            check.found_again(known);
             if report.ended {
                 close(check, true);
             }

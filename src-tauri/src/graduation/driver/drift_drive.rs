@@ -152,7 +152,8 @@ pub(super) async fn drive<R: tauri::Runtime>(
 /// What an answer of a turn can name.
 fn known_of<'a, R: tauri::Runtime>(work: &'a Work<'_, R>) -> Known<'a> {
     let (sources, features) = (&work.checkout.sources, &work.input.feature_ids);
-    Known { area: Area::Built, sources, features, plan: None }
+    let specifications = &work.input.specification_paths;
+    Known { area: Area::Built, sources, features, specifications, plan: None }
 }
 
 /// DRF-FR-UNEL: one record for the end of a step.

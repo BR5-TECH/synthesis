@@ -294,6 +294,10 @@ fn a_refused_answer_stops_no_other_one() {
         now("kept"),
     ];
     let results = decide_impl(&w.app(), &BUFFER, "dc1", &answers).unwrap();
+    // DRF-FR-BXQE: also inside one call.
+    let by: Vec<_> =
+        results.iter().map(|one| serde_json::to_value(&one.error).unwrap()["by"].clone()).collect();
+    assert_eq!((by[2].as_str(), by[4].as_str()), (Some("other"), Some("answer")));
     assert_eq!(
         codes(results),
         [
@@ -622,6 +626,8 @@ fn the_agent_writes_a_new_text_where_two_answers_edit_one_sentence() {
         if writes {
             revise("The run opens a pull request after a day.").expect("revised");
         }
+        rewriting::on_turn_ended(&w.app(), &floor_turn(&w, "another"));
+        assert!(w.check().differences[1].rewriting, "the turn of another comment");
         let turn = floor_turn(&w, "turn-1");
         match restarts {
             true => rewriting::on_project_opened(
@@ -696,8 +702,9 @@ fn the_end_of_a_check_of_an_agent_tells_the_agent_one_time() {
     ] {
         assert!(body.contains(part), "{part}: {body}");
     }
-    check.end = None;
+    (check.end, check.planned) = (None, 4);
     let body = end_body(&check, 2, Failed);
+    assert!(body.contains("open work of the plan holds: 4"), "{body}");
     assert!(body.contains("- End: `failed`"));
     // DRF-FR-BVEA: a check that found only known ones did not find that all is well.
     assert!(

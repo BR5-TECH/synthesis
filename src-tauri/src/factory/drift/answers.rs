@@ -28,6 +28,9 @@ pub struct Known<'a> {
     pub area: Area,
     pub sources: &'a Sources,
     pub features: &'a BTreeSet<String>,
+    /// The project paths of the specifications. Empty where the project has none that the
+    /// application knows, and then each file can be one.
+    pub specifications: &'a BTreeSet<String>,
     /// DRF-FR-JSID: the items of the plan. `None` where the plan cannot be read, and in
     /// the area `built`, whose agent has no plan.
     pub plan: Option<&'a PlanItems>,
@@ -212,6 +215,12 @@ pub fn read_findings(result: &Value) -> Result<Findings, Vec<String>> {
     })
 }
 
+impl Known<'_> {
+    fn is_specification(&self, path: &str) -> bool {
+        self.specifications.is_empty() || self.specifications.contains(path)
+    }
+}
+
 fn blank(text: &Option<String>) -> bool {
     text.as_deref().is_none_or(|t| t.trim().is_empty())
 }
@@ -270,6 +279,13 @@ fn check_side(side: &mut Side, known: &Known<'_>, problems: &mut Vec<String>) {
             _ => format!("`{given}` is an HLD file, so its level is `hld`"),
         });
     }
+    // The default agent reads no code, so what it quotes as a specification is one.
+    if known.area == Area::Design
+        && side.level == Level::Specification
+        && !known.is_specification(&path)
+    {
+        return problems.push(format!("`{given}` is no specification"));
+    }
     side.line = known.sources.line_of(&path, side.quote.as_deref().unwrap_or_default());
     if side.line.is_none() {
         problems.push(format!("`{given}` does not hold the quote"));
@@ -307,9 +323,15 @@ fn check_behaviors(found: &mut AgentDifference, known: &Known<'_>, problems: &mu
         let given = behavior.path.clone().unwrap_or_default();
         let quote = behavior.quote.clone().unwrap_or_default();
         let path = known.sources.project_path(&given);
-        match path.filter(|path| known.sources.line_of(path, &quote).is_some()) {
+        let of_design = |path: &String| {
+            (known.sources.is_hld(path) || known.is_specification(path))
+                && known.sources.line_of(path, &quote).is_some()
+        };
+        match path.filter(of_design) {
             Some(path) => behavior.path = Some(path),
-            None => problems.push(format!("{name}: `{given}` does not hold the quote")),
+            None => problems.push(format!(
+                "{name}: `{given}` is no specification and no HLD file that holds the quote"
+            )),
         }
     }
     // The answer that no test is needed has no effect (DRF-FR-OBXQ).

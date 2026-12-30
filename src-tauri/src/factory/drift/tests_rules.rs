@@ -247,6 +247,29 @@ fn a_part_adds_its_differences_up_to_the_limit_and_joins_equal_ones() {
     assert_eq!(decided.finish_part(0, outcome(vec![difference("S", Some("c"), "b")])), 1);
 }
 
+// DRF-FR-BVEA, DRF-FR-VTMV: the parts add up what they found again and what is planned. A
+// difference of the same check is no earlier one, and a settled one waits for nobody.
+#[test]
+fn the_parts_add_up_what_is_known_and_planned() {
+    use DifferenceState::{Decided, Kept, Open, Planned, ToPlan};
+    let mut earlier = StoredCheck { id: "dc0".into(), ..check(&[], 5) };
+    for (at, state) in [Open, ToPlan, Kept, Decided, Planned].into_iter().enumerate() {
+        (earlier.differences[at].id, earlier.differences[at].state) = (format!("dc0-{at}"), state);
+    }
+    let mut page = check(&[PartState::Waiting, PartState::Waiting], 0);
+    let part = |planned, known: &[&str], differences| PartOutcome {
+        planned,
+        known: known.iter().map(|id| id.to_string()).collect(),
+        differences,
+        ..PartOutcome::default()
+    };
+    page.finish_part(0, part(1, &["dc0-0", "dc0-2", "dc0-3"], vec![difference("New.", None, "e")]));
+    page.finish_part(1, part(2, &["dc0-0", "dc0-1", "dc0-4", "dc1-1"], Vec::new()));
+    assert_eq!((page.planned, page.known.len()), (3, 5), "{:?}", page.known);
+    let file = DriftFile { checks: vec![earlier, page.clone()], ..DriftFile::default() };
+    assert_eq!(file.known_open(&page), 2);
+}
+
 // DRF-FR-IPTN, DRF-FR-LMSC: a follow-up takes each part that is not checked, in
 // the same order and as a new one. A part whose files all are gone is left out,
 // and a gone file is not named again.

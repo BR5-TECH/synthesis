@@ -197,7 +197,10 @@ pub fn start_impl<R: Runtime>(
     });
     super::emit_changed(app, &check.id);
     if check.area == Area::Design {
-        return Ok(check.summary(CheckState::Running, 0));
+        // The turn can be over already.
+        let (_, file) = super::load_home(app)?;
+        let stored = file.check(&check.id).unwrap_or(&check);
+        return Ok(stored.summary(stored.state(run_states(app)), 0));
     }
     crate::graduation::advance_all_queues(app);
     Ok(check.summary(CheckState::Waiting, 0))

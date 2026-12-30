@@ -254,15 +254,21 @@ fn a_turn_on_a_task_is_sent_its_feature() {
     assert!(state.body.starts_with("This task belongs to the feature f1"));
 }
 
-// DRF-FR-HAVS, DRF-FR-TASY, DRF-FR-CWCD, DCC-FR-BFIX: the end of a check and the plan of its work
-// each start one turn of the agent of the Dashboard conversation, and the end of the
-// second one, which proposes nothing, gives the work back.
+// DRF-FR-HAVS, DRF-FR-TASY, DRF-FR-CWCD, DRF-FR-SZBL, DRF-FR-QEZN, DRF-FR-KVRJ, DRF-FR-CXFU,
+// DCC-FR-BFIX: the end of a check, the plan of its work, the next part of a check of the
+// documents, and a new text each start one turn of the agent of the Dashboard conversation.
+// The end of a turn that did nothing leaves nothing open.
 #[test]
 fn a_drift_check_starts_the_turns_of_the_default_agent() {
     use crate::factory::drift::model::{Cause, DifferenceState as S};
     use crate::factory::drift::planning::{plan_impl, LivePlanTurns};
     use crate::factory::drift::tests_deciding::{difference, store_check, stored};
-    let replies = vec![Ok("It is not true.".into()), Ok("I propose nothing.".into())];
+    let replies = vec![
+        Ok("It is not true.".into()),
+        Ok("I propose nothing.".into()),
+        Ok("I compare nothing.".into()),
+        Ok("I write nothing.".into()),
+    ];
     let h = Harness::new(replies).with_default_agent();
     h.mount();
     h.create_agent("arch", "");
@@ -292,4 +298,34 @@ fn a_drift_check_starts_the_turns_of_the_default_agent() {
     assert_eq!(h.seam.call_count(), 2);
     assert!(asked(1).contains("Work: Secret work."));
     assert_eq!(state(), S::ToPlan);
+
+    use crate::factory::drift::model::{Area, EndReason, StoredCheck};
+    git2::Repository::init(h.root().path()).unwrap();
+    let mut mine = stored("dc2", Cause::Agent, vec![difference("d2", Vec::new())]);
+    (mine.area, mine.run_id) = (Area::Design, None);
+    store_check(&app, mine);
+    let buffer = &crate::logging::BUFFER;
+    let next = crate::factory::drift::start::start_impl(
+        &app,
+        buffer,
+        None,
+        Some("dc2".into()),
+        Cause::Author,
+    )
+    .expect("a turn");
+    assert_eq!((next.area, next.continues.as_deref()), (Area::Design, Some("dc2")));
+    deliver_queued_events(&h);
+    assert_eq!(h.seam.call_count(), 3);
+    assert!(asked(2).contains(&next.id));
+    let held = |id: &str| -> StoredCheck {
+        crate::factory::drift::load_home(&app).unwrap().1.check(id).cloned().expect("the check")
+    };
+    let ended = held(&next.id);
+    assert_eq!((ended.end, ended.part_counts().left), (Some(EndReason::TurnEnd), 1));
+
+    let rewrite = crate::factory::drift::rewriting::rewrite_impl;
+    rewrite(&app, buffer, &LivePlanTurns, "dc2", "d2").expect("a turn");
+    deliver_queued_events(&h);
+    assert_eq!(h.seam.call_count(), 4);
+    assert!(asked(3).contains("`d2`") && !held("dc2").differences[0].rewriting);
 }

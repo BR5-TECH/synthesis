@@ -117,8 +117,8 @@ impl StoredCheck {
                 }
             }
         }
-        self.planned += outcome.planned;
-        self.known.extend(outcome.known);
+        self.planned = self.planned.saturating_add(outcome.planned);
+        self.found_again(outcome.known);
         if let Some(part) = self.parts.get_mut(at) {
             let whole = !(outcome.more || cut);
             part.state = if whole { PartState::Checked } else { PartState::PartlyChecked };
@@ -127,6 +127,13 @@ impl StoredCheck {
             part.not_checked = outcome.not_checked;
         }
         added
+    }
+
+    /// DRF-FR-BVEA: the agent found these again. One of this check is no earlier one.
+    pub fn found_again(&mut self, known: BTreeSet<String>) {
+        let mine = |id: &String| self.difference(id).is_some();
+        let earlier: Vec<String> = known.into_iter().filter(|id| !mine(id)).collect();
+        self.known.extend(earlier);
     }
 
     /// Keep one difference, with an id and a basis.

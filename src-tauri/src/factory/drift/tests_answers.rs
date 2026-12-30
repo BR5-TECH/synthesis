@@ -8,7 +8,7 @@ use std::path::Path;
 use git2::{Oid, Repository};
 use serde_json::{json, Value};
 
-use super::answers::{check_findings, read_findings, read_scope, Checked, Known};
+use super::answers::{check_findings, read_findings, read_scope, AgentDifference, Checked, Known};
 use super::history::{changes_quoted_hld, proof_of};
 use super::model::{Area, HldEdit, Kind, Level, Side};
 use super::sources::Sources;
@@ -281,6 +281,10 @@ fn features() -> BTreeSet<String> {
     BTreeSet::from(["RUN-1".to_string()])
 }
 
+fn specifications() -> BTreeSet<String> {
+    BTreeSet::from([SPEC.to_string()])
+}
+
 /// A project with one HLD file, one specification, and one code file.
 fn small_project() -> (Project, Sources) {
     let project = Project::new();
@@ -296,8 +300,9 @@ fn small_project() -> (Project, Sources) {
 #[test]
 fn a_scope_answer_names_what_the_project_has() {
     let (_project, sources) = small_project();
-    let features = &features();
-    let known = Known { area: Area::Built, sources: &sources, features, plan: None };
+    let (features, specifications) = (&features(), &specifications());
+    let known =
+        Known { area: Area::Built, sources: &sources, features, specifications, plan: None };
     let part = |title: &str, features: &[&str], specs: &[&str], code: &[&str]| json!({ "title": title, "feature_ids": features, "specifications": specs, "code_paths": code });
     let good =
         json!({ "parts": [part(" Runs ", &["RUN-1"], &["./specs/run.md"], &["src/", CODE])] });
@@ -368,7 +373,8 @@ fn checked_in(area: Area, answer: Vec<Value>, tested: Option<&BTreeSet<String>>)
     let answer =
         json!({ "differences": answer, "read_paths": [], "not_checked": [], "more": false });
     let findings = read_findings(&answer).expect("the shape");
-    let known = Known { area, sources: &sources, features: &features(), plan: None };
+    let (features, specifications) = (&features(), &specifications());
+    let known = Known { area, sources: &sources, features, specifications, plan: None };
     let earlier = BTreeSet::from(["dc0-1".to_string()]);
     check_findings(findings.differences, &known, &earlier, tested)
 }
@@ -387,6 +393,12 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
     let held = checked(vec![good()], None);
     assert_eq!((held.good.len(), held.wrong), (1, 0), "{:?}", held.problems);
     assert_eq!(held.good[0].sides[0].line, Some(3), "the application finds the line");
+    let mut longest = good();
+    longest["answers"]["built"]["label"] = json!("é".repeat(80));
+    longest["recommended"] = json!({ "answer": "design", "reason": "x".repeat(400) });
+    assert_eq!(checked(vec![longest.clone()], None).good.len(), 1);
+    longest["recommended"]["reason"] = json!("x".repeat(401));
+    assert!(checked(vec![longest], None).problems[0].contains("`reason` has 401"));
 
     for (name, at, value, problem) in [
         ("a quote that is not there", "/sides/1/quote", json!("It merges."), "does not hold"),
@@ -417,6 +429,13 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
         ),
         ("a blank label", "/answers/built/label", json!(" "), "blank label"),
         ("a long label", "/answers/built/label", json!("é".repeat(81)), "81 characters, and 80"),
+        ("a long question", "/question", json!("x".repeat(301)), "301 characters, and 300"),
+        (
+            "a long consequence",
+            "/answers/built/consequence",
+            json!("x".repeat(601)),
+            "`consequence` has 601",
+        ),
         ("a long statement", "/statement", json!("x".repeat(601)), "601 characters, and 600"),
         ("a long work", "/answers/design/work", json!("x".repeat(4001)), "4001 characters"),
         ("no quote at all", "/sides", json!([{ "level": "hld" }, { "level": "code" }]), "no side"),
@@ -505,6 +524,12 @@ fn a_missing_test_names_what_has_none() {
         ("21 behaviors", "/behaviors", json!(vec![behavior; 21]), "holds 21"),
         ("a quote that is not there", "/behaviors/1/quote", json!("It ends."), "behavior 2"),
         ("a blank text", "/behaviors/0/text", json!(" "), "blank text"),
+        (
+            "a text of the code",
+            "/behaviors/0",
+            json!({ "text": "It ends.", "path": CODE, "quote": "fn end() {}" }),
+            "is no specification",
+        ),
         ("no work", "/answers/design/work", json!(null), "`work` alone"),
     ] {
         let mut wrong = missing_test();
@@ -514,6 +539,12 @@ fn a_missing_test_names_what_has_none() {
     }
     let design = checked_in(Area::Design, vec![missing_test()], None);
     assert!(design.problems[0].contains("compares no tests"), "{:?}", design.problems);
+    // DRF-FR-HOOL: the default agent reads no code, so a code file is no specification.
+    let mut of_code = good();
+    of_code["sides"][1] = json!({ "level": "specification", "path": CODE, "quote": "fn end() {}" });
+    let design = checked_in(Area::Design, vec![good(), of_code], None);
+    assert_eq!((design.good.len(), design.wrong), (1, 1));
+    assert!(design.problems[0].contains("is no specification"), "{:?}", design.problems);
 }
 
 // GRL-FR-ZWOV, GRL-FR-CUCL: the example answers of the two prompts pass the checks of the
@@ -546,7 +577,9 @@ fn the_examples_of_the_prompts_are_answers_that_hold() {
         project.commit(0, &files);
         let sources = project.sources(&texts[HLD]);
         let features = BTreeSet::from(["RUN-4".to_string()]);
-        let known = Known { area: Area::Built, sources: &sources, features: &features, plan: None };
+        let (features, specifications) = (&features, &BTreeSet::new());
+        let known =
+            Known { area: Area::Built, sources: &sources, features, specifications, plan: None };
         let count = found.differences.len();
         let tested = (name == "confirm").then(|| BTreeSet::from(["1".to_string()]));
         let held = check_findings(found.differences, &known, &BTreeSet::new(), tested.as_ref());
@@ -570,21 +603,28 @@ fn a_difference_is_small_only_on_its_terms() {
         out["recommended"] = json!({ "answer": "built", "reason": "It works." });
         out
     };
+    let (_project, sources) = small_project();
     let edit = json!([{ "path": HLD, "old": OLD_TEXT, "new": NEW_TEXT }]);
     let hld = json!({ "level": "hld", "path": HLD, "quote": OLD_TEXT });
     for (name, at, value, kind) in [
         ("each term holds", "/minor", json!(true), Kind::Small),
         ("no mark", "/minor", json!(null), Kind::YourCall),
+        ("missing work with the mark", "/kind", json!("missing_work"), Kind::Small),
+        ("the kind of an agent alone", "", json!("small"), Kind::YourCall),
+        ("missing work with no mark", "", json!("missing_work"), Kind::MissingWork),
         ("no recommendation", "/recommended", json!(null), Kind::YourCall),
         ("an edit of the HLD", "/answers/built/edits", edit, Kind::YourCall),
         ("the HLD speaks", "/sides/0", hld, Kind::YourCall),
     ] {
         let mut given = small();
         given["answers"]["built"]["edits"] = json!([]);
-        *given.pointer_mut(at).unwrap() = value;
+        if at.is_empty() {
+            (given["kind"], given["minor"]) = (value, json!(false));
+        } else {
+            *given.pointer_mut(at).unwrap() = value;
+        }
         let held = checked(vec![given], None);
         let found = held.good.into_iter().next().unwrap_or_else(|| panic!("{:?}", held.problems));
-        let (_project, sources) = small_project();
         let found = super::run_side::proved(found, &sources, &mut Default::default);
         assert_eq!(found.kind, kind, "{name}");
     }
@@ -648,6 +688,14 @@ fn the_paths_of_a_project_in_a_folder_are_translated() {
     assert_eq!(sources.project_path("app/src/run.rs").as_deref(), Some(CODE));
     assert_eq!(sources.project_path("other.rs"), None, "outside the project");
     assert!(sources.exists(CODE) && sources.text(CODE).is_some() && sources.exists(HLD));
+    let found: AgentDifference = serde_json::from_value(missing_test()).unwrap();
+    let told = super::input::to_test(&[found], &sources).remove(0);
+    assert_eq!(told.behaviors[0].path.as_deref(), Some("app/specs/run.md"));
+    // DRF-FR-AUSK: the default agent stands in the project folder.
+    std::fs::create_dir(project.dir.path().join("app")).unwrap();
+    let own = sources.in_worktree(crate::fs::RootFs::for_root(project.dir.path().join("app")));
+    assert_eq!(own.project_path(CODE).as_deref(), Some(CODE));
+    assert!(own.text(CODE).is_none(), "the file is in the commit alone");
 }
 
 // DRF-FR-WIDF: the agent is told each difference that is not settled. A kept one
@@ -673,13 +721,20 @@ fn the_unsettled_differences_of_earlier_checks_are_known() {
         found.sides[1].quote = Some(quote.to_string());
         file.checks[0].differences.push(found);
     }
+    // DRF-FR-JFGW: a kept missing test comes back when the text of a behavior changed.
+    for (id, quote) in [("kept test", NEW_TEXT), ("kept test, and changed", "Another text.")] {
+        let mut found = checked(vec![missing_test()], None).good.remove(0).into_difference();
+        (found.id, found.state) = (id.to_string(), S::Kept);
+        found.behaviors[0].quote = Some(quote.to_string());
+        file.checks[0].differences.push(found);
+    }
     // Proposed work is known while a proposal for the plan waits, and the plan holds it after.
     let known = |waits: bool| -> Vec<String> {
         let entries = super::input::earlier(&file, &sources, None, waits);
         entries.into_iter().map(|entry| entry.id).collect()
     };
-    assert_eq!(known(false), ["open", "kept", "to plan"]);
-    assert_eq!(known(true), ["open", "kept", "to plan", "planned"]);
+    assert_eq!(known(false), ["open", "kept", "to plan", "kept test"]);
+    assert_eq!(known(true), ["open", "kept", "to plan", "planned", "kept test"]);
 }
 
 // DRF-FR-WIDF, GRL-FR-NJRS: the agent is told the open items of the plan. An item

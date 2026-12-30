@@ -99,6 +99,8 @@ pub struct CheckInput {
     proposal_waits: bool,
     /// The ids of the features, for the check of an answer.
     pub feature_ids: BTreeSet<String>,
+    /// The project paths of the specifications, for the same.
+    pub specification_paths: BTreeSet<String>,
 }
 
 /// The features of the HLD files.
@@ -173,11 +175,11 @@ impl CheckInput {
         let links = project_root(app)
             .map(|root| crate::factory::hld::specs::list_specification_links(app, &root))
             .unwrap_or_default();
+        // The checkout stands at a commit, so a new file of the worktree is not in it.
+        let links: Vec<_> = links.into_iter().filter(|link| sources.exists(&link.path)).collect();
+        let specification_paths = links.iter().map(|link| link.path.clone()).collect();
         let specifications = links
             .into_iter()
-            // The checkout stands at a commit, so a new file of the worktree is
-            // not in it.
-            .filter(|link| sources.exists(&link.path))
             .map(|link| SpecificationEntry {
                 path: sources.agent_path(&link.path),
                 title: link.title,
@@ -189,6 +191,7 @@ impl CheckInput {
         Self {
             request: request.to_string(),
             feature_ids: features.iter().map(|f| f.id.clone()).collect(),
+            specification_paths,
             features,
             specifications,
             open_plan_items,

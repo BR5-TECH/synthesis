@@ -8,7 +8,7 @@ Terms:
 
 - **Passage**: any part of the HLD that states something that the system must do or be.
 - **Feature**: a feature ticket in the tracker of the project.
-- **Link**: a connection between a passage and a ticket or a specification.
+- **Link**: a connection between a passage and a ticket.
 
 ## User stories
 

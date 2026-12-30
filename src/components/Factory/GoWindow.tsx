@@ -16,7 +16,7 @@ import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import type { TaskOrder, TaskText, FactoryHold, GoAnswer, GoPreview, GoSeen, MergeRule } from "../../types";
 import { Modal } from "../TasksPanelParts";
 import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
-import { newWorkWords } from "../Dashboard/side/waitsModel";
+import { isSingle, newWorkWords } from "../Dashboard/side/waitsModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { EntryRow, PlanCardContext, type PlanEntryProps } from "../MapPlanProposal/Entry";
@@ -186,7 +186,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const ruleChoice: RuleChoice = rule ?? ownRule ?? "project";
   const projectRule = state.data?.mergeRule.project ?? "ask";
   // FOR-FR-RJSG: a defect takes the rule of the project.
-  const hasRule = scope.kind === "feature" || (isPackage && now?.makes !== "defect");
+  const hasRule = scope.kind === "feature" || (isPackage && !isSingle(now?.makes));
 
   const approvedNow = (id: string) => {
     if (!pending) return false;
@@ -352,7 +352,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
     const item = state.data?.items.find((i) => i.itemId === row.id) ?? null;
     const off = cleared.has(row.id);
     // BTD-FR-NBJL: the row of a defect opens the text of its one task.
-    const own = now?.makes === "defect" ? [...(texts ?? [])].find(([key]) => key !== row.id)?.[1] : texts?.get(row.id);
+    const own = isSingle(now?.makes) ? [...(texts ?? [])].find(([key]) => key !== row.id)?.[1] : texts?.get(row.id);
     const taskText: TaskText | null =
       item?.taskText ?? (row.creates?.taskId ? { kind: "task", taskId: row.creates.taskId } : null);
     const others = (now?.creates ?? []).filter((c) => c.featureId === row.featureId && c.id !== row.id);
@@ -450,7 +450,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
             <h2 className="modal__title">
               {title}
               {isPackage && " "}
-              {isPackage && <span className="fac-go__new">· {newWorkWords(now?.makes)}{go.milestone ? `, new milestone ${go.milestone}` : ""}</span>}
+              {isPackage && <span className="fac-go__new">· {newWorkWords(now ?? {})}{go.milestone ? `, new milestone ${go.milestone}` : ""}</span>}
             </h2>
             <button
               type="button"

@@ -6,6 +6,7 @@ import { useContext, type ReactNode } from "react";
 
 import type { MapPlanProposal, MapPlanRow, OrderRef, RowChange, TrackerFacts } from "../../types";
 import { rowTitle } from "../../state/mapPlan/derive";
+import { ticketChanges, ticketOf } from "../../state/mapPlan/ticket";
 import { boardDot, BoardStatusNamesContext } from "../Flow/boardStatus";
 import { Icon } from "../icons";
 import { closedWord, TASK_FIELD_ORDER, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainValue } from "./words";
@@ -213,7 +214,10 @@ function createdMilestoneFields(row: MapPlanRow & { kind: "create_milestone" }) 
   return out;
 }
 
-export function Fields({ proposal, row }: { proposal: MapPlanProposal; row: MapPlanRow }) {
+const NO_FIELD: readonly RowChange["field"][] = [];
+
+/** `without` names the fields of a changed issue that the surface shows in another place. */
+export function Fields({ proposal, row, without = NO_FIELD }: { proposal: MapPlanProposal; row: MapPlanRow; without?: readonly RowChange["field"][] }) {
   let entries: { label: string; value: ReactNode }[] = [];
   if (row.kind === "create_milestone") {
     entries = createdMilestoneFields(row);
@@ -233,9 +237,11 @@ export function Fields({ proposal, row }: { proposal: MapPlanProposal; row: MapP
         ),
       });
     }
-  } else if (row.kind === "modify_issue") {
-    entries = FIELD_ORDER.flatMap(({ field, label }) => {
-      const change = row.fields.changes.find((c) => c.field === field);
+  } else if (row.kind === "modify_issue" || ticketOf(row)) {
+    // MPV-FR-XUMS: a ticket shows what the row changes in it.
+    const changes = row.kind === "modify_issue" ? row.fields.changes : ticketChanges(row);
+    entries = FIELD_ORDER.filter(({ field }) => !without.includes(field)).flatMap(({ field, label }) => {
+      const change = changes.find((c) => c.field === field);
       return change ? [{ label, value: <ChangeValue proposal={proposal} change={change} /> }] : [];
     });
   } else if (row.kind === "create_issue") {

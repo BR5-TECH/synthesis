@@ -23,7 +23,7 @@ import { takeTabView, resetTabViewsForTest } from "../../state/factoryTabRequest
 import { recomputeBlocks } from "../../state/mapPlan/edits";
 import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { resetToasts } from "../../state/toasts";
-import { createRow, taskRow, proposal } from "../../test/mapPlanFixtures";
+import { createRow, taskRow, ticketRef, proposal } from "../../test/mapPlanFixtures";
 import { backend, renderReview } from "../../test/mapPlanReviewHarness";
 import type { ChangeItem, MapPlanRow, RowChange } from "../../types/mapPlan";
 import { errorText, issueCount } from "./words";
@@ -94,6 +94,28 @@ describe("the tasks of a feature in a proposal", () => {
     expect(within(detail()).getByRole("button", { name: /^Accept/ })).toBeDisabled();
     expect(recomputeBlocks([child, createRow("i", "Alerts", { state: "accepted" })])[0].blockedBy).toBeNull();
     expect(recomputeBlocks([child, createRow("i", "Alerts")])[0].blockedBy).toEqual(child.blockedBy);
+  });
+
+  it("MPV-FR-XUMS: a row that takes a ticket shows the number of it, and its fields and its text against it", async () => {
+    const fields = { body: "It must end.", type: "Task", ticket: ticketRef() };
+    await renderReview(backend(invokeMock, proposal([createRow("t", "The export must end", {}, fields)])));
+    await openSheet();
+    expect(within(detail()).getByText("#290")).toBeInTheDocument();
+    const grid = within(detail()).getByTestId("pp-fields");
+    expect(within(grid).getByText("Export hangs")).toHaveClass("pp-text-old");
+    expect(within(grid).getByText("Bug")).toHaveClass("pp-v--old");
+    const text = within(detail()).getByTestId("pp-doc");
+    expect(text.querySelector("del")).not.toBeNull();
+    expect(text).not.toHaveTextContent("new description");
+  });
+
+  it("MPV-FR-XUMS: a row that changes nothing in its ticket shows the text with no mark, and stays an added row", async () => {
+    await renderReview(backend(invokeMock, proposal([createRow("t", "Export hangs", {}, { body: "It hangs.", type: "Bug", ticket: ticketRef() })])));
+    await openSheet();
+    const text = within(detail()).getByTestId("pp-doc");
+    expect(text).toHaveTextContent("It hangs.");
+    expect(text.querySelector("del, ins")).toBeNull();
+    expect(within(detail()).getByText("added")).toBeInTheDocument();
   });
 
   it("MPV-FR-LQLS, MPV-FR-WKWS: a new task of a feature shows its order and says that it is not in the plan yet", async () => {

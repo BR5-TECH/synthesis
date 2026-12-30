@@ -28,6 +28,7 @@ mod reopening;
 mod reprepare;
 mod retrying;
 mod tasks;
+mod tickets;
 mod updating;
 
 const AT: &str = "2026-03-01T10:00:00Z";
@@ -113,6 +114,7 @@ pub(super) fn new_issue(title: &str) -> CreateIssueFields {
         release: None,
         priority: None,
         hld: None,
+        ticket: None,
     }
 }
 

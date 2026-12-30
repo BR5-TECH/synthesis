@@ -42,6 +42,8 @@ export interface BriefReminders {
   changeSets: { itemId: string; count: number }[];
   notes: { runId: string; noteId: string; itemId: string }[];
   shelfDue: ShelfEntry[];
+  /** FBR-FR-MWKJ: the delivered features whose ticket is open. Absent from an older backend. */
+  featuresToClose?: string[];
 }
 
 export interface FocusProposal {

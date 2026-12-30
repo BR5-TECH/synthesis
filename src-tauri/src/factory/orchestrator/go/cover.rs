@@ -250,13 +250,17 @@ impl<'a> Work<'a> {
     /// stands for the item or the task that it made.
     fn add_package(&mut self, package: &Package, order: &[TaskOrder]) {
         let feature_row = package.head();
+        // FOR-FR-FQXE: a ticket of the plan is the item of the package from the
+        // start, so no second item stands for it.
         let made = crate::map_plan::made_item(&package.proposal, &feature_row.key)
+            .or_else(|| package.ticket_item())
             .filter(|id| self.snapshot.plan.item(id).is_some());
         let feature_at = made.clone().unwrap_or_else(|| at_row(&feature_row.key));
         self.targets = vec![feature_at.clone()];
         let kind = match package.makes {
             PackageKind::Feature => Kind::Feature,
             PackageKind::Defect => Kind::Defect,
+            PackageKind::Task => Kind::Task,
         };
         let mut holder = None;
         if made.is_none() {
@@ -274,16 +278,17 @@ impl<'a> Work<'a> {
                 self.fingerprints.insert(feature_at.clone(), String::new());
             }
         }
-        if package.makes == PackageKind::Defect {
+        if package.makes.is_single() {
             self.add_defect(package, made, &feature_at, holder);
             return;
         }
         self.features.push(Unit {
             id: feature_row.key.clone(),
             at: feature_at.clone(),
+            // FOR-FR-FQXE: the changes of a ticket that waits are part of it.
             fingerprint: match &made {
-                Some(id) => self.fingerprint(id),
-                None => package.head_fingerprint(),
+                Some(id) if feature_row.state == RowState::Accepted => self.fingerprint(id),
+                _ => package.head_fingerprint(),
             },
             feature: None,
             creates: None,

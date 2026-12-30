@@ -19,6 +19,7 @@ mod milestones;
 mod other_discussions;
 mod plan_fields;
 mod task_items;
+mod tickets;
 mod updates;
 
 type Tool = ProposePlanChangesTool<Mock>;

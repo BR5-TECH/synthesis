@@ -117,6 +117,8 @@ export function rowRef(row: MapPlanRow): string | null {
       : "new";
   }
   if (row.kind === "create_issue") {
+    // MPV-FR-XUMS: a ticket has its number from the start.
+    if (row.fields.ticket) return `#${row.fields.ticket.number}`;
     return row.state === "accepted" && row.result?.issueNumber !== undefined
       ? `#${row.result.issueNumber}`
       : "new";

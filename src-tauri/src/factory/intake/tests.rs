@@ -226,6 +226,7 @@ impl World {
             release: None,
             priority: None,
             hld: None,
+            ticket: None,
         };
         let fix = NewTaskFields {
             name: "Send one alert".into(),

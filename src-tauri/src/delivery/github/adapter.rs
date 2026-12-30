@@ -24,6 +24,12 @@ impl TrackerRepository {
     pub fn is(&self, owner: &str, name: &str) -> bool {
         self.owner.eq_ignore_ascii_case(owner) && self.name.eq_ignore_ascii_case(name)
     }
+
+    /// RTK-FR-WOLG, RPR-FR-DFKO: whether `address` on `host` is an issue of this
+    /// repository.
+    pub fn is_page(&self, host: &str, address: &IssueAddress) -> bool {
+        self.host.eq_ignore_ascii_case(host) && self.is(&address.owner, &address.repo)
+    }
 }
 
 /// An issue that a relation names: a parent or a blocker.
@@ -272,6 +278,27 @@ pub struct IssueDetail {
     pub updated_at: String,
 }
 
+/// RTK-FR-TMLD: one ticket as GitHub holds it now, in the plan or not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TicketDetail {
+    /// The issue. Its `Status` is absent, because a ticket has no Project.
+    pub issue: IssueDetail,
+    /// The GitHub node ID, which a Project write names.
+    pub node_id: String,
+    /// The login of the person who wrote the ticket.
+    pub writer: Option<String>,
+    /// RTK-FR-WZYG: how many comments the ticket has. No text of one is read.
+    pub comments: u64,
+}
+
+/// RTK-FR-ETSG: what a number of the repository names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TicketRead {
+    Ticket(Box<TicketDetail>),
+    PullRequest,
+    Missing,
+}
+
 /// GDP-FR-UPXR: every tracker operation of the plan. `github` is the one
 /// adapter; a test uses a fake that makes no network request.
 pub trait TrackerAdapter: Send + Sync {
@@ -368,6 +395,9 @@ pub trait TrackerAdapter: Send + Sync {
         number: u64,
         project_id: &str,
     ) -> Result<Option<IssueDetail>, String>;
+
+    /// RTK-FR-TMLD, RTK-FR-ETSG: the ticket with this number, in the plan or not.
+    fn read_ticket(&self, number: u64) -> Result<TicketRead, String>;
 
     /// GDP-FR-ICDW: add labels that exist to an issue.
     fn add_labels(&self, number: u64, labels: &[String]) -> Result<(), String>;

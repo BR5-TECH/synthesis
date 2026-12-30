@@ -67,10 +67,12 @@ pub fn preview<R: Runtime>(
         Some(first) if levels.iter().all(|l| l == first) => *first,
         _ => snapshot.settings.autonomy,
     };
+    let (makes, ticket) = package::made_by(app, snapshot, scope)?;
     Ok(GoPreview {
         scope: scope.stored(),
         plan_revision: snapshot.plan.revision.clone(),
-        makes: package::made_by(app, snapshot, scope)?,
+        makes,
+        ticket,
         seen: found.seen,
         approves: found.approves,
         creates: found.creates,

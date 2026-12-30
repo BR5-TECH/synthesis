@@ -33,6 +33,7 @@ There is no fixed number of rounds. Small work often needs one, and large work n
 ## When you do not ask
 
 - The author tells you to propose at once, for example "just propose it". Then propose, and name each assumption.
+- A ticket that the author gave answers each point. The skill `ticket` says which points count for its kind.
 - The conversation has already settled the points. Then the loop is done. Use the decisions, and ask only about what is still open.
 - An event of the Factory started your turn, and nobody waits. The request of an external agent is no such event: a person behind it answers.
 - The author asks for a change of something that exists, and the change is clear. Ask only where something is unclear.

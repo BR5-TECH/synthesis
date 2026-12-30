@@ -7,6 +7,7 @@
 //! Every function here is pure, so the read of a plan and the edits that write
 //! these fields use the same rules.
 
+use super::tickets::TicketReference;
 use crate::flow_validation::field_rules::hld_entry_ok;
 use crate::flow_validation::model::Priority;
 
@@ -16,6 +17,8 @@ const HLD_PREFIX: &str = "HLD:";
 const RELEASE_PREFIX: &str = "Release:";
 /// GDP-FR-PHUU, GDP-FR-LXYJ: the prefix of a release label.
 pub const RELEASE_LABEL: &str = "release:";
+/// MPR-FR-VIAQ: the prefix of a ticket line.
+const TICKET_PREFIX: &str = "Ticket:";
 /// GDP-FR-AWXU, GDP-FR-JSPL: the prefix of a priority label.
 pub const PRIORITY_LABEL: &str = "priority:";
 
@@ -84,6 +87,33 @@ pub fn split_hld(body: &str) -> (String, Option<Vec<String>>) {
 pub fn with_hld(body: &str, ids: &[String]) -> String {
     let line = (!ids.is_empty()).then(|| format!("{HLD_PREFIX} {}", ids.join(", ")));
     with_line(body, line_index(body, HLD_PREFIX, true), line)
+}
+
+/// The address on a ticket line, or `None` for each other line. A line that names
+/// something else than an issue page, for example `Ticket: PAY-12`, is plain text.
+fn ticket_of_line(line: &str) -> Option<&str> {
+    let url = line.strip_prefix(TICKET_PREFIX)?.trim();
+    matches!(TicketReference::parse(url), Some(TicketReference::Page { .. })).then_some(url)
+}
+
+/// MPR-FR-VIAQ, MPR-FR-WQHB: `description` with the ticket line of the issue at `url`
+/// as its only one, or with none. The text comes from an agent, which can copy such a
+/// line from a text that anybody wrote, and the line closes an issue.
+pub fn with_ticket(description: &str, url: Option<&str>) -> String {
+    let own = |l: &&str| ticket_of_line(l).is_none();
+    let text = match description.split('\n').all(|l| own(&l)) {
+        true => description.to_string(),
+        false => {
+            let kept: Vec<&str> = description.split('\n').filter(own).collect();
+            kept.join("\n").trim_end().to_string()
+        }
+    };
+    with_line(&text, None, url.map(|url| format!("{TICKET_PREFIX} {url}")))
+}
+
+/// MPR-FR-VIAQ: the address on the ticket line of a Flow item, or `None`.
+pub fn ticket_url(description: &str) -> Option<&str> {
+    description.split('\n').filter_map(ticket_of_line).next_back()
 }
 
 /// GDP-FR-XLST: the new body of a `set_description` edit. It keeps the HLD

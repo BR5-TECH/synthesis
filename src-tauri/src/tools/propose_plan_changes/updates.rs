@@ -270,10 +270,14 @@ fn check_rows_left(
     }
     let mut needs = Needs::default();
     for (key, update, op) in &left {
-        let mut facts = RowFacts { key, op, issue_type: None, parent_row: None };
+        let mut facts = RowFacts { key, op, ..RowFacts::default() };
         match (update.and_then(|u| u.row.as_ref()), kept(key)) {
             (Some(row), _) => facts = RowFacts { key, op, ..row.facts() },
-            (None, Some(RowFields::CreateIssue(f))) => facts.issue_type = f.issue_type.as_deref(),
+            (None, Some(RowFields::CreateIssue(f))) => {
+                facts.issue_type = f.issue_type.as_deref();
+                let ticket = f.ticket.as_ref().filter(|_| !is_rejected(open, key));
+                facts.from_ticket = ticket.map(|t| t.number);
+            }
             // PPT-FR-XVUJ: a change that the author rejected leaves its place.
             (None, Some(RowFields::NewTask(f))) if !is_rejected(open, key) => {
                 facts.parent_row = f.parent_row.as_deref();
@@ -281,6 +285,9 @@ fn check_rows_left(
             _ => {}
         }
         super::changes::note_row(&facts, &mut needs);
+    }
+    if super::tickets::takes_one_twice(&needs) {
+        return Err(bad_rows());
     }
     let mut refused = Refused::new();
     // PPT-FR-DNJA: the rows of a Flow proposal are Flow rows.

@@ -129,6 +129,8 @@ pub(crate) struct NewTaskRow {
 pub(crate) enum RowWrite {
     CreateTaskIssue(NewTaskRow),
     Create(NewIssueRow),
+    /// GDP-FR-EBKS: the changes of an issue that becomes a plan item.
+    Adopt(IssueChangeRow),
     Modify(IssueChangeRow),
     CreateMilestone(NewMilestoneRow),
     ModifyMilestone(MilestoneChangeRow),
@@ -146,7 +148,7 @@ pub(crate) struct RowApplied {
 
 impl TrackerEdit<'_> {
     /// The repository spelling of the Type `name`, or `issue_type_unavailable`.
-    fn canonical_type(&self, name: &str) -> Result<String, DeliveryError> {
+    pub(super) fn canonical_type(&self, name: &str) -> Result<String, DeliveryError> {
         let types = self.adapter.list_issue_types().map_err(|c| github_error(&c))?;
         types.into_iter().find(|t| t.eq_ignore_ascii_case(name.trim())).ok_or_else(|| {
             refusal(
@@ -384,7 +386,7 @@ impl TrackerEdit<'_> {
     /// MPR-FR-FBSH: apply each changed field in the order title, body, Type,
     /// milestone, parent, labels, Status, close. `done` names the fields
     /// written, also where a later field fails.
-    fn modify_row(
+    pub(super) fn modify_row(
         &mut self,
         row: &IssueChangeRow,
         done: &mut Vec<String>,
@@ -523,6 +525,15 @@ pub(crate) fn apply_row<R: Runtime>(
             };
             created.map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() })
         }
+        RowWrite::Adopt(row) => {
+            let adoption = super::adopt::Adoption {
+                adapter: adapter.as_ref(),
+                target,
+                overlay: &overlay,
+                plan: &plan,
+            };
+            adoption.run(edit.read, row)
+        }
         RowWrite::CreateMilestone(row) => {
             let created = match &row.resume {
                 Some(from) => edit.resume_create_milestone(row, from, &mut adopted),
@@ -595,6 +606,19 @@ pub(crate) fn apply_row<R: Runtime>(
                 "resumed" => row.resume.is_some(),
                 "known_issue" => row.resume.as_ref().is_some_and(|r| r.issue.is_some()),
                 "number" => result.as_ref().map(|r| r.number).unwrap_or(0),
+                "code" => result.as_ref().err().map(|e| e.code.clone()).unwrap_or_default(),
+            },
+        );
+    }
+    if let RowWrite::Adopt(row) = write {
+        log(
+            app,
+            LogLevel::Info,
+            "plan row ticket taken",
+            crate::log_fields! {
+                "number" => row.number,
+                "resumed" => !row.fields_done.is_empty(),
+                "fields" => result.as_ref().map(|r| r.fields.len()).unwrap_or(0),
                 "code" => result.as_ref().err().map(|e| e.code.clone()).unwrap_or_default(),
             },
         );

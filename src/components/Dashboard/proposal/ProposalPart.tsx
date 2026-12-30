@@ -5,10 +5,15 @@
  */
 import { useState, type ReactNode } from "react";
 
+import * as api from "../../../api";
+import { logWarn } from "../../../logging";
+import { factoryErrorCode } from "../../../state/factoryErrors";
+import { showFactoryRefusal } from "../../../state/factoryToasts";
+import { sameText, ticketLine, ticketOf, type TicketLine } from "../../../state/mapPlan/ticket";
 import { editedFieldsOf, isEditable } from "../../../state/mapPlan/edits";
 import { rowId, rowTitle } from "../../../state/mapPlan/derive";
 import type { PartChange } from "../../../state/mapPlan/readTexts";
-import type { FactoryItem, FactoryState, MapPlanProposal, MapPlanRow } from "../../../types";
+import type { FactoryItem, FactoryState, MapPlanProposal, MapPlanRow, TicketRef } from "../../../types";
 import { bodiesOf, BodyDiffView, TextDiff } from "../../MapPlanProposal/BodyDiff";
 import { EditableFields, HeadingEdit } from "../../MapPlanProposal/EditFields";
 import { EditContext, EditedMark, useEdit } from "../../MapPlanProposal/editContext";
@@ -30,6 +35,39 @@ function placeOf(part: Part, parts: readonly Part[]): string {
   const milestone = row.fields.milestone?.title ?? null;
   const cites = row.fields.hld ?? [];
   return [milestone ? `in ${milestone}` : null, cites.length > 0 ? `cites ${cites.join(", ")}` : null].filter(Boolean).join(", ");
+}
+
+/** DPR-FR-EMTW: the ticket that the part takes, as a link to its page on GitHub. */
+function TicketLink({ ticket }: { ticket: TicketRef }) {
+  return (
+    <button
+      type="button"
+      className="dash-link"
+      onClick={() => {
+        api.openTrackerLink(ticket.url).catch((e: unknown) => {
+          logWarn(["frontend"], "ticket not opened", { code: factoryErrorCode(e) });
+          showFactoryRefusal("The ticket could not be opened", e);
+        });
+      }}
+    >
+      Ticket #{ticket.number}
+    </button>
+  );
+}
+
+/** DPR-FR-AWMC, DPR-FR-YFJU: what the decision changes in the ticket on GitHub, and the act that keeps it. */
+function TicketNote({ line, ticket, keeps, onKeep }: { line: TicketLine; ticket: TicketRef; keeps: boolean; onKeep: ((keep: boolean) => void) | null }) {
+  return (
+    <p className="dash-part__note" role="status">
+      {line.changes === null ? `Ticket #${ticket.number} stays as it is on GitHub.` : `This also changes ${line.changes} of ticket #${ticket.number} on GitHub.`}{" "}
+      {/* One button for both acts, so the focus stays on it. */}
+      {onKeep && (
+        <button type="button" className="dash-link" onClick={() => onKeep(!keeps)}>
+          {keeps ? "Take the change" : "Keep the ticket as it is"}
+        </button>
+      )}
+    </p>
+  );
 }
 
 /** DPR-FR-GOTB: the text as Markdown, open for editing at once. It goes to the draft when the field loses the focus. */
@@ -95,6 +133,8 @@ export function ProposalPart({
 }) {
   const { store } = useMapPlan();
   const [editing, setEditing] = useState(false);
+  // A text that an act sets, and not the author in the field, opens the field anew.
+  const [textTurn, setTextTurn] = useState(0);
   const { row } = part;
   const waits = row.state === "waiting";
   const out = row.state === "rejected" && proposal.rows.some((r) => r.state === "waiting");
@@ -108,10 +148,30 @@ export function ProposalPart({
   const label = part.level === "task" && part.number !== null ? `Task ${part.number}` : whatOf(row, proposal, kindOf);
   const place = placeOf(part, parts);
   const bodies = changes ? bodiesOf(row) : null;
+  const ticket = ticketOf(row);
+  const ticketNote = ticket && waits ? ticketLine(proposal, row, agentRow) : null;
+  // A Flow plan takes the words of the ticket and changes nothing in it, so there is no old value.
+  const against = ticket && proposal.source !== "file" ? ticket : null;
+  const oldTitle = before?.title ?? (against && against.title !== rowTitle(row) ? against.title : null);
+  const oldText = before?.text && before.text !== text ? before.text : against && !sameText(against.body, text) ? against.body : null;
+  const setTicketText = (keep: boolean) => {
+    const at = [proposal.discussionId, proposal.id, row.key] as const;
+    if (!ticket) return;
+    setTextTurn((n) => n + 1);
+    if (keep) {
+      store.setEdit(...at, "title", { title: ticket.title });
+      store.setEdit(...at, "body", { body: ticket.body });
+    } else {
+      store.revertField(...at, "title");
+      store.revertField(...at, "body");
+    }
+  };
+  const keeps = ticket !== null && ticket.title === rowTitle(row) && sameText(ticket.body, text);
   return (
     <section className="dash-part" data-part={row.key} data-out={out || undefined} aria-label={rowTitle(row)} tabIndex={-1} data-testid={`proposal-part-${row.key}`}>
       <div className="dash-part__head">
         <b>{label}</b>
+        {ticket && <TicketLink ticket={ticket} />}
         {place && <span>{place}</span>}
         {edited.length > 0 && <EditedMark field="row" />}
         {before && <span className="badge badge--ok">{before.added ? "new" : "changed"}</span>}
@@ -160,6 +220,14 @@ export function ProposalPart({
           {discarded}
         </p>
       )}
+      {ticket && ticketNote && (
+        <TicketNote
+          line={ticketNote}
+          ticket={ticket}
+          keeps={keeps}
+          onKeep={editable && ticketNote.canKeep ? setTicketText : null}
+        />
+      )}
       {editing && editable ? (
         <EditContext.Provider
           value={{
@@ -177,20 +245,22 @@ export function ProposalPart({
         >
           <HeadingEdit row={row} />
           {row.kind !== "new_draft" && <EditableFields row={row} />}
-          {changes || row.kind === "create_milestone" ? <BodyDiffView row={row} /> : <TextEditor key={textOf(agentRow)} row={row} text={text} label={rowTitle(row)} />}
+          {changes || row.kind === "create_milestone" ? <BodyDiffView row={row} /> : <TextEditor key={`${textTurn} ${textOf(agentRow)}`} row={row} text={text} label={rowTitle(row)} />}
         </EditContext.Provider>
       ) : (
         <>
           <h4 className="dash-part__name">
-            {before?.title && (
+            {oldTitle && (
               <>
-                <del>{before.title}</del>{" "}
+                <del>{oldTitle}</del>{" "}
               </>
             )}
             {rowTitle(row)}
           </h4>
           {changes && <Fields proposal={proposal} row={row} />}
-          {changes ? bodies && <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} /> : before?.text && before.text !== text ? <TextDiff before={before.text} after={text} /> : text.trim() !== "" && <PartText text={text} />}
+          {/* DPR-FR-AWMC: the title and the text of a ticket show in their own places. */}
+          {against && waits && <Fields proposal={proposal} row={row} without={["title"]} />}
+          {changes ? bodies && <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} /> : oldText !== null ? <TextDiff before={oldText} after={text} /> : text.trim() !== "" && <PartText text={text} />}
           {children}
         </>
       )}

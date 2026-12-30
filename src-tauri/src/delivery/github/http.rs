@@ -43,6 +43,7 @@ mod detail;
 mod external;
 mod found;
 pub mod retry;
+mod ticket;
 
 use retry::{Answer, Fault, Resend};
 
@@ -935,6 +936,10 @@ impl TrackerAdapter for GithubTracker {
         project_id: &str,
     ) -> Result<Option<IssueDetail>, String> {
         self.issue_detail(number, project_id)
+    }
+
+    fn read_ticket(&self, number: u64) -> Result<TicketRead, String> {
+        self.ticket(number)
     }
 
     fn read_priority_field(&self, project_id: &str) -> Result<Option<StatusFieldRead>, String> {

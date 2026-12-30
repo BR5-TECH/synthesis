@@ -7,6 +7,7 @@ use super::archive_support::*;
 use super::pull_request_support::*;
 use super::run_summary::ready_with;
 use super::*;
+use crate::graduation::openspec_start::PHASE_PROPOSE;
 use crate::graduation::{PullRequestNote, PullRequestState, PHASE_APPLY};
 
 /// Run `create_run_pull_request` as the command does.
@@ -343,4 +344,51 @@ fn runs_of_other_kinds_have_no_end() {
     ghost.id = "none".to_string();
     assert_eq!(create_again(&fx, &ghost).unwrap_err(), "unknown_run");
     assert!(remote.calls().is_empty(), "no run of those kinds reached GitHub");
+}
+
+// RPR-FR-WPXG, RPR-FR-DFKO, RPR-FR-RGHX, GRD-FR-JGEC: the pull request of a run names the
+// ticket that the task of the run delivers, and a run with no ticket names none. A
+// failure of it changes nothing of the run.
+#[test]
+fn the_pull_request_names_the_ticket_of_the_run() {
+    for (what, claimed, error) in
+        [("no ticket", false, None), ("named", true, None), ("not named", true, Some("no_token"))]
+    {
+        let fx = Fixture::new();
+        let remote = bind(&fx);
+        *remote.link_error.lock().unwrap() = error.map(str::to_string);
+        let stream = fx.stream("editor");
+        let mut run = ready_run(&fx, &stream);
+        if claimed {
+            run.input.task_id = fx.shadow_task("Fix the login page", "Make it load.\n");
+            crate::graduation::save_run(&fx.app, &mut run).expect("saved");
+        }
+        let done = complete(&fx, &run);
+        let number = done.pull_request.as_ref().expect("a pull request").number;
+        let expected: Vec<(u64, String)> =
+            claimed.then(|| (number, "acme/widgets#4".to_string())).into_iter().collect();
+        assert_eq!(*remote.linked.lock().unwrap(), expected, "{what}");
+        assert_eq!((done.state, done.pr_note), (GraduationRunState::Waiting, None), "{what}");
+    }
+}
+
+// RPR-FR-VKOE: a run that only writes an OpenSpec change names no ticket, because a merge
+// of its pull request builds nothing. The run that applies the change names the ticket of
+// the task that the change came from.
+#[test]
+fn an_openspec_ticket_closes_with_the_run_that_builds_it() {
+    let (fx, _runner, _) = archive_fixture(ALL_DONE);
+    let remote = bind(&fx);
+    let stream = stream_with_changes(&fx, "editor", &["add-logout"]);
+    let ended = |phase, at, state| ended_run(&fx, &stream, phase, "add-logout", at, state);
+    let (first, second) = ("2026-11-10T09:00:00Z", "2026-11-10T10:00:00Z");
+    let mut propose = ended(PHASE_PROPOSE, first, GraduationRunState::Reviewing);
+    propose.input.task_id = fx.shadow_task("Add a logout", "It must end the session.\n");
+    crate::graduation::save_run(&fx.app, &mut propose).expect("saved");
+    complete(&fx, &propose);
+    assert!(remote.linked.lock().unwrap().is_empty(), "nothing is built yet");
+    let apply = ended(PHASE_APPLY, second, GraduationRunState::Reviewing);
+    complete(&fx, &apply);
+    let linked = remote.linked.lock().unwrap().clone();
+    assert_eq!(linked.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>(), ["acme/widgets#4"]);
 }

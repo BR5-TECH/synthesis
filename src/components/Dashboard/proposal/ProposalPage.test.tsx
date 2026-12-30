@@ -19,7 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { batchDecisionRequest } from "../../../state/batchDecision";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { factoryState, item, plan } from "../../../test/factoryFixtures";
-import { createRow, modifyRow, proposal, taskRow, withRow } from "../../../test/mapPlanFixtures";
+import { createRow, modifyRow, proposal, taskRow, ticketRef, withRow } from "../../../test/mapPlanFixtures";
 import type { FactoryState, MapPlanProposal, MapPlanRow, NewTaskFields } from "../../../types";
 import { resetProposalActsForTest } from "../../../state/mapPlan/proposalActs";
 import { resetReadTextsForTest } from "../../../state/mapPlan/readTexts";
@@ -183,6 +183,62 @@ describe("the parts", () => {
     await waitFor(() => expect(backend.calls("reject_map_plan_row").map((c) => c.rowKey)).toEqual(["t2", "t1"]));
     await press("Take back Voice providers");
     await waitFor(() => expect(backend.calls("reopen_map_plan_row").map((c) => c.rowKey)).toEqual(["t1", "t2"]));
+  });
+});
+
+describe("a ticket", () => {
+  const TICKET = [
+    createRow("f", "The export must end", {}, { body: "It must end.", type: "Bug", ticket: ticketRef({ title: "Export hangs", body: "It hangs." }) }),
+    task("t1", "End the export", "End it in each case.", { parentRow: "f" }),
+  ];
+
+  it("DPR-FR-EMTW, DPR-FR-AWMC, DPR-FR-HWSE: a part shows its ticket, what changes in it on GitHub, and the old text", async () => {
+    show(TICKET);
+    await screen.findByText("End it in each case.");
+    expect(part("f")).toHaveTextContent("This also changes the title and the text of ticket #290 on GitHub.");
+    expect(part("f").querySelector(".dash-part__name del")).toHaveTextContent("Export hangs");
+    expect([...part("f").querySelectorAll("ins")].map((e) => e.textContent).join(" ")).toContain("must end");
+    expect(await screen.findByText(/adds ticket #290 and 1 task to the plan/)).toBeInTheDocument();
+    backend.answers.open_tracker_link = null;
+    await press("Ticket #290");
+    await waitFor(() => expect(backend.calls("open_tracker_link")).toEqual([{ url: "https://github.com/acme/widgets/issues/290" }]));
+  });
+
+  it("DPR-FR-YFJU: Keep the ticket as it is goes with the Go as an edit, and Take the change brings the change back", async () => {
+    show(TICKET);
+    await press("Keep the ticket as it is");
+    expect(await screen.findByText(/Ticket #290 stays as it is on GitHub/)).toBeInTheDocument();
+    // The act that takes it back is the same button, so the focus stays in the page.
+    expect(screen.getByRole("button", { name: "Take the change" })).toHaveFocus();
+    expect(part("f").querySelector("del")).toBeNull();
+    expect(part("t1")).toHaveTextContent("End it in each case.");
+    await press("Take the change");
+    expect(part("f")).toHaveTextContent("The export must end");
+    await press("Keep the ticket as it is");
+    await press("Go");
+    await waitFor(() => expect(backend.calls("go_factory")).toHaveLength(1));
+    expect(backend.calls("go_factory")[0].scope).toMatchObject({ rowKey: "f", edits: [{ rowKey: "f", edits: { title: "Export hangs", body: "It hangs." } }] });
+  });
+
+  it("DPR-FR-YFJU: an open editor shows the text that the act sets, and leaving it changes nothing", async () => {
+    show(TICKET);
+    await press("Edit The export must end");
+    await press("Keep the ticket as it is");
+    const field = () => within(part("f")).getByRole("textbox", { name: /^Text of/ });
+    expect(field()).toHaveValue("It hangs.");
+    await userEvent.click(field());
+    await userEvent.tab();
+    expect(part("f")).toHaveTextContent("Ticket #290 stays as it is on GitHub.");
+    await press("Take the change");
+    expect(field()).toHaveValue("It must end.");
+  });
+
+  it("DPR-FR-EMTW: a ticket that nothing changes shows its text with no mark and no line", async () => {
+    show([createRow("f", "Export hangs", {}, { body: "It hangs.", type: "Bug", ticket: ticketRef() }), TICKET[1]]);
+    await screen.findByText("End it in each case.");
+    expect(part("f")).toHaveTextContent("Existing ticket");
+    expect(part("f")).toHaveTextContent("It hangs.");
+    expect(part("f").querySelector("del, ins, .dash-part__note")).toBeNull();
   });
 });
 

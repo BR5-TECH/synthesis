@@ -59,6 +59,7 @@ The surface on which the author decides the work that an agent proposed for the 
 25. **MPV-FR-JBNC** A label change shows each added label as `+ name` on the added-diff tone and each removed label as its name struck through on the removed-diff tone. A Status value carries the status dot of the board. A milestone and a reference use the monospace face.
 26. **MPV-FR-LYKS** A close change shows the field State as `open` to `closed as completed` or `open` to `closed as not planned`. The reason is part of the accessible name of the **Accept** control of the row.
 27. **MPV-FR-OCYF** An `added` row shows each field it sets as a value after alone, on the added-diff tone: Milestone, Type, Parent, and Labels. A `task` row shows its name as the title and no field change.
+27. **MPV-FR-XUMS** A `create_issue` row with a ticket shows the reference `#N` in place of `new`. Its field changes and its body diff show the values of the row against the ticket, on the terms of MPV-FR-CCDM and MPV-FR-ZFDO. A row that changes nothing in the ticket shows its text with no mark. Its operation stays `added`.
 
 ### Body diff
 28. **MPV-FR-ZFDO** A row that changes the body, an `added` row with a body, and a `task` row show a **body diff**: a box with a label strip `Body` and a count at the trailing edge, then the blocks of the body typeset as the issue reads, never as raw Markdown and never as `+` and `-` lines. After an edit of the body (MPV-FR-BDED), the diff shows the edited body against the body that the issue has now.

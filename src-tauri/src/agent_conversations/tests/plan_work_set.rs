@@ -191,6 +191,10 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if !change && !intake {
         tail.push(task_tool);
     }
+    // CVL-FR-JQUM.
+    if !intake {
+        tail.push("read_ticket");
+    }
     // MRT-FR-YTMG, DLG-FR-DJSK: after the set, the tool that reads an earlier
     // discussion and the tool that delegates.
     tail.extend(["read_discussion", "delegate_tasks"]);
@@ -198,7 +202,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     assert_eq!(ends, tail, "{what}: the plan-work set is not last, in order: {names:?}");
 }
 
-// CVL-FR-HDQY, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
+// CVL-FR-HDQY, CVL-FR-JQUM, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
 // every target (a file, a task, a note, an OpenSpec change, the Map, a
 // document, and every Factory surface) is offered `read_file`,
 // `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_task`, last and
@@ -228,5 +232,42 @@ fn a_turn_on_every_target_with_a_plan_is_offered_the_plan_tools_and_the_plan_wor
     for target in targets(&h) {
         let names = offered(&h, &target);
         assert_plan_work_set(&target, &names, true);
+    }
+}
+
+// CVL-FR-JQUM, RTK-FR-ZHGS: each turn has `read_ticket`, and it answers only where a
+// comment of a person started the turn. A comment of the application, as an event or a
+// follow-up appends it, opens no ticket.
+#[test]
+fn only_a_person_lets_a_turn_read_a_ticket() {
+    use crate::tools::read_ticket::{NAME, NOT_AN_ADDRESS, NO_PERSON};
+    let floor = DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None };
+    for (target, author, answer) in [
+        (floor.clone(), human("ada"), NOT_AN_ADDRESS),
+        (floor, Participant::synthesis(), NO_PERSON),
+        (DiscussionTarget::Project, human("ada"), NOT_AN_ADDRESS),
+    ] {
+        let h = Harness::scripted(vec![
+            Ok(ScriptedReply::calls(NAME, serde_json::json!({ "ticket": "that ticket" }))),
+            Ok(ScriptedReply::answer(said("ok"))),
+        ]);
+        h.mount();
+        h.create_agent("arch", "");
+        let thread = crate::comments::open_discussion_unchecked(
+            &h.root(),
+            &target,
+            None,
+            "@arch look at #290".into(),
+            Vec::new(),
+            &author,
+            "2026-03-01T10:00:00Z",
+        )
+        .expect("a discussion");
+        let turn = h
+            .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
+            .expect("dispatch");
+        wait_for_terminal(&h, &turn.id);
+        let results = tool_results(&h.seam.exchanges()[1]);
+        assert!(results.iter().any(|r| r.contains(answer)), "{author:?}: {results:?}");
     }
 }

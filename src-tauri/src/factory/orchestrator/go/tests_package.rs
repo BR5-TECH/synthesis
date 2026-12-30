@@ -59,6 +59,7 @@ pub(crate) fn feature(title: &str) -> RowFields {
         release: None,
         priority: None,
         hld: None,
+        ticket: None,
     })
 }
 
@@ -147,6 +148,85 @@ fn a_defect_of_a_feature_goes_with_its_feature() {
     assert!(done.complete, "{:?} at {:?}", done.error, done.step);
     let ready = done.state.items.iter().filter(|i| i.status == ItemStatus::Ready).count();
     assert_eq!(ready, 1, "the defect");
+}
+
+// FOR-FR-GNRE, FOR-FR-FQXE, MPR-FR-SDHR, MPR-FR-XTPU: one Go takes a ticket of GitHub,
+// a defect, a task, or a feature, in the plan or not, gives it its task, and starts
+// the work. No second ticket is made, and the ticket shows one time. The same Go
+// continues after a write that failed: map_plan/tests/tickets.rs has each such write.
+#[test]
+fn one_go_carries_a_ticket_to_the_queue() {
+    let fx = FakeEffects::default();
+    for (kind, makes) in [
+        ("Bug", PackageKind::Defect),
+        ("Task", PackageKind::Task),
+        ("Feature", PackageKind::Feature),
+    ] {
+        for in_plan in [false, true] {
+            let mut points = std::collections::VecDeque::from([None]);
+            while let Some(fails_after) = points.pop_front() {
+                let what = format!("{kind}, in the plan {in_plan}, {fails_after:?}");
+                let h = github();
+                let mut ticket = crate::delivery::github::tests::fake::issue(50, Some(kind));
+                ticket.title = "Export hangs".into();
+                match in_plan {
+                    true => h.fake.board_issue(ticket.clone(), Some("Todo")),
+                    false => h.fake.lock().issues.push(ticket.clone()),
+                }
+                crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
+                let RowFields::CreateIssue(mut fields) = feature("The export must end") else {
+                    unreachable!()
+                };
+                fields.issue_type = Some(kind.into());
+                let ticket = crate::map_plan::TicketRef::of_issue(&ticket, in_plan);
+                fields.ticket = Some(Box::new(ticket));
+                let fix = change_of("f", "a", "End the export", &[]);
+                let rows = vec![row("f", RowFields::CreateIssue(fields)), fix];
+                let scope = propose_rows(&h, rows);
+                let shown = seen_now(&h, &fx, &scope);
+                assert_eq!((shown.makes, shown.ticket), (Some(makes), Some(50)), "{what}");
+                let single = makes.is_single();
+                let lines: Vec<&str> = shown.seen.iter().map(|s| s.id.as_str()).collect();
+                assert_eq!(lines, if single { vec!["f"] } else { vec!["f", "a"] }, "{what}");
+                assert_eq!(shown.creates.len(), usize::from(!single), "{what}");
+                assert_eq!(shown.starts_now, [if single { "f" } else { "a" }], "{what}");
+
+                let request = go_of(&scope, &shown);
+                if let Some(count) = fails_after {
+                    let mut fake = h.fake.lock();
+                    fake.writes_before_failure = Some(fake.writes + count);
+                    fake.failure_code = Some("github_unreachable".into());
+                    drop(fake);
+                    let stopped = go(&h, &fx, request.clone()).unwrap();
+                    h.fake.lock().writes_before_failure = None;
+                    if stopped.complete {
+                        assert!(stopped.status_error.is_some(), "{what}");
+                        continue;
+                    }
+                }
+                let done = go(&h, &fx, request).unwrap();
+                assert!(done.complete, "{what}: {:?} at {:?}", done.error, done.step);
+                let named = |title: &str| {
+                    let fake = h.fake.lock();
+                    let of: Vec<u64> =
+                        fake.issues.iter().filter(|i| i.title == title).map(|i| i.number).collect();
+                    of
+                };
+                assert_eq!(named("The export must end"), [50], "{what}");
+                let work = match single {
+                    true => 50,
+                    false => named("End the export")[0],
+                };
+                let id = format!("issue-{work}");
+                let item = done.state.items.iter().find(|i| i.item_id == id).unwrap();
+                assert_eq!(item.approval, ApprovalState::Approved, "{what}");
+                assert_eq!(item.status, ItemStatus::Ready, "{what}");
+                if fails_after.is_none() && single && !in_plan {
+                    points.push_back(Some(1));
+                }
+            }
+        }
+    }
 }
 
 fn seen_ids(shown: &super::model::GoPreview) -> Vec<String> {

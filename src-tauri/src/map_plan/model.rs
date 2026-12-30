@@ -7,6 +7,7 @@ use crate::comments::Participant;
 use crate::flow_validation::model::Priority;
 
 pub use super::plan_number::{ItemArg, PlanNumber, PlanSource};
+pub use super::ticket::TicketRef;
 
 /// MPR-FR-QUYY: the four states of a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +200,10 @@ pub struct CreateIssueFields {
     /// MPR-FR-ZSCK: the HLD feature ids that the issue delivers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hld: Option<Vec<String>>,
+    /// MPR-FR-XTPU: the existing issue that the row takes into the plan, in
+    /// place of a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<Box<TicketRef>>,
 }
 
 /// MPR-FR-GKOL: one changed field of a plan issue, as it was and as it would be.

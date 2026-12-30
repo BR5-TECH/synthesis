@@ -115,6 +115,8 @@ pub struct Reminders {
     pub change_sets: Vec<ChangeSet>,
     pub notes: Vec<NoteRef>,
     pub shelf_due: Vec<ShelfEntry>,
+    /// FBR-FR-MWKJ: the features that are delivered and whose ticket is open.
+    pub features_to_close: Vec<String>,
 }
 
 /// FBR-FR-KWYU: an unset role slot, and the agent that answers it now.

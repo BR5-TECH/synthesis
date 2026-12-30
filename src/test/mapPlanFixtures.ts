@@ -14,6 +14,7 @@ import type {
   ModifyMilestoneFields,
   Participant,
   RowChange,
+  TicketRef,
 } from "../types";
 
 export const HUMAN: Participant = { kind: "human", login: "raver119" };
@@ -88,6 +89,22 @@ export function createRow(
     ...over,
   } as MapPlanRow;
 }
+
+/** MPR-FR-XTPU: the ticket #290 as it was at the proposal. */
+export const ticketRef = (over: Partial<TicketRef> = {}): TicketRef => ({
+  number: 290,
+  url: "https://github.com/acme/widgets/issues/290",
+  title: "Export hangs",
+  body: "It hangs.",
+  type: "Bug",
+  labels: [],
+  milestone: null,
+  parent: null,
+  hld: [],
+  updatedAt: "2026-01-01T00:00:00Z",
+  inPlan: false,
+  ...over,
+});
 
 export function modifyRow(
   key: string,

@@ -43,7 +43,9 @@ const FACTORY: [&str; 8] = [
 
 /// CVL-FR-HDQY, FTL-FR-VMCA: the tools of the plan-work set that no other rule
 /// attaches. Every turn on every target has them.
-const PLAN_WORK: [&str; 8] = [
+const PLAN_WORK: [&str; 9] = [
+    // CVL-FR-JQUM.
+    "read_ticket",
     // DLG-FR-DJSK.
     "delegate_tasks",
     // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
@@ -72,7 +74,8 @@ const PAUSE: [&str; 8] = [
 const CARDS: [&str; 3] = ["show_decisions", "read_conflicts", "suggest_conflict_answers"];
 
 /// FDS-FR-OLLE: what a turn on a request from outside does not get.
-const WITHHELD_FROM_INTAKE: [&str; 6] = [
+const WITHHELD_FROM_INTAKE: [&str; 7] = [
+    "read_ticket",
     "ask_user_comment",
     "propose_queue_change",
     "propose_new_task",

@@ -23,6 +23,16 @@ pub enum PackageKind {
     Feature,
     /// A defect with its one task.
     Defect,
+    /// FOR-FR-GNRE: a ticket of the kind task with its one task.
+    Task,
+}
+
+impl PackageKind {
+    /// FOR-FR-DITV, FOR-FR-GNRE: the package is one plan item with one task as its
+    /// text, and the task has no line of its own.
+    pub fn is_single(self) -> bool {
+        self != Self::Feature
+    }
 }
 
 /// FOR-FR-UBZD: what a Go covers.
@@ -142,6 +152,8 @@ pub struct GoPreview {
     pub plan_revision: String,
     /// What a package makes. `None` for another scope.
     pub makes: Option<PackageKind>,
+    /// BTD-FR-UKLN: the number of the ticket that the package takes into the plan.
+    pub ticket: Option<u64>,
     pub seen: Vec<Seen>,
     pub approves: Vec<String>,
     pub creates: Vec<Creates>,

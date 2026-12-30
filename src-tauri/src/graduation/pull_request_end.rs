@@ -16,6 +16,7 @@ pub(crate) mod gateway;
 mod records;
 mod refresh;
 pub(crate) mod refusals;
+mod tickets;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -178,6 +179,7 @@ pub(crate) fn run_end<R: tauri::Runtime>(
                     "number" => pull_request.number,
                 },
             );
+            tickets::link(app, gateway.as_ref(), &site, &run, pull_request.number);
         }
         Err(note) => {
             records::record_note(app, &run.id, note)?;

@@ -83,6 +83,7 @@ pub mod propose_task_changes;
 pub mod pull_request_tools;
 pub mod read_discussion;
 pub mod read_graduation_file;
+pub mod read_ticket;
 mod readable;
 pub mod refusals;
 pub mod request_change_action;

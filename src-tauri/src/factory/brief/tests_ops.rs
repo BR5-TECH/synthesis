@@ -6,6 +6,7 @@ use super::ops::*;
 use crate::delivery::github::tests::fake::Harness;
 use crate::factory::orchestrator::model::{ItemStatus, ProposalDecision};
 use crate::factory::orchestrator::recompute::recompute_impl;
+use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::store::{home, load, update};
 use crate::factory::orchestrator::tests_fake::{flow_harness, plan_body, FakeEffects, FLOW};
 use crate::factory::settings::read_record;
@@ -150,6 +151,34 @@ fn the_gaps_of_the_hld_are_reminders() {
     assert_eq!(counts(), Some((0, 0)));
     h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();
     assert_eq!(counts(), None);
+}
+
+/// FBR-FR-MWKJ: a feature whose tasks are all delivered is a reminder until its ticket
+/// is closed, and the text of the brief says so.
+#[test]
+fn a_delivered_feature_with_an_open_ticket_is_a_reminder() {
+    use crate::factory::orchestrator::ops_items::approve_impl;
+    let (h, fx) = (Harness::github_plan(), FakeEffects::default());
+    let app = h.handle();
+    let close = |number: u64| {
+        let mut fake = h.fake.lock();
+        fake.issues.iter_mut().find(|i| i.number == number).unwrap().state = "closed".into();
+    };
+    let to_close = || {
+        crate::delivery::github::load_plan_impl(&app, true).unwrap();
+        let brief = get_brief_impl(&app, &BUFFER, &fx, None).unwrap();
+        let text = crate::factory::brief::text::brief_text(&brief, &|id| id.to_string());
+        let ids = brief.reminders.unwrap().features_to_close;
+        assert_eq!(text.contains("its ticket is still open"), !ids.is_empty(), "{text}");
+        ids
+    };
+    assert!(to_close().is_empty(), "the task #3 is open");
+    let revision = Snapshot::take(&app, &fx).unwrap().plan.revision;
+    approve_impl(&app, &BUFFER, &fx, "issue-2", &revision).unwrap();
+    close(3);
+    assert_eq!(to_close(), ["issue-2"]);
+    close(2);
+    assert!(to_close().is_empty());
 }
 
 /// FBR-FR-HWAJ, FOR-FR-RFUY: a shelf entry is a reminder from its date on.

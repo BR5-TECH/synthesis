@@ -19,7 +19,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 5. **DIB-FR-RRRB** **Only the author starts** a `ready` item that is no accepted start (per `FOR-factory-orchestrator.md` FOR-FR-FJZW) and whose level is `step` or `batch`, or that waits after a discard at any level (FOR-FR-GCCA).
 6. **DIB-FR-UJNE** A go item also exists for each defect with a text, and for each ad-hoc item, that is `scope_changed`, or `ready` where only the author starts it (DIB-FR-RRRB), and for each such defect that is `proposed`. A plan proposal with waiting rows outside each package makes one go item for those rows.
 7. **DIB-FR-WLAM** A go item names the scope of its Go (per `FOR-factory-orchestrator.md`), the items to approve, the items that can start, and the count of tasks that are not in the plan. A feature with no task, in the plan or not, makes no item: the brief names it as work to plan.
-7. **DIB-FR-LREH** A go item of a package says if the package makes a feature or a defect. Where the thread of a request holds its proposal, `from` is the name of the source of that request.
+7. **DIB-FR-LREH** A go item of a package says if the package makes a feature, a defect, or a task, and names the ticket that the package takes, if any. Where the thread of a request holds its proposal, `from` is the name of the source of that request.
 7. **DIB-FR-HNCP** An item that is on the shelf, or that is delivered outside the Factory (per `FOR-factory-orchestrator.md` FOR-FR-DQWM), makes no go item, and no go item names it. An ad-hoc item whose task is archived makes none. A follow-up of its run and a merge of its run stay items.
 8. **DIB-FR-OVFP** A **merge** item exists for each item in `awaiting_merge` whose merge state (per `FMR-factory-merge-rule.md`) needs the author: `not_green`, or `green` where the rule is `ask`. A `pending` state makes no item. It names the run, and carries the merge state, `review_verdict`, `review_count`, `proof_attached` (per `POD-proof-of-delivery.md`), and `pull_request_state`.
 9. **DIB-FR-EIXK** An **HLD hunk** item exists for each proposal of `../tools/PPC-propose-prompt-changes-tool.md` to an HLD file that holds a hunk that waits for a decision. It names the file and the count of such hunks.
@@ -64,7 +64,7 @@ InboxItem {
   kind,              // "run_question" | "failed_run" | "cost_gate" | "request_question" | "go" | "hld_hunk"
                      // | "queue_proposal" | "focus_proposal" | "follow_up" | "conflict" | "merge"
   group,             // "blocks_work" | "approvals" | "merges"
-  go,                // { scope: GoScope, approves: id[], starts: id[], without_task: integer, makes: "feature" | "defect" | null } for a go, else absent; absent for rows outside each package (DIB-FR-UJNE)
+  go,                // { scope: GoScope, approves: id[], starts: id[], without_task: integer, makes: "feature" | "defect" | "task" | null, ticket: integer | null } for a go, else absent; absent for rows outside each package (DIB-FR-UJNE)
   merge,             // MergeState of FMR-factory-merge-rule.md for a merge, else null
   recommendation,    // { answer: "accept" | "dismiss", reason, basis } | null
   reject,            // { archives: integer, shelves: integer, basis } where the author can reject it, else absent (DIB-FR-XORQ)

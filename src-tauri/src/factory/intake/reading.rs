@@ -154,6 +154,7 @@ fn proposed_of(app: &AppHandle<impl Runtime>, proposals: &[MapPlanProposal]) -> 
             match settings.as_ref().and_then(|settings| kind_of_row(row, settings)) {
                 Some(PackageKind::Feature) => ProposedKind::Feature,
                 Some(PackageKind::Defect) => ProposedKind::Defect,
+                Some(PackageKind::Task) => ProposedKind::Task,
                 None => ProposedKind::Issue,
             }
         }

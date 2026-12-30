@@ -482,6 +482,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             plan_card: &plan_card,
             cause,
             images: Some(&images),
+            by_person: by_author,
         },
         document_budget,
         // CVL-FR-VZZR / AGR-FR-LAQP: the selection as it stands at dispatch.

@@ -13,7 +13,7 @@ impl Fixture {
     }
 
     /// Commit everything standing in the project's worktree, so it is clean.
-    fn commit_all(&self, message: &str) {
+    pub(super) fn commit_all(&self, message: &str) {
         let repo = self.repo();
         let mut index = repo.index().expect("index");
         index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).expect("add");

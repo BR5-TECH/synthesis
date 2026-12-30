@@ -1,6 +1,8 @@
 //! The places that an accepted edit can go to (`EDN-edit-destination.md`), on a real
 //! repository with streams, a second worktree, and a plan.
 
+use tauri::Manager as _;
+
 use super::destinations::{on_stream, text_in, Site, CHANGED};
 use super::*;
 use crate::edit_destination::{
@@ -189,4 +191,111 @@ fn an_accept_for_a_start_that_is_over_goes_to_the_branch() {
             [("stream", "T1"), ("task_start", "T2"), ("task_start", "D1")]
         );
     }
+}
+
+/// A task of the project that is no item of the plan.
+fn standalone(site: &Site, name: &str) -> String {
+    crate::tasks::create_task_at_root(&site.root, Some(name)).unwrap().task.id
+}
+
+/// A run of the task on the stream.
+fn run_on(
+    site: &Site,
+    id: &str,
+    task: &str,
+    stream: &str,
+    state: crate::graduation::GraduationRunState,
+) {
+    let mut run = crate::graduation::GraduationRun::new_for_test(id, task, "2026-01-01T00:00:00Z");
+    run.project_key = site.app().state::<ProjectState>().slot_key();
+    run.stream_id = stream.to_string();
+    run.state = state;
+    crate::graduation::save_run(&site.app(), &mut run).unwrap();
+}
+
+// EDN-FR-BKER, EDN-FR-FGPQ, EDN-FR-VAFA: a task with no item of the plan is a choice too:
+// at its start, and then at the stream that its run works on. A stream with the runs of
+// two tasks keeps its own name. A discarded run gives its task no stream.
+#[test]
+fn a_task_with_no_plan_item_is_a_choice_before_and_after_its_start() {
+    use crate::graduation::GraduationRunState as State;
+    let (site, proposal) = Site::new();
+    let (task, stream) = (standalone(&site, "Refund receipt"), site.repo.stream("work"));
+    let seen = || {
+        let options = site.places(&proposal).options;
+        let named = options.into_iter().map(|o| (o.destination, o.name, o.is_task));
+        named.filter(|(d, ..)| d.kind() != "active").collect::<Vec<_>>()
+    };
+    let at_start = EditDestination::TaskStart { item_id: format!("task:{task}") };
+    let stream_alone = (on_stream(&stream), "work".to_string(), false);
+    let waits = (at_start.clone(), "Refund receipt".to_string(), true);
+    assert_eq!(seen(), [waits.clone(), stream_alone.clone()]);
+
+    run_on(&site, "r0", &task, &stream.id, State::Discarded);
+    assert_eq!(seen(), [waits, stream_alone.clone()]);
+    run_on(&site, "r1", &task, &stream.id, State::Working);
+    assert_eq!(seen(), [(on_stream(&stream), "Refund receipt".to_string(), true)]);
+    let target = site.place_for(&proposal, Some(at_start)).unwrap();
+    assert_eq!(target.stream_id(), Some(stream.id.as_str()));
+
+    run_on(&site, "r2", "another", &stream.id, State::Completed);
+    assert_eq!(seen(), [stream_alone]);
+}
+
+// EDN-FR-XHOI: each start of the task writes the edit that waits for it: a run on a
+// stream, and a run in the active worktree, where the text gets a commit of its own.
+#[test]
+fn each_start_of_a_task_writes_the_edit_that_waits() {
+    for is_direct in [false, true] {
+        let (site, proposal) = Site::new();
+        let (task, stream) = (standalone(&site, "Refund receipt"), site.repo.stream("work"));
+        let at_start = EditDestination::TaskStart { item_id: format!("task:{task}") };
+        site.accept(&proposal, &site.target(&at_start)).expect("accepted");
+        let place = if is_direct { EditDestination::Active } else { on_stream(&stream) };
+        write_edits_of_task(&site.app(), "another", &place);
+        assert_eq!(text_in(&stream), "# A\n");
+        write_edits_of_task(&site.app(), &task, &place);
+        let file = site.root.path().join(super::destinations::FILE);
+        let here = std::fs::read_to_string(file).unwrap();
+        if is_direct {
+            assert_eq!(here, CHANGED);
+            let repo = site.repo.repo();
+            let head = repo.head().unwrap().peel_to_commit().unwrap();
+            assert_eq!(head.summary().ok().flatten(), Some("Edit specs/a.md"));
+        } else {
+            assert_eq!((text_in(&stream).as_str(), here.as_str()), (CHANGED, "# A\n"));
+            assert_eq!(site.repo.commits_ahead(&stream), 1);
+        }
+    }
+}
+
+// EDN-FR-TSRK: a start that read what waits just before the accept was written did not
+// see it, so the accept follows it to the branch.
+#[test]
+fn an_accept_that_the_start_did_not_see_follows_it() {
+    let (site, proposal) = Site::new();
+    let stream = site.repo.stream("factory-t1");
+    let done = site.accept(&proposal, &Target::at_start("t1", "T1")).expect("accepted");
+    site.plan_with(&stream.id);
+    let waits = EditDestination::TaskStart { item_id: "t1".into() };
+    let tracker = ContentTracker::default();
+    let (app, root, store) = (site.app(), &site.root, &site.store);
+    let done = waiting::follow_start(&app, root, store, done, &waits, &tracker).unwrap();
+    assert_eq!(text_in(&stream), CHANGED);
+    assert_eq!(done.proposal.elsewhere.map(|l| l.destination), Some(on_stream(&stream)));
+}
+
+// EDN-FR-DLXK: the edit of a task that is deleted waits for the author again, with no
+// read of the proposals of its file.
+#[test]
+fn an_edit_that_waits_for_a_deleted_task_is_open_again() {
+    let (site, proposal) = Site::new();
+    let task = standalone(&site, "Refund receipt");
+    let at_start = EditDestination::TaskStart { item_id: format!("task:{task}") };
+    site.accept(&proposal, &site.target(&at_start)).expect("accepted");
+    reopen_all_orphans(&site.app());
+    assert_eq!(site.read(&proposal.id).state, PromptProposalState::Accepted);
+    std::fs::remove_dir_all(site.root.path().join(".synthesis/drafts")).unwrap();
+    reopen_all_orphans(&site.app());
+    assert_eq!(site.read(&proposal.id).state, PromptProposalState::Pending);
 }

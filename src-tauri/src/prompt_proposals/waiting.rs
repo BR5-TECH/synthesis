@@ -19,6 +19,10 @@ fn waits_for(row: &HunkLedgerRow) -> Option<&str> {
     }
 }
 
+fn waits_for_one(row: &HunkLedgerRow, items: &[String]) -> bool {
+    waits_for(row).is_some_and(|item| items.iter().any(|one| one == item))
+}
+
 /// Move the named rows to `pending`, at no place.
 fn reopen_rows(record: &mut PromptChangeProposal, ids: &[String]) {
     for row in record.ledger.iter_mut().filter(|row| ids.contains(&row.id)) {
@@ -132,6 +136,33 @@ where
     })
 }
 
+/// EDN-FR-TSRK: the start of a task gives it a branch, and then reads what waits. A
+/// start that did both before the accept was written did not see it, so the accept
+/// looks one more time. The caller holds the lock of the artifact.
+pub(super) fn follow_start<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    done: PromptDecisionOutcome,
+    waits: &EditDestination,
+    tracker: &ContentTracker,
+) -> Result<PromptDecisionOutcome, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let now = edit_destination::settled(app, waits.clone());
+    let EditDestination::TaskStart { item_id } = waits else { return Ok(done) };
+    if now == *waits {
+        return Ok(done);
+    }
+    let id = done.proposal.id.clone();
+    let target = edit_destination::target_of(app, root, &now).ok();
+    write_one(app, root, store, &id, &[item_id.clone()], target.as_ref(), tracker)?;
+    let record = read_proposal(store, &id)?;
+    let resolved = record.state != PromptProposalState::Pending;
+    Ok(PromptDecisionOutcome { proposal: served(app, store, &record), resolved, ..done })
+}
+
 /// EDN-FR-VERN: take an accept back whose hunks wait. It writes no file.
 pub(super) fn reopen<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -185,6 +216,33 @@ pub(super) fn reopen_orphans<R: tauri::Runtime>(
     }
 }
 
+/// EDN-FR-DLXK: [`reopen_orphans`] for each proposal of the project.
+pub(crate) fn reopen_all_orphans<R: tauri::Runtime>(app: &tauri::AppHandle<R>)
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let Some(project) = app.open_project_state() else { return };
+    let Ok(store) = project.require_store() else { return };
+    read_all(&store).iter().for_each(|record| reopen_orphans(app, &store, record));
+}
+
+/// EDN-FR-XHOI: write each hunk that waits for the start of the task `task_id`, which
+/// starts at `destination` with a run of its own.
+pub(crate) fn write_edits_of_task<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    task_id: &str,
+    destination: &EditDestination,
+) where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let Some(project) = app.open_project_state() else { return };
+    let Ok(store) = project.require_store() else { return };
+    // The plan is read only where an edit waits.
+    if read_all(&store).iter().any(|record| record.ledger.iter().any(|r| waits_for(r).is_some())) {
+        write_waiting(app, &edit_destination::names_of_task(app, task_id), destination);
+    }
+}
+
 /// EDN-FR-XHOI, EDN-FR-VITX: write each hunk that waits for `item_id` to the branch
 /// that the item just got. Nothing of it stops the start.
 pub(crate) fn write_waiting_edits<R: tauri::Runtime>(
@@ -194,40 +252,70 @@ pub(crate) fn write_waiting_edits<R: tauri::Runtime>(
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    let destination = EditDestination::Stream { stream_id: stream_id.to_string() };
+    write_waiting(app, &[item_id.to_string()], &destination);
+}
+
+fn write_waiting<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    items: &[String],
+    destination: &EditDestination,
+) where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
     use crate::project_scope::ProjectStores as _;
     let Some(project) = app.open_project_state() else { return };
     let (Ok(root), Ok(store)) = (project.require_root(), project.require_store()) else { return };
     let waiting: Vec<PromptChangeProposal> = read_all(&store)
         .into_iter()
-        .filter(|record| record.ledger.iter().any(|row| waits_for(row) == Some(item_id)))
+        .filter(|record| record.ledger.iter().any(|row| waits_for_one(row, items)))
         // `read_all` gives the newest first, and the oldest accept is written first.
         .rev()
         .collect();
     if waiting.is_empty() {
         return;
     }
-    let Some(tracker) = app.try_project_store::<ContentTracker>() else { return };
-    let destination = EditDestination::Stream { stream_id: stream_id.to_string() };
+    let Some(tracker) = app.try_project_store::<ContentTracker>() else {
+        return log_refusal(app, "write_waiting_edits", ERR_NO_PROJECT_OPEN);
+    };
     // EDN-FR-VITX: a branch with no folder takes no edit, so each one is open again.
-    let target = edit_destination::target_of(app, &root, &destination)
+    let target = edit_destination::target_of(app, &root, destination)
         .inspect_err(|code| log_refusal(app, "write_waiting_edits", code))
         .ok();
     for record in waiting {
         let _guard = artifact_lock(&record.artifact_id);
         let target = target.as_ref();
-        if let Err(reason) = write_one(app, &root, &store, &record.id, item_id, target, &tracker) {
+        if let Err(reason) = write_one(app, &root, &store, &record.id, items, target, &tracker) {
             log_refusal(app, "write_waiting_edits", &reason);
+        }
+        if *destination == EditDestination::Active {
+            commit_here(app, &root, &record.artifact_id);
         }
     }
 }
 
+/// EDN-FR-XHOI: a run that works in the active worktree starts from a clean one, so
+/// the text goes into a commit of its own.
+fn commit_here<R: tauri::Runtime>(app: &tauri::AppHandle<R>, root: &fs::RootFs, id: &str)
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let message = format!("Edit {id}");
+    match crate::git::commit_exact_paths(root, &message, &[id.to_string()]) {
+        Err(reason) if reason != crate::git::ERR_NOTHING_TO_COMMIT => {
+            log_refusal(app, "commit_waiting_edits", reason.lines().next().unwrap_or(""));
+        }
+        _ => {}
+    }
+}
+
 /// The hunks of one proposal. The caller holds the lock of the artifact.
-fn write_one<R: tauri::Runtime>(
+pub(super) fn write_one<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
     store: &fs::RootFs,
     proposal_id: &str,
-    item_id: &str,
+    items: &[String],
     target: Option<&Target>,
     tracker: &ContentTracker,
 ) -> Result<(), String>
@@ -236,7 +324,7 @@ where
 {
     let record = read_proposal(store, proposal_id)?;
     let mut rows: Vec<&HunkLedgerRow> =
-        record.ledger.iter().filter(|row| waits_for(row) == Some(item_id)).collect();
+        record.ledger.iter().filter(|row| waits_for_one(row, items)).collect();
     // EDN-FR-XHOI: the order of the accepts. The sort is stable, so the hunks of one
     // accept keep the order of the text.
     rows.sort_by(|a, b| a.decided_at.cmp(&b.decided_at));
@@ -250,9 +338,8 @@ where
         // The acceptance takes open hunks. The rows on the disk wait until it writes
         // them, so an application that stops here writes them at the next start.
         let mut open = read_proposal(store, proposal_id)?;
-        let waits = |id: &String| {
-            open.ledger.iter().any(|row| row.id == *id && waits_for(row) == Some(item_id))
-        };
+        let waits =
+            |id: &String| open.ledger.iter().any(|row| row.id == *id && waits_for_one(row, items));
         let waiting: Vec<String> = all.iter().filter(|id| waits(id)).cloned().collect();
         reopen_rows(&mut open, &waiting);
         let hunk_ids: Vec<&str> = left.iter().map(String::as_str).collect();
@@ -290,7 +377,7 @@ where
         "waiting edits written at the start of a task",
         log_fields! {
             "proposalId" => proposal_id,
-            "itemId" => item_id,
+            "itemId" => items.first().map_or("", String::as_str),
             "asked" => all.len(),
             "returned" => lost.len(),
         },

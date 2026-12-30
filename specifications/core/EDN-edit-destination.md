@@ -8,10 +8,10 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 
 ## Functional requirements
 ### The destination of a proposal
-1. **EDN-FR-FGPQ** A **destination** is one of four kinds: `worktree` with the path of a worktree of the repository, `stream` with the id of a live stream, `task_start` with the id of a plan item or an ad-hoc item, and `active`, the active worktree at the moment of the accept. The branch of a task is a `stream`.
+1. **EDN-FR-FGPQ** A **destination** is one of four kinds: `worktree` with the path of a worktree of the repository, `stream` with the id of a live stream, `task_start` with the id of a plan item or an ad-hoc item, or with `task:` and the id of a task that is no item of the plan, and `active`, the active worktree at the moment of the accept. The branch of a task is a `stream`.
 2. **EDN-FR-GTGG** Each proposal of `PCP-prompt-change-proposals.md` has one destination at a time. `set_prompt_change_destination` records the choice of the author in the proposal. The choice holds for each later accept of that proposal, until the author chooses again or the destination is gone.
 3. **EDN-FR-NTFF** With no choice, the destination is the first of these that exists: the active worktree where its branch is no main branch (per `GTC-git.md` GTC-FR-TTSV) or where the project has no repository; the task branch of the fitting task (EDN-FR-BKER); the stream of the edit redirect of the session (per `ERS-edit-redirect-session.md` ERS-FR-IABE). Else the proposal has none.
-4. **EDN-FR-BKER** An **open task** is a task, a defect, or an ad-hoc item that is not merged and not dropped. The **fitting task** is the one open task that a plan proposal of the same discussion and topic made or changed. Where there is none, it is the one open task that cites an HLD feature that the edits add or change.
+4. **EDN-FR-BKER** An **open task** is a task, a defect, or an ad-hoc item that is not merged and not dropped, and each other task of the project that is not archived. The branch of a task is the one that the Factory made for it, else the stream of its newest run that is not discarded. A stream with the runs of more than one task is a stream of the author: it keeps its name, and it fits where one of these tasks fits. A task that a run holds outside a stream has no start to wait for, so it is none. The **fitting task** is the one open task that a plan proposal of the same discussion and topic made or changed. Where there is none, it is the one open task that cites an HLD feature that the edits add or change.
 5. **EDN-FR-HKXF** Where the rule of EDN-FR-BKER finds more than one task, or its task has no task branch, no task is the default. These tasks then stand first in the choices.
    - *Why:* the author said that the application gives options here and does not decide.
 6. **EDN-FR-XJSX** A direct choice of the session for typed edits (ERS-FR-QPLG) is no destination of a proposal.
@@ -34,9 +34,9 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 
 ### With the task, when it starts
 18. **EDN-FR-BUCE** An accept with the destination `task_start` writes no file. The edit is `accepted` and **waits** for the start of the item.
-19. **EDN-FR-XHOI** When a start of the item has its task branch (per `FOR-factory-orchestrator.md` FOR-FR-EHHU), and before its run is enqueued, the module writes each edit that waits for the item to that branch, in the order of the accepts, and commits it.
+19. **EDN-FR-XHOI** At a start of the item, before its run works, the module writes each edit that waits for it, in the order of the accepts, and commits it. The place is the task branch (per `FOR-factory-orchestrator.md` FOR-FR-EHHU), the stream of a start by the author (per `GSU-graduation-start.md` GSU-FR-ELZO), or the active worktree for a direct run (per GSU-FR-SZTZ).
 20. **EDN-FR-VITX** An edit that cannot be written then, because its text is not in the file, the branch has no folder, or the write fails, returns to `pending`. The start goes on. The proposal is open again and shows wherever an open proposal shows.
-21. **EDN-FR-DLXK** An edit that waits for an item that is dropped, merged, or gone returns to `pending`.
+21. **EDN-FR-DLXK** An edit that waits for an item that is dropped, merged, archived, or gone returns to `pending`. The module looks for such edits when the decision inbox or the proposals of a file are read.
 22. **EDN-FR-VERN** An undo of an accept whose edits wait moves them back to `pending` and writes no file.
 
 ### Records
@@ -54,6 +54,7 @@ An agent proposes edits of a file in a conversation of the project, and the auth
 
 ### Internal
 - `write_waiting_edits(item_id, stream_id)` — EDN-FR-XHOI. Called by `FOR-factory-orchestrator.md`.
+- `write_edits_of_task(task_id, destination)` — EDN-FR-XHOI. Called by `GSU-graduation-start.md`.
 
 ### Payload shapes
 ```

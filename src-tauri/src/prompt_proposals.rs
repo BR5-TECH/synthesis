@@ -443,7 +443,9 @@ pub use reconcile::*;
 pub use recording::*;
 pub use undoing::*;
 pub use updating::*;
-pub(crate) use waiting::{set_destination, write_waiting_edits};
+pub(crate) use waiting::{
+    reopen_all_orphans, set_destination, write_edits_of_task, write_waiting_edits,
+};
 
 #[cfg(test)]
 mod tests;

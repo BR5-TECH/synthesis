@@ -205,12 +205,12 @@ where
     if acceptance.target.root().is_some() {
         return accept_locked(app, root, store, record, acceptance, tracker);
     }
-    // EDN-FR-TSRK: the start of the task gives it a branch, and then reads what waits.
-    // So an accept that does not see the branch here is seen by the start.
+    // EDN-FR-TSRK: the task can have started since the author read the line.
     let waits = acceptance.target.landed.destination.clone();
     let now = edit_destination::settled(app, waits.clone());
     if now == waits {
-        return waiting::accept_for_start(app, root, store, record, acceptance);
+        let done = waiting::accept_for_start(app, root, store, record, acceptance)?;
+        return waiting::follow_start(app, root, store, done, &waits, tracker);
     }
     let target = edit_destination::target_of(app, root, &now)?;
     accept_locked(app, root, store, record, Acceptance { target: &target, ..acceptance }, tracker)

@@ -76,6 +76,9 @@ pub fn start_graduation<R: tauri::Runtime>(
     runs::save_run(&app, &mut run)?;
     // GSU-FR-RNOM: the run is enqueued, so the share of the task is asked
     // for now and never for a refused start. Nothing waits for it.
+    // EDN-FR-XHOI: the run then works on the text that the author accepted.
+    let place = crate::edit_destination::EditDestination::Stream { stream_id };
+    crate::prompt_proposals::write_edits_of_task(&app, &task_id, &place);
     events::announce_queue(&app, &run);
     crate::tasks::announce(&app, crate::tasks::TaskChange::to(&task_id, Vec::new()));
     crate::synthesis_store::state::share_task(&app, &task_id);

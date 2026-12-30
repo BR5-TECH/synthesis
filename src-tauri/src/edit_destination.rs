@@ -19,7 +19,7 @@ use crate::logging::{log_info, log_warn, Domain, LogSink, BUFFER};
 mod commands;
 mod options;
 pub use commands::*;
-pub(crate) use options::{content_roots, is_item_open, settled};
+pub(crate) use options::{content_roots, is_item_open, names_of_task, settled};
 pub use options::{destinations_of, DestinationOption, DestinationReason, EditDestinations};
 
 /// EDN-FR-TSRK: a choice that names nothing.
@@ -42,7 +42,8 @@ pub enum EditDestination {
     Stream {
         stream_id: String,
     },
-    /// The branch that this item gets when it starts.
+    /// The branch that this item gets when it starts. A task with no plan item has the
+    /// id of [`standalone_id`].
     TaskStart {
         item_id: String,
     },
@@ -57,6 +58,11 @@ impl EditDestination {
             Self::TaskStart { .. } => "task_start",
         }
     }
+}
+
+/// EDN-FR-FGPQ: how a `task_start` names a task that is no item of the plan.
+pub(crate) fn standalone_id(task_id: &str) -> String {
+    format!("task:{task_id}")
 }
 
 /// EDN-FR-HICV: where an accepted edit is.
@@ -286,9 +292,28 @@ where
     let Some(run_id) = stream.busy_run_id.clone() else {
         return push_to_pull_request(app, target, stream);
     };
-    let text = note_text(path, taken_back);
+    let (app, stream_id) = (app.clone(), stream_id.to_string());
+    let note = note_text(path, taken_back);
+    // The steering log has the write lock of the runs, and the start of a run that
+    // writes the edits that waited for it holds that lock.
+    beside(move || tell_run(&app, &run_id, &stream_id, &note));
+}
+
+/// Run `work` beside the caller, which does not wait for it.
+fn beside(work: impl FnOnce() + Send + 'static) {
+    #[cfg(test)]
+    work();
+    #[cfg(not(test))]
+    drop(crate::project_scope::context::thread_spawn(work));
+}
+
+/// EDN-FR-JNTL.
+fn tell_run<R: Runtime>(app: &AppHandle<R>, run_id: &str, stream_id: &str, text: &str)
+where
+    AppHandle<R>: LogSink + Clone + Send + 'static,
+{
     let mode = crate::tools::agent_exec::SteeringMode::AfterStep;
-    match crate::graduation::steer_from_author(app, &run_id, &text, mode) {
+    match crate::graduation::steer_from_author(app, run_id, text, mode) {
         Ok(_) => log_info(
             app,
             &BUFFER,
@@ -349,10 +374,7 @@ fn push_to_pull_request<R: Runtime>(
             let _ = app.emit_project(EDIT_PUSH_FAILED, failed);
         }
     };
-    #[cfg(test)]
-    work();
-    #[cfg(not(test))]
-    drop(crate::project_scope::context::thread_spawn(work));
+    beside(work);
 }
 
 /// EDN-FR-JNTL: the note to the agent of the run.

@@ -98,3 +98,85 @@ fn a_run_that_works_there_is_told_and_nothing_is_pushed() {
         assert!(remote.pushed().is_empty());
     }
 }
+
+/// A document of the project with one accepted edit that waits for the start of `task`.
+fn edit_that_waits(fx: &Fixture, task: &str) {
+    use crate::prompt_proposals as proposals;
+    use crate::scanning::{ArtifactType, Assignment, LibraryAssignments, Scope};
+    let state = fx.app.state::<crate::project::ProjectState>();
+    let (root, store) = (state.require_root().unwrap(), state.require_store().unwrap());
+    let mut types = LibraryAssignments::default();
+    let doc = Assignment { artifact_type: ArtifactType::Doc, scope: Scope::File };
+    types.assignments.insert("notes.md".into(), doc);
+    std::fs::create_dir_all(root.path().join(".synthesis")).unwrap();
+    let text = toml::to_string(&types).unwrap();
+    std::fs::write(root.path().join(".synthesis/library.toml"), text).unwrap();
+    std::fs::write(root.path().join("notes.md"), "old\n").unwrap();
+    fx.commit_all("notes");
+    let by = crate::comments::Participant::Human {
+        login: "me".into(),
+        display_name: None,
+        email: None,
+        account_id: None,
+    };
+    let agent = crate::comments::Participant::synthesis();
+    let thread = crate::comments::open_discussion_in(
+        &store,
+        &root,
+        &crate::comments::DiscussionTarget::Artifact { artifact_id: "notes.md".into() },
+        None,
+        "Change it.".into(),
+        Vec::new(),
+        crate::comments::Stamp { by: &by, at: "2026-01-01T00:00:00Z" },
+    )
+    .unwrap();
+    let new = proposals::NewPromptProposal {
+        artifact_id: "notes.md",
+        change: proposals::ProposedChange::Content("new\n"),
+        rationale: "It is old.",
+        agent: &agent,
+        thread_id: &thread.id,
+    };
+    let made = proposals::record_prompt_proposal(&fx.app, &root, &store, new).unwrap();
+    let start = EditDestination::TaskStart { item_id: format!("task:{task}") };
+    proposals::set_destination(&fx.app, &store, &made.id, start).unwrap();
+    let hunk = proposals::HunkByTool {
+        proposal_id: &made.id,
+        hunk_id: &made.ledger[0].id,
+        by: &by,
+        instruction_line: None,
+    };
+    let tracker = crate::artifacts::ContentTracker::default();
+    proposals::accept_hunk_in_process(&fx.app, &root, &store, hunk, &tracker).unwrap();
+    // The store of this fixture is the worktree, and a direct run needs a clean one.
+    fx.commit_all("store");
+}
+
+// EDN-FR-XHOI: the author can start a task from its page, on a stream or in the active
+// worktree. Each start writes the edit that waits for it before the run works.
+#[test]
+fn a_start_from_the_page_of_a_task_writes_the_edit_that_waits() {
+    for is_direct in [false, true] {
+        let fx = Fixture::new();
+        fx.allow_execution();
+        fx.app.manage(crate::artifacts::ContentTracker::default());
+        fx.app.state::<GraduationState>().set_loop_enabled(false);
+        let task = fx.committed_task("notes");
+        edit_that_waits(&fx, &task);
+        let stream = fx.stream("editor");
+        let root = if is_direct {
+            fx.start_direct(&task).expect("started");
+            fx.root()
+        } else {
+            let (app, id) = (fx.app.clone(), stream.id.clone());
+            let key = Default::default();
+            let keep = StandingWork::Keep;
+            crate::graduation::start_graduation(app, task, id, keep, None, None, key).unwrap();
+            stream.worktree()
+        };
+        assert_eq!(std::fs::read_to_string(root.join("notes.md")).unwrap(), "new\n");
+        let repo = git2::Repository::open(&root).unwrap();
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        assert_eq!(head.summary().ok().flatten(), Some("Edit notes.md"));
+    }
+}

@@ -66,6 +66,7 @@ Terms:
 - The author confirms the conversion before it changes the HLD, the tickets, or the specifications.
 - After the conversion, the HLD, the tickets, and the specifications hold no HLD feature ID and no hidden ID marker. References between HLD parts use names in plain words.
 - When a part can not be converted, the conversion reports it and keeps its ID. It loses no link.
+- The conversion runs only when the author asks for it. Until then, Synthesis changes nothing in the HLD, the tickets, or the specifications of the project. It keeps the known links between HLD features and tickets, so that a later conversion can use them.
 
 ### Quality
 

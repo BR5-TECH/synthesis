@@ -52,4 +52,8 @@ The author can use remote agents as participants in conversations. A **remote ag
 
 ## Expected deliverables
 
-- 
+- The author can add, trust, set, turn off, and remove a remote AG-UI agent, and a second computer gets the definition through the repository.
+- A test agent that speaks AG-UI 1.0 shows each of these in automated checks: a streamed answer, a group answer with `@all`, a question and its answer, a panel, a project read, and a proposal that the author accepts.
+- Automated checks show that each request above the permission level is refused, that nothing is sent to an untrusted address, and that a higher level from a pull has no effect before the author accepts it.
+- Automated checks show a clear failure with Retry for an unreachable agent, a lost connection, and a time limit.
+- The author does a trial with a real AG-UI agent. This trial is not a condition for the run.

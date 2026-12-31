@@ -95,5 +95,7 @@ Definition of done:
 - In an HLD with no requirement IDs, a check that the author asks for reports the intent that has no ticket.
 - A ticket link that the user writes in the HLD shows as a confirmed link.
 - The HLD outline shows the same headings as the Table of Contents.
-- A project with HLD feature IDs is converted: each link between an HLD feature and a ticket that existed before exists after, no feature ID stays, unless the conversion reported it, and each requirement ID stays.
+- The HLD of this project is unchanged, and this project is not converted.
+- A project with HLD feature IDs that is not converted opens with no change to its files or tickets, and its known links are kept.
+- A test project with HLD feature IDs is converted: each link between an HLD feature and a ticket that existed before exists after, no feature ID stays, unless the conversion reported it, and each requirement ID stays.
 - A feature that the agent writes names the requirement IDs of the HLD, or has EARS requirements with IDs of its own, and a specification points to them. A ticket with free text can still be approved and built.

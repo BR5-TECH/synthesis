@@ -4,7 +4,7 @@ The author can use remote agents as participants in conversations. A **remote ag
 
 ## User journey
 
-- As a project member, I add a remote agent by its address, give it a nickname and a permission level, and my team gets the same definition.
+- As a project member, I turn on an agent of the Remote agents list for conversations, give it a nickname and a permission level, and my team gets the same definition.
 - As a team member who gets the definition with a pull, I trust the address and give my token, and then I can call the agent.
 - As an author, I call a remote agent with `@nickname` in any discussion, and I see its answer while it writes, in the same discussion.
 - As an author, I call a remote agent with other agents or with `@all`, and I get one group answer that includes its view.
@@ -15,10 +15,13 @@ The author can use remote agents as participants in conversations. A **remote ag
 ## Requirements
 
 ### Definition and trust
-- A remote agent is part of the project definition and is shared with the team. There are no personal remote agents.
-- The definition holds the address, the nickname, the title, the on or off state, and the permission level. A nickname is unique among all agents of the project.
-- Tokens and trust decisions stay on each computer. The rules for address form, HTTPS, trust, redirects, and tokens are the same as for A2A remote agents. Nothing is sent to an address that this computer does not trust.
-- A new remote agent has the level **Talk**. A higher level that arrives with a pull, or a changed address, has no effect until the author accepts it on that computer.
+- Conversations and A2A delegation use one list of remote agents: the present **Remote agents** section, with its single-agent and catalog addresses, A2A agent cards, and OASF records. There is no second list and no second place to add an address.
+- Each agent of that list can be used in conversations if its card offers AG-UI: the card lists an interface with the protocol binding `AG-UI`, version 1.0 or 1.1, and the AG-UI address. A request for an agent that is one skill of a card names the skill id as `synthesis.skill_id`. An agent whose card offers no AG-UI can not be turned on for conversations, and the list shows why.
+- An agent takes part in conversations only after the author turns it on for conversations. This setting is separate from its settings for delegation. "Ask first" applies to delegation only: a call by name needs no further approval.
+- For conversations, the definition holds the on or off state, the nickname, the title, and the permission level. It is part of the project definition and is shared with the team. There are no personal remote agents. A nickname is unique among all agents of the project.
+- Trust and tokens are those of the address, and serve both uses. They stay on each computer. The present rules for address form, HTTPS, trust, origins, redirects, and tokens also apply to each AG-UI address. Nothing is sent to an address or origin that this computer does not trust.
+- An agent that is turned on for conversations starts at the level **Talk**. A higher level that arrives with a pull, or a changed address, has no effect until the author accepts it on that computer.
+- When an address no longer lists an agent, or its card no longer offers AG-UI, its definition stays, and a call shows why it can not answer.
 - The settings show for each remote agent if it can be reached, and why it can not be used.
 
 ### Conversations
@@ -54,7 +57,8 @@ The author can use remote agents as participants in conversations. A **remote ag
 
 ## Expected deliverables
 
-- The author can add, trust, set, turn off, and remove a remote AG-UI agent, and a second computer gets the definition through the repository.
+- The author can turn an agent of a single-agent address or of a catalog on for conversations, set it, and turn it off, and a second computer gets the definition through the repository.
+- A2A delegation to the same agents works as before.
 - A test agent that speaks AG-UI 1.0 and 1.1 shows each of these in automated checks, for each version: a streamed answer, a group answer with `@all`, a question and its answer, a panel, a project read, and a proposal that the author accepts.
 - Automated checks show that each request above the permission level is refused, that nothing is sent to an untrusted address, and that a higher level from a pull has no effect before the author accepts it.
 - Automated checks show a clear failure with Retry for an unreachable agent, a lost connection, and a time limit.

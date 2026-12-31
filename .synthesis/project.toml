@@ -3,7 +3,7 @@ buildFolders = ["node_modules", "src-tauri/target", "tools/agentic-cli-mock/targ
 draftTemplate = """
 ## Intent
 
-// TBD. w
+// TBD. 
 
 ## User stories
 

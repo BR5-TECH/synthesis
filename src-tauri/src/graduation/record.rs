@@ -637,8 +637,8 @@ pub struct GraduationRun {
     /// and of an OpenSpec change run (`OCR-openspec-change-runs.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openspec: Option<RunOpenSpec>,
-    /// GRD-FR-UUGP: the run summary of the `ready` review a completed task run
-    /// ended on. Absent on every other run.
+    /// GRD-FR-UUGP: the run summary of the review that ended the loop of a
+    /// completed run. A direct run with no stream has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_summary: Option<RunSummary>,
     /// GRD-FR-NUSG: the latest list that a review of the run gave.

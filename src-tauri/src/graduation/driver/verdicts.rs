@@ -37,21 +37,17 @@ pub(super) fn read_verdict(run: &GraduationRun, execution: &TurnReport) -> Optio
     }
 }
 
-/// GRL-FR-FRNJ / GRL-FR-ECES: the run summary a `ready` verdict carries, read
-/// on its own after the verdict.
+/// GRL-FR-FRNJ / GRL-FR-ECES: the run summary a verdict carries, read on its
+/// own after the verdict.
 ///
 /// A summary that is absent, blank in a field, or of another shape is dropped.
-/// The verdict, its correction count and the run's next step do not change. A
-/// `revise` verdict carries no summary.
+/// The verdict, its correction count and the run's next step do not change.
+/// GRL-FR-TKOD: the caller keeps it only where the verdict ends the loop.
 pub(super) fn read_run_summary<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
-    verdict: &ReviewVerdict,
     execution: &TurnReport,
 ) -> Option<crate::graduation::RunSummary> {
-    if verdict.verdict != ReviewOutcome::Ready {
-        return None;
-    }
     let raw = execution.response.as_ref()?.result.as_ref()?.get("summary")?;
     let summary = crate::graduation::RunSummary::read(raw);
     if summary.is_none() {

@@ -543,15 +543,18 @@ fn the_pr_summary_prompt_names_the_template_both_modes_and_no_change() {
     assert!(!text.contains("escalate_to_user"), "pr-summary.md offers no escalation");
 }
 
-// GRL-FR-FRNJ, GRL-FR-BBYM: `review.md` asks a `ready` verdict for the run summary, and
-// directs the turn to the repository's template, skills and agent
+// GRL-FR-FRNJ, GRL-FR-TKOD, GRL-FR-BBYM: `review.md` asks each verdict that can end
+// the loop for the run summary, and directs the turn to the repository's template, skills and agent
 // instructions for its shape.
 #[test]
-fn the_review_prompt_asks_a_ready_verdict_for_a_run_summary() {
+fn the_review_prompt_asks_a_verdict_that_can_end_the_run_for_a_summary() {
     let text = driver::REVIEW_PROMPT.as_str();
     for required in [
         "\"summary\"",
-        "A `revise` verdict carries **no** summary",
+        "**two or fewer together, all of them `minor`**",
+        "**give the summary there too**",
+        "Leave `summary` out of every other `revise` verdict",
+        "It describes the work, and not this review",
         ".github/PULL_REQUEST_TEMPLATE.md",
         "skills",
         "agent instructions",

@@ -89,6 +89,8 @@ export function pullRequestNoteReason(note: PullRequestNote): string {
       return "the push failed";
     case "create_failed":
       return "GitHub refused the pull request";
+    case "github_app_failed":
+      return "the GitHub App could not act";
     case "archive_refused":
       return "the OpenSpec archive was refused";
   }

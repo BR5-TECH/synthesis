@@ -26,6 +26,7 @@ export type PullRequestNote =
   | "no_token"
   | "push_failed"
   | "create_failed"
+  | "github_app_failed"
   | "archive_refused";
 
 /** RPR-FR-INSP: what `get_run_pull_request`, `refresh_run_pull_request` and `create_run_pull_request` answer. */

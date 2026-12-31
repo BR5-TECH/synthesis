@@ -32,6 +32,7 @@ fn list_open(
                 project_key: "/dev/acme",
             },
             client: github,
+            given: None,
         },
         "open",
     )
@@ -136,6 +137,7 @@ fn create(
                 project_key: "/dev/acme",
             },
             client: github,
+            given: None,
         },
         &NewPullRequest {
             title: "title",

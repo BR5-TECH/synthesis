@@ -222,6 +222,7 @@ describe("the push-only line and Create pull request (GRU-FR-RSNM, GRU-FR-QHZO)"
     ["no_token", "no GitHub token is set"],
     ["push_failed", "the push failed"],
     ["create_failed", "GitHub refused the pull request"],
+    ["github_app_failed", "the GitHub App could not act"],
     ["archive_refused", "the OpenSpec archive was refused"],
   ] as const)("RPR-FR-WWSJ, GRU-FR-RSNM: the note %s reads in words and offers Create pull request", async (note, reason) => {
     status = { targetBranch: "main", pullRequest: null, prNote: note };

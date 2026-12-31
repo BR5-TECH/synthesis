@@ -12,19 +12,30 @@ use std::time::Duration;
 
 use tauri::Manager;
 
-use crate::git::pull_requests::client::HttpGithubPullRequests;
+use crate::git::pull_requests::client::{GithubPullRequests, HttpGithubPullRequests};
 use crate::git::pull_requests::create::NewPullRequest;
 use crate::git::pull_requests::link::{link_pull_request_issues_reported, PullRequestIssueRef};
 use crate::git::pull_requests::{
-    get_pull_request_detail_reported, list_pull_requests_reported, PullRequestAccess,
+    error_code, get_pull_request_detail_reported, list_pull_requests_reported, GivenCredential,
+    PullRequestAccess, ERR_GITHUB_TOKEN_REJECTED, ERR_PULL_REQUEST_REJECTED,
 };
 use crate::git::{CreatedPullRequest, GithubAccess, PullRequestDetail, PullRequestSummary};
+use crate::github_apps::{GithubApps, ERR_APP_KEY_INVALID, ERR_APP_REJECTED, ERR_APP_SUSPENDED};
+use crate::github_tokens::ERR_KEYCHAIN_UNAVAILABLE;
 use crate::graduation::{FailedCheck, PullRequestRead};
 use crate::logging::BUFFER;
 use crate::project_scope::ProjectStores;
+use crate::tools::pull_request_tools::live;
 
 /// The reason a push cannot be attempted at all, as in the standing-work step.
 const ERR_PUSH_UNAVAILABLE: &str = "push_unavailable";
+
+/// RPR-FR-HVZD: the App is installed on the repository and cannot act. The
+/// cause follows after a colon.
+pub(super) const ERR_APP_FAILED: &str = "github_app_failed";
+
+/// The words of GitHub for a token that cannot read the branches.
+const REFS_NOT_READABLE: &str = "not all refs are readable";
 
 /// The push did not answer inside the bound.
 const ERR_PUSH_DID_NOT_FINISH: &str = "push_did_not_finish";
@@ -34,8 +45,8 @@ const ERR_PUSH_DID_NOT_FINISH: &str = "push_did_not_finish";
 /// end, because libgit2 offers no way to stop it.
 const PUSH_BOUND: Duration = Duration::from_secs(300);
 
-/// Where the end works: the project's own repository and the project whose
-/// token it presents.
+/// Where the end works: the project's own repository, and the project whose
+/// token it presents where no App acts.
 #[derive(Clone, Debug)]
 pub(crate) struct Site {
     pub(crate) root: PathBuf,
@@ -172,6 +183,16 @@ fn with_access<R: tauri::Runtime, T>(
     site: &Site,
     work: impl FnOnce(&PullRequestAccess<'_>) -> T,
 ) -> Result<T, String> {
+    with_credential(app, site, &HttpGithubPullRequests, None, work)
+}
+
+fn with_credential<R: tauri::Runtime, T>(
+    app: &tauri::AppHandle<R>,
+    site: &Site,
+    client: &dyn GithubPullRequests,
+    given: Option<&GivenCredential>,
+    work: impl FnOnce(&PullRequestAccess<'_>) -> T,
+) -> Result<T, String> {
     let (Some(store), Some(tokens)) = (
         app.try_state::<crate::global_settings::GlobalSettingsStore>(),
         app.try_state::<crate::github_tokens::GithubTokens>(),
@@ -185,9 +206,56 @@ fn with_access<R: tauri::Runtime, T>(
             tokens: &tokens,
             project_key: &site.project_key,
         },
-        client: &HttpGithubPullRequests,
+        client,
+        given,
     };
     Ok(work(&access))
+}
+
+/// RPR-FR-OQWT: run `work` as the author's GitHub App where one is installed on
+/// the repository, else with the token of the project.
+fn as_app_or_author<R: tauri::Runtime, T>(
+    app: &tauri::AppHandle<R>,
+    site: &Site,
+    client: &dyn GithubPullRequests,
+    work: impl FnOnce(&PullRequestAccess<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let repository = live::repository_at(app, &site.root)?;
+    let Some(token) = live::acting_app(app, &repository).map_err(app_error)? else {
+        return with_credential(app, site, client, None, work)?;
+    };
+    let given = GivenCredential { repository, secret: token.secret };
+    with_credential(app, site, client, Some(&given), work)?.map_err(|error| {
+        if !refuses_the_app(&error) {
+            return error;
+        }
+        // RPR-FR-WJCE: the kept token has the permissions of the time it was made.
+        if let Some(apps) = app.try_state::<GithubApps>() {
+            apps.forget_app_tokens(&given.repository.owner, &given.repository.repo);
+        }
+        format!("{ERR_APP_FAILED}: {}", error_code(&error))
+    })
+}
+
+/// RPR-FR-HVZD: the error of an App that gave no token. A limit and a network
+/// failure say nothing about the App.
+fn app_error(error: String) -> String {
+    match error_code(&error) {
+        ERR_APP_REJECTED | ERR_APP_SUSPENDED | ERR_APP_KEY_INVALID | ERR_KEYCHAIN_UNAVAILABLE => {
+            format!("{ERR_APP_FAILED}: {error}")
+        }
+        _ => error,
+    }
+}
+
+/// RPR-FR-HVZD: whether GitHub refused the token of the App or a permission of
+/// it. Without `contents: read` GitHub refuses the pull request by its content.
+fn refuses_the_app(error: &str) -> bool {
+    match error_code(error) {
+        ERR_GITHUB_TOKEN_REJECTED => true,
+        ERR_PULL_REQUEST_REJECTED => error.to_lowercase().contains(REFS_NOT_READABLE),
+        _ => false,
+    }
 }
 
 /// The transfer itself. It reports nothing to the Git panel: a push that the
@@ -314,9 +382,9 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         number: u64,
         issues: &[PullRequestIssueRef],
     ) -> Result<usize, String> {
-        with_access(app, site, |access| {
+        as_app_or_author(app, site, &HttpGithubPullRequests, |access| {
             link_pull_request_issues_reported(app, &BUFFER, access, number, issues)
-        })?
+        })
         .map(|outcome| outcome.failed.len())
     }
 
@@ -326,11 +394,11 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         site: &Site,
         request: &NewPullRequest<'_>,
     ) -> Result<CreatedPullRequest, String> {
-        with_access(app, site, |access| {
+        as_app_or_author(app, site, &HttpGithubPullRequests, |access| {
             crate::git::pull_requests::create::create_pull_request_reported(
                 app, &BUFFER, access, request,
             )
-        })?
+        })
     }
 }
 
@@ -360,3 +428,6 @@ pub(crate) fn resolve<R: tauri::Runtime>(
 pub(crate) fn is_bound<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
     app.try_state::<TestGateway<R>>().is_some()
 }
+
+#[cfg(test)]
+mod tests;

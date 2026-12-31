@@ -89,7 +89,7 @@ export const getProjectGithubTokenBinding = () =>
 export const setProjectGithubTokenBinding = (tokenId: string) =>
   invoke<GithubTokenBinding>("set_project_github_token_binding", { tokenId });
 
-// --- GitHub Apps for agents (github_apps.rs) ------------------------------
+// --- GitHub Apps for runs and agents (github_apps.rs) ---------------------
 
 /** GAC-FR-SUQS: the stored Apps. It makes no network request. */
 export const listGithubApps = () => invoke<GithubAppRecord[]>("list_github_apps");

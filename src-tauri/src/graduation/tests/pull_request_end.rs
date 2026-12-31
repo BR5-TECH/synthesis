@@ -240,25 +240,31 @@ fn a_failed_push_sets_the_note_and_creates_nothing() {
     assert_eq!(remote.pushed().first().map(|p| p.0.as_str()), Some(stream.branch.as_str()));
 }
 
-// RPR-FR-CRRJ, RPR-FR-WWSJ: any other refusal of the creation sets
-// `create_failed`, and `create_run_pull_request` runs the end again; a success
-// clears the note.
+// RPR-FR-CRRJ, RPR-FR-HVZD, RPR-FR-WWSJ: any other refusal of the creation sets
+// `create_failed`, and an App that cannot act sets `github_app_failed`.
+// `create_run_pull_request` runs the end again; a success clears the note.
 #[test]
 fn a_refused_creation_sets_a_note_and_a_retry_clears_it() {
-    let fx = Fixture::new();
-    let remote = bind(&fx);
-    let stream = fx.stream("editor");
-    remote.script_create(Err("pull_request_rejected: No commits between a and b".to_string()));
+    for (refusal, note) in [
+        ("pull_request_rejected: No commits between a and b", PullRequestNote::CreateFailed),
+        ("github_app_failed: github_app_suspended", PullRequestNote::GithubAppFailed),
+    ] {
+        let fx = Fixture::new();
+        let remote = bind(&fx);
+        let stream = fx.stream("editor");
+        remote.script_create(Err(refusal.to_string()));
 
-    let done = complete(&fx, &ready_run(&fx, &stream));
-    assert_eq!(done.pr_note, Some(PullRequestNote::CreateFailed));
-    assert_eq!(done.pull_request, None);
+        let done = complete(&fx, &ready_run(&fx, &stream));
+        assert_eq!(done.state, GraduationRunState::Completed, "{refusal}");
+        assert_eq!(done.pr_note, Some(note), "{refusal}");
+        assert_eq!(done.pull_request, None, "{refusal}");
 
-    let status = create_again(&fx, &done).expect("the end ran again");
+        let status = create_again(&fx, &done).expect("the end ran again");
 
-    assert_eq!(status.pr_note, None, "a success clears the note");
-    assert!(status.pull_request.is_some());
-    assert_eq!(status.target_branch.as_deref(), Some(stream.base_branch.as_str()));
+        assert_eq!(status.pr_note, None, "a success clears the note");
+        assert!(status.pull_request.is_some(), "{refusal}");
+        assert_eq!(status.target_branch.as_deref(), Some(stream.base_branch.as_str()));
+    }
 }
 
 // RPR-FR-DOAV, RPR-FR-WWSJ, RPR-FR-TPMQ: a refusal of the archive step stops the

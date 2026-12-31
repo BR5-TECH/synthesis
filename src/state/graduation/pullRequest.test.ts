@@ -68,7 +68,7 @@ describe("the words (GRU-FR-KWNI, GRU-FR-DLMZ, GRU-FR-RSNM, WSS-FR-PXYB)", () =>
   });
 
   it("GRU-FR-RSNM, WSS-FR-PXYB: every note reads in words and never as its code", () => {
-    const notes = ["no_remote", "not_github", "no_token", "push_failed", "create_failed", "archive_refused"] as const;
+    const notes = ["no_remote", "not_github", "no_token", "push_failed", "create_failed", "github_app_failed", "archive_refused"] as const;
     const reasons = notes.map(pullRequestNoteReason);
     expect(new Set(reasons).size).toBe(notes.length);
     for (const note of notes) {

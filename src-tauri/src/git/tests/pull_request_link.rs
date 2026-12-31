@@ -55,6 +55,7 @@ fn link(
                 project_key: "/dev/acme",
             },
             client: github,
+            given: None,
         },
         42,
         issues,

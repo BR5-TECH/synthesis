@@ -276,6 +276,8 @@ fn note_for(error: &str, fallback: PullRequestNote) -> PullRequestNote {
         .contains(&code)
     {
         PullRequestNote::NoToken
+    } else if code == gateway::ERR_APP_FAILED {
+        PullRequestNote::GithubAppFailed
     } else {
         fallback
     }

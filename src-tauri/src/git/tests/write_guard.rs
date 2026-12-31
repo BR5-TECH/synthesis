@@ -44,6 +44,7 @@ fn with_access<T>(
             project_key: "/dev/acme",
         },
         client: github,
+        given: None,
     };
     work(&access)
 }
@@ -456,6 +457,7 @@ fn a_confirmation_reaches_the_worktrees_of_its_repository_and_no_other_repositor
         let access = PullRequestAccess {
             project: GithubAccess { root: &linked, ..access.project },
             client: access.client,
+            given: None,
         };
         check_write(&NullSink, buffer, &session, &access, Some(&branch), "commit_paths")
     });

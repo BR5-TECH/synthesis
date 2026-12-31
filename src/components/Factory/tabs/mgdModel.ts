@@ -125,6 +125,8 @@ export function noteWords(note: PullRequestNote): string {
       return "The push of the task branch failed. No pull request was made.";
     case "create_failed":
       return "GitHub did not create the pull request. The branch is pushed.";
+    case "github_app_failed":
+      return "The GitHub App could not create the pull request. The branch is pushed. Check the App in Settings, then create the pull request.";
     case "archive_refused":
       return "The archive step was refused. The work stays on the task branch.";
   }

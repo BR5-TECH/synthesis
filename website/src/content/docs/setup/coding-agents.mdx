@@ -125,8 +125,11 @@ An agent that is not a program on this list can do the work, the review, or the 
 
 An A2A agent gets the code through a branch on GitHub, with its own access. An ACP agent can work on the files of the run, or use a branch too: select this at **Code exchange**.
 
+The address of an agent can use `https` or `http`, and `wss` or `ws` for **WebSocket**. `http` and `ws` are not encrypted: other people on the network can read the messages and the token. Synthesis shows a warning for such an address, except for one of your own computer.
+
 ## If it does not work
 
 - **The token is refused before you select Verify.** You entered another kind of token. The one of a Claude subscription starts with `sk-ant-oat01-`.
 - **A run fails because the agent is not signed in.** The token expired or was removed. Make a new one, enter it, and select **Verify**.
+- **That URL answered, but not as an A2A agent.** The card of the agent has no A2A interface that Synthesis can use. If you entered an `https` address, the card cannot name an `http` interface: correct the card.
 - **The program is not found.** Install it, or select its file with **Browse…**. If you moved it, verify again.

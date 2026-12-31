@@ -98,7 +98,7 @@ export function protocolErrorMessage(e: unknown): string {
     case "url_empty":
       return "Enter the URL before verifying.";
     case "url_invalid":
-      return "That URL is not usable. Use https, or http or ws only for this machine, with no user, query, or fragment.";
+      return "That URL is not usable. Use http or https, or ws or wss for a WebSocket, with no user name, query, or fragment.";
     case "image_empty":
       return "Enter the container image before verifying.";
     case "command_empty":
@@ -114,7 +114,7 @@ export function protocolErrorMessage(e: unknown): string {
     case "unknown_skill":
       return "That skill is not on the agent's card. Verify the backend again.";
     case "not_an_a2a_agent":
-      return "That URL answered, but not as an A2A agent with a usable JSON-RPC interface.";
+      return "That URL answered, but not as an A2A agent with a usable JSON-RPC interface. A card at an https address cannot name an http interface.";
     case "protocol_version_unsupported":
       return "The agent speaks a protocol version Synthesis does not support.";
     case "image_unavailable":

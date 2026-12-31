@@ -89,8 +89,8 @@ fn slug(text: &str) -> String {
     }
 }
 
-/// Whether a link of a record can be read at all: `https`, or `http` for a
-/// loopback host, with no user information (RMA-FR-HZWM).
+/// Whether a link of a record can be read at all: `https` or `http`, with no
+/// user information (RMA-FR-HZWM).
 pub fn allowed_link(url: &str) -> bool {
     let Ok(mut parsed) = url::Url::parse(url) else { return false };
     if !parsed.username().is_empty() || parsed.password().is_some() {
@@ -107,6 +107,8 @@ fn read_error(error: FetchError) -> ReadError {
         FetchError::Rejected => ReadError::Rejected,
         FetchError::Tls => ReadError::TlsUntrusted,
         FetchError::TimedOut => ReadError::TimedOut,
+        // A redirect to the same origin was followed already (RMA-FR-BRNW).
+        FetchError::Status(300..=399) => ReadError::Redirected,
         FetchError::Status(_) | FetchError::TooLarge => ReadError::NotACatalog,
     }
 }
@@ -300,11 +302,26 @@ impl Context<'_> {
     }
 
     /// RMA-FR-KQTD, RMA-FR-MFEK: add an address that the author typed here.
-    pub fn add(&self, url: &str) -> Result<String, String> {
+    /// RMA-FR-SHZC: its token is stored first, so no read goes without it and a
+    /// token that can not be stored adds no address.
+    pub fn add(&self, url: &str, token: Option<&str>) -> Result<String, String> {
         let url = check_url(Some(url), Transport::A2aJsonrpc).map_err(|_| ERR_INVALID_URL)?;
+        let token = token.map(check_secret).transpose().map_err(|_| ERR_TOKEN_MALFORMED)?;
         let id = format!("ra-{}", crate::notes::new_note_id());
-        config::add(&self.root, &id, &url)?;
-        self.trust(&id, &url, None)?;
+        if let Some(token) = &token {
+            self.tokens.set(&id, token).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE)?;
+        }
+        if let Err(error) = config::add(&self.root, &id, &url) {
+            if token.is_some() {
+                // The id is of no address, so a token that stays is never sent.
+                let _ = self.tokens.delete(&id);
+            }
+            return Err(error);
+        }
+        if let Err(error) = self.trust(&id, &url, None) {
+            let _ = self.remove(&id);
+            return Err(error);
+        }
         Ok(id)
     }
 
@@ -412,12 +429,13 @@ impl Context<'_> {
                 Ok(drafts) => return Ok(drafts),
                 Err(_) => ReadError::NotACatalog,
             },
-            Err(FetchError::Status(_)) => ReadError::NotACatalog,
-            Err(FetchError::Rejected) => ReadError::Rejected,
+            Err(error @ (FetchError::Status(_) | FetchError::Rejected)) => read_error(error),
             Err(error) => return Err(read_error(error)),
         };
         match get(&crate::agent_protocols::card_url(&address.url)) {
             Ok(body) => read_catalog(&body, &mut linked).map_err(|_| direct),
+            Err(FetchError::Status(_)) if direct == ReadError::Rejected => Err(direct),
+            Err(error @ FetchError::Status(300..=399)) => Err(read_error(error)),
             Err(FetchError::Status(_)) => Err(direct),
             Err(error) => Err(read_error(error)),
         }

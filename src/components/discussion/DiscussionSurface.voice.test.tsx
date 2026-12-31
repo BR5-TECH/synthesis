@@ -81,7 +81,7 @@ function discussion(over: Partial<Discussion> = {}): Discussion {
 const QUESTION_SET = {
   setId: "s1",
   discussionId: "d1",
-  askedBy: { kind: "agent", nickname: "arch", title: "Architect" },
+  askedBy: { kind: "agent", agentId: "arch", nickname: "arch", title: "Architect" },
   askedAt: "2026-02-01T00:00:00Z",
   questions: [{ position: 1, text: "Which session?", options: [{ position: 1, value: "kickoff" }] }],
 } as unknown as PendingQuestionSet;

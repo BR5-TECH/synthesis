@@ -132,6 +132,8 @@ The isolation protects your computer while the agent works. The code that it wri
 
 All keys and tokens are in one entry of the keychain of your system: Keychain on macOS, Credential Manager on Windows, and the Secret Service (for example GNOME Keyring) on Linux. The entry has the name `com.synthesis.secrets`. After you enter a key, Synthesis shows only its last characters.
 
+Synthesis sends the token of a [remote agent](/synthesis/extend/remote-agents/), or of a coding agent that it reaches through A2A or ACP, only to addresses that you entered or trusted. With an `http` or `ws` address, the token is not encrypted on the network.
+
 The field **Environment variables** of a coding agent is stored in the settings file, and not in the keychain. Put no key there.
 
 In a [remote environment](/synthesis/computers/remote-environments/), the keys are in an encrypted file on the host, below `~/.synthesis-host`. You choose if the host keeps the key of that file, or only your computers do.

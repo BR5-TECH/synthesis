@@ -25,9 +25,12 @@ export const onRemoteAgentsChanged = (handler: () => void): Promise<UnlistenFn> 
 export const listRemoteAgentAddresses = () =>
   invoke<RemoteAgentAddress[]>("list_remote_agent_addresses");
 
-/** Rejects with `invalid_url` or `duplicate_url`. */
-export const addRemoteAgentAddress = (url: string) =>
-  invoke<RemoteAgentAddress[]>("add_remote_agent_address", { url });
+/**
+ * RMA-FR-SHZC: `token` is null for an address with no token. Rejects with
+ * `invalid_url`, `duplicate_url`, `token_malformed`, or `keychain_unavailable`.
+ */
+export const addRemoteAgentAddress = (url: string, token: string | null) =>
+  invoke<RemoteAgentAddress[]>("add_remote_agent_address", { url, token });
 
 export const updateRemoteAgentAddress = (addressId: string, url: string) =>
   invoke<RemoteAgentAddress[]>("update_remote_agent_address", { addressId, url });

@@ -19,6 +19,7 @@ export type RemoteAgentReadError =
   | "rejected"
   | "tls_untrusted"
   | "timed_out"
+  | "redirected"
   | "not_a_catalog";
 
 export interface RemoteAgent {

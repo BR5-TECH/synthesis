@@ -28,9 +28,8 @@ import { ProjectAgentEnvironment } from "./ProjectAgentEnvironment";
 import { ProjectExecution } from "./compute/ProjectExecution";
 import { GraduationSettings } from "./GraduationSettings";
 import { ProjectIndexingSettings } from "./ProjectIndexingSettings";
-import { ExternalAgentsSettings } from "./ExternalAgentsSettings";
 import { McpServersSettings } from "./McpServersSettings";
-import { RemoteAgentsSettings } from "./RemoteAgentsSettings";
+import { OutsideAgentsSettings } from "./OutsideAgentsSettings";
 import { LINE_ENDING_CHOICES } from "../hooks/useLineEndings";
 import { useGraduationConcurrencySetting } from "../state/graduationConcurrency";
 import type { ProjectSectionKey } from "../settingsWindow";
@@ -261,10 +260,8 @@ export function Settings({
         <MemorySettings key={contentRoot} scope="project" request={memoryEntryRequest} />
       )}
       {section === "mcp" && <McpServersSettings />}
-      {/* SET-FR-AECJ: the External agents section writes at once too. */}
-      {section === "external-agents" && <ExternalAgentsSettings key={contentRoot} />}
-      {/* SET-FR-WKDU: the Remote agents section writes at once too. */}
-      {section === "remote-agents" && <RemoteAgentsSettings key={contentRoot} />}
+      {/* SET-FR-AECJ, SET-FR-WKDU: the Remote agents section writes at once too. */}
+      {section === "remote-agents" && <OutsideAgentsSettings key={contentRoot} />}
       {section === "execution" && <ProjectExecution key={contentRoot} />}
 
       {/* SET-FR-QCUJ through SET-FR-VGQB: the Indexing section persists at

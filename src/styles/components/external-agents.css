@@ -1,5 +1,5 @@
-/* EXU-external-agents-settings.md: the External agents section of Project
-   settings. The cards follow the MCP servers section above it. */
+/* EXU-external-agents-settings.md: the agents that send requests, a group of
+   the Remote agents section of Project settings. */
 .external-agents { display: flex; flex-direction: column; gap: var(--sp-3); }
 .external-agents p { margin: 0; }
 .external-agents__note { color: var(--fg-3); }
@@ -14,16 +14,14 @@
 }
 .external-agents__notice p { flex: 1; min-width: 0; }
 .external-agents__notice .btn { flex: none; }
-.external-agents__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.external-agents__add { display: flex; justify-content: flex-end; }
+.external-agents__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; margin-top: var(--sp-2); }
 
 .external-agent {
   display: flex; align-items: center; gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-md);
-  background: var(--bg-canvas);
+  padding: var(--sp-2-5) 0;
+  border-top: 1px solid var(--border-1);
 }
+.external-agent:last-child { padding-bottom: 0; }
 .external-agent__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .external-agent__name { font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere; }
 .external-agent__facts { font-size: var(--fs-ui-xs); color: var(--fg-3); }

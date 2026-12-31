@@ -5,14 +5,16 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { isPlainRemote } from "../plainHttp";
 import type { RemoteAgent, RemoteAgentAddress, RemoteAgentApproval } from "../types";
+import { PlainHttpWarning } from "./RemoteAgentDialogs";
 import { addressState, AUTO_HAS_NO_EFFECT, REASON_TEXT } from "./remoteAgentsText";
 import { RemoteConversationRow, type ConversationActions } from "./RemoteConversationRow";
 
 export interface AddressActions extends ConversationActions {
   onToken: (opener: HTMLElement) => void;
   onRemove: (opener: HTMLElement) => void;
-  onEdit: (url: string) => Promise<boolean>;
+  onEdit: (url: string, refused: (text: string) => void) => Promise<boolean>;
   onSetting: (agent: RemoteAgent, enabled: boolean, approval: RemoteAgentApproval) => void;
 }
 
@@ -92,6 +94,11 @@ export function RemoteAgentAddressBlock({
   actions: AddressActions;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const openEdit = (text: string | null) => {
+    setRefusal(null);
+    setDraft(text);
+  };
   // The focus goes back to `Edit` when the field closes.
   const edit = useRef<HTMLButtonElement>(null);
   const edited = useRef(false);
@@ -105,7 +112,12 @@ export function RemoteAgentAddressBlock({
   const trusted = address.trust === "trusted";
   const state = addressState(address);
   return (
-    <li className="remote-address" data-testid="remote-address" aria-label={address.url}>
+    <li
+      className="remote-address"
+      data-testid="remote-address"
+      data-address={address.id}
+      aria-label={address.url}
+    >
       <div className="remote-address__head">
         {draft === null ? (
           <span className="remote-address__url">{address.url}</span>
@@ -114,7 +126,10 @@ export function RemoteAgentAddressBlock({
             className="remote-address__edit"
             onSubmit={(event) => {
               event.preventDefault();
-              void actions.onEdit(draft.trim()).then((saved) => saved && setDraft(null));
+              setRefusal(null);
+              void actions
+                .onEdit(draft.trim(), setRefusal)
+                .then((saved) => saved && setDraft(null));
             }}
           >
             <input
@@ -126,22 +141,34 @@ export function RemoteAgentAddressBlock({
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.stopPropagation();
-                  setDraft(null);
+                  openEdit(null);
                 }
               }}
             />
             <button type="submit" className="btn btn--default btn--sm" disabled={!draft.trim()}>
               Save
             </button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setDraft(null)}>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => openEdit(null)}>
               Cancel
             </button>
           </form>
         )}
-        <span className={`badge remote-address__state ${state.tone}`} role="status">
-          {state.text}
+        <span className="remote-address__marks">
+          {isPlainRemote(address.url) && <span className="badge badge--warn">Not encrypted</span>}
+          <span className={`badge ${state.tone}`} role="status">
+            {state.text}
+          </span>
         </span>
       </div>
+      {refusal && (
+        <p className="remote-conversation__error" role="alert">
+          {refusal}
+        </p>
+      )}
+      {draft !== null && address.hasToken && (
+        <p className="remote-agent__reason">A new address removes the stored token.</p>
+      )}
+      {draft !== null && isPlainRemote(draft) && <PlainHttpWarning />}
       <div className="remote-address__actions">
         {!trusted && (
           <button
@@ -166,7 +193,7 @@ export function RemoteAgentAddressBlock({
             ref={edit}
             type="button"
             className="btn btn--ghost btn--sm"
-            onClick={() => setDraft(address.url)}
+            onClick={() => openEdit(address.url)}
           >
             Edit
           </button>
@@ -180,11 +207,14 @@ export function RemoteAgentAddressBlock({
         </button>
       </div>
       {address.agents.length > 0 && (
-        <ul className="remote-address__agents" aria-label={`Agents of ${address.url}`}>
-          {address.agents.map((agent) => (
-            <AgentRow key={agent.key} agent={agent} trusted={trusted} actions={actions} />
-          ))}
-        </ul>
+        <>
+          <p className="remote-address__subhead">Work</p>
+          <ul className="remote-address__agents" aria-label={`Agents of ${address.url}`}>
+            {address.agents.map((agent) => (
+              <AgentRow key={agent.key} agent={agent} trusted={trusted} actions={actions} />
+            ))}
+          </ul>
+        </>
       )}
       {address.conversations.length > 0 && (
         <>

@@ -1,5 +1,5 @@
 ---
-title: Remote agents
+title: Agents that Synthesis calls
 description: Use agents that run outside Synthesis. Call them by name in a discussion, or let your own agents give them work.
 specs: [RAS, RAC, RMA, DLC, RDG, RAT, NTF, AGT, LVT]
 ---
@@ -13,11 +13,11 @@ A remote agent is a service that runs outside Synthesis. You can use it in two w
 | [Call it in a discussion](#call-a-remote-agent-in-a-discussion) | You write `@nickname`, and it answers in the discussion | AG-UI 1.0 or 1.1 |
 | [Let your agents give it work](#give-work-to-a-remote-agent) | Gerald writes a brief, waits for the result, and uses it | A2A |
 
-One list in **Settings** serves both ways.
+One list in **Settings** serves both ways. For an agent that sends requests to you, such as Claude Code, see [Agents that send requests](/synthesis/extend/external-agents/).
 
 **What you need**
 
-- The address of an agent, or of a catalog that lists agents. The address uses `https`. An `http` address works only for your own computer.
+- The address of an agent, or of a catalog that lists agents. It starts with `https` or `http`.
 - A token, if the service asks for one. Synthesis supports a bearer token, or no sign-in.
 
 ## Add an agent
@@ -25,12 +25,19 @@ One list in **Settings** serves both ways.
 <Steps>
 
 1. Open **Settings**, **Agents and tools**, **Remote agents**.
-2. Enter the address of an agent or of a catalog. Select **Add address**.
-3. If the service needs a token, select **Set token**, and then **Save token**.
+2. Below **Agents that Synthesis calls**, enter the address of an agent or of a catalog.
+3. If the service needs a token, enter it in **Token (optional)**. Synthesis sends it as a bearer token.
+4. Select **Add address**.
 
 </Steps>
 
 The list shows each agent that the address offers. A catalog can give A2A agent cards or OASF 1.x records.
+
+To give a token later, select **Set token** on the address. To replace or remove it, select **Change token**. If you edit the address, Synthesis removes its token.
+
+<Aside type="caution" title="http is not encrypted">
+With an `http` address, other people on the network can read the messages and the token. Synthesis shows this warning, and the address has the mark **Not encrypted**. Use `https` outside a network that you trust. An `http` address of your own computer has no warning.
+</Aside>
 
 ## Call a remote agent in a discussion
 
@@ -38,7 +45,7 @@ The list shows each agent that the address offers. A catalog can give A2A agent 
 
 1. Open **Settings**, **Agents and tools**, **Remote agents**.
 2. Below the address, find **Conversations**. Turn on **Use in conversations** for the agent.
-3. Enter a **Nickname** and, if you want, a **Title**.
+3. Keep the **Nickname** that Synthesis made from the name of the agent, or enter another one. If you want, enter a **Title**.
 4. Select the **Permission level**, and then **Save**.
 5. In a discussion, write `@` and the nickname, and then your message.
 
@@ -82,7 +89,7 @@ An agent with several skills shows once for each skill. Under **Conversations**,
 
 A new agent is on for work, and it asks first. It is off for conversations.
 
-- To stop an agent from getting work, turn off its switch.
+- To stop an agent from getting work, turn off its switch below **Work**.
 - **Ask first**: you see each message before Synthesis sends it.
 - **Send without asking**: Synthesis sends the messages at once.
 
@@ -150,7 +157,9 @@ Trust and tokens stay on your computer.
 ## If it does not work
 
 - **Not trusted on this computer**: select **Trust…**.
-- **Needs a token**, or **This agent needs a token.**: select **Set token**.
+- **The address needs a token**, **Needs a token**, or **This agent needs a token.**: select **Set token**.
+- **The address refused the token**: select **Change token**, and enter a valid one.
+- **The address redirects to another address**: Synthesis does not follow it. Select **Edit**, and enter the other address. Often it is the same one with `https`.
 - **This agent is on a host that you have not trusted.** Its card names another host. Select **Trust** with that host on the row.
 - **The address does not answer**: the list keeps the last known agents. Check the service, then select **Refresh**.
 - **The address did not answer at the last read.** You can still call the agent. If the call fails, check the service, then select **Refresh**.

@@ -63,7 +63,7 @@ fn with_remote_agent(seam: Arc<RoutedSeam>, server: &MockServer) -> (Harness, Di
     h.app.manage(RemoteAgents::new(Arc::new(move |_| secrets.clone())));
     let app = h.app.handle().clone();
     let context = crate::remote_agents::commands::context(&app).expect("a context");
-    let address = context.add(&server.url).expect("added");
+    let address = context.add(&server.url, None).expect("added");
     context.read(&address).expect("read");
     let auto = AgentSetting { enabled: true, approval: Approval::Auto };
     context.set_setting(&address, "Scribe/write", auto).expect("setting");

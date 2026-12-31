@@ -287,7 +287,7 @@ mod tests {
             ),
             (
                 "supportedInterfaces",
-                interface("http://a.example", "JSONRPC", "1.0"),
+                interface("ftp://a.example", "JSONRPC", "1.0"),
                 Reason::InvalidInterfaceUrl,
             ),
             (

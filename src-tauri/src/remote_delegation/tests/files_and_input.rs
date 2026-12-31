@@ -78,6 +78,9 @@ fn a_returned_file_reaches_the_project_only_when_saved() {
     // A second server is another origin, which the author did not trust.
     let other = MockServer::start(|_, _| Reply::Bytes(b"elsewhere".to_vec()));
     let outside = format!("{}/out.pdf", other.url);
+    // `0.0.0.0` reaches the same server and is not a loopback host.
+    let plain_origin = other.url.replace("127.0.0.1", "0.0.0.0");
+    let plain = format!("{plain_origin}/plain.pdf");
     let server = agent_server(REST, move |base, request| match request.path.as_str() {
         "/files/data.bin" => Reply::Bytes(vec![0, 1, 2]),
         _ => {
@@ -86,6 +89,7 @@ fn a_returned_file_reaches_the_project_only_when_saved() {
                 { "raw": raw, "filename": "../note.txt", "mediaType": "text/plain" },
                 { "url": format!("{base}/files/data.bin") },
                 { "url": outside, "filename": "out.pdf" },
+                { "url": plain, "filename": "plain.pdf" },
             ]);
             Reply::Json(json!({ "task": answer }))
         }
@@ -128,6 +132,7 @@ fn a_returned_file_reaches_the_project_only_when_saved() {
             ("note.txt", Some(8), None),
             ("data.bin", Some(3), None),
             ("out.pdf", None, Some("127.0.0.1")),
+            ("plain.pdf", None, Some("0.0.0.0")),
         ]
     );
     let store = bench.world.store();
@@ -155,6 +160,14 @@ fn a_returned_file_reaches_the_project_only_when_saved() {
     save("f3").unwrap();
     assert_eq!(root.read_text("saved.txt").unwrap(), "elsewhere");
     assert_eq!(other.requests()[0].authorization, None);
+    // RDG-FR-UVCM: over plain HTTP, only from an origin that is trusted.
+    assert_eq!(save("f4"), Err("fetch_failed".to_string()));
+    assert_eq!(other.requests().len(), 1);
+    let context = bench.world.context();
+    let address = context.addresses().unwrap().remove(0);
+    context.trust(&address.id, &address.url, Some(&plain_origin)).unwrap();
+    save("f4").unwrap();
+    assert_eq!(other.requests().len(), 2);
     assert_eq!(save("f9"), Err("file_not_found".to_string()));
 }
 

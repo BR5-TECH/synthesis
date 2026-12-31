@@ -1,5 +1,5 @@
 ---
-title: External agents
+title: Agents that send requests
 description: Let an agent outside Synthesis, such as Claude Code in your terminal, send work to your project.
 specs: [EXU, EXA, ITL, FIN, RQT]
 ---
@@ -9,7 +9,7 @@ import Shot from "../../../components/Shot.astro";
 
 You work with Claude Code in a terminal and see something that must change. Connect it to Synthesis, and it can send the wish to your project as a **request**. Gerald plans the work, and you decide about it in Synthesis.
 
-For the other direction, where your agents give work to an agent outside Synthesis, see [Remote agents](/synthesis/extend/remote-agents/).
+**Settings** calls each agent outside Synthesis a remote agent, and has one group for each direction. This page is about **Agents that send requests to Synthesis**. For the other direction, see [Agents that Synthesis calls](/synthesis/extend/remote-agents/).
 
 **What you need**
 
@@ -20,8 +20,8 @@ For the other direction, where your agents give work to an agent outside Synthes
 
 <Steps>
 
-1. Open **Settings**, **Agents and tools**, **External agents**.
-2. Select **Connect an agent**.
+1. Open **Settings**, **Agents and tools**, **Remote agents**.
+2. Below **Agents that send requests to Synthesis**, select **Connect an agent**.
 3. Enter a **Name**. Requests from this agent show it. Select **Create**.
 4. Select the kind of app, and copy the data:
 
@@ -49,7 +49,7 @@ For the other direction, where your agents give work to an agent outside Synthes
 
 <Shot
   name="external-agents"
-  alt="The External agents section with a connected agent and the Connect an agent button"
+  alt="The group Agents that send requests to Synthesis, with a connected agent and the Connect an agent button"
 />
 
 **Last used** in the list shows that the agent reached Synthesis.
@@ -63,10 +63,10 @@ Tell the agent what you want, in your words:
 The agent writes the request like a ticket. Then this happens:
 
 1. Gerald compares the request with the design, the specifications, and the plan.
-2. If something is not clear, he asks, and says what the request touches. The external agent passes the questions to you. You can answer there, or in Synthesis.
+2. If something is not clear, he asks, and says what the request touches. The agent passes the questions to you. You can answer there, or in Synthesis.
 3. Gerald proposes the work.
 4. You accept the work and give the **Go** in Synthesis. See [Tasks and Go](/synthesis/plan/tasks/).
-5. The external agent can read how the work goes, with its pull requests.
+5. The agent can read how the work goes, with its pull requests.
 
 A request has a tab of its own in Synthesis, with the text, the conversation, and the work. Open it from its question on the Dashboard, or from the **Comments** panel. Its state is one of these:
 
@@ -81,7 +81,7 @@ A request has a tab of its own in Synthesis, with the text, the conversation, an
 | **Answered** | Gerald answered, and there is nothing to build |
 | **Not finished** | The answer of Gerald failed. Write a comment to start him again |
 
-## What an external agent can do
+## What the agent can do
 
 It can send requests, read what became of them, and answer questions about them. It can also read a summary of the project: the goal, the plan, and what waits.
 

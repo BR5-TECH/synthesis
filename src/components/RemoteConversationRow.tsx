@@ -15,7 +15,10 @@ import {
   CONVERSATION_REASON_TEXT,
   LEVEL_LABEL,
   LEVEL_SENTENCE,
+  NICKNAME_REQUIRED_TEXT,
+  nicknameFrom,
   NO_INTERFACE_REASONS,
+  NOT_SAVED_TEXT,
 } from "./remoteConversationText";
 
 export interface ConversationActions {
@@ -51,7 +54,7 @@ export function RemoteConversationRow({
   const [error, setError] = useState<string | null>(null);
   const levelSelect = useRef<HTMLSelectElement>(null);
   const on = enabled || opened;
-  const nickname = draft.nickname ?? conversation.nickname;
+  const nickname = draft.nickname ?? (conversation.nickname || nicknameFrom(cardName));
   const title = draft.title ?? conversation.title;
   const level = draft.level ?? conversation.level;
 
@@ -159,6 +162,11 @@ export function RemoteConversationRow({
             Save
           </button>
           <p className="remote-conversation__sentence">{LEVEL_SENTENCE[level]}</p>
+          {(!nickname || !enabled) && (
+            <p className="remote-conversation__sentence" role="status">
+              {nickname ? NOT_SAVED_TEXT : NICKNAME_REQUIRED_TEXT}
+            </p>
+          )}
         </form>
       )}
       {on && effectiveLevel !== conversation.level && (

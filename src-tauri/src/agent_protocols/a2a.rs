@@ -146,8 +146,9 @@ pub struct VerifiedCard {
     pub warnings: Vec<String>,
 }
 
-/// PAB-FR-PEXH / PAB-FR-YIRK / PAB-FR-XUEH / PAB-FR-WMQE: read a card body.
-pub fn summarize_card(body: &str, bearer: bool) -> Result<VerifiedCard, String> {
+/// PAB-FR-PEXH / PAB-FR-YIRK / PAB-FR-XUEH / PAB-FR-WMQE: read the card body of
+/// the backend at `backend_url`.
+pub fn summarize_card(body: &str, backend_url: &str, bearer: bool) -> Result<VerifiedCard, String> {
     let card: Value = serde_json::from_str(body).map_err(|_| ERR_NOT_AN_A2A_AGENT.to_string())?;
     if !card.is_object() {
         return Err(ERR_NOT_AN_A2A_AGENT.into());
@@ -168,10 +169,13 @@ pub fn summarize_card(body: &str, bearer: bool) -> Result<VerifiedCard, String> 
         .into_iter()
         .find(|i| major_is_one(&text(i, "protocolVersion")))
         .ok_or(ERR_PROTOCOL_VERSION_UNSUPPORTED)?;
-    // PAB-FR-XUEH: no turn sends a secret over plain HTTP to a host that is
-    // not a loopback host.
     let url = check_url(Some(&text(chosen, "url")), Transport::A2aJsonrpc)
         .map_err(|_| ERR_NOT_AN_A2A_AGENT.to_string())?;
+    // PAB-FR-XUEH: a card does not move the secret of an encrypted backend to a
+    // connection that is not encrypted.
+    if is_plain_remote(&url) && !is_plain_remote(backend_url) {
+        return Err(ERR_NOT_AN_A2A_AGENT.into());
+    }
     let tenant = chosen.get("tenant").and_then(Value::as_str).filter(|t| !t.is_empty());
 
     let mut scheme_types: Vec<String> = card
@@ -236,5 +240,5 @@ pub fn verify_a2a(
     timeout: Duration,
 ) -> Result<VerifiedCard, String> {
     let body = fetcher.fetch(&card_url(url), bearer, timeout)?;
-    summarize_card(&body, bearer.is_some())
+    summarize_card(&body, url, bearer.is_some())
 }

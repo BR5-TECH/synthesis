@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 
 import { flushLogs, resetLogBufferForTest } from "../logging";
+import { PLAIN_ENDPOINT_WARNING } from "../plainHttp";
 import type { LogInput } from "../types";
 import {
   a2aBackend,
@@ -206,22 +207,34 @@ describe("the backend dialog", () => {
     expect(dialog().getByText(/\/\.well-known\/agent-card\.json/)).toBeInTheDocument();
   });
 
-  it("PAS-FR-VUPT: ACP shows its transports; a remote one has an Endpoint, a container has Image, Command, and Environment variables", async () => {
+  it("PAS-FR-VUPT, PAS-FR-RLAE: ACP shows its transports; a remote one has an Endpoint, a container has Image, Command, and Environment variables", async () => {
     wireProtocolBackends(invokeMock);
     const user = userEvent.setup();
     render(<ProtocolBackends />);
     await user.click(part().getByRole("button", { name: "Add backend" }));
+    // PAS-FR-RLAE: an address that is not encrypted has a warning, and Verify stays.
+    const plain = () => dialog().queryByTestId("protocol-dialog-plain");
+    await user.type(dialog().getByLabelText("Agent URL"), "http://10.0.0.5");
+    expect(plain()).toHaveTextContent(PLAIN_ENDPOINT_WARNING);
+    await user.clear(dialog().getByLabelText("Agent URL"));
     await user.click(dialog().getByRole("radio", { name: "ACP" }));
     const transports = ["WebSocket", "Streamable HTTP", "Container (stdio)"];
     for (const name of transports) expect(dialog().getByRole("radio", { name })).toBeInTheDocument();
     expect(dialog().getByLabelText("Endpoint")).toBeInTheDocument();
     expect(dialog().queryByLabelText("Agent URL")).toBeNull();
 
+    expect(plain()).toBeNull();
+    await user.type(dialog().getByLabelText("Endpoint"), "ws://10.0.0.5/acp");
+    expect(plain()).toHaveTextContent(PLAIN_ENDPOINT_WARNING);
+    expect(dialog().getByRole("button", { name: "Verify" })).toBeEnabled();
+
     await user.click(dialog().getByRole("radio", { name: "Streamable HTTP" }));
     expect(dialog().getByLabelText("Endpoint")).toBeInTheDocument();
+    expect(plain()).toBeInTheDocument();
 
     await user.click(dialog().getByRole("radio", { name: "Container (stdio)" }));
     expect(dialog().queryByLabelText("Endpoint")).toBeNull();
+    expect(plain()).toBeNull();
     for (const label of ["Image", "Command", "Environment variables"]) {
       expect(dialog().getByLabelText(label)).toBeInTheDocument();
     }

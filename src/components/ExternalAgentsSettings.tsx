@@ -1,6 +1,7 @@
 /**
- * Project settings → **External agents** (`EXU-external-agents-settings.md`, per
- * `SET-project-settings.md` SET-FR-AECJ).
+ * Project settings → **Remote agents**, the group of the agents that send
+ * requests (`EXU-external-agents-settings.md`, per `SET-project-settings.md`
+ * SET-FR-AECJ).
  *
  * The connections that let an agent outside the application, such as Claude
  * Code, use this project. Each action writes at once, so the section holds no
@@ -16,6 +17,7 @@ import { Modal } from "./TasksPanelParts";
 import { errorCode, failureText } from "./externalAgentsText";
 import { ExternalAgentDialog } from "./ExternalAgentDialog";
 import { formatRelative } from "./ProjectPicker";
+import { SettingsCard, SettingsRow } from "./settings/SettingsRow";
 
 const dateOf = (iso: string) => {
   const date = new Date(iso);
@@ -103,15 +105,13 @@ export function ExternalAgentsSettings() {
   // EXU-FR-SBLD: the notice took the focus with it.
   const hadNotice = useRef(false);
   useEffect(() => {
-    if (hadNotice.current && !portInUse) connectButton.current?.focus();
+    // The author can work in another group of the tab when the notice goes away.
+    const lost = document.activeElement === document.body;
+    if (hadNotice.current && !portInUse && lost) connectButton.current?.focus();
     hadNotice.current = portInUse;
   }, [portInUse]);
   return (
-    <section className="external-agents" aria-label="External agents">
-      {/* EXU-FR-UQTF */}
-      <p className="t-ui-sm external-agents__note">
-        Synthesis must run with this project open. Agents on this computer only.
-      </p>
+    <div className="external-agents">
       {problem && (
         <p className="external-agents__problem" role="alert">
           {problem}
@@ -141,51 +141,57 @@ export function ExternalAgentsSettings() {
           <p>The connection service did not start. Start Synthesis again.</p>
         </div>
       )}
-      {state === null && !problem && (
-        <p className="t-ui-sm" role="status">
-          Loading external agents…
-        </p>
-      )}
-      {state !== null && connections.length === 0 && (
-        <p className="t-ui-sm">No external agent is connected.</p>
-      )}
-      {connections.length > 0 && (
-        <ul className="external-agents__list">
-          {connections.map((item) => (
-            <li key={item.id} className="external-agent" aria-label={item.name}>
-              <div className="external-agent__text">
-                <span className="external-agent__name">{item.name}</span>
-                <span className="external-agent__facts">
-                  Created {dateOf(item.createdAt)}
-                  <span aria-hidden="true"> · </span>
-                  {item.lastUsedAt ? `Last used ${formatRelative(item.lastUsedAt)}` : "Not used yet"}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                aria-label={`Remove ${item.name}`}
-                onClick={(event) => setRemoving({ item, opener: event.currentTarget })}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {state !== null && (
-        <div className="external-agents__add">
-          <button
-            ref={connectButton}
-            type="button"
-            className="btn btn--default"
-            disabled={portInUse}
-            onClick={(event) => setConnecting(event.currentTarget)}
-          >
-            Connect an agent
-          </button>
-        </div>
-      )}
+      <SettingsCard>
+        <SettingsRow
+          setting="project/remote-agents:connect"
+          below={
+            <>
+              {/* EXU-FR-UQTF */}
+              <p className="external-agents__note">
+                Synthesis must run with this project open. Agents on this computer only.
+              </p>
+              {state === null && !problem && <p role="status">Loading the connected agents…</p>}
+              {state !== null && connections.length === 0 && <p>No agent is connected.</p>}
+              {connections.length > 0 && (
+                <ul className="external-agents__list">
+                  {connections.map((item) => (
+                    <li key={item.id} className="external-agent" aria-label={item.name}>
+                      <div className="external-agent__text">
+                        <span className="external-agent__name">{item.name}</span>
+                        <span className="external-agent__facts">
+                          Created {dateOf(item.createdAt)}
+                          <span aria-hidden="true"> · </span>
+                          {item.lastUsedAt ? `Last used ${formatRelative(item.lastUsedAt)}` : "Not used yet"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        aria-label={`Remove ${item.name}`}
+                        onClick={(event) => setRemoving({ item, opener: event.currentTarget })}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          }
+        >
+          {state !== null && (
+            <button
+              ref={connectButton}
+              type="button"
+              className="btn btn--default"
+              disabled={portInUse}
+              onClick={(event) => setConnecting(event.currentTarget)}
+            >
+              Connect an agent
+            </button>
+          )}
+        </SettingsRow>
+      </SettingsCard>
 
       {connecting && (
         <ExternalAgentDialog
@@ -199,12 +205,12 @@ export function ExternalAgentsSettings() {
       {/* EXU-FR-SKKU */}
       {removing && (
         <Modal
-          label="Remove external agent"
+          label="Remove agent"
           onClose={() => setRemoving(null)}
           returnFocus={removing.opener}
         >
           <div className="modal__head">
-            <div className="modal__title">Remove external agent</div>
+            <div className="modal__title">Remove agent</div>
           </div>
           <div className="modal__body">
             <p className="t-ui-sm">
@@ -226,6 +232,6 @@ export function ExternalAgentsSettings() {
           </div>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }

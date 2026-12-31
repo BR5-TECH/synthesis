@@ -112,7 +112,7 @@ fn a_change_during_a_read_starts_one_more_read() {
         Reply::Json(gateway_card(base))
     });
     let world = World::new();
-    let id = world.context().add(&server.url).unwrap();
+    let id = world.context().add(&server.url, None).unwrap();
     let secrets = world.secrets.clone();
     let registry = RemoteAgents::new(std::sync::Arc::new(move |_| secrets.clone()));
 
@@ -168,6 +168,8 @@ fn nothing_goes_to_an_address_that_is_not_trusted() {
     config::set_url(&world.root(), "ra-pulled", "https://moved.example").unwrap();
     assert!(context.offered().unwrap().is_empty());
     context.trust("ra-pulled", "https://moved.example", None).unwrap();
+    // RMA-FR-TWQB: the same host with no encryption is another origin.
+    assert!(context.token_for("ra-pulled", "http://moved.example/a2a").is_err());
     assert!(!context.list(&Default::default()).unwrap()[0].has_token);
 }
 
@@ -206,16 +208,68 @@ fn another_origin_needs_its_own_trust() {
     assert!(!other.requests().is_empty());
 }
 
-// RMA-FR-HZWM: a pull can bring a plain address. It is never trusted, so no
-// token goes to it.
+// RMA-FR-ULMT, RMA-FR-BRNW: a redirect to another origin, as from http to
+// https, is not followed, and the address says so.
 #[test]
-fn a_plain_address_from_a_pull_is_not_trusted() {
+fn an_address_that_redirects_to_another_origin_says_so() {
+    let other = card_server(404);
+    let target = other.url.clone();
+    // Each path redirects, or only the card at the standard path.
+    let server = MockServer::start(move |_, request| match request.path.as_str() {
+        "/card-alone" => Reply::Status(404),
+        _ => Reply::Redirect(target.clone()),
+    });
+    for path in ["", "/card-alone"] {
+        let world = World::new();
+        world.add(&format!("{}{path}", server.url), Some(TOKEN));
+        let listed = world.context().list(&Default::default()).unwrap();
+        assert_eq!(listed[0].error.map(|e| e.code()), Some("redirected"), "{path}");
+    }
+    assert!(other.requests().is_empty());
+}
+
+// RMA-FR-HZWM, RMA-FR-JKFE: a plain address from a pull works after the author
+// trusts it. A URL that is not valid is never trusted.
+#[test]
+fn a_plain_address_from_a_pull_waits_for_trust() {
     let world = World::new();
     let url = "http://gateway.example.com/catalog";
     config::add(&world.root(), "ra-plain", url).unwrap();
     let context = world.context();
-    assert_eq!(context.trust("ra-plain", url, None), Err("invalid_url".to_string()));
     assert!(context.token_for("ra-plain", url).is_err());
+    context.trust("ra-plain", url, None).unwrap();
+    assert_eq!(context.token_for("ra-plain", url), Ok(None));
+
+    let broken = "http://user:pw@gateway.example.com";
+    config::add(&world.root(), "ra-broken", broken).unwrap();
+    assert_eq!(context.trust("ra-broken", broken, None), Err("invalid_url".to_string()));
+}
+
+// RMA-FR-SHZC: a token that is given with the address goes with the first
+// request. A token or a URL that is refused adds no address and keeps no token.
+#[test]
+fn a_new_address_is_read_with_its_token_or_is_not_added() {
+    let server = card_server(404);
+    let world = World::new();
+    let context = world.context();
+    let add = |url: &str, token: &str| context.add(url, Some(token));
+    assert_eq!(add(&server.url, "two words"), Err("token_malformed".to_string()));
+    assert_eq!(add("gateway.example.com", TOKEN), Err("invalid_url".to_string()));
+    world.secrets.lock_out(true);
+    assert_eq!(add(&server.url, TOKEN), Err("keychain_unavailable".to_string()));
+    world.secrets.lock_out(false);
+    assert!(context.addresses().unwrap().is_empty());
+    assert_eq!(world.secrets.len(), 0);
+
+    let id = add(&server.url, TOKEN).unwrap();
+    context.read(&id).unwrap();
+    let sent: Vec<_> = server.requests().into_iter().map(|r| r.authorization).collect();
+    assert!(!sent.is_empty());
+    assert!(sent.iter().all(|a| *a == Some(format!("Bearer {TOKEN}"))), "{sent:?}");
+    assert_eq!(context.offered().unwrap().len(), 2);
+
+    assert_eq!(add(&server.url, "another-token"), Err("duplicate_url".to_string()));
+    assert_eq!(world.secrets.len(), 1);
 }
 
 // RMA-FR-CJUG, RMA-FR-ULMT: a list of cards gives all its agents. A read that

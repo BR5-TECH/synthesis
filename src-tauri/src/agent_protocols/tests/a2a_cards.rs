@@ -3,11 +3,14 @@
 
 use super::*;
 
+/// The address of an encrypted backend.
+const HTTPS: &str = "https://agent.example";
+
 // PAB-FR-YIRK: the summary keeps the agent's facts, every skill, and the
 // first JSON-RPC interface, and no credential.
 #[test]
 fn a_card_summary_keeps_the_facts_and_the_first_jsonrpc_interface() {
-    let verified = summarize_card(&card().to_string(), true).unwrap();
+    let verified = summarize_card(&card().to_string(), HTTPS, true).unwrap();
     let summary = verified.summary;
     assert_eq!(summary.name, "Remote coder");
     assert_eq!(summary.description, "Writes code");
@@ -28,11 +31,14 @@ fn a_card_summary_keeps_the_facts_and_the_first_jsonrpc_interface() {
 // interface, is `not_an_a2a_agent`.
 #[test]
 fn a_body_without_a_jsonrpc_interface_is_not_an_a2a_agent() {
-    assert_eq!(summarize_card("<html>", false), Err(ERR_NOT_AN_A2A_AGENT.into()));
-    assert_eq!(summarize_card("[1]", false), Err(ERR_NOT_AN_A2A_AGENT.into()));
+    assert_eq!(summarize_card("<html>", HTTPS, false), Err(ERR_NOT_AN_A2A_AGENT.into()));
+    assert_eq!(summarize_card("[1]", HTTPS, false), Err(ERR_NOT_AN_A2A_AGENT.into()));
     let mut grpc_only = card();
     grpc_only["supportedInterfaces"] = json!([{ "url": "https://a.example", "protocolBinding": "GRPC", "protocolVersion": "1.0" }]);
-    assert_eq!(summarize_card(&grpc_only.to_string(), false), Err(ERR_NOT_AN_A2A_AGENT.into()));
+    assert_eq!(
+        summarize_card(&grpc_only.to_string(), HTTPS, false),
+        Err(ERR_NOT_AN_A2A_AGENT.into())
+    );
 }
 
 // PAB-FR-PEXH: a JSON-RPC interface of another major version is
@@ -42,21 +48,31 @@ fn another_protocol_version_is_unsupported() {
     let mut old = card();
     old["supportedInterfaces"] = json!([{ "url": "https://a.example", "protocolBinding": "JSONRPC", "protocolVersion": "0.3" }]);
     assert_eq!(
-        summarize_card(&old.to_string(), false),
+        summarize_card(&old.to_string(), HTTPS, false),
         Err(ERR_PROTOCOL_VERSION_UNSUPPORTED.into())
     );
 }
 
-// PAB-FR-XUEH: an interface URL that breaks PAB-FR-DHXN is
-// `not_an_a2a_agent`, and a loopback one is accepted.
+// PAB-FR-XUEH: a card does not move an encrypted backend to an interface that
+// is not encrypted. A backend that is not encrypted itself, and a loopback
+// interface, keep working.
 #[test]
-fn an_insecure_interface_url_is_not_an_a2a_agent() {
-    let mut plain = card();
-    plain["supportedInterfaces"] = json!([{ "url": "http://agent.example/rpc", "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }]);
-    assert_eq!(summarize_card(&plain.to_string(), true), Err(ERR_NOT_AN_A2A_AGENT.into()));
-    let mut local = card();
-    local["supportedInterfaces"] = json!([{ "url": "http://127.0.0.1:9000/rpc", "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }]);
-    assert!(summarize_card(&local.to_string(), true).is_ok());
+fn a_card_does_not_take_the_encryption_from_its_backend() {
+    let refused = Err(ERR_NOT_AN_A2A_AGENT.to_string());
+    for (backend, interface, expected) in [
+        (HTTPS, "http://agent.example/rpc", refused.clone()),
+        ("http://127.0.0.1:9000", "http://agent.example/rpc", refused.clone()),
+        ("http://agent.example", "http://agent.example/rpc", Ok(())),
+        ("http://agent.example", "https://agent.example/rpc", Ok(())),
+        (HTTPS, "http://127.0.0.1:9000/rpc", Ok(())),
+        (HTTPS, "ftp://agent.example/rpc", refused),
+    ] {
+        let mut card = card();
+        card["supportedInterfaces"] =
+            json!([{ "url": interface, "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }]);
+        let read = summarize_card(&card.to_string(), backend, true).map(|_| ());
+        assert_eq!(read, expected, "{backend} {interface}");
+    }
 }
 
 // PAB-FR-WMQE: a card whose requirements the auth kind does not satisfy
@@ -64,26 +80,26 @@ fn an_insecure_interface_url_is_not_an_a2a_agent() {
 // and `none` satisfies a card with no requirement.
 #[test]
 fn an_unsatisfied_security_requirement_is_a_warning() {
-    let none_on_bearer_card = summarize_card(&card().to_string(), false).unwrap();
+    let none_on_bearer_card = summarize_card(&card().to_string(), HTTPS, false).unwrap();
     assert_eq!(none_on_bearer_card.warnings, vec![WARNING_AUTH_SCHEME_MISMATCH]);
 
     let mut api_key = card();
     api_key["securitySchemes"] = json!({ "key": { "apiKeySecurityScheme": { "name": "X-Key" } } });
     api_key["security"] = json!([{ "key": [] }]);
     assert_eq!(
-        summarize_card(&api_key.to_string(), true).unwrap().warnings,
+        summarize_card(&api_key.to_string(), HTTPS, true).unwrap().warnings,
         vec![WARNING_AUTH_SCHEME_MISMATCH]
     );
 
     let mut open = card();
     open.as_object_mut().unwrap().remove("security");
-    assert!(summarize_card(&open.to_string(), false).unwrap().warnings.is_empty());
+    assert!(summarize_card(&open.to_string(), HTTPS, false).unwrap().warnings.is_empty());
 
     let mut flat = card();
     flat["securitySchemes"] = json!({ "token": { "type": "http", "scheme": "bearer" } });
     flat["securityRequirements"] = json!([{ "schemes": { "token": [] } }]);
     flat.as_object_mut().unwrap().remove("security");
-    assert!(summarize_card(&flat.to_string(), true).unwrap().warnings.is_empty());
+    assert!(summarize_card(&flat.to_string(), HTTPS, true).unwrap().warnings.is_empty());
 }
 
 // PAB-FR-RLOE: each failure of the card request has its own typed error,

@@ -1,9 +1,24 @@
 /* RAS-remote-agents-settings.md: the Remote agents section of Project settings.
    One card for each address, with its state at the end of the head line, and
    its agents as rows of the card. */
+/* RAS-FR-AWJB: one group for each direction. */
+.outside-agents { display: flex; flex-direction: column; gap: var(--sp-6); }
+.outside-agents__group { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.outside-agents__group[hidden] { display: none; }
+.outside-agents__title { margin: 0; font-size: var(--fs-ui-lg); font-weight: var(--fw-semi); color: var(--fg-1); }
+.outside-agents__sentence { margin: 0; color: var(--fg-2); }
+
 .remote-agents { display: flex; flex-direction: column; gap: var(--sp-3); }
 .remote-agents > p { margin: 0; }
 .remote-agents .set-field .input { flex: 1; min-width: 0; }
+.remote-add { display: flex; flex-direction: column; gap: var(--sp-1-5); min-width: 0; width: 100%; }
+.remote-add > .input { width: 100%; }
+.remote-add__label { margin-top: var(--sp-1); font-size: var(--fs-ui-sm); font-weight: var(--fw-semi); color: var(--fg-1); }
+.remote-add__note { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+/* RAS-FR-NRRS */
+.remote-plain { margin: 0; font-size: var(--fs-ui-xs); color: var(--warn-text); overflow-wrap: anywhere; }
+.remote-agents__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.remote-agents__title { margin: 0; font-size: var(--fs-ui-md); font-weight: var(--fw-semi); color: var(--fg-1); }
 .remote-agents__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 
 .remote-address {
@@ -20,8 +35,9 @@
   font-family: var(--font-mono); font-size: var(--fs-ui-sm); font-weight: var(--fw-semi); color: var(--fg-1);
   -webkit-user-select: text; user-select: text;
 }
-.remote-address__state { margin-left: auto; }
-.remote-address__edit { display: flex; gap: var(--sp-1-5); flex: 1; min-width: 0; }
+.remote-address__marks { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); margin-left: auto; }
+/* The marks go to the next line before the field gets too short. */
+.remote-address__edit { display: flex; gap: var(--sp-1-5); flex: 1 1 420px; min-width: 0; }
 .remote-address__edit .input { flex: 1; min-width: 0; }
 .remote-address__actions { display: flex; gap: var(--sp-1-5); flex-wrap: wrap; }
 .remote-address__agents { list-style: none; margin: 0; padding: 0; }
@@ -70,4 +86,5 @@
 .remote-facts dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; color: var(--fg-1); }
 .remote-facts + p { margin: 0; }
 .remote-token { display: flex; flex-direction: column; gap: var(--sp-1); overflow-wrap: anywhere; }
+.remote-token ~ p, .remote-facts ~ .remote-plain { margin: var(--sp-2) 0 0; }
 .remote-token__clear { margin-right: auto; }

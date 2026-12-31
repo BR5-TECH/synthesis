@@ -155,7 +155,7 @@ fn connect(h: &Harness, agent: &TestAgent, level: Level) -> String {
     let secrets: Arc<Secrets> = Arc::default();
     h.app.manage(RemoteAgents::new(Arc::new(move |_| secrets.clone())));
     let context = crate::remote_agents::commands::context(h.app.handle()).expect("a project");
-    let id = context.add(&agent.server.url).expect("an address");
+    let id = context.add(&agent.server.url, None).expect("an address");
     context.read(&id).expect("a card");
     let setting = ConversationSetting {
         card_key: "Analyst".into(),
@@ -669,7 +669,7 @@ fn a_group_of_remote_agents_is_written_by_gerald() {
     let context = crate::remote_agents::commands::context(h.app.handle()).unwrap();
     let other = TestAgent::start("1.1");
     other.answer([run(text("A second view. <spoken>A view.</spoken>"))]);
-    let id = context.add(&other.server.url).expect("an address");
+    let id = context.add(&other.server.url, None).expect("an address");
     context.read(&id).expect("a card");
     let second = ConversationSetting {
         card_key: "Analyst".into(),

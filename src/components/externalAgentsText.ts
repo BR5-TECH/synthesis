@@ -1,4 +1,4 @@
-/** The texts of the External agents section (`EXU-external-agents-settings.md`). */
+/** The texts of the agents that send requests (`EXU-external-agents-settings.md`). */
 import type { CreatedConnection } from "../types";
 
 /** The code of a refusal. Every command of the section rejects with one. */

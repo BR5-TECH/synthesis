@@ -52,7 +52,6 @@ export const PROJECT_SECTION_KEYS = [
   "delivery",
   "factory",
   "mcp",
-  "external-agents",
   "remote-agents",
   "agents",
   "memory",

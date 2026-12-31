@@ -401,22 +401,22 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "tool model context protocol connector",
       ),
       p(
-        "external-agents",
-        "External agents",
-        "Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.",
-        "connection token terminal",
-      ),
-      p(
         "remote-agents",
         "Remote agents",
-        "Agents outside Synthesis that the agents of this project can give work to, and that you can call in conversations. The list is saved in the project and shared with the team.",
+        "Agents outside Synthesis: agents that send requests to this project, and agents that Synthesis calls.",
         "a2a agui ag-ui catalog oasf delegation conversation nickname permission token trust approval",
         [
           {
+            item: "connect",
+            label: "Connect an agent to this project",
+            note: "Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.",
+            words: "external agents incoming connection token terminal mcp request",
+          },
+          {
             item: "address",
             label: "Address of an agent or a catalog",
-            note: "An https address. It gives one agent card or a list of cards. Each computer trusts it and keeps its token.",
-            words: "url add a2a oasf card refresh",
+            note: "An http or https address. It gives one agent card, one OASF record, or a list of them. Each computer trusts it and keeps its token.",
+            words: "url add a2a oasf card refresh http https bearer token authentication",
           },
         ],
       ),

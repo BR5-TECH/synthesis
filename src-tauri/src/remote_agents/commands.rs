@@ -169,8 +169,9 @@ pub fn list_remote_agent_addresses<R: Runtime>(
 pub fn add_remote_agent_address<R: Runtime>(
     app: tauri::AppHandle<R>,
     url: String,
+    token: Option<String>,
 ) -> Result<Vec<RemoteAgentAddress>, String> {
-    let result = context(&app).and_then(|c| c.add(&url)).map(|id| vec![id]);
+    let result = context(&app).and_then(|c| c.add(&url, token.as_deref())).map(|id| vec![id]);
     changed(&app, "add", result)
 }
 

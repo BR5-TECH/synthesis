@@ -382,7 +382,7 @@ describe("the main column", () => {
     expect(within(list).getByRole("heading", { name: "Gerald" })).toBeInTheDocument();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(list).toHaveTextContent("restart");
-    expect(list).toHaveTextContent("stopped, not started again, by an external agent");
+    expect(list).toHaveTextContent("stopped, not started again, by a remote agent");
     expect(list).toHaveTextContent("It hangs. <b>Do not</b> start it.");
   });
 

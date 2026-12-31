@@ -1,0 +1,22 @@
+[
+  { "url": "http://gateway.example.com/catalog", "plain": true },
+  { "url": "HTTP://gateway.example.com", "plain": true },
+  { "url": " http://192.168.1.20:8080 ", "plain": true },
+  { "url": "ws://10.0.0.5/acp", "plain": true },
+  { "url": "http://[fe80::1]:8080", "plain": true },
+  { "url": "http://localhost.example.com", "plain": true },
+  { "url": "http://127.example.com", "plain": true },
+  { "url": "https://gateway.example.com", "plain": false },
+  { "url": "wss://gateway.example.com", "plain": false },
+  { "url": "http://localhost:8080", "plain": false },
+  { "url": "http://LOCALHOST", "plain": false },
+  { "url": "http://127.0.0.1:9000/rpc", "plain": false },
+  { "url": "http://127.8.9.1", "plain": false },
+  { "url": "ws://[::1]:9000", "plain": false },
+  { "url": "gateway.example.com", "plain": false },
+  { "url": "http://", "plain": false },
+  { "url": "", "plain": false },
+  { "url": "http://0.0.0.0:8080", "plain": true },
+  { "url": "http://127.1", "plain": false },
+  { "url": "ftp://gateway.example.com", "plain": false }
+]

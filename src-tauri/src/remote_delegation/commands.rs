@@ -150,7 +150,7 @@ pub(super) fn source_of(
 }
 
 /// RDG-FR-UVCM: a file behind a URL comes with no token unless its origin is
-/// trusted, over `https` or from a loopback host.
+/// trusted. Over plain HTTP it comes from a trusted origin or a loopback host.
 pub(super) fn bytes_of(
     source: Source,
     token: impl Fn(&str, &str) -> Result<Option<String>, NoToken>,
@@ -163,6 +163,9 @@ pub(super) fn bytes_of(
             }
             let token = match token(&address_id, &url) {
                 Ok(token) => token,
+                Err(NoToken::Untrusted) if crate::agent_protocols::is_plain_remote(&url) => {
+                    return Err(ERR_FETCH_FAILED.to_string());
+                }
                 Err(NoToken::Untrusted) => None,
                 // RDG-FR-OSTJ: no request without the token that can be needed.
                 Err(NoToken::Unreadable) => return Err(ERR_FETCH_FAILED.to_string()),

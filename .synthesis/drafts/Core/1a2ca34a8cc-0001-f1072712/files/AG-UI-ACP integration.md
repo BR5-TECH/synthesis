@@ -1,6 +1,6 @@
 ## Intent
 
-The author can use remote agents as participants in conversations. A **remote agent** runs outside Synthesis, and Synthesis talks to it through AG-UI 1.0. The author calls it with `@nickname`, as a local agent. It can talk, read the project, and propose changes, as far as its permission level permits.
+The author can use remote agents as participants in conversations. A **remote agent** runs outside Synthesis, and Synthesis talks to it through AG-UI 1.0 or 1.1. The author calls it with `@nickname`, as a local agent. It can talk, read the project, and propose changes, as far as its permission level permits.
 
 ## User journey
 
@@ -46,14 +46,16 @@ The author can use remote agents as participants in conversations. A **remote ag
 - Each new control works with the keyboard and has an accessible name.
 
 ### Scope
-- In scope: AG-UI 1.0 agents in conversations.
+- In scope: AG-UI 1.0 and 1.1 agents in conversations. For 1.1, the target is the release candidate. If none is published when the work starts, the target is the working draft of that date, and the delivered work names that date.
+- Agents of the two versions work side by side, and the author does not set the version. Each story of this task works with both.
+- A feature that only 1.1 has is not required. A 1.1 agent that sends one, or a later change of the draft, does not break Synthesis: a turn ignores what it does not know, or fails with a clear cause.
 - Out of scope: ACP agents, personal remote agents, AG-UI shared state, and remote agents that start a conversation themselves.
 - A2A delegation and the implementation backends do not change. Gerald continues to delegate through A2A.
 
 ## Expected deliverables
 
 - The author can add, trust, set, turn off, and remove a remote AG-UI agent, and a second computer gets the definition through the repository.
-- A test agent that speaks AG-UI 1.0 shows each of these in automated checks: a streamed answer, a group answer with `@all`, a question and its answer, a panel, a project read, and a proposal that the author accepts.
+- A test agent that speaks AG-UI 1.0 and 1.1 shows each of these in automated checks, for each version: a streamed answer, a group answer with `@all`, a question and its answer, a panel, a project read, and a proposal that the author accepts.
 - Automated checks show that each request above the permission level is refused, that nothing is sent to an untrusted address, and that a higher level from a pull has no effect before the author accepts it.
 - Automated checks show a clear failure with Retry for an unreachable agent, a lost connection, and a time limit.
 - The author does a trial with a real AG-UI agent. This trial is not a condition for the run.

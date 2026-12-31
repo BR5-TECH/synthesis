@@ -282,9 +282,10 @@ fn a_refused_creation_sets_a_note_and_a_retry_clears_it() {
 
         let status = create_again(&fx, &done).expect("the end ran again");
 
-        assert_eq!(status.pr_note, None, "a success clears the note");
+        assert_eq!(status.pr_note, None, "a success clears the note: {refusal}");
         assert!(status.pull_request.is_some(), "{refusal}");
-        assert_eq!(status.target_branch.as_deref(), Some(stream.base_branch.as_str()));
+        let target = status.target_branch.as_deref();
+        assert_eq!(target, Some(stream.base_branch.as_str()), "{refusal}");
     }
 }
 

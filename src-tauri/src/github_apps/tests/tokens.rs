@@ -36,8 +36,9 @@ fn a_token_is_renewed_when_less_than_ten_minutes_remain() {
     assert_eq!(h.mints(), 2);
 }
 
-// GAC-FR-GPFS, GAC-FR-SKDB: each repository has its own token, and the case
-// of a name makes no second one.
+// GAC-FR-GPFS, GAC-FR-SKDB, GAC-FR-QKTD: each repository has its own token, and
+// the case of a name makes no second one. A forgotten token is that of one
+// repository alone.
 #[test]
 fn a_token_belongs_to_one_repository() {
     let h = harness();
@@ -47,6 +48,11 @@ fn a_token_belongs_to_one_repository() {
         h.resolve(repo).unwrap().unwrap();
     }
     assert_eq!(*locked(&h.api.mints), vec!["42 420 app", "42 420 site"]);
+    h.apps.forget_app_tokens("ACME", "App");
+    for repo in ["app", "site"] {
+        h.resolve(repo).unwrap().unwrap();
+    }
+    assert_eq!(*locked(&h.api.mints), vec!["42 420 app", "42 420 site", "42 420 app"]);
 }
 
 // GAC-FR-SKDB: the place of the token is held while its request runs, so a

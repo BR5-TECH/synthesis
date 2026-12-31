@@ -237,6 +237,25 @@ fn as_app_or_author<R: tauri::Runtime, T>(
     })
 }
 
+/// RPR-FR-WPXG: name `issues` in pull request `number`, and answer how many were
+/// not named. A refused credential is an error here, so that the end forgets the
+/// token of the App (RPR-FR-WJCE).
+fn link_through<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    site: &Site,
+    client: &dyn GithubPullRequests,
+    number: u64,
+    issues: &[PullRequestIssueRef],
+) -> Result<usize, String> {
+    as_app_or_author(app, site, client, |access| {
+        let outcome = link_pull_request_issues_reported(app, &BUFFER, access, number, issues)?;
+        match outcome.failed.iter().find(|failed| refuses_the_app(&failed.error)) {
+            Some(refused) => Err(refused.error.clone()),
+            None => Ok(outcome.failed.len()),
+        }
+    })
+}
+
 /// RPR-FR-HVZD: the error of an App that gave no token. A limit and a network
 /// failure say nothing about the App.
 fn app_error(error: String) -> String {
@@ -382,10 +401,7 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         number: u64,
         issues: &[PullRequestIssueRef],
     ) -> Result<usize, String> {
-        as_app_or_author(app, site, &HttpGithubPullRequests, |access| {
-            link_pull_request_issues_reported(app, &BUFFER, access, number, issues)
-        })
-        .map(|outcome| outcome.failed.len())
+        link_through(app, site, &HttpGithubPullRequests, number, issues)
     }
 
     fn create(

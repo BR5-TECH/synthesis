@@ -286,6 +286,11 @@ fn note_for(error: &str, fallback: PullRequestNote) -> PullRequestNote {
 
 /// The typed code of a failure, safe to log: no URL a transport error carries.
 fn loggable_code(error: &str) -> String {
+    // The cause of a failed App is a typed code too.
+    if let Some(cause) = error.strip_prefix(gateway::ERR_APP_FAILED) {
+        let cause = crate::git::pull_requests::error_code(cause.trim_start_matches([':', ' ']));
+        return format!("{}: {cause}", gateway::ERR_APP_FAILED);
+    }
     crate::git::pull_requests::error_code(&crate::git::redact_credentials(error)).to_string()
 }
 

@@ -46,7 +46,7 @@ A run of a work stream ends in a pull request. When the author starts the implem
 20. **RPR-FR-INSP** `get_run_pull_request(run_id)` returns `{ target_branch, pull_request, pr_note }` and writes nothing. A run with no pull request returns `pull_request` and `pr_note` as null. An unknown run returns the typed `unknown_run`.
 21. **RPR-FR-QQZA** The end writes no commit to `target_branch`. It needs no confirmation of the main branch write guard (per `GTC-git.md` GTC-FR-JWOL), because it writes the stream branch alone.
 22. **RPR-FR-SHYE** No operation merges a stream branch into another branch on the author's machine. The pull request is the one route by which stream work reaches the target branch.
-23. **RPR-FR-BWQV** The end logs through `LGC-logging.md` each start, each push, each creation, each recorded note and each state change, with the run id, the pull request number and the typed note. The record of a creation names the kind of identity that acted, `app` or `author`. No log record holds a token or a file's content.
+23. **RPR-FR-BWQV** The end logs through `LGC-logging.md` each start, each push, each creation, each recorded note and each state change, with the run id, the pull request number and the typed note. The record of each GitHub request of the end names the kind of identity that acted, `app` or `author`. No log record holds a token or a file's content.
 24. **RPR-FR-KWCA** A run that records an `open` pull request is `waiting`, whether Assisted work is on or off. A `waiting` run whose pull request reads `merged` or `closed` becomes `completed`. A `completed` run that records an `open` pull request becomes `waiting` while its stream stands.
 
 ## Contract surface

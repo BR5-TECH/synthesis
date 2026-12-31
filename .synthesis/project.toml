@@ -16,7 +16,7 @@ draftTemplate = """
 ## Expected deliverables
 
 - """
-graduationConcurrencyLimit = 4
+graduationConcurrencyLimit = 2
 graduationPassBudget = 4
 graduationTotalTimeLimitMs = 36000000
 lineEndings = "lf"

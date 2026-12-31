@@ -83,8 +83,7 @@ Terms:
 
 ## Expected deliverables
 
-- The HLD of this project holds no feature ID and states the new behaviour.
-- This project is converted, and its known links are kept.
+- Synthesis has the new behaviour, with the conversion as a function that the author can start.
 - The specifications and the built-in agent skills state the new behaviour.
 
 Definition of done:

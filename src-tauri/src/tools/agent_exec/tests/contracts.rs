@@ -702,10 +702,10 @@ fn eac_ts53_a_bundle_under_either_root_is_accepted_and_one_outside_both_is_not()
 }
 
 /// EAC-FR-ZWYE: the `review_verdict` document admits the optional run summary
-/// on a `ready` verdict alone, with a closed field set of a non-blank title and
-/// a non-blank description.
+/// on both verdicts, with a closed field set of a non-blank title and a
+/// non-blank description.
 #[test]
-fn the_review_document_admits_a_run_summary_on_a_ready_verdict_alone() {
+fn the_review_document_admits_a_run_summary_on_both_verdicts() {
     let review = ResultContract::ReviewVerdict.schema_value();
     let ready = |summary: serde_json::Value| json!({ "verdict": "ready", "rationale": "done", "findings": [], "summary": summary });
     let summary = json!({ "title": "Add the panel", "description": "## What\n\nThe panel." });
@@ -714,9 +714,11 @@ fn the_review_document_admits_a_run_summary_on_a_ready_verdict_alone() {
         schema_admits(review, &json!({ "verdict": "ready", "rationale": "r", "findings": [] })),
         "the summary is optional",
     );
-    let revise = json!({ "verdict": "revise", "rationale": "r", "summary": summary,
-        "findings": [{ "severity": "major", "description": "d", "correction": "c" }] });
-    assert!(!schema_admits(review, &revise), "a revise verdict carries no summary");
+    let revise = |summary: serde_json::Value| {
+        json!({ "verdict": "revise", "rationale": "r", "summary": summary,
+        "findings": [{ "severity": "minor", "description": "d", "correction": "c" }] })
+    };
+    assert!(schema_admits(review, &revise(summary.clone())), "a revise verdict with a summary");
     for (case, value) in [
         ("a blank title", json!({ "title": " ", "description": "d" })),
         ("a blank description", json!({ "title": "t", "description": "\n" })),
@@ -728,10 +730,9 @@ fn the_review_document_admits_a_run_summary_on_a_ready_verdict_alone() {
         ),
         ("a summary that is text", json!("t")),
     ] {
-        assert!(
-            !schema_admits(review, &ready(value.clone())),
-            "review_verdict refuses {case}: {value}"
-        );
+        for answer in [ready(value.clone()), revise(value)] {
+            assert!(!schema_admits(review, &answer), "review_verdict refuses {case}: {answer}");
+        }
     }
     // EAC-FR-ABIM: the optional behaviors, on both verdicts.
     let with = |verdict: &str, behaviors: serde_json::Value| {

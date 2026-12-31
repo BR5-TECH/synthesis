@@ -496,9 +496,9 @@ pub const REVIEW_VERDICT_SCHEMA: &str = concat!(
     r#""status":{"type":"string","enum":["resolved","unresolved"]},"#,
     r#""note":{"type":["string","null"]}},"#,
     r#""required":["id","status"]}},"#,
-    // EAC-FR-ZWYE: the optional run summary of GRL-FR-FRNJ, on a `ready`
-    // verdict alone, with a closed field set. The caller drops a summary that
-    // breaks the rules and keeps the verdict (GRL-FR-ECES).
+    // EAC-FR-ZWYE: the optional run summary of GRL-FR-FRNJ, on both verdicts,
+    // with a closed field set. The caller drops a summary that breaks the rules
+    // and keeps the verdict (GRL-FR-ECES).
     r#""summary":{"type":"object","additionalProperties":false,"properties":{"#,
     r#""title":{"type":"string","minLength":1,"pattern":"\\S"},"#,
     r#""description":{"type":"string","minLength":1,"pattern":"\\S"}},"#,
@@ -514,6 +514,12 @@ pub const REVIEW_VERDICT_SCHEMA: &str = concat!(
     r#"{"type":"object","additionalProperties":false,"properties":{"#,
     r#""verdict":{"type":"string","enum":["revise"]},"#,
     r#""rationale":{"type":"string","minLength":1,"pattern":"\\S"},"#,
+    // EAC-FR-ZWYE: the same run summary, because a `revise` can end the loop
+    // (GRL-FR-TKOD).
+    r#""summary":{"type":"object","additionalProperties":false,"properties":{"#,
+    r#""title":{"type":"string","minLength":1,"pattern":"\\S"},"#,
+    r#""description":{"type":"string","minLength":1,"pattern":"\\S"}},"#,
+    r#""required":["title","description"]},"#,
     // EAC-FR-ABIM: the same behaviors.
     r#""behaviors":{"type":["array","null"],"items":{"#,
     r#""type":"object","additionalProperties":false,"properties":{"#,

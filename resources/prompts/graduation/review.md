@@ -13,7 +13,7 @@
   Each obligation is stated once. The version before this one stated the coverage rule three
   times in three vocabularies, which is length rather than emphasis.
 
-  The run summary a `ready` verdict carries is written from GRL-FR-FRNJ. Its shape is the one
+  The run summary is written from GRL-FR-FRNJ and GRL-FR-TKOD. Its shape is the one
   `pr-summary.md` asks for, so a pull request can reuse it. The behaviors are from GRL-FR-BBYM.
 
   Every comment here is stripped before an agent reads this file (GRL-FR-YIJG).
@@ -142,9 +142,14 @@ Return a single JSON object as your `result`, holding exactly these fields:
 
 Return the findings ordered by severity from highest to lowest — `critical`, then `major`, then `minor` — then by their first affected path in ascending order, with a finding that has no affected path before those that do, and then by description. A set returned in another order is refused whole rather than tidied up, and nothing is recorded from a refused set.
 
-## The run summary of a `ready` verdict
+## The run summary
 
-A `ready` verdict also carries a `summary` of the work: the title and the description a pull request can reuse to describe what this run delivered. A `revise` verdict carries **no** summary.
+A verdict that can end the run also carries a `summary` of the work: the title and the description of the pull request that delivers it. Two verdicts can end the run:
+
+- each `ready` verdict, and
+- a `revise` verdict whose new findings and `unresolved` entries are **two or fewer together, all of them `minor`**. The run can end there with your findings kept as remarks, so **give the summary there too**. Without it, the pull request has no description of yours.
+
+Leave `summary` out of every other `revise` verdict: the work goes on, and a later review describes it.
 
 ```json
 {
@@ -160,7 +165,7 @@ A `ready` verdict also carries a `summary` of the work: the title and the descri
 ```
 
 - `title` is **one line**, never blank: what the work delivers, for a reader of the repository's history.
-- `description` is Markdown, never blank: what the work delivers and why, written from the change set and `input.prompt`.
+- `description` is Markdown, never blank: what the work delivers and why, written from the **whole** change set and `input.prompt`. It describes the work, and not this review, its findings, or what an earlier pass corrected.
 - Write both by the repository's own rules for a pull request. Read its pull request template where it has one, such as `.github/PULL_REQUEST_TEMPLATE.md`, and follow its sections and its order. Follow its skills and its agent instructions where they say how a pull request or a commit is described.
 - Name no secret, no credential, and nothing the change set does not hold.
 

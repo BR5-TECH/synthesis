@@ -33,7 +33,7 @@ export const SECTIONS = [
       "computers/networks",
     ],
   ],
-  ["Extend", ["extend/agents", "extend/memory", "extend/skills", "extend/mcp-servers", "extend/external-agents"]],
+  ["Extend", ["extend/agents", "extend/memory", "extend/skills", "extend/mcp-servers", "extend/external-agents", "extend/remote-agents"]],
   [
     "Reference",
     [

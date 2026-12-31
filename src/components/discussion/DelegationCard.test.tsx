@@ -28,7 +28,7 @@ import { resetDiscussionFocus } from "../../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../../state/discussionSession";
 import { clearQuestionSets } from "../../state/questionSets";
 import { otherCommand } from "../../test/invokeMocks";
-import type { DelegatedTask, Delegation, Discussion } from "../../types";
+import type { DelegatedTask, Delegation, Discussion, RemoteTask } from "../../types";
 import { CLOSED_VIEW, DelegationCard } from "./DelegationCard";
 import { DiscussionSurface } from "./DiscussionSurface";
 import { placeDelegations } from "./useDelegationCards";
@@ -78,6 +78,17 @@ beforeEach(() => {
       return cancelFails
         ? Promise.reject("delegation_not_found")
         : Promise.resolve(listed[0]);
+    }
+    if (cmd === "approve_remote_message" || cmd === "refuse_remote_message") {
+      calls.push([cmd, args]);
+      return Promise.resolve(listed[0]);
+    }
+    if (cmd === "browse_for_save_path") {
+      return Promise.resolve({ selected: { path: "/home/me/report.pdf" } });
+    }
+    if (cmd === "save_remote_file") {
+      calls.push([cmd, args]);
+      return Promise.reject("write_failed");
     }
     return otherCommand(cmd);
   });
@@ -193,6 +204,113 @@ describe("DelegationCard", () => {
     expect(result.querySelector("img")).toBeNull();
     expect(rows()[1]).toHaveTextContent("The sub-agent gave no result.");
     expect(rows()[1]).toHaveTextContent("No tool calls.");
+  });
+});
+
+describe("DelegationCard: a remote task", () => {
+  const remote = (over: Partial<RemoteTask> = {}): RemoteTask => ({
+    addressId: "a1",
+    agentKey: "gateway#report",
+    agentName: "Reporter",
+    destination: "https://gateway.example.com",
+    messages: [
+      {
+        brief: "Make the **report**",
+        files: [{ path: "docs/a.md", size: 2048 }],
+        approval: "waiting",
+        sentAt: null,
+      },
+    ],
+    background: false,
+    question: null,
+    cause: null,
+    detail: null,
+    files: [],
+    notKept: { tooLarge: 0, unreadable: 0, overLimit: 0 },
+    ...over,
+  });
+
+  it("DLC-FR-HJNM, DLC-FR-PBHT: a waiting message shows in full without an opened row, and each answer goes to the backend", async () => {
+    render(
+      <Card
+        record={record([
+          task("1", { state: "awaiting_approval", remote: remote() }),
+          task("2", { state: "input_required", remote: remote() }),
+          task("3", { state: "refused", remote: remote() }),
+        ])}
+      />,
+    );
+    expect(states()).toEqual(["Waiting for approval", "Needs input", "Not sent"]);
+    expect(rows()[0]).toHaveTextContent("Reporter");
+    expect(rows()[0]).toHaveTextContent("Remote");
+    // Only the task that waits for the author shows the message and the answers.
+    const approval = screen.getByTestId("delegation-approval");
+    expect(approval).toHaveTextContent("https://gateway.example.com");
+    expect(approval).toHaveTextContent("docs/a.md2 KB");
+    expect(screen.getByTestId("delegation-brief").textContent).toBe("Make the **report**");
+    // A task that waits has not ended, so it can be cancelled.
+    expect(within(rows()[1]).getByRole("button", { name: /^Cancel/ })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(approval).getByRole("button", { name: "Send" }));
+    });
+    await act(async () => {
+      fireEvent.click(within(approval).getByRole("button", { name: "Do not send" }));
+    });
+    expect(calls).toEqual([
+      ["approve_remote_message", { delegationId: "g1", taskId: "1" }],
+      ["refuse_remote_message", { delegationId: "g1", taskId: "1" }],
+    ]);
+  });
+
+  it("DLC-FR-QZEB, DLC-FR-MRAE, DLC-FR-CTVA, DLC-FR-XSFT: an open row shows what was sent and what came back, and saves a file at the selected place", async () => {
+    const sent = remote().messages[0];
+    render(
+      <Card
+        record={record([
+          task("1", {
+            state: "failed",
+            remote: remote({
+              background: true,
+              messages: [{ ...sent, approval: "approved", sentAt: "2026-02-01T00:00:00Z" }],
+              cause: "remote_failed",
+              detail: "<b>quota</b>",
+              question: "Which year?",
+              notKept: { tooLarge: 1, unreadable: 0, overLimit: 2 },
+              files: [
+                {
+                  id: "f1",
+                  name: "report.pdf",
+                  mediaType: "application/pdf",
+                  size: null,
+                  host: "files.example.com",
+                },
+              ],
+            }),
+          }),
+        ])}
+      />,
+    );
+    expect(rows()[0]).toHaveTextContent("Background");
+    fireEvent.click(within(rows()[0]).getByRole("button", { expanded: false }));
+    expect(rows()[0]).toHaveTextContent("The remote agent reported a failure.");
+    expect(screen.getByTestId("delegation-cause-detail").textContent).toBe("<b>quota</b>");
+    expect(screen.getByTestId("delegation-sent")).toHaveTextContent("Make the **report**");
+    expect(screen.getByTestId("delegation-question")).toHaveTextContent("Which year?");
+    expect(rows()[0]).toHaveTextContent("from files.example.com");
+    expect(screen.getByTestId("delegation-not-kept")).toHaveTextContent(
+      "Not kept: 1 file larger than 25 MB, 2 files over the limit of 20 files.",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save the file report.pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "“report.pdf” could not be saved. Try again.",
+    );
+    expect(calls).toEqual([
+      [
+        "save_remote_file",
+        { delegationId: "g1", taskId: "1", fileId: "f1", destination: "/home/me/report.pdf" },
+      ],
+    ]);
   });
 });
 

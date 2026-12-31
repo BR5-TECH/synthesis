@@ -1,0 +1,57 @@
+/**
+ * Remote agents (`RMA-remote-agents.md`): the addresses of the project, their
+ * trust and tokens on this computer, and the settings of each agent.
+ *
+ * One part of the typed wrappers over the backend's `#[tauri::command]` set;
+ * `./index.ts` carries the whole rule these files are written under. Each
+ * command that changes something answers the list of addresses.
+ */
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { listenProject } from "../projectEvents";
+import { invoke } from "./invoke";
+import type { RemoteAgentAddress, RemoteAgentApproval } from "../types";
+
+/** RAS-FR-LEAN: the event of a changed list. */
+export const REMOTE_AGENTS_CHANGED = "remote-agents-changed";
+
+export const onRemoteAgentsChanged = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject<null>(REMOTE_AGENTS_CHANGED, () => handler());
+
+export const listRemoteAgentAddresses = () =>
+  invoke<RemoteAgentAddress[]>("list_remote_agent_addresses");
+
+/** Rejects with `invalid_url` or `duplicate_url`. */
+export const addRemoteAgentAddress = (url: string) =>
+  invoke<RemoteAgentAddress[]>("add_remote_agent_address", { url });
+
+export const updateRemoteAgentAddress = (addressId: string, url: string) =>
+  invoke<RemoteAgentAddress[]>("update_remote_agent_address", { addressId, url });
+
+export const removeRemoteAgentAddress = (addressId: string) =>
+  invoke<RemoteAgentAddress[]>("remove_remote_agent_address", { addressId });
+
+export const refreshRemoteAgents = () =>
+  invoke<RemoteAgentAddress[]>("refresh_remote_agents");
+
+/** `origin: null` trusts the address; an origin trusts one more host of it. */
+export const trustRemoteAgentAddress = (addressId: string, url: string, origin: string | null) =>
+  invoke<RemoteAgentAddress[]>("trust_remote_agent_address", { addressId, url, origin });
+
+export const setRemoteAgentToken = (addressId: string, token: string) =>
+  invoke<RemoteAgentAddress[]>("set_remote_agent_token", { addressId, token });
+
+export const clearRemoteAgentToken = (addressId: string) =>
+  invoke<RemoteAgentAddress[]>("clear_remote_agent_token", { addressId });
+
+export const setRemoteAgentSetting = (
+  addressId: string,
+  key: string,
+  enabled: boolean,
+  approval: RemoteAgentApproval,
+) =>
+  invoke<RemoteAgentAddress[]>("set_remote_agent_setting", {
+    addressId,
+    key,
+    enabled,
+    approval,
+  });

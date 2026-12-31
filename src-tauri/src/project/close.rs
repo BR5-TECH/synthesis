@@ -82,6 +82,9 @@ fn close_project_in_scope<R: tauri::Runtime>(
     // ends with its one terminal event instead of streaming into a closed
     // project's overlay.
     searches.cancel_running();
+    // RDG-FR-XCOV: the remote jobs stop here and continue at the next opening.
+    // Before the turns, so the cancel of a turn cancels no remote task.
+    crate::remote_delegation::on_project_closed(&app);
     // AGC-FR-20: a turn in flight when the project closes terminates
     // `cancelled` and appends nothing. Runs before the teardown, while the root
     // the reply would be written into is still knowable.

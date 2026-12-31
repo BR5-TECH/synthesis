@@ -5,6 +5,7 @@ import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
 import { destinationCommand, landingOf, placeStreams } from "./mock-destinations";
 import { externalAgentsCommand } from "./mock-external-agents";
+import { remoteAgentsCommand } from "./mock-remote-agents";
 import { intakeInvoke } from "./mock-intake";
 import { MEMORY_OWNER, memoryCommand } from "./mock-agent-memory";
 import { cardOf, delegationCommand } from "./mock-delegation";
@@ -9694,6 +9695,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (memory !== undefined) return memory;
   const delegation = delegationCommand(cmd, a);
   if (delegation) return delegation.value;
+  const remoteAgents = remoteAgentsCommand(cmd, a);
+  if (remoteAgents) return remoteAgents.value;
   const external = externalAgentsCommand(cmd, a);
   if (external) return external.value;
   const environments = environmentsCommand(cmd, a);

@@ -414,6 +414,13 @@ pub(super) fn finish<R: tauri::Runtime>(
     // before the first call.
     record_refinement_lifecycle(app, &turn, reached_model);
     tell_factory(app, &turn);
+    // RDG-FR-VOSD: a turn that gave its answer reported the jobs that it read.
+    if let Some(jobs) = app.try_project_store::<crate::remote_delegation::RemoteJobs>() {
+        jobs.turn_ended(
+            &turn.id,
+            matches!(state, AgentTurnState::Delivered | AgentTurnState::AwaitingReply),
+        );
+    }
     if let Some(operation) = operation {
         progress::terminate_and_publish(
             app,

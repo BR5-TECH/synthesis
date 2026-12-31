@@ -1,11 +1,19 @@
 /**
  * The delegation card (`../../../specifications/ui/DLC-delegation-card.md`):
- * one row for each sub-agent, with its state as a word, its elapsed time, and
- * a control that cancels it. A row opens to show what the sub-agent did.
+ * one row for each sub-agent or remote agent, with its state as a word, its
+ * elapsed time, and a control that cancels it. A row opens to show what was
+ * done.
  */
 import { useId } from "react";
 
-import { cancelDelegatedTask, cancelDelegation } from "../../api/delegation";
+import { browseForSavePath } from "../../api/content";
+import {
+  approveRemoteMessage,
+  cancelDelegatedTask,
+  cancelDelegation,
+  refuseRemoteMessage,
+  saveRemoteFile,
+} from "../../api/delegation";
 import { useNow } from "../../hooks/useNow";
 import { logWarn } from "../../logging";
 import type {
@@ -13,8 +21,10 @@ import type {
   Delegation,
   DelegationFailure,
   DelegationTaskState,
+  RemoteFile,
 } from "../../types";
 import { Icon } from "../icons";
+import { RemoteApproval, RemoteDetail } from "./RemoteTaskParts";
 import { ToolCallList } from "./ToolActivity";
 
 /** DLC-FR-PBHT: the word of each state, so colour never carries it alone. */
@@ -25,6 +35,9 @@ const STATE_WORDS: Record<DelegationTaskState, string> = {
   failed: "Failed",
   cancelled: "Cancelled",
   interrupted: "Interrupted",
+  awaiting_approval: "Waiting for approval",
+  input_required: "Needs input",
+  refused: "Not sent",
 };
 
 /** DLC-FR-WRHX: why a task failed, in words. */
@@ -36,8 +49,13 @@ const FAILURE_WORDS: Record<DelegationFailure, string> = {
 };
 
 const CANCEL_FAILED = "The delegated work could not be cancelled. Try again.";
+const ANSWER_FAILED = "Your answer could not be recorded. Try again.";
 
 const isOpen = (task: DelegatedTask) => task.state === "queued" || task.state === "working";
+
+/** DLC-FR-VFWA: a remote task that waits has not ended. */
+const isNotEnded = (task: DelegatedTask) =>
+  isOpen(task) || task.state === "awaiting_approval" || task.state === "input_required";
 
 /** `m:ss`, or `h:mm:ss` from one hour. */
 function clock(ms: number): string {
@@ -90,14 +108,20 @@ function TaskRow({
   expanded,
   onToggle,
   onCancel,
+  onAnswer,
+  onSave,
 }: {
   task: DelegatedTask;
   now: number;
   expanded: boolean;
   onToggle: () => void;
   onCancel: () => void;
+  onAnswer: (send: boolean) => Promise<void>;
+  onSave: (file: RemoteFile) => void;
 }) {
   const detailId = useId();
+  const remote = task.remote;
+  const agent = remote ? remote.agentName : `@${task.agent}`;
   return (
     <li className="delegation__task" data-testid="delegation-row" data-state={task.state}>
       <div className="delegation__line">
@@ -113,7 +137,9 @@ function TaskRow({
             className="icon tool-disclosure__chevron"
             aria-hidden="true"
           />
-          <span className="delegation__agent">@{task.agent}</span>
+          <span className="delegation__agent">{agent}</span>
+          {remote && <span className="badge">Remote</span>}
+          {remote?.background && <span className="badge">Background</span>}
           <span className="delegation__title" title={task.title}>
             {task.title}
           </span>
@@ -125,11 +151,11 @@ function TaskRow({
           {elapsed(task, now)}
         </span>
         <span className="delegation__action">
-          {isOpen(task) && (
+          {isNotEnded(task) && (
             <button
               type="button"
               className="btn btn--ghost btn--sm"
-              aria-label={`Cancel the delegated work “${task.title}” of @${task.agent}`}
+              aria-label={`Cancel the delegated work “${task.title}” of ${agent}`}
               onClick={onCancel}
             >
               Cancel
@@ -137,9 +163,16 @@ function TaskRow({
           )}
         </span>
       </div>
+      {remote && task.state === "awaiting_approval" && (
+        <RemoteApproval remote={remote} onAnswer={onAnswer} />
+      )}
       {expanded && (
         <div id={detailId} className="delegation__detail">
-          <TaskDetail task={task} />
+          {remote ? (
+            <RemoteDetail task={task} remote={remote} onSave={onSave} />
+          ) : (
+            <TaskDetail task={task} />
+          )}
         </div>
       )}
     </li>
@@ -177,17 +210,30 @@ export function DelegationCard({
   const now = useNow(working > 0);
   const setError = (error: string | null) => onView((held) => ({ ...held, error }));
 
-  // DLC-FR-NIPA: a failed cancel shows here and changes no row.
-  const cancel = (call: () => Promise<unknown>) => {
+  // DLC-FR-NIPA: a failed command shows here and changes no row.
+  const attempt = async (call: () => Promise<unknown>, message: string, failed: string) => {
     setError(null);
-    call().catch((reason) => {
-      logWarn(["frontend"], "delegated work could not be cancelled", {
-        delegationId: record.id,
-        error: String(reason),
-      });
-      setError(CANCEL_FAILED);
-    });
+    try {
+      await call();
+    } catch (reason) {
+      logWarn(["frontend"], message, { delegationId: record.id, error: String(reason) });
+      setError(failed);
+    }
   };
+  const cancel = (call: () => Promise<unknown>) =>
+    void attempt(call, "delegated work could not be cancelled", CANCEL_FAILED);
+
+  // DLC-FR-CTVA: the author selects the place, then the file is written there.
+  const save = (taskId: string, file: RemoteFile) =>
+    void attempt(
+      async () => {
+        const chosen = await browseForSavePath(file.name);
+        if (chosen === "cancelled") return;
+        await saveRemoteFile(record.id, taskId, file.id, chosen.selected.path);
+      },
+      "a returned file could not be saved",
+      `“${file.name}” could not be saved. Try again.`,
+    );
 
   return (
     <section
@@ -219,6 +265,14 @@ export function DelegationCard({
             expanded={view.open.has(task.id)}
             onToggle={() => onView((held) => toggled(held, task.id))}
             onCancel={() => cancel(() => cancelDelegatedTask(record.id, task.id))}
+            onAnswer={(send) =>
+              attempt(
+                () => (send ? approveRemoteMessage : refuseRemoteMessage)(record.id, task.id),
+                "a remote message could not be answered",
+                ANSWER_FAILED,
+              )
+            }
+            onSave={(file) => save(task.id, file)}
           />
         ))}
       </ul>

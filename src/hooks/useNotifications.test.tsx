@@ -231,6 +231,7 @@ const handlers = (): ActivationHandlers & { calls: string[] } => {
     openBottomSurface: (s) => calls.push(`bottom:${s}`),
     openSettings: (address) => calls.push(`settings:${address}`),
     openRun: (r) => calls.push(`run:${r}`),
+    openDiscussion: (d) => calls.push(`discussion:${d}`),
   };
 };
 
@@ -334,6 +335,14 @@ describe("the hook dispatches an activation (NTF-FR-17 / NTF-FR-18)", () => {
     // And it routes against the CURRENT project, not the one it subscribed with.
     await fire(mintAddress("/dev/b", "/dev/b", { kind: "dashboard" }));
     expect(h.calls).toEqual(["dashboard"]);
+  });
+
+  it("NTF-FR-LBYK: a discussion address reveals that discussion", async () => {
+    const h = handlers();
+    renderHook(() => useNotifications(context(), h));
+    await act(async () => {});
+    await fire(address({ kind: "discussion", discussionId: "d1" }));
+    expect(h.calls).toEqual(["discussion:d1"]);
   });
 
   it("stops tracking the notification the activation consumed", async () => {

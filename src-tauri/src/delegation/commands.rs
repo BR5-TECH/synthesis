@@ -6,6 +6,8 @@ use super::record::{self, DelegatedTaskState, Delegation};
 use super::Delegations;
 use crate::fs::RootFs;
 use crate::logging::{log_info, log_warn, Domain, BUFFER};
+use crate::project_scope::ProjectStores as _;
+use crate::remote_delegation::RemoteJobs;
 
 pub const ERR_DELEGATION_NOT_FOUND: &str = "delegation_not_found";
 pub const ERR_TASK_NOT_FOUND: &str = "task_not_found";
@@ -114,6 +116,12 @@ fn log_cancel<R: tauri::Runtime>(app: &tauri::AppHandle<R>, delegation: &str, on
     );
 }
 
+/// The record as a surface gets it: the live one of a remote job, where there
+/// is one, with no protocol state.
+fn surface_of(remote: &RemoteJobs, record: Delegation) -> Delegation {
+    remote.get(&record.id).unwrap_or(record).public()
+}
+
 /// `"list delegations"` (DLG-FR-FXKB).
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
@@ -123,8 +131,10 @@ pub fn list_delegations<R: tauri::Runtime>(
     delegations: crate::project_scope::Scoped<'_, Delegations>,
     project: crate::project_scope::Scoped<'_, crate::project::ProjectState>,
 ) -> Result<Vec<Delegation>, String> {
+    let remote = app.project_store::<RemoteJobs>();
     let listed = store_of(&project)
-        .and_then(|store| list_impl(&delegations, &store, &discussion_id, log_unreadable(&app)));
+        .and_then(|store| list_impl(&delegations, &store, &discussion_id, log_unreadable(&app)))
+        .map(|records| records.into_iter().map(|r| surface_of(&remote, r)).collect());
     logged(&app, &discussion_id, listed)
 }
 
@@ -139,10 +149,14 @@ pub fn cancel_delegated_task<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, crate::project::ProjectState>,
 ) -> Result<Delegation, String> {
     log_cancel(&app, &delegation_id, true);
-    let cancelled = store_of(&project).and_then(|store| {
-        let unreadable = log_unreadable(&app);
-        cancel_impl(&delegations, &store, &delegation_id, Some(&task_id), unreadable)
+    let remote = app.project_store::<RemoteJobs>();
+    let cancelled = remote.cancel(&delegation_id, Some(&task_id)).unwrap_or_else(|| {
+        store_of(&project).and_then(|store| {
+            let unreadable = log_unreadable(&app);
+            cancel_impl(&delegations, &store, &delegation_id, Some(&task_id), unreadable)
+        })
     });
+    let cancelled = cancelled.map(Delegation::public);
     logged(&app, &delegation_id, cancelled)
 }
 
@@ -156,9 +170,13 @@ pub fn cancel_delegation<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, crate::project::ProjectState>,
 ) -> Result<Delegation, String> {
     log_cancel(&app, &delegation_id, false);
-    let cancelled = store_of(&project).and_then(|store| {
-        cancel_impl(&delegations, &store, &delegation_id, None, log_unreadable(&app))
+    let remote = app.project_store::<RemoteJobs>();
+    let cancelled = remote.cancel(&delegation_id, None).unwrap_or_else(|| {
+        store_of(&project).and_then(|store| {
+            cancel_impl(&delegations, &store, &delegation_id, None, log_unreadable(&app))
+        })
     });
+    let cancelled = cancelled.map(Delegation::public);
     logged(&app, &delegation_id, cancelled)
 }
 

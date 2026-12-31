@@ -30,6 +30,7 @@ describe("the address grammar (NTF-FR-03)", () => {
       { kind: "dashboard" },
       { kind: "file", path: "specifications/ui/RUN-runs.md" },
       { kind: "task", taskId: "draft-01H9" },
+      { kind: "discussion", discussionId: "d/1 #2" } as const,
       ...PANEL_TARGETS.map((surface) => ({ kind: "panel", surface }) as const),
       ...BOTTOM_TARGETS.map((surface) => ({ kind: "bottom", surface }) as const),
       { kind: "settings", scope: "global", section: null },

@@ -1,0 +1,105 @@
+---
+title: Remote agents
+description: Let Gerald and your other agents give work to agents outside Synthesis, through the A2A protocol, and use the result in the discussion.
+specs: [RAS, RMA, DLC, RDG, RAT, NTF]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+A remote agent is a service with a special function that runs outside Synthesis. It speaks the A2A protocol. Your agent writes a short brief for it, waits for the result, and uses it in the discussion.
+
+**What you need**
+
+- The address of an A2A agent, or of a catalog that lists agents. The address uses `https`. An `http` address works only for your own computer.
+- A token, if the service asks for one. Synthesis supports a bearer token, or no sign-in.
+
+## Add an agent
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**, **Remote agents**.
+2. Enter the address of an agent or of a catalog. Select **Add address**.
+3. If the service needs a token, select **Set token**, and then **Save token**.
+
+</Steps>
+
+The list shows each agent that the address offers. An agent with several skills shows once for each skill. A catalog can give A2A agent cards or OASF 1.x records.
+
+## Choose what each agent gets
+
+A new agent is on, and it asks first.
+
+- To stop an agent from getting work, turn off its switch.
+- **Ask first**: you see each message before Synthesis sends it.
+- **Send without asking**: Synthesis sends the messages at once.
+
+To read the address again, select **Refresh**. Synthesis also reads it when you open the project.
+
+<Aside type="caution" title="Your choices are shared">
+The addresses, the switches, and **Ask first** or **Send without asking** are part of the project. Your team gets them, and you get theirs.
+</Aside>
+
+## Give work to a remote agent
+
+Ask one agent, such as Gerald, in a discussion:
+
+> Use the license checker on our dependencies.
+
+A card in the discussion shows the work. If the agent asks first, the card shows **Waiting for approval**. It shows the destination, the full brief, and each file.
+
+<Steps>
+
+1. Read the message.
+2. Select **Send**, or **Do not send**. Nothing leaves your computer before you select **Send**.
+
+</Steps>
+
+A remote agent gets the brief and the selected files. It does not get the discussion or the memory. It can get only files of the project that Git does not ignore.
+
+When you ask several agents at once, or `@all`, none of them uses a remote agent.
+
+## Long jobs
+
+The agent can wait for the result, or continue and get it later. A job that takes longer than the **Time limit for delegated work** continues in the background. The card shows **Background**.
+
+You can close Synthesis. At the next opening of the project, on the same computer, Synthesis gets the result. Then the agent writes in the discussion, and you get a notification.
+
+A remote agent can ask for more input. The card shows **Needs input**. Your agent answers from what it knows, or asks you.
+
+To stop a job, select **Cancel** on its row.
+
+A job that does not end in 7 days fails. A task that shows **Needs input** waits without a limit. The 7 days start again when your agent answers it.
+
+If Synthesis cannot read the token for a short time, for example when the keychain is locked, a job that runs is read again later. A new message is not sent, and the card shows the cause.
+
+## Save the files that come back
+
+Open the row of the task. **Returned files** lists each file. Select **Save…** and select a place. No file goes into your project before you save it.
+
+Synthesis does not keep a file that is larger than 25 MB, a file that it cannot read, or a file after the first 20 of one task. The card then shows how many files are not kept, and why. See [Limits](/synthesis/reference/limits/).
+
+A result is information from a service outside your control. Check it before you use it.
+
+## Use the agents of your team
+
+After you pull a new or changed address, it shows **Not trusted on this computer**. Synthesis sends nothing to it.
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**, **Remote agents**.
+2. Select **Trust…** on the address. Check the host. Select **Trust**.
+3. Select **Set token** and enter your own token.
+
+</Steps>
+
+Trust and tokens stay on your computer.
+
+## If it does not work
+
+- **Not trusted on this computer**: select **Trust…**.
+- **Needs a token**: select **Set token**.
+- **This agent is on a host that you have not trusted.** Its card names another host. Select **Trust** with that host on the row.
+- **The address does not answer**: the list keeps the last known agents. Check the service, then select **Refresh**.
+- **This agent needs a sign-in method other than a bearer token.** Synthesis cannot use this agent.
+- **This record has no A2A agent card.** The catalog record does not describe an agent that Synthesis can call.
+- A task shows **Failed**: open its row to read the cause.

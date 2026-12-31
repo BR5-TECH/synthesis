@@ -107,6 +107,8 @@ pub mod prompt_proposals;
 pub mod prompts;
 pub mod protocol_exec;
 pub mod relay_endpoint;
+pub mod remote_agents;
+pub mod remote_delegation;
 pub mod repository_store;
 pub mod runtime;
 pub mod scanning;
@@ -762,6 +764,18 @@ pub(crate) fn commands(
         delegation::commands::list_delegations,
         delegation::commands::cancel_delegated_task,
         delegation::commands::cancel_delegation,
+        remote_agents::commands::list_remote_agent_addresses,
+        remote_agents::commands::add_remote_agent_address,
+        remote_agents::commands::update_remote_agent_address,
+        remote_agents::commands::remove_remote_agent_address,
+        remote_agents::commands::refresh_remote_agents,
+        remote_agents::commands::trust_remote_agent_address,
+        remote_agents::commands::set_remote_agent_token,
+        remote_agents::commands::clear_remote_agent_token,
+        remote_agents::commands::set_remote_agent_setting,
+        remote_delegation::commands::approve_remote_message,
+        remote_delegation::commands::refuse_remote_message,
+        remote_delegation::commands::save_remote_file,
         delegation::settings::load_delegation_settings,
         delegation::settings::save_delegation_settings,
         agent_conversations::dispatch_speech_turn,

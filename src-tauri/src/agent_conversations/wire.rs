@@ -596,7 +596,7 @@ pub fn input_tags(kind: OriginKind) -> &'static [&'static str] {
 #[cfg(test)]
 pub fn described_tags(kind: OriginKind) -> Vec<&'static str> {
     let mut tags = input_tags_of(kind).to_vec();
-    tags.extend(["available_skills", "delegation_agents"]);
+    tags.extend(["available_skills", "delegation_agents", "remote_agents", "remote_results"]);
     if !tags.contains(&TAG_DISCUSSION_STATE) {
         tags.push(TAG_DISCUSSION_STATE);
     }

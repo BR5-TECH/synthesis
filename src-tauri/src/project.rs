@@ -532,6 +532,10 @@ pub fn remount_content_root<R: tauri::Runtime>(
     crate::documents::lifecycle::on_content_root_mounted(app, &project.slot_key());
     // MCS-FR-RYIK: the MCP servers of the incoming worktree connect.
     crate::mcp::on_content_root_mounted(app);
+    // RMA-FR-IWCV, RDG-FR-XCOV: read the remote agent addresses again, and take
+    // up the remote tasks that this computer sent.
+    crate::remote_delegation::on_content_root_mounted(app);
+    crate::remote_agents::commands::on_content_root_mounted(app);
     // FOR-FR-MDXF / FOR-FR-VCOV: the Factory reads its state and the runs again.
     crate::factory::orchestrator::recompute::on_project_opened(app);
     // The `synthesis` branch store: use, adopt, or migrate to the branch. It

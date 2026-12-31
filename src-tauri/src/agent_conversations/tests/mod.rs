@@ -333,6 +333,7 @@ impl Harness {
             .manage(ProgressRegistry::default())
             // DLG-FR-VAXG: the live delegations and their sub-agent slots.
             .manage(crate::delegation::Delegations::default())
+            .manage(crate::remote_delegation::RemoteJobs::default())
             .manage(ProjectState::default())
             // The state the five tools of CVL-FR-08 answer from. Managed for
             // every harness rather than only the tool tests, because a turn that
@@ -788,6 +789,7 @@ mod provider_failures;
 mod provider_tools;
 mod question_set_turns;
 mod refused_requests;
+mod remote_delegation;
 mod replay_compaction;
 mod replay_turns;
 mod request_failures;

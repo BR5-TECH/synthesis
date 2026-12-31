@@ -103,6 +103,8 @@ export interface ActivationHandlers {
   openBottomSurface: (surface: string) => void;
   /** NTF-FR-17 / GRU-FR-BLSS: open the Runs panel's graduation section on a run. */
   openRun: (runId: string) => void;
+  /** NTF-FR-LBYK: reveal a discussion by its id. */
+  openDiscussion: (discussionId: string) => void;
   openSettings: (address: string | null) => void;
 }
 
@@ -176,6 +178,9 @@ export function useNotifications(
       // tab (NTF-FR-28): a run is not a file and has none.
       case "run":
         h.openRun(outcome.target.runId);
+        break;
+      case "discussion":
+        h.openDiscussion(outcome.target.discussionId);
         break;
       case "panel":
         h.openPanelSurface(outcome.target.surface);

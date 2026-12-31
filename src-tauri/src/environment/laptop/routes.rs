@@ -193,7 +193,7 @@ impl Call {
                 json_answer(&Value::Null)
             }
             "open_in_system_terminal" | "reveal_in_file_manager" => Err(text(ERR_ON_THE_HOST)),
-            "export_document" | "export_agent_memory" => {
+            "export_document" | "export_agent_memory" | "save_remote_file" => {
                 export::run(all, to, &self.label, &self.cmd, args, "destination").await
             }
             "export_logs" => {

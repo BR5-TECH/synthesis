@@ -27,3 +27,15 @@ fn an_event_past_the_limit_is_refused() {
     let big = vec![b'a'; MAX_EVENT_BYTES + 1];
     assert!(parser.push(&big).is_err());
 }
+
+// RDG-FR-PIKV: a reader of results with files permits a longer event, and such
+// an event is whole when it comes in parts.
+#[test]
+fn a_reader_holds_an_event_up_to_its_own_limit() {
+    let mut parser = SseParser::with_limit(2 * MAX_EVENT_BYTES);
+    let mut line = b"data: ".to_vec();
+    line.resize(MAX_EVENT_BYTES + 100, b'a');
+    assert!(parser.push(&line).unwrap().is_empty());
+    let events = parser.push(b"\n\n").unwrap();
+    assert_eq!(events.iter().map(String::len).collect::<Vec<_>>(), [MAX_EVENT_BYTES + 94]);
+}

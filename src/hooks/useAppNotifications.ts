@@ -41,6 +41,9 @@ import { logDebug, logInfo } from "../logging";
 import { dockerSocketRaise, onDockerSocketRefusal } from "../state/dockerSocketRefusal";
 import { failedDestroyRaise, onFailedDestroy } from "../state/computeNotices";
 import { modelDowngradeRaise } from "../state/modelDowngrades";
+import { remoteJobRaise } from "../state/remoteJobNotices";
+import { onRemoteJobAttention } from "../api/delegation";
+import { revealDiscussionById } from "./shell/operationActions";
 import { setSelectionFollowsTab } from "../state/selectionFollowsTab";
 import { useRunRaises } from "./useRunRaises";
 import {
@@ -498,6 +501,24 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     [],
   );
 
+  /** NTF-FR-LBYK: a job of a remote agent waits for the author, or has ended. */
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void onRemoteJobAttention((attention) => {
+      const { projectKey: key, worktree: tree } = rootRef.current;
+      if (!key || !tree) return;
+      void raiseNotification(remoteJobRaise(attention, key, tree));
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
   /**
    * NTF-FR-AGTB / NTF-FR-CYTU / NTF-FR-DYHQ: a provider served another model
    * than the request named. The rules, the record, and the shape of the
@@ -834,6 +855,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
       // graduation section with that run selected — the same navigation the
       // author's own route from a task performs.
       openRun: (runId) => openGraduationRun(runId),
+      openDiscussion: (id) => void revealDiscussionById(id, s.revealDiscussion),
       openSettings: (address) => s.openSettings(address),
     },
   );

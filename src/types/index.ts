@@ -66,6 +66,7 @@ export * from "./mainBranchWrite";
 export * from "./externalAgents";
 export * from "./intake";
 export * from "./mcp";
+export * from "./remoteAgents";
 export * from "./liveText";
 export * from "./memory";
 export * from "./terminals";

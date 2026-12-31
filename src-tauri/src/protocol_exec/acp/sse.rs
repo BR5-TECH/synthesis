@@ -8,7 +8,7 @@
 /// without a blank line is not an ACP stream.
 pub const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 
-/// An event grew past [`MAX_EVENT_BYTES`].
+/// An event grew past the limit of its reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EventTooLarge;
 
@@ -17,6 +17,8 @@ pub struct SseParser {
     pending: Vec<u8>,
     data: Vec<String>,
     held: usize,
+    /// A longer event than [`MAX_EVENT_BYTES`] that the caller permits.
+    limit: Option<usize>,
 }
 
 impl SseParser {
@@ -24,12 +26,21 @@ impl SseParser {
         Self::default()
     }
 
+    /// A reader whose events can hold up to `bytes`.
+    pub fn with_limit(bytes: usize) -> Self {
+        Self { limit: Some(bytes), ..Self::default() }
+    }
+
     /// Take one chunk. Returns the data of every event the chunk completed,
-    /// or `Err` where one event grew past [`MAX_EVENT_BYTES`].
+    /// or `Err` where one event grew past the limit.
     pub fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, EventTooLarge> {
+        // What waits has no line end, so the search starts at the new bytes.
+        let mut from = self.pending.len();
         self.pending.extend_from_slice(chunk);
         let mut events = Vec::new();
-        while let Some(end) = self.pending.iter().position(|b| *b == b'\n') {
+        while let Some(at) = self.pending[from..].iter().position(|b| *b == b'\n') {
+            let end = from + at;
+            from = 0;
             let mut line: Vec<u8> = self.pending.drain(..=end).collect();
             line.pop();
             if line.last() == Some(&b'\r') {
@@ -56,7 +67,7 @@ impl SseParser {
                 self.data.push(value.to_string());
             }
         }
-        if self.held + self.pending.len() > MAX_EVENT_BYTES {
+        if self.held + self.pending.len() > self.limit.unwrap_or(MAX_EVENT_BYTES) {
             return Err(EventTooLarge);
         }
         Ok(events)

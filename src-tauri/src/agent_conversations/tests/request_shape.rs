@@ -347,6 +347,8 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     expected.push("event-triage.md".to_string());
     // AGR-FR-CMVS: the prompt of an agent card, and DLG-FR-TIRL, DLG-FR-DKCH:
     // the two prompts of delegation.
+    // RDG-FR-TLOD: the rules of work for remote agents.
+    expected.push("remote-delegation.md".to_string());
     for delegation_prompt in ["agent-card.md", "delegation.md", "sub-agent.md"] {
         expected.push(delegation_prompt.to_string());
     }

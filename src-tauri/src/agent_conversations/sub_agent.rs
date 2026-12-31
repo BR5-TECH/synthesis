@@ -65,7 +65,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 33] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 38] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 39] = [
     // RTK-FR-ZHGS, LUI-FR-HZNE: no person asks a sub-agent for a ticket.
     crate::tools::read_ticket::NAME,
     crate::tools::list_unplanned_issues::NAME,
@@ -106,6 +106,8 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 38] = [
     crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     "ask_advisors",
     super::delegate_tool::DELEGATE_TOOL_NAME,
+    // RDG-FR-JXKC: a sub-agent gives no work to a remote agent.
+    super::remote_tool::REMOTE_TOOL_NAME,
 ];
 
 /// DLG-FR-LTNE: whether a tool of this name goes to a sub-agent.

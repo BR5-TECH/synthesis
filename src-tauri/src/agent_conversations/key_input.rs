@@ -60,6 +60,16 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
             .collect();
         return (!agents.is_empty()).then(|| cut_key_input(&agents.join(", ")));
     }
+    // RAT-FR-EWIR: work for remote agents shows which agents it names.
+    if tool == super::remote_tool::REMOTE_TOOL_NAME {
+        let agents: Vec<&str> = arguments
+            .get("tasks")?
+            .as_array()?
+            .iter()
+            .filter_map(|task| task.get("agent").and_then(serde_json::Value::as_str))
+            .collect();
+        return (!agents.is_empty()).then(|| cut_key_input(&agents.join(", ")));
+    }
     key_arguments(tool)
         .iter()
         .filter_map(|name| arguments.get(*name).and_then(serde_json::Value::as_str))

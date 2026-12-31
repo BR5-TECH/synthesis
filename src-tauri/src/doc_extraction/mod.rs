@@ -1,10 +1,12 @@
-//! The text and the embedded images of a PDF or DOCX comment attachment
+//! The text and the embedded images of a document attachment of a comment: a
+//! PDF, a DOCX, or a plain text or Markdown file
 //! (`CMS-comments-storage.md` CMS-FR-EHOG through CMS-FR-RQTB).
 //!
 //! Extraction is deterministic: the same bytes always give the same blocks
 //! (CMS-FR-DUGE). It makes no network request, calls no model, and does no
 //! OCR. The parsers are `pdf-extract` with the `lopdf` it re-exports
-//! (CMS-FR-LGXL) and the reader of `docx-rs` (CMS-FR-WIIE).
+//! (CMS-FR-LGXL) and the reader of `docx-rs` (CMS-FR-WIIE). A text file needs
+//! no parser (CMS-FR-HWQB).
 
 pub mod bounded;
 pub mod cache;
@@ -12,6 +14,7 @@ mod docx;
 mod pdf;
 #[cfg(test)]
 pub(crate) mod tests;
+mod text;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -42,11 +45,13 @@ pub const MAX_DOCX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
 /// deadline still counts until it ends.
 pub const MAX_LIVE_EXTRACTIONS: usize = 4;
 
-/// The two document formats whose text reaches an agent (CMS-FR-EHOG).
+/// The document formats whose text reaches an agent (CMS-FR-EHOG).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocumentKind {
     Pdf,
     Docx,
+    /// A plain text or Markdown file (CMS-FR-HWQB).
+    Text,
 }
 
 impl DocumentKind {
@@ -58,6 +63,7 @@ impl DocumentKind {
         match base.as_str() {
             PDF_MEDIA_TYPE => Some(DocumentKind::Pdf),
             DOCX_MEDIA_TYPE => Some(DocumentKind::Docx),
+            "text/plain" | "text/markdown" | "text/x-markdown" => Some(DocumentKind::Text),
             _ => None,
         }
     }
@@ -67,6 +73,7 @@ impl DocumentKind {
         match self {
             DocumentKind::Pdf => "pdf",
             DocumentKind::Docx => "docx",
+            DocumentKind::Text => "text",
         }
     }
 }
@@ -239,6 +246,7 @@ fn parse(kind: DocumentKind, bytes: &[u8]) -> Result<Vec<RawItem>, ExtractError>
     match kind {
         DocumentKind::Pdf => pdf::parse(bytes),
         DocumentKind::Docx => docx::parse(bytes),
+        DocumentKind::Text => text::parse(bytes),
     }
 }
 

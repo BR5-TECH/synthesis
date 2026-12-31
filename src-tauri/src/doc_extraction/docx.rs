@@ -218,14 +218,15 @@ impl Walker<'_> {
 
 /// The PNG preview of an image in another raster format, made as `docx-rs`
 /// makes its previews.
-fn png_preview(bytes: &[u8]) -> Option<((u32, u32), Vec<u8>)> {
+pub(super) fn png_preview(bytes: &[u8]) -> Option<((u32, u32), Vec<u8>)> {
     let image = image::load_from_memory(bytes).ok()?;
     let mut out = std::io::Cursor::new(Vec::new());
     image.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(((image.width(), image.height()), out.into_inner()))
 }
 
-fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+/// The pixel size of an image, from its header.
+pub(super) fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?

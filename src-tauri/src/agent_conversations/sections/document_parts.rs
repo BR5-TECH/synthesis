@@ -1,5 +1,5 @@
-//! AGC-FR-VQWY, AGC-FR-GADC, AGC-FR-XEGG: the parts a PDF or DOCX attachment
-//! contributes to the section that holds its comment.
+//! AGC-FR-VQWY, AGC-FR-GADC, AGC-FR-XEGG: the parts a document attachment (a PDF,
+//! a DOCX, or a text file) contributes to the section that holds its comment.
 
 use super::*;
 use crate::doc_extraction::{DocBlock, DocumentKind};
@@ -28,6 +28,7 @@ pub(in crate::agent_conversations) fn document_parts(
         roots.worktree,
         &thread.id,
         digest,
+        media_type,
         thread.task_id(),
     )
     .ok()?;

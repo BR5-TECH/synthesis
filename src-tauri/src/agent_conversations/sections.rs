@@ -722,10 +722,10 @@ pub(super) fn comment_text(comment: &comments::Comment, handles: &HashMap<&str, 
 /// attachments in the order the comment carries them, each in the position that
 /// comment occupies.
 ///
-/// A stored **image** `blob` becomes an image part carrying its bytes, a PDF
-/// or DOCX `blob` gives its text and images in place (AGC-FR-VQWY), and every
-/// other attachment is metadata. Nothing here **fetches**: a
-/// `url` attachment's address is never resolved, requested, or read, so what it
+/// A stored **image** `blob` becomes an image part carrying its bytes, a
+/// document `blob` (PDF, DOCX, or text file) gives its text and images in place
+/// (AGC-FR-VQWY), and every other attachment is metadata. Nothing here
+/// **fetches**: a `url` attachment's address is never resolved, requested, or read, so what it
 /// serves reaches no request whatever the endpoint accepts (per
 /// `CMS-comments-storage.md` CMS-FR-43).
 fn comment_parts(
@@ -764,7 +764,8 @@ fn comment_parts_flagged(
     let prose = crate::document_images::reduce(&prose).text;
     let mut parts = vec![(InputPart::Text(prose), false)];
     for attachment in &comment.attachments {
-        // AGC-FR-VQWY: a PDF or DOCX gives its text and images in place.
+        // AGC-FR-VQWY: a PDF, a DOCX, or a text file gives its text and
+        // images in place.
         if let Some(document) = document_parts(roots, thread, comment, attachment) {
             parts.extend(document.parts.into_iter().map(|part| (part, true)));
             continue;
@@ -781,9 +782,9 @@ fn comment_parts_flagged(
 /// AGC-FR-35: a comment's stored image attachment, read through
 /// `CMS-comments-storage.md`'s `read_attachment_bytes` (CMS-FR-67).
 ///
-/// `None` for every attachment that is not a stored image — a `url`, a PDF, a
-/// plain-text file, a `proposal`, a `prompt_proposal` — and for a stored image
-/// whose bytes cannot be read, which reaches the request as the metadata it
+/// `None` for every attachment that is not a stored image — a `url`, a
+/// document, a `proposal`, a `prompt_proposal` — and for a stored image whose
+/// bytes cannot be read, which reaches the request as the metadata it
 /// would otherwise have carried rather than costing the turn.
 fn attachment_image(
     roots: Roots<'_>,

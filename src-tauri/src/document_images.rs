@@ -12,9 +12,10 @@ mod reduced;
 pub use commands::*;
 pub use list::{
     image_list, images_of, images_within, size_words, FoundImage, TextImage, LISTED_IMAGES,
+    MODEL_TYPES,
 };
 pub use place::{ImageFile, Place, Unseen};
-pub use reduced::{holds_mark, id_in, reduce, Embedded, Reduced};
+pub use reduced::{holds_mark, id_in, marks_of, reduce, Embedded, Reduced};
 
 /// Whether a destination is a `data:` address of an image type that a view draws
 /// (`documentImages.ts` has the same rule).

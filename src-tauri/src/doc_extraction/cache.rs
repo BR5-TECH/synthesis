@@ -1,13 +1,14 @@
 //! CMS-FR-AAMO: the document cache of the application session.
 //!
-//! It holds the outcome of each extraction, keyed by the SHA-256 digest of the
-//! document bytes. All projects share it, and it is never written to disk. A
-//! fixed total size bound removes the least recently used entry first.
+//! It holds the outcome of each extraction, keyed by the format of the
+//! document and the SHA-256 digest of its bytes ([`key`]). All projects share
+//! it, and it is never written to disk. A fixed total size bound removes the
+//! least recently used entry first.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::{ExtractError, ExtractedDocument};
+use super::{DocumentKind, ExtractError, ExtractedDocument};
 
 /// CMS-FR-AAMO: the total size bound of the cache.
 pub const CACHE_MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -93,31 +94,37 @@ fn shared() -> &'static Mutex<DocumentCache> {
     CACHE.get_or_init(|| Mutex::new(DocumentCache::new(CACHE_MAX_BYTES)))
 }
 
-/// The outcome the session cache keeps for `digest`.
-pub fn lookup(digest: &str) -> Option<Outcome> {
-    shared().lock().unwrap_or_else(|p| p.into_inner()).get(digest)
+/// The key of one document. The same bytes in two formats have two outcomes: a
+/// DOCX that is also attached as plain text is unreadable as text alone.
+pub fn key(kind: DocumentKind, digest: &str) -> String {
+    format!("{}:{digest}", kind.as_str())
 }
 
-/// Keeps `outcome` for `digest` in the session cache.
-pub fn store(digest: &str, outcome: Outcome) {
-    shared().lock().unwrap_or_else(|p| p.into_inner()).put(digest, outcome);
+/// The outcome the session cache keeps for `key`.
+pub fn lookup(key: &str) -> Option<Outcome> {
+    shared().lock().unwrap_or_else(|p| p.into_inner()).get(key)
 }
 
-/// The cached outcome for `digest`, or the outcome of `extract` stored first.
+/// Keeps `outcome` for `key` in the session cache.
+pub fn store(key: &str, outcome: Outcome) {
+    shared().lock().unwrap_or_else(|p| p.into_inner()).put(key, outcome);
+}
+
+/// The cached outcome for `key`, or the outcome of `extract` stored first.
 /// The lock is not held while `extract` runs, so a long extraction does not
 /// stop a read of another document.
 pub fn get_or_extract(
-    digest: &str,
+    key: &str,
     extract: impl FnOnce() -> Result<ExtractedDocument, ExtractError>,
 ) -> Outcome {
-    if let Some(outcome) = lookup(digest) {
+    if let Some(outcome) = lookup(key) {
         return outcome;
     }
     let outcome = extract().map(Arc::new);
     // An interrupted extraction depends on the load of the machine, so a later
     // read tries again.
     if !matches!(outcome, Err(ExtractError::Interrupted(_))) {
-        store(digest, outcome.clone());
+        store(key, outcome.clone());
     }
     outcome
 }

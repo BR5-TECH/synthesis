@@ -10,7 +10,7 @@ pub const LISTED_IMAGES: usize = 50;
 const NAME_CHARS: usize = 200;
 
 /// DIM-FR-JDRV: the types that a model accepts as image input.
-const MODEL_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+pub const MODEL_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 /// One image of a reduced text, at its first reference.
 #[derive(Clone, Debug, PartialEq, Eq)]

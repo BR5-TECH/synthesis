@@ -1,4 +1,4 @@
-//! Document attachments: a PDF or DOCX that a comment carries
+//! Document attachments: a PDF, a DOCX, or a text file that a comment carries
 //! (CMS-FR-EHOG through CMS-FR-RQTB).
 //!
 //! The append extracts the document to validate it and stores only the
@@ -96,7 +96,7 @@ fn error_code(error: &ExtractError) -> &'static str {
 /// (CMS-FR-AAMO).
 fn extract_cached(digest: &str, kind: DocumentKind, bytes: Vec<u8>) -> cache::Outcome {
     let mut extracted = false;
-    let outcome = cache::get_or_extract(digest, || {
+    let outcome = cache::get_or_extract(&cache::key(kind, digest), || {
         extracted = true;
         doc_extraction::extract(kind, bytes)
     });
@@ -151,31 +151,30 @@ pub(super) fn validate_document(
     Ok(())
 }
 
-/// CMS-FR-RQTB: the blocks of one document `blob` of a discussion, from the
-/// cache or extracted with no text limit. A failure is `no_text_extracted` or
-/// `document_unreadable`, and the cache keeps it.
+/// CMS-FR-RQTB: the blocks of one document `blob` of a discussion, read in the
+/// format that `media_type` names, from the cache or extracted with no text
+/// limit. A failure is `no_text_extracted` or `document_unreadable`, and the
+/// cache keeps it.
 pub fn read_attachment_document(
     root: &crate::fs::RootFs,
     worktree: &crate::fs::RootFs,
     thread_id: &str,
     digest: &str,
+    media_type: &str,
     task_id: Option<&str>,
 ) -> Result<Arc<ExtractedDocument>, String> {
     let thread = locate_discussion_for_attachment(root, worktree, thread_id, task_id)
         .ok_or(ERR_DISCUSSION_NOT_FOUND)?;
+    let kind = DocumentKind::of_media_type(media_type).ok_or(ERR_ATTACHMENT_NOT_FOUND)?;
     // The same bytes can be on the thread as another media type too, so the
-    // digest and a document media type are matched together.
-    let kind = thread
-        .comments
-        .iter()
-        .flat_map(|c| &c.attachments)
-        .find_map(|a| match a {
-            Attachment::Blob { digest: d, media_type, .. } if d == digest => {
-                DocumentKind::of_media_type(media_type)
-            }
-            _ => None,
-        })
-        .ok_or(ERR_ATTACHMENT_NOT_FOUND)?;
+    // digest and the format are matched together.
+    let held = thread.comments.iter().flat_map(|c| &c.attachments).any(|a| {
+        matches!(a, Attachment::Blob { digest: d, media_type, .. }
+            if d == digest && DocumentKind::of_media_type(media_type) == Some(kind))
+    });
+    if !held {
+        return Err(ERR_ATTACHMENT_NOT_FOUND.to_string());
+    }
     let failed = |code: &str, reason: &str| {
         log(
             LogLevel::Warn,
@@ -184,7 +183,7 @@ pub fn read_attachment_document(
         );
         code.to_string()
     };
-    if let Some(outcome) = cache::lookup(digest) {
+    if let Some(outcome) = cache::lookup(&cache::key(kind, digest)) {
         return outcome.map_err(|e| failed(error_code(&e), e.reason()));
     }
     let bytes = read_blob_bytes_in(root, attachment_scope(&thread), digest)

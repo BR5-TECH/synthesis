@@ -614,7 +614,7 @@ describe("CMT-FR-HQDV, CMT-FR-51: PDF and DOCX attachments", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "scan.pdf has no text to read. Scanned documents are not supported.",
+      "scan.pdf has no text to read. It can be empty or a scan.",
     );
     expect(screen.getByLabelText("Reply to thread t1")).toHaveValue("the scan");
     expect(screen.getByText("scan.pdf")).toBeInTheDocument();

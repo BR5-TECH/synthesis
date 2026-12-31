@@ -110,6 +110,59 @@ fn a_document_on_the_trigger_gives_its_text_and_images_in_place() {
     assert!(!current.truncated);
 }
 
+// AGC-FR-09, AGC-FR-VQWY, CMS-FR-TXNV: a Markdown file and a plain text file
+// give their whole text, and the picture inside the Markdown is an image part
+// in its place, with none of its base64 in the text.
+#[test]
+fn a_text_file_on_the_trigger_gives_its_text_and_its_embedded_picture() {
+    let h = Harness::new(vec![]);
+    let task_id = task(&h, "text-trigger");
+    let thread = open_task_discussion(&h, &task_id, "opening");
+    let picture = fx::png(64, 64);
+    let markdown = format!(
+        "# Alpha\n\n![Flow][f]\n\nOmega\n\n[f]: <data:image/png;base64,{}>\n",
+        encoded(&picture)
+    );
+    let text_input = |media_type: &str, filename: &str, bytes: &[u8]| AttachmentInput::Inline {
+        media_type: media_type.into(),
+        filename: filename.into(),
+        data: encoded(bytes),
+    };
+    let thread = post(
+        &h,
+        &task_id,
+        &thread,
+        "@arch read these",
+        vec![
+            text_input("text/markdown", "Spiq HLD.md", markdown.as_bytes()),
+            text_input("text/plain", "run.log", b"ZQX-log-line"),
+        ],
+        "2026-01-01T00:00:01Z",
+    );
+    let root = h.root();
+    let sections =
+        build_input(Roots::same(&root), &ConversationOrigin::of(&thread), &last_id(&thread));
+    let current = section_of(&sections, TAG_CURRENT_COMMENT);
+    let body = &current.body;
+    let order = [
+        "[attachment: Spiq HLD.md (text/markdown)]",
+        "# Alpha",
+        "![Flow][f]",
+        "[image 1 of Spiq HLD.md (image/png), not shown]",
+        "Omega",
+        "[end of attachment: Spiq HLD.md]",
+        "[attachment: run.log (text/plain)]",
+        "ZQX-log-line",
+        "[end of attachment: run.log]",
+    ];
+    let found: Vec<usize> = order.iter().map(|needle| position(body, needle)).collect();
+    assert!(found.windows(2).all(|w| w[0] < w[1]), "in document order: {found:?}\n{body}");
+    let images = image_parts(current);
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].data, encoded(&picture));
+    assert!(!body.contains(&encoded(&picture)), "no base64 in the text");
+}
+
 // AGC-FR-09, AGC-FR-VQWY: a document on an earlier comment is in
 // `discussion_history`, and not in the current comment.
 #[test]

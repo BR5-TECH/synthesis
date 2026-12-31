@@ -106,6 +106,14 @@ pub fn reduce(text: &str) -> Reduced {
     out
 }
 
+/// The id of each mark in a reduced text and the offset of its end, in order.
+pub fn marks_of(text: &str) -> impl Iterator<Item = (String, usize)> + '_ {
+    mark_pattern().captures_iter(text).filter_map(|found| {
+        let end = found.get(0)?.end();
+        Some((found[1].to_string(), end))
+    })
+}
+
 /// CVL-FR-EZRH: whether a text holds the mark of an embedded image.
 pub fn holds_mark(text: &str) -> bool {
     mark_pattern().is_match(text)

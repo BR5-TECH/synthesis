@@ -96,7 +96,7 @@ describe("what a refused change discussion says", () => {
 
 describe("what an attachment refusal says", () => {
   it.each([
-    ["no_text_extracted: scan.pdf", "scan.pdf has no text to read. Scanned documents are not supported."],
+    ["no_text_extracted: scan.pdf", "scan.pdf has no text to read. It can be empty or a scan."],
     ["document_unreadable: spec.docx", "spec.docx could not be read. It can be damaged or encrypted."],
     ["extracted_text_too_large: big.pdf", "The text of big.pdf is above the Extracted text limit."],
   ])("CMT-FR-LMMQ: %j names the file", (raw, sentence) => {
@@ -120,7 +120,7 @@ describe("what an attachment refusal says", () => {
 
   it("CMT-FR-LMMQ: a code without a filename still reads as a sentence", () => {
     expect(commentErrorMessage("no_text_extracted")).toBe(
-      "This file has no text to read. Scanned documents are not supported.",
+      "This file has no text to read. It can be empty or a scan.",
     );
     expect(commentErrorMessage("extracted_text_too_large")).toBe(
       "The text of this file is above the Extracted text limit.",

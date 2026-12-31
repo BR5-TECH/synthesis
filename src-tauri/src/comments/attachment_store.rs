@@ -63,7 +63,7 @@ pub(super) fn stage_attachment(
                 return Err(ERR_ATTACHMENT_TOO_LARGE.to_string());
             }
             let digest = fsa::sha256_bytes(&bytes);
-            // CMS-FR-EHOG: a PDF or DOCX is extracted before anything is
+            // CMS-FR-EHOG: a document is extracted before anything is
             // written, and a refusal refuses the whole append (CMS-FR-LZZV).
             validate_document(&media_type, &filename, &digest, &bytes)?;
             let path = scope.attachment_path(root, &digest)?;

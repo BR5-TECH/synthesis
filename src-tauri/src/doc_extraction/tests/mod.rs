@@ -2,6 +2,7 @@
 
 mod cache_tests;
 pub(crate) mod fixtures;
+mod text_tests;
 
 use super::*;
 use fixtures::*;
@@ -225,16 +226,19 @@ fn text_bytes_count_utf8_bytes_of_the_text_blocks() {
     assert_eq!(document.text_bytes(), 4 + 3);
 }
 
-// CMS-FR-EHOG: only PDF and DOCX are document attachments, whatever the case
-// and the parameters of the media type.
+// CMS-FR-EHOG: PDF, DOCX, plain text, and Markdown are document attachments,
+// whatever the case and the parameters of the media type.
 #[test]
-fn only_pdf_and_docx_are_documents() {
+fn pdf_docx_and_text_files_are_documents() {
     assert_eq!(DocumentKind::of_media_type("Application/PDF"), Some(DocumentKind::Pdf));
     assert_eq!(
         DocumentKind::of_media_type(&format!("{DOCX_MEDIA_TYPE}; charset=x")),
         Some(DocumentKind::Docx)
     );
-    for other in ["text/plain", "image/png", "application/msword", ""] {
+    for text in ["text/plain", "Text/Markdown; charset=utf-8", "text/x-markdown"] {
+        assert_eq!(DocumentKind::of_media_type(text), Some(DocumentKind::Text), "{text}");
+    }
+    for other in ["text/html", "image/png", "application/msword", ""] {
         assert_eq!(DocumentKind::of_media_type(other), None, "{other}");
     }
 }

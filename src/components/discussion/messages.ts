@@ -148,7 +148,7 @@ export function attachmentRefusalMessage(raw: string): string | null {
   const file = filename ?? "This file";
   switch (code) {
     case COMMENT_ERRORS.noTextExtracted:
-      return `${file} has no text to read. Scanned documents are not supported.`;
+      return `${file} has no text to read. It can be empty or a scan.`;
     case COMMENT_ERRORS.documentUnreadable:
       return `${file} could not be read. It can be damaged or encrypted.`;
     case COMMENT_ERRORS.extractedTextTooLarge:

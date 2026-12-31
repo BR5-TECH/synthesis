@@ -119,6 +119,9 @@ fn each_document_refusal_names_the_file_and_appends_nothing() {
         (docx_input("broken.docx", b"not a zip"), "document_unreadable: broken.docx"),
         (pdf_input("cut: part.pdf", b"%PDF-1.7 cut"), "document_unreadable: cut: part.pdf"),
         (docx_input("big.docx", &large), "extracted_text_too_large: big.docx"),
+        (inline("text/markdown", "empty.md", b"\n"), "no_text_extracted: empty.md"),
+        (inline("text/plain", "bin.log", b"a\0b"), "document_unreadable: bin.log"),
+        (inline("text/plain", "big.log", &[b'x'; 1_025]), "extracted_text_too_large: big.log"),
     ];
     for (input, expected) in cases {
         let before = store_snapshot(dir.path());
@@ -179,6 +182,19 @@ fn the_limit_counts_bytes_and_accepts_text_equal_to_it() {
         stamp(&by, "2026-01-01T00:00:02Z"),
     );
     assert_eq!(refused.unwrap_err(), "extracted_text_too_large: over.docx");
+    // CMS-FR-HWQB: the base64 of a picture is not text, so a short Markdown
+    // file with a picture of 12 KB is below the limit.
+    let picture = format!("![x](data:image/bmp;base64,{})", b64(&fx::bmp(64, 64)));
+    add_comment_in(
+        root,
+        "specs/a.md",
+        &thread.id,
+        "a picture".into(),
+        vec![],
+        vec![inline("text/markdown", "picture.md", picture.as_bytes())],
+        stamp(&by, "2026-01-01T00:00:03Z"),
+    )
+    .expect("the limit counts the reduced text");
     crate::comments::set_test_text_limit_kb(None);
 }
 
@@ -211,32 +227,6 @@ fn the_limit_is_read_at_each_append_and_the_cache_is_reused() {
     crate::comments::set_test_text_limit_kb(None);
 }
 
-// CMS-FR-YSRD, CMS-FR-RQTB: a lower limit later never refuses a document that
-// is already posted.
-#[test]
-fn a_posted_document_is_never_refused_by_a_later_limit() {
-    let dir = temp_root();
-    let root = &crate::fs::RootFs::for_root(dir.path());
-    let by = human("ada");
-    let bytes = docx_with_text_bytes(&"ZQX-posted ".repeat(300));
-    let thread = open_artifact_fragment_in(
-        root,
-        "specs/a.md",
-        anchor(0, 5, "hello"),
-        "posted".into(),
-        vec![docx_input("p.docx", &bytes)],
-        &by,
-        "2026-01-01T00:00:00Z",
-    )
-    .unwrap();
-    crate::comments::set_test_text_limit_kb(Some(1));
-    cache::clear_for_test();
-    let document =
-        read_attachment_document(root, root, &thread.id, &blob_digest(&thread), None).unwrap();
-    assert!(document.text_bytes() > 1024);
-    crate::comments::set_test_text_limit_kb(None);
-}
-
 // CMS-FR-AAMO, CMS-FR-RQTB: a read after the append does not extract again;
 // after a cache miss one read extracts, and the next read does not.
 #[test]
@@ -256,15 +246,17 @@ fn a_read_reuses_the_cache_and_a_miss_extracts_once() {
     .unwrap();
     let digest = blob_digest(&thread);
     let start = doc_extraction::extraction_count();
-    let document = read_attachment_document(root, root, &thread.id, &digest, None).unwrap();
+    let document =
+        read_attachment_document(root, root, &thread.id, &digest, DOCX_MEDIA_TYPE, None).unwrap();
     assert_eq!(doc_extraction::extraction_count(), start, "the append filled the cache");
     assert!(matches!(&document.blocks[0], DocBlock::Text(t) if t.contains("ZQX-cache-read")));
     assert!(matches!(&document.blocks[1], DocBlock::Image { .. }));
     cache::clear_for_test();
-    let again = read_attachment_document(root, root, &thread.id, &digest, None).unwrap();
+    let again =
+        read_attachment_document(root, root, &thread.id, &digest, DOCX_MEDIA_TYPE, None).unwrap();
     assert_eq!(again, document);
     assert_eq!(doc_extraction::extraction_count(), start + 1);
-    read_attachment_document(root, root, &thread.id, &digest, None).unwrap();
+    read_attachment_document(root, root, &thread.id, &digest, DOCX_MEDIA_TYPE, None).unwrap();
     assert_eq!(doc_extraction::extraction_count(), start + 1);
 }
 
@@ -290,57 +282,53 @@ fn a_failed_read_is_document_unreadable_and_is_cached() {
     std::fs::write(attachments_dir(dir.path()).join(&digest), b"garbage").unwrap();
     let start = doc_extraction::extraction_count();
     for _ in 0..2 {
-        let read = read_attachment_document(root, root, &thread.id, &digest, None);
+        let read =
+            read_attachment_document(root, root, &thread.id, &digest, "application/pdf", None);
         assert_eq!(read.unwrap_err(), ERR_DOCUMENT_UNREADABLE);
     }
     assert_eq!(doc_extraction::extraction_count(), start + 1);
 }
 
-// CMS-FR-RQTB: an unknown discussion and a digest that is not a document of
-// the thread read nothing. The same bytes posted as plain text and as a DOCX
-// are read as the DOCX.
+// CMS-FR-RQTB, CMS-FR-AAMO: an unknown discussion, a digest that no document of
+// the thread has in that format, and an image read nothing. The same bytes in
+// two formats are two documents: the outcome of one is never the other one's.
 #[test]
-fn a_document_read_resolves_the_digest_with_a_document_media_type() {
+fn a_document_read_resolves_the_digest_in_the_format_of_the_media_type() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
     let by = human("ada");
     let bytes = fx::text_docx("ZQX-two-types");
-    let thread = open_artifact_fragment_in(
-        root,
-        "specs/a.md",
-        anchor(0, 5, "hello"),
-        "first as text".into(),
-        vec![inline("text/plain", "d.txt", &bytes), inline_png("p.png", b"\x89PNG\r\n\x1a\nx")],
-        &by,
-        "2026-01-01T00:00:00Z",
-    )
-    .unwrap();
-    let png_digest = fsa::sha256_bytes(b"\x89PNG\r\n\x1a\nx");
+    let as_text = AttachmentInput::Inline {
+        media_type: "text/plain".into(),
+        filename: "d.txt".into(),
+        data: b64(&bytes),
+    };
+    let open_with = |attachments| {
+        open_artifact_fragment_in(
+            root,
+            "specs/a.md",
+            anchor(0, 5, "hello"),
+            "a document".into(),
+            attachments,
+            &by,
+            "2026-01-01T00:00:00Z",
+        )
+    };
+    assert_eq!(open_with(vec![as_text]).unwrap_err(), "document_unreadable: d.txt");
+    let png = b"\x89PNG\r\n\x1a\nx";
+    let thread = open_with(vec![docx_input("d.docx", &bytes), inline_png("p.png", png)]).unwrap();
     let digest = fsa::sha256_bytes(&bytes);
-    assert_eq!(
-        read_attachment_document(root, root, &thread.id, &digest, None).unwrap_err(),
-        ERR_ATTACHMENT_NOT_FOUND,
-        "only a text attachment carries the digest yet",
-    );
-    let thread = add_comment_in(
-        root,
-        "specs/a.md",
-        &thread.id,
-        "then as a document".into(),
-        vec![],
-        vec![docx_input("d.docx", &bytes)],
-        stamp(&by, "2026-01-01T00:00:01Z"),
-    )
-    .unwrap();
-    assert!(read_attachment_document(root, root, &thread.id, &digest, None).is_ok());
-    assert_eq!(
-        read_attachment_document(root, root, &thread.id, &png_digest, None).unwrap_err(),
-        ERR_ATTACHMENT_NOT_FOUND,
-    );
-    assert_eq!(
-        read_attachment_document(root, root, "no-such-thread", &digest, None).unwrap_err(),
-        ERR_DISCUSSION_NOT_FOUND,
-    );
+    let read = |thread_id: &str, digest: &str, media_type: &str| {
+        read_attachment_document(root, root, thread_id, digest, media_type, None).map(|_| ())
+    };
+    assert_eq!(read(&thread.id, &digest, DOCX_MEDIA_TYPE), Ok(()));
+    for (thread_id, digest, media_type, expected) in [
+        (thread.id.as_str(), digest.as_str(), "text/plain", ERR_ATTACHMENT_NOT_FOUND),
+        (&thread.id, &fsa::sha256_bytes(png), "image/png", ERR_ATTACHMENT_NOT_FOUND),
+        ("no-such-thread", &digest, DOCX_MEDIA_TYPE, ERR_DISCUSSION_NOT_FOUND),
+    ] {
+        assert_eq!(read(thread_id, digest, media_type), Err(expected.to_string()), "{media_type}");
+    }
 }
 
 // CMS-FR-47: the size bound and the base64 check come before extraction, so
@@ -404,7 +392,7 @@ fn the_installed_hooks_read_the_stored_limit_and_log_no_content() {
     assert!(!text.contains("private-name"), "no filename in the log");
 }
 
-// CMS-FR-YSRD: a posted document is read whole after the limit is lowered.
+// CMS-FR-YSRD, CMS-FR-RQTB: a posted document is read whole after the limit is lowered.
 #[test]
 fn a_posted_document_is_read_whole_after_the_limit_is_lowered() {
     let dir = temp_root();
@@ -423,33 +411,45 @@ fn a_posted_document_is_read_whole_after_the_limit_is_lowered() {
     .unwrap();
     crate::comments::set_test_text_limit_kb(Some(1));
     cache::clear_for_test();
-    let document =
-        read_attachment_document(root, root, &thread.id, &blob_digest(&thread), None).unwrap();
+    let document = read_attachment_document(
+        root,
+        root,
+        &thread.id,
+        &blob_digest(&thread),
+        DOCX_MEDIA_TYPE,
+        None,
+    )
+    .unwrap();
     assert_eq!(document.text_bytes(), text.len() + 1, "the whole text and its paragraph end");
     crate::comments::set_test_text_limit_kb(None);
 }
 
-// CMS-FR-47: a Markdown file is accepted under either Markdown media type.
-// It is not a document attachment, so it is stored and not extracted.
+// CMS-FR-EHOG, CMS-FR-HWQB: a text file is stored with its original bytes, and
+// its text is read from them under each media type.
 #[test]
-fn a_markdown_file_is_accepted_and_not_extracted() {
+fn a_text_file_is_stored_as_it_is_and_read_as_text() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let start = doc_extraction::extraction_count();
+    let files = [
+        ("text/markdown", "notes.md", b"\xEF\xBB\xBF# Notes\n".as_slice(), "# Notes\n"),
+        ("text/x-markdown", "more.markdown", b"# More\n", "# More\n"),
+        ("text/plain; charset=utf-8", "run.log", b"ZQX line", "ZQX line"),
+    ];
     let thread = open_artifact_fragment_in(
         root,
         "specs/a.md",
         anchor(0, 5, "hello"),
         "notes".into(),
-        vec![
-            inline("text/markdown", "notes.md", b"# Notes\n"),
-            inline("text/x-markdown", "more.markdown", b"# More\n"),
-        ],
+        files.iter().map(|(kind, name, bytes, _)| inline(kind, name, bytes)).collect(),
         &human("ada"),
         "2026-01-01T00:00:00Z",
     )
-    .expect("markdown is accepted");
-    assert_eq!(only_attachments(&thread).len(), 2);
-    assert_eq!(stored_files(dir.path()).len(), 2);
-    assert_eq!(doc_extraction::extraction_count(), start);
+    .expect("text files are accepted");
+    for (media_type, name, bytes, text) in files {
+        let digest = fsa::sha256_bytes(bytes);
+        assert_eq!(std::fs::read(attachments_dir(dir.path()).join(&digest)).unwrap(), bytes);
+        let document =
+            read_attachment_document(root, root, &thread.id, &digest, media_type, None).unwrap();
+        assert_eq!(document.blocks, vec![DocBlock::Text(text.to_string())], "{name}");
+    }
 }

@@ -269,8 +269,8 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "extracted-text-limit",
             label: "Extracted text limit",
-            note: "The most text one attached PDF or DOCX file may give. A larger file is refused.",
-            words: "attachment pdf docx kilobytes",
+            note: "The most text one attached PDF, DOCX, Markdown, or text file may give. A larger file is refused.",
+            words: "attachment pdf docx markdown txt log kilobytes",
           },
         ],
       ),

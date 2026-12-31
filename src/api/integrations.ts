@@ -376,7 +376,7 @@ export const saveHistoryLimitPercent = (percent: number) =>
 
 /**
  * GSS-FR-IRYZ: the Extracted text limit, whole kilobytes of text that one
- * attached PDF or DOCX may give. 1024 while nothing is stored.
+ * attached PDF, DOCX, Markdown, or text file may give. 1024 while nothing is stored.
  */
 export const loadExtractedTextLimitKb = () =>
   invoke<number>("load_extracted_text_limit_kb");

@@ -9,7 +9,12 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listenProject } from "../projectEvents";
 import { invoke } from "./invoke";
-import type { RemoteAgentAddress, RemoteAgentApproval } from "../types";
+import type {
+  RemoteAgentAddress,
+  RemoteAgentApproval,
+  RemoteConversationLevel,
+  RemoteConversationSetting,
+} from "../types";
 
 /** RAS-FR-LEAN: the event of a changed list. */
 export const REMOTE_AGENTS_CHANGED = "remote-agents-changed";
@@ -55,3 +60,26 @@ export const setRemoteAgentSetting = (
     enabled,
     approval,
   });
+
+/** RAC-FR-XDSM. Rejects with a `nickname_*` code or `no_agui`. */
+export const setRemoteConversation = (
+  addressId: string,
+  cardKey: string,
+  { enabled, nickname, title, level }: RemoteConversationSetting,
+) =>
+  invoke<RemoteAgentAddress[]>("set_remote_conversation", {
+    addressId,
+    cardKey,
+    enabled,
+    nickname,
+    title,
+    level,
+  });
+
+/** RAC-FR-MVLA. Rejects with `level_changed` or `address_untrusted`. */
+export const acceptRemoteConversationLevel = (
+  addressId: string,
+  cardKey: string,
+  level: RemoteConversationLevel,
+) =>
+  invoke<RemoteAgentAddress[]>("accept_remote_conversation_level", { addressId, cardKey, level });

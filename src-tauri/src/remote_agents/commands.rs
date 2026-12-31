@@ -3,6 +3,7 @@
 
 use tauri::{Manager, Runtime};
 
+use super::conversation::{ConversationSetting, Level, Unavailable};
 use super::operations::Context;
 use super::{Approval, RemoteAgentAddress, RemoteAgents, CHANGED_EVENT, ERR_NO_PROJECT_OPEN};
 use crate::global_settings::GlobalSettingsStore;
@@ -82,6 +83,7 @@ pub fn read_in_background<R: Runtime>(
                 let registry = app.project_store::<RemoteAgents>();
                 registry.run_read(&id, || read_one(&app, &id));
                 announce(&app);
+                agents_changed(&app);
             })
         })
         .collect()
@@ -107,7 +109,18 @@ pub fn on_content_root_mounted<R: Runtime>(app: &tauri::AppHandle<R>) {
 /// The list as it stands.
 pub fn list<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Vec<RemoteAgentAddress>, String> {
     let reading = app.project_store::<RemoteAgents>().reading();
-    context(app)?.list(&reading)
+    let mut addresses = context(app)?.list(&reading)?;
+    // RAC-FR-PPFL: a nickname that a local agent or an earlier remote agent
+    // holds shows in the settings too.
+    let mut held = local_nicknames(app).unwrap_or_default();
+    let conversations = addresses.iter_mut().flat_map(|a| &mut a.conversations);
+    for conversation in conversations.filter(|c| c.enabled) {
+        match held.iter().any(|n| n.eq_ignore_ascii_case(&conversation.nickname)) {
+            true => conversation.reason = Some(Unavailable::NicknameTaken),
+            false => held.push(conversation.nickname.clone()),
+        }
+    }
+    Ok(addresses)
 }
 
 /// Run one change, announce it, start the reads it needs, and answer the list.
@@ -127,6 +140,7 @@ fn changed<R: Runtime>(
             );
             drop(read_in_background(app, read));
             announce(app);
+            agents_changed(app);
             list(app)
         }
         Err(error) => {
@@ -239,4 +253,60 @@ pub fn set_remote_agent_setting<R: Runtime>(
     let setting = super::config::AgentSetting { enabled, approval };
     let result = context(&app).and_then(|c| c.set_setting(&address_id, &key, setting));
     changed(&app, "set_setting", result.map(|()| Vec::new()))
+}
+
+/// `"set remote conversation"` (RAC-FR-XDSM).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+#[allow(clippy::too_many_arguments)]
+pub fn set_remote_conversation<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    address_id: String,
+    card_key: String,
+    enabled: bool,
+    nickname: String,
+    title: String,
+    level: Level,
+) -> Result<Vec<RemoteAgentAddress>, String> {
+    let setting = ConversationSetting { card_key, enabled, nickname, title, level };
+    let result = context(&app)
+        .and_then(|c| c.set_conversation(&address_id, setting, &local_nicknames(&app)?));
+    let answer = changed(&app, "set_conversation", result.map(|()| Vec::new()));
+    agents_changed(&app);
+    answer
+}
+
+/// `"accept remote conversation level"` (RAC-FR-MVLA).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn accept_remote_conversation_level<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    address_id: String,
+    card_key: String,
+    level: Level,
+) -> Result<Vec<RemoteAgentAddress>, String> {
+    let result = context(&app).and_then(|c| c.accept_level(&address_id, &card_key, level));
+    let answer = changed(&app, "accept_level", result.map(|()| Vec::new()));
+    agents_changed(&app);
+    answer
+}
+
+/// The nicknames of the local agents of the open project (RAC-FR-JQZC).
+fn local_nicknames<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Vec<String>, String> {
+    let project = app.open_project_state().ok_or(ERR_NO_PROJECT_OPEN)?;
+    let key = project.anchor().ok_or(ERR_NO_PROJECT_OPEN)?;
+    let worktree = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN)?;
+    let settings = app.try_state::<GlobalSettingsStore>().ok_or(ERR_NO_PROJECT_OPEN)?;
+    let roster = crate::agents::list_project_agents_impl(&settings, &key, &worktree)?;
+    // A Personal agent that a remote agent shadows does not hold its nickname.
+    Ok(roster
+        .into_iter()
+        .filter(|p| p.availability != crate::agents::AgentAvailability::Shadowed)
+        .map(|p| p.agent.nickname)
+        .collect())
+}
+
+/// Each surface that shows agents reads them again (AGR-FR-ZRJD).
+fn agents_changed<R: Runtime>(app: &tauri::AppHandle<R>) {
+    let _ = app.emit_project(crate::agents::AGENTS_CHANGED, ());
 }

@@ -122,8 +122,12 @@ pub(super) fn log_native_calls<R: tauri::Runtime>(
             "model" => model_label,
             "modelCall" => model_calls,
             // Which of the provider's tools ran, and where in the reply it stood.
-            "tool" => &call.name,
-            "callId" => &call.id,
+            // RAC-FR-JHXA: a remote agent chooses its names and ids.
+            "tool" => match plan.remote {
+                Some(_) => remote_run::logged_name(&call.name),
+                None => call.name.as_str(),
+            },
+            "callId" => plan.remote.is_none().then_some(call.id.as_str()),
             "callIndex" => index,
             // Shape and never content (CVL-FR-26): how much the model composed
             // and how much came back, in characters.

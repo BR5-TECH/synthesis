@@ -224,6 +224,7 @@ fn a_catalogue_agrees_with_what_an_agents_availability_is_computed_from() {
             voice_speed_percent: None,
             voice_style: String::new(),
             identity: None,
+            remote: None,
             id: "a1".into(),
             nickname: "arch".into(),
             title: String::new(),

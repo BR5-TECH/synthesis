@@ -16,6 +16,22 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
     remaining: Duration,
 ) -> (String, ToolCallState) {
     let name = call.function.name.to_string();
+    // RAC-FR-GHVK: a remote agent is checked before the tool runs.
+    if let Some(run) = &plan.remote {
+        if let Some(refusal) = remote_run::refusal_of(app, plan, run, call) {
+            logging::log_warn(
+                app,
+                turns.buffer(),
+                &[Domain::Ai, Domain::Backend],
+                "tool call of a remote agent refused",
+                log_fields! {
+                    "turnId" => &plan.turn_id,
+                    "tool" => remote_run::logged_name(&name),
+                },
+            );
+            return (refusal, ToolCallState::Failed);
+        }
+    }
     let Some(tool) = plan.tools.iter().find(|tool| tool.name().as_str() == name).cloned() else {
         // Not a defect in the project — the model named something that is not on
         // offer, which the definitions it was given already contradict.
@@ -91,8 +107,20 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
                     "durationMs" => started.elapsed().as_millis() as u64,
                 },
             );
+            // RAC-FR-KNCT: the question of an interrupt is posted now.
+            if let Some(run) =
+                plan.remote.as_ref().filter(|_| call.id.wire().starts_with("interrupt-"))
+            {
+                run.asked(app, &plan.roots.store);
+            }
             // CVL-FR-UGPP: no encoded image goes to the model as text.
-            (crate::document_images::reduce(&output.render()).text, ToolCallState::Done)
+            let text = crate::document_images::reduce(&output.render()).text;
+            // RAC-FR-QMVD: a list of a remote agent names no ignored file.
+            let text = match plan.remote {
+                Some(_) => remote_run::without_ignored(plan.roots.worktree.path(), &name, text),
+                None => text,
+            };
+            (text, ToolCallState::Done)
         }
         Ok(Err(error)) => {
             // TLC-FR-14: a call whose arguments never decoded is refused

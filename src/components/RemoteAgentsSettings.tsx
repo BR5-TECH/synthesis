@@ -92,6 +92,19 @@ export function RemoteAgentsSettings() {
       void run("setting", () =>
         api.setRemoteAgentSetting(address.id, agent.key, enabled, approval),
       ),
+    onSave: (conversation, setting, refused) =>
+      run(
+        "conversation",
+        () => api.setRemoteConversation(address.id, conversation.cardKey, setting),
+        refused,
+      ),
+    onAccept: (conversation, refused) =>
+      void run(
+        "accept_level",
+        () =>
+          api.acceptRemoteConversationLevel(address.id, conversation.cardKey, conversation.level),
+        refused,
+      ),
   });
 
   const target = dialog && addresses?.find((address) => address.id === dialog.id);

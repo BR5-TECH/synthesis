@@ -121,6 +121,10 @@ pub struct ProjectSlot {
     /// GSS-FR-JQHS: remote agent address id to the trust of this computer.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub remote_agent_trust: std::collections::BTreeMap<String, super::RemoteTrust>,
+    /// RAC-FR-XZPM: `<address id>/<card key>` to the permission level that the
+    /// author of this computer accepted.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub remote_agent_levels: std::collections::BTreeMap<String, super::AcceptedLevel>,
     /// GSS-FR-XJYW: the graduation stage overrides, stage (`work` or
     /// `review`) to vendor, a table, so after the scalars. Empty until the
     /// author chooses. Stored as given; `crate::agentic` resolves a vendor that

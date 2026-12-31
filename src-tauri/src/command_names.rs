@@ -784,6 +784,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_remote_agent_token", ENVIRONMENT),
     ("clear_remote_agent_token", ENVIRONMENT),
     ("set_remote_agent_setting", ENVIRONMENT),
+    ("set_remote_conversation", ENVIRONMENT),
+    ("accept_remote_conversation_level", ENVIRONMENT),
     ("approve_remote_message", ENVIRONMENT),
     ("refuse_remote_message", ENVIRONMENT),
     ("save_remote_file", BOTH),

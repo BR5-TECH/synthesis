@@ -4,7 +4,14 @@
  * Kept apart from the rail so the rules stay readable and testable on their own.
  */
 import { tlsFailureMessage } from "../../tlsError";
-import { AGENT_TURN_FAILURES, COMMENT_ERRORS, type AgentTurn } from "../../types";
+import {
+  AGENT_TURN_FAILURES,
+  COMMENT_ERRORS,
+  type AgentTurn,
+  type RemoteConversationReason,
+} from "../../types";
+import { CONVERSATION_REASON_TEXT } from "../remoteConversationText";
+import { isRemoteAgentId } from "../RemoteMark";
 
 /**
  * The part of a refused dispatch that is safe to log: the typed failure code,
@@ -21,16 +28,52 @@ export function loggableTurnFailure(raw: string): string {
 /** CTA-FR-GGWV: the sentence of a `refused_request` failure, on every surface. */
 export const REFUSED_REQUEST_SENTENCE = "The agent's provider refused the request.";
 
+/** AGT-FR-CEYS: what a failed turn of a remote agent says. */
+export const REMOTE_UNAVAILABLE_SENTENCE = "The remote agent can not answer now.";
+export const REMOTE_FAILED_SENTENCE = "The remote agent reported an error.";
+export const REMOTE_TOO_LARGE_SENTENCE = "The remote agent sent more data than one turn can receive.";
+
+/**
+ * AGT-FR-WPNC: the causes of a remote agent that stand in the place of what a
+ * local agent says, or does not say, for the same failure.
+ */
+const REMOTE_CAUSES: Partial<Record<string, string>> = {
+  [AGENT_TURN_FAILURES.unreachable]:
+    "There is no connection to the remote agent, or the connection was lost.",
+  [AGENT_TURN_FAILURES.timedOut]: "The remote agent did not answer in time.",
+  [AGENT_TURN_FAILURES.rejected]: "The remote agent refused the token.",
+  [AGENT_TURN_FAILURES.refusedRequest]: "The remote agent refused the request.",
+  [AGENT_TURN_FAILURES.invalidResponse]: "The answer of the remote agent can not be read.",
+  [AGENT_TURN_FAILURES.emptyReply]: "The remote agent answered with nothing.",
+  [AGENT_TURN_FAILURES.keychainUnavailable]:
+    "The system keychain is unavailable, so the agent could not be reached.",
+};
+
 /**
  * CTA-FR-EXVN: the one detail a failed contribution names — the host and the
- * cause of a refused certificate, or, for a refused request, the sentence and
- * then the provider's own message (CTA-FR-GGWV). `null` for every other
- * failure, which names nothing but the Retry beside it.
+ * cause of a refused certificate, for a refused request the sentence and then
+ * the provider's own message (CTA-FR-GGWV), or the cause of a remote agent
+ * (AGT-FR-WPNC). `null` for every other failure, which names nothing but the
+ * Retry beside it.
  */
 export function failedTurnDetail(turn: AgentTurn): string | null {
+  const remoteCause = isRemoteAgentId(turn.agentId) && REMOTE_CAUSES[turn.failure ?? ""];
+  if (remoteCause) return remoteCause;
   if (turn.failure === AGENT_TURN_FAILURES.refusedRequest) {
     const message = turn.providerMessage?.trim();
     return message ? `${REFUSED_REQUEST_SENTENCE} ${message}` : REFUSED_REQUEST_SENTENCE;
+  }
+  if (turn.failure === AGENT_TURN_FAILURES.remoteUnavailable) {
+    const reason = turn.providerMessage as RemoteConversationReason | null | undefined;
+    return (reason && CONVERSATION_REASON_TEXT[reason]) || REMOTE_UNAVAILABLE_SENTENCE;
+  }
+  // The message is data of the remote agent: it shows as plain text.
+  if (turn.failure === AGENT_TURN_FAILURES.remoteFailed) {
+    const message = turn.providerMessage?.trim();
+    return message ? `${REMOTE_FAILED_SENTENCE} ${message}` : REMOTE_FAILED_SENTENCE;
+  }
+  if (turn.failure === AGENT_TURN_FAILURES.remoteTooLarge) {
+    return REMOTE_TOO_LARGE_SENTENCE;
   }
   if (turn.failure !== AGENT_TURN_FAILURES.tlsUntrusted || !turn.tlsFailure) {
     return null;
@@ -73,6 +116,12 @@ export function turnFailureMessage(raw: string): string {
       return "The app could not make a request for the agent's provider.";
     case AGENT_TURN_FAILURES.refusedRequest:
       return REFUSED_REQUEST_SENTENCE;
+    case AGENT_TURN_FAILURES.remoteUnavailable:
+      return REMOTE_UNAVAILABLE_SENTENCE;
+    case AGENT_TURN_FAILURES.remoteFailed:
+      return REMOTE_FAILED_SENTENCE;
+    case AGENT_TURN_FAILURES.remoteTooLarge:
+      return REMOTE_TOO_LARGE_SENTENCE;
     case AGENT_TURN_FAILURES.outputLimit:
       // CTA-FR-OBRZ.
       return "The agent used its whole output limit before it answered.";

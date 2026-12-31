@@ -45,6 +45,7 @@ import {
   type QuestionSetVoice,
   type SetQuestion,
 } from "../QuestionSet";
+import { RemoteMark } from "../RemoteMark";
 
 /** DQA-FR-WJTC: what the agent reads for a question that the author leaves to it. */
 const LEAVE_REST = { label: "Just propose it", words: "You decide this. Propose it now." };
@@ -153,6 +154,7 @@ export function DiscussionQuestions({
         // snapshot carries one, and no line and no placeholder where it does not.
         <>
           <span className="discussion-questions__handle">{participantName(set.askedBy)}</span>
+          <RemoteMark of={set.askedBy} />
           {participantTitle(set.askedBy) && (
             <span className="discussion-questions__title">{participantTitle(set.askedBy)}</span>
           )}

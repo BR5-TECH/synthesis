@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::project_scope::ProjectStores;
+use crate::remote_agents::conversation::Level;
 
 /// Tools that a test adds to each turn it dispatches, as managed state.
 #[cfg(test)]
@@ -102,28 +103,43 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // names, so the origin every later step works from is the stored one.
     let origin = normalise_origin(roots, origin);
 
-    // AGC-FR-04: a turn names exactly one agent.
-    let agent = agents::resolve_project_agent(&store, project_key, roots.synthesis, nickname)
-        .map_err(|e| {
-            let failure = match e.as_str() {
-                agents::ERR_AGENT_UNAVAILABLE => FAIL_AGENT_UNAVAILABLE,
-                _ => FAIL_AGENT_NOT_FOUND,
-            };
-            // A refusal before registration produces no turn, so it emits no state
-            // change either (AGC-FR-02) — this record is the only account of an
-            // author whose `@mention` went nowhere.
-            log_refusal(app, turns.buffer(), nickname, &origin, failure);
-            failure.to_string()
-        })?;
+    // AGC-FR-04: a turn names exactly one agent. RAC-FR-WXWX: a call by name
+    // reaches a remote agent where no local agent has the nickname.
+    let local = agents::resolve_project_agent(&store, project_key, roots.synthesis, nickname);
+    let callee = match &local {
+        Err(e) if e == agents::ERR_AGENT_NOT_FOUND => {
+            crate::remote_agents::conversation_roster::called(app, nickname)
+        }
+        _ => None,
+    };
+    let resolved = match &callee {
+        Some(callee) => Ok(crate::remote_agents::conversation_roster::agent_of(callee)),
+        None => local,
+    };
+    let agent = resolved.map_err(|e| {
+        let failure = match e.as_str() {
+            agents::ERR_AGENT_UNAVAILABLE => FAIL_AGENT_UNAVAILABLE,
+            _ => FAIL_AGENT_NOT_FOUND,
+        };
+        // A refusal before registration produces no turn, so it emits no state
+        // change either (AGC-FR-02) — this record is the only account of an
+        // author whose `@mention` went nowhere.
+        log_refusal(app, turns.buffer(), nickname, &origin, failure);
+        failure.to_string()
+    })?;
 
     // AGC-FR-14: the provider is the one the open project resolves to, read from
     // the registry alone. Availability has just found one that serves the
     // agent's model, so a refusal here means the registry changed between the
     // two reads; it is refused like any other unavailable agent.
-    let provider = ai_api::resolve_agent_provider(&store, project_key).map_err(|_| {
-        log_refusal(app, turns.buffer(), nickname, &origin, FAIL_AGENT_UNAVAILABLE);
-        FAIL_AGENT_UNAVAILABLE.to_string()
-    })?;
+    // A remote agent uses no provider of this application.
+    let provider = match &callee {
+        Some(_) => remote_run::PROVIDER.to_string(),
+        None => ai_api::resolve_agent_provider(&store, project_key).map_err(|_| {
+            log_refusal(app, turns.buffer(), nickname, &origin, FAIL_AGENT_UNAVAILABLE);
+            FAIL_AGENT_UNAVAILABLE.to_string()
+        })?,
+    };
 
     // AGC-FR-30: a turn for a conversation whose **note has been deleted** is
     // refused *before it is registered*, so no turn record is created for a
@@ -301,20 +317,25 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     };
     // AGC-FR-KQNF: a Flow's material also carries its delivery state and its
     // overlaps, which need the run queue only the application holds.
-    flow_context::extend_flow_material(app, roots, &document_budget, &mut input);
-    // AGC-FR-HFLM: a Factory turn's material is its Sees list.
-    super::feature_context::extend_task_feature(app, &origin, &mut input);
-    super::factory_context::extend_factory_material(
-        app,
-        roots,
-        &origin,
-        trigger.comment_id(),
-        &mut input,
-    );
+    // RAC-FR-JOBY: a remote agent at `talk` reads nothing of the project that
+    // the discussion is not about.
+    let adds_material = callee.as_ref().is_none_or(|c| c.effective >= Level::Read);
+    if adds_material {
+        flow_context::extend_flow_material(app, roots, &document_budget, &mut input);
+        // AGC-FR-HFLM: a Factory turn's material is its Sees list.
+        super::feature_context::extend_task_feature(app, &origin, &mut input);
+        super::factory_context::extend_factory_material(
+            app,
+            roots,
+            &origin,
+            trigger.comment_id(),
+            &mut input,
+        );
+    }
     // AGC-FR-UOPJ: a Map thread's material also carries the short summary of the
     // delivery plan, read from the cache of the GitHub plan with no request.
     // AGC-FR-UOPJ, MPR-FR-HRUK: and the plan references, read from disk now.
-    let plan_fingerprints = if origin.is_map() {
+    let plan_fingerprints = if origin.is_map() && adds_material {
         map_context::extend_map_material(app, roots, &document_budget, &mut input);
         // MPR-FR-WOVI: and the item of the plan that the turn is about.
         if let Some(discussion) = resolve_origin(roots, &origin) {
@@ -403,12 +424,23 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         }
     }
     // AGC-FR-GSZL: the topics, before the memory.
-    turn_memory::add_topics_section(roots, &origin, &agent, &mut input);
-    // AGC-FR-WULS: what the agent knows from other discussions.
-    turn_memory::add_memory_sections(app, roots, &origin, &agent, trigger.comment_id(), &mut input);
+    let here = callee.is_none();
+    if here {
+        turn_memory::add_topics_section(roots, &origin, &agent, &mut input);
+        // AGC-FR-WULS: what the agent knows from other discussions.
+        turn_memory::add_memory_sections(
+            app,
+            roots,
+            &origin,
+            &agent,
+            trigger.comment_id(),
+            &mut input,
+        );
+    }
     // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
     // reads who can take a task, and is attached the tool below.
-    let delegates = attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
+    let delegates =
+        here && attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
     // RDG-FR-JXKC: the same turns can give work to remote agents.
     let remote = delegates && attach_remote_delegation(app, &setup, &origin, &turn, &mut input);
     // Read before the origin is moved into the plan below.
@@ -432,7 +464,8 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     let author = Participant::Agent {
         agent_id: agent.id.clone(),
         handle: agent.nickname.clone(),
-        model: Some(agent.model_id.clone()),
+        // RAC-FR-KGGG: a remote agent has no model.
+        model: callee.is_none().then(|| agent.model_id.clone()),
         title: Some(agent.title.clone()),
     };
     // CVL-FR-15: set by the two turn-ending tools when a contribution actually
@@ -464,7 +497,9 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             "disabledSkills" => skill_filter.disabled_path_count(),
         },
     );
-    skill_index::add_skill_index(app, &skill_filter, &mut input);
+    if here {
+        skill_index::add_skill_index(app, &skill_filter, &mut input);
+    }
     // MNT-FR-YJOJ: several agents answer one comment in a group. Only the turn
     // that answers for it acts.
     let answers =
@@ -504,9 +539,16 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         tools.retain(|tool| tool.definition().name != crate::tools::propose_diagram_changes::NAME);
         tools = capture_contributions(tools, &setup.state, &agent.nickname, &held);
     }
+    if let Some(callee) = &callee {
+        // RAC-FR-GHVK: the dispatch of each call checks the level again.
+        tools.retain(|tool| remote_run::allows(callee.effective, &tool.definition().name));
+    }
     let instructions = {
         let rules = language_rules(&app.state::<GlobalSettingsStore>(), language.name);
-        let base = compile_prompt_for(origin_kind, &agent, &rules);
+        let base = match &callee {
+            Some(callee) => remote_run::instructions(callee, &rules),
+            None => compile_prompt_for(origin_kind, &agent, &rules),
+        };
         let base = match setup.as_ref().and_then(|s| s.instructions_suffix.as_deref()) {
             Some(suffix) => format!("{base}\n\n{suffix}"),
             None => base,
@@ -572,7 +614,9 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         );
     }
     let role = setup.as_ref().map(|s| s.role);
-    turn_memory::insert_writing_tools(app, roots, &origin, &agent, role, &turn, &mut tools);
+    if here {
+        turn_memory::insert_writing_tools(app, roots, &origin, &agent, role, &turn, &mut tools);
+    }
     // A test can add tools of its own, last, for the paths no real tool can
     // drive. Each has a name of an MCP tool, which stands last too.
     #[cfg(test)]
@@ -594,7 +638,10 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         Trigger::Comment(id) => Some(id.to_string()),
         Trigger::Speech { .. } => None,
     };
-    let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+    let mut definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+    if callee.is_some() {
+        remote_run::describe_for_remote(&mut definitions);
+    }
     // CVL-FR-RWWP, CVL-FR-CHSF: every tool but the ones that control the loop
     // is called through the MCP server of the application.
     let mut local =
@@ -604,29 +651,39 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     }
     let (tools, tool_server) =
         serve_turn_tools(tools, &local, vec![asked, asked_questions, proposed], held);
-    let replay = replay_for_dispatch(
-        app,
-        turns.buffer(),
-        DispatchReplay {
-            turn_id: &turn.id,
-            roots,
-            origin: &origin,
-            agent: &agent,
-            provider: &provider,
-            trigger_comment_id: trigger_comment_id.as_deref(),
-            tools: &definitions,
-            instructions: &instructions,
-            budget: &document_budget,
-            advisor: setup.as_ref().is_some_and(|s| s.role == GroupRole::Advisor),
-        },
-        &mut input,
-    );
-    turn_memory::follow_history_start(app, roots, &origin, &agent, replay.start, &mut input);
+    let replay = if callee.is_some() {
+        Default::default()
+    } else {
+        replay_for_dispatch(
+            app,
+            turns.buffer(),
+            DispatchReplay {
+                turn_id: &turn.id,
+                roots,
+                origin: &origin,
+                agent: &agent,
+                provider: &provider,
+                trigger_comment_id: trigger_comment_id.as_deref(),
+                tools: &definitions,
+                instructions: &instructions,
+                budget: &document_budget,
+                advisor: setup.as_ref().is_some_and(|s| s.role == GroupRole::Advisor),
+            },
+            &mut input,
+        )
+    };
+    if here {
+        turn_memory::follow_history_start(app, roots, &origin, &agent, replay.start, &mut input);
+    }
     // LVT-FR-ZHLL: the advice of an advisor is no comment.
     let live = match setup.as_ref().is_some_and(|s| s.role == GroupRole::Advisor) {
         true => live_text::LiveRun::none(),
         false => live_text::LiveRun::of(app, &turn.id, origin.discussion_id()),
     };
+    let remote_run = callee.as_ref().map(|callee| {
+        let answer = answer_of(at_dispatch.as_ref(), trigger);
+        Arc::new(remote_run::RemoteRun::new(callee, origin.discussion_id(), answer))
+    });
     let plan = TurnPlan {
         turn_id: turn.id.clone(),
         project_key: project_key.to_string(),
@@ -661,7 +718,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             // construction (AGC-FR-14),
             // and deciding it here is what lets the seam see a request whose
             // entries are already provider-decided.
-            native_tools: conversation_native_tools(&provider),
+            native_tools: if here { conversation_native_tools(&provider) } else { Vec::new() },
             cache_key: Some(cache_key),
             replay: replay.blocks,
         },
@@ -689,6 +746,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         trigger_comment_id,
         sub_agent: None,
         live,
+        remote: remote_run,
     };
 
     let app = app.clone();
@@ -698,6 +756,18 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     turns.keep_turn_thread(thread);
 
     Ok(turn)
+}
+
+/// RAC-FR-KNCT: what the author wrote, which answers an interrupt of a remote
+/// agent.
+fn answer_of(discussion: Option<&Discussion>, trigger: Trigger<'_>) -> String {
+    match trigger {
+        Trigger::Speech { text, .. } => text.to_string(),
+        Trigger::Comment(id) => discussion
+            .and_then(|d| d.comments.iter().find(|c| c.id == id))
+            .map(|c| comments::visible_body(&c.body).trim().to_string())
+            .unwrap_or_default(),
+    }
 }
 
 /// AGC-FR-02: a dispatch refused before it registered anything.
@@ -842,8 +912,10 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
         Err(TurnEnd::Cancelled) => (AgentTurnState::Cancelled, None, false),
         // CVL-FR-16 / CVL-FR-18: the whole-turn deadline, whose budget is spent
         // by definition. Reported as `timed_out` like the per-call one and
-        // offered no retry, unlike it.
-        Err(TurnEnd::TimedOut) => (AgentTurnState::Failed, Some(FAIL_TIMED_OUT), false),
+        // offered no retry, unlike it; a remote turn offers one (RAC-FR-QWNE).
+        Err(TurnEnd::TimedOut) => {
+            (AgentTurnState::Failed, Some(FAIL_TIMED_OUT), plan.remote.is_some())
+        }
         Err(TurnEnd::Panicked) => (AgentTurnState::Failed, Some(FAIL_UNREACHABLE), false),
         // AGC-FR-28: terminal like any other — the session above is already
         // closed, the slot already surrendered, and the progress operation ends
@@ -860,11 +932,13 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
         Err(TurnEnd::Failed(reason)) => {
             // AGC-FR-MPWR: the provider's message is written to the live turn
             // first, so the terminal event and the recovery registry carry it.
-            if reason == FAIL_REFUSED_REQUEST {
+            if carries_message(reason) {
                 let message = plan.refused_message.lock().unwrap_or_else(|e| e.into_inner()).take();
                 turns.note_provider_message(&plan.turn_id, message);
             }
-            (AgentTurnState::Failed, Some(reason), is_recoverable(reason))
+            // RAC-FR-QWNE: each failure of a remote turn offers Retry.
+            let retry = plan.remote.is_some() || is_recoverable(reason);
+            (AgentTurnState::Failed, Some(reason), retry)
         }
         // AGC-FR-RWPT: the host and the cause are written to the live turn
         // first, so the terminal event and the recovery registry both carry them.

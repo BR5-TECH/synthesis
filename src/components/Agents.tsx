@@ -70,6 +70,8 @@ export function availabilityNote(availability: AgentAvailability): string {
       return "The active AI API provider does not offer this model. Choose another model for the agent.";
     case "shadowed":
       return "A Project agent with the same nickname wins in this project, so this agent is not available here.";
+    case "remote_unavailable":
+      return "This remote agent can not answer. Check it in Settings → Agents and tools → Remote agents.";
     default:
       return "";
   }
@@ -80,6 +82,7 @@ export const AGENT_SCOPE_LABEL: Record<AgentScope, string> = {
   builtin: "Default",
   project: "Project",
   personal: "Personal",
+  remote: "Remote",
 };
 
 /** The short form the roster and the picker render on one line. */
@@ -93,6 +96,8 @@ export function availabilityShort(availability: AgentAvailability): string {
       return "model unavailable";
     case "shadowed":
       return "shadowed";
+    case "remote_unavailable":
+      return "can not answer";
     default:
       return "";
   }
@@ -371,7 +376,11 @@ export function AgentsChromeControl({
     setOpen(!open);
   };
 
-  const count = agents?.length ?? 0;
+  // AGT-FR-02, AGT-FR-ELJX: the roster lists the agents of Synthesis only. A
+  // remote agent is managed in the Remote agents settings. The published list
+  // keeps it, so a tag can reach it.
+  const listed = (agents ?? []).filter((entry) => entry.scope !== "remote");
+  const count = listed.length;
 
   return (
     <div ref={rootRef} style={{ position: "relative", display: "inline-flex" }}>
@@ -418,7 +427,7 @@ export function AgentsChromeControl({
               </div>
             )}
 
-            {(agents ?? []).map((entry) => {
+            {listed.map((entry) => {
               const busy = answering.has(entry.agent.id);
               const warning = availabilityShort(entry.availability);
               return (
@@ -493,7 +502,7 @@ export function AgentsChromeControl({
             })}
 
             {/* AGT-FR-08: with the default agent alone, where another one is described. */}
-            {!error && agents !== null && agents.every((a) => a.scope === "builtin") && (
+            {!error && agents !== null && listed.every((a) => a.scope === "builtin") && (
               <div
                 data-testid="agents-roster-empty"
                 style={{ padding: "16px 10px", color: "var(--fg-3)" }}

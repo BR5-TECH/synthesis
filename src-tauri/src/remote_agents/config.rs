@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use toml::{Table, Value};
 
+use super::conversation::{ConversationSetting, Level};
 use super::Approval;
 use crate::fs::RootFs;
 use crate::project_settings::public_store::{load_public, save_public};
@@ -35,6 +36,8 @@ pub struct Address {
     pub id: String,
     pub url: String,
     pub settings: BTreeMap<String, AgentSetting>,
+    /// RAC-FR-XDSM, in file order.
+    pub conversations: Vec<ConversationSetting>,
 }
 
 impl Address {
@@ -67,7 +70,34 @@ fn address_of(table: &Table) -> Option<Address> {
             Some((key.to_string(), AgentSetting { enabled, approval }))
         })
         .collect();
-    Some(Address { id: id.to_string(), url: text(table, "url")?.to_string(), settings })
+    let mut conversations: Vec<ConversationSetting> = Vec::new();
+    for found in table
+        .get(CONVERSATIONS)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_table)
+        .filter_map(conversation_of)
+    {
+        if !conversations.iter().any(|c| c.card_key == found.card_key) {
+            conversations.push(found);
+        }
+    }
+    let url = text(table, "url")?.to_string();
+    Some(Address { id: id.to_string(), url, settings, conversations })
+}
+
+const CONVERSATIONS: &str = "conversations";
+
+/// A table with no card or no nickname is no conversation setting.
+fn conversation_of(table: &Table) -> Option<ConversationSetting> {
+    Some(ConversationSetting {
+        card_key: text(table, "card")?.to_string(),
+        enabled: table.get("enabled").and_then(Value::as_bool).unwrap_or(false),
+        nickname: text(table, "nickname")?.to_string(),
+        title: text(table, "title").unwrap_or_default().to_string(),
+        level: text(table, "level").and_then(Level::parse).unwrap_or_default(),
+    })
 }
 
 fn tables(document: &Table) -> Vec<Table> {
@@ -182,6 +212,36 @@ pub fn set_setting(
         } else {
             list[at].insert("agents".into(), Value::Array(agents));
         }
+        Ok(())
+    })
+}
+
+/// Store the conversation setting of one card (RAC-FR-XDSM). A save keeps every
+/// key of the table that this build does not know.
+pub fn set_conversation(
+    root: &RootFs,
+    id: &str,
+    setting: &ConversationSetting,
+) -> Result<(), String> {
+    change(root, |list| {
+        let at = position(list, id)?;
+        let mut found: Vec<Value> =
+            list[at].get(CONVERSATIONS).and_then(Value::as_array).cloned().unwrap_or_default();
+        let same = |v: &Value| {
+            v.as_table().and_then(|t| text(t, "card")) == Some(setting.card_key.as_str())
+        };
+        let place = found.iter().position(same);
+        let mut table = place.and_then(|i| found[i].as_table().cloned()).unwrap_or_else(Table::new);
+        table.insert("card".into(), Value::String(setting.card_key.clone()));
+        table.insert("enabled".into(), Value::Boolean(setting.enabled));
+        table.insert("nickname".into(), Value::String(setting.nickname.clone()));
+        table.insert("title".into(), Value::String(setting.title.clone()));
+        table.insert("level".into(), Value::String(setting.level.code().into()));
+        match place {
+            Some(i) => found[i] = Value::Table(table),
+            None => found.push(Value::Table(table)),
+        }
+        list[at].insert(CONVERSATIONS.into(), Value::Array(found));
         Ok(())
     })
 }

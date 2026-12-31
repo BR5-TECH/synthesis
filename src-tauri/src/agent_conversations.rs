@@ -130,6 +130,7 @@ mod prose_tool_calls;
 mod provider_memory;
 mod recovery;
 mod registry;
+mod remote_run;
 mod remote_tool;
 mod replay;
 mod reporting;

@@ -8,6 +8,7 @@ import { ALL_HANDLE, activeMention, applyMention } from "./agentTags";
 import type { ProjectAgent } from "../types";
 
 import { availabilityShort } from "./Agents";
+import { CONVERSATION_REASON_TEXT } from "./remoteConversationText";
 
 // ---------------------------------------------------------------------------
 // The mention picker (AGT-FR-25 … AGT-FR-27, AGT-FR-30)
@@ -166,6 +167,10 @@ export function allHandleSummary(nicknames: string[], limit = 3): string {
   return rest > 0 ? `${shown.join(", ")}, +${rest}` : shown.join(", ");
 }
 
+/** Why the picker can not select an agent. */
+const unavailableWords = ({ agent, availability }: ProjectAgent): string =>
+  agent.remote?.reason ? CONVERSATION_REASON_TEXT[agent.remote.reason] : availabilityShort(availability);
+
 export function MentionPicker({
   agents,
   query,
@@ -224,6 +229,8 @@ export function MentionPicker({
         // reason stated and is not selectable, so an author looking for it learns
         // why rather than finding it silently absent.
         const blocked = !entry.selectable;
+        // AGT-FR-TZGQ: the reason of a remote agent is a sentence, so it wraps.
+        const wraps = blocked && entry.kind === "agent" && entry.enrolled.scope === "remote";
         const handle = entryHandle(entry);
         return (
           <button
@@ -262,17 +269,26 @@ export function MentionPicker({
                 truncates too, so the row always shows something of both. */}
             <span
               className="u-ellipsis"
-              style={{ flexShrink: 0, maxWidth: "70%" }}
+              style={{ flexShrink: 0, maxWidth: wraps ? "45%" : "70%" }}
             >
               @{handle}
             </span>
-            <span className="t-ui-sm t-muted u-ellipsis" style={{ minWidth: 0 }}>
+            <span
+              className={wraps ? "t-ui-sm t-muted" : "t-ui-sm t-muted u-ellipsis"}
+              style={{ minWidth: 0, overflowWrap: "anywhere" }}
+            >
+              {/* AGT-FR-TZGQ */}
+              {entry.kind === "agent" && entry.enrolled.scope === "remote" && (
+                <>
+                  <span className="remote-mark">Remote</span>{" "}
+                </>
+              )}
               {entry.kind === "all"
                 ? // AGT-FR-39: the names it will tag, where an agent's row
                   // carries its title.
                   allHandleSummary(entry.nicknames)
                 : blocked
-                  ? availabilityShort(entry.enrolled.availability)
+                  ? unavailableWords(entry.enrolled)
                   : // AGT-FR-43: the agent's title, and nothing in its place
                     // when there is none — no placeholder, no `Not defined`,
                     // and never the model, which this picker does not show at

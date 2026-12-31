@@ -22,6 +22,7 @@ fn log_write<R: tauri::Runtime>(
         AgentScope::Project => "project",
         AgentScope::Personal => "personal",
         AgentScope::Builtin => "builtin",
+        AgentScope::Remote => "remote",
     };
     match outcome {
         Ok(()) => log_info(
@@ -76,6 +77,11 @@ pub fn list_project_agents<R: tauri::Runtime>(
             crate::log_fields! { "file" => name },
         );
     }
+    // RAC-FR-LPIS: this read alone also holds the remote agents. No other reader
+    // of the roster sees them.
+    let mut roster = roster;
+    let remote = crate::remote_agents::conversation_roster::entries(&app, &roster);
+    roster.extend(remote);
     Ok(roster)
 }
 
@@ -266,7 +272,7 @@ pub fn delete_agent<R: tauri::Runtime>(
     let agents = result?;
     let cancel_in = match scope {
         AgentScope::Project => Some(key.as_str()),
-        AgentScope::Personal | AgentScope::Builtin => None,
+        AgentScope::Personal | AgentScope::Builtin | AgentScope::Remote => None,
     };
     crate::agent_conversations::cancel_turns_for_agent(&app, &turns, &progress, &id, cancel_in);
     let _ = app.emit_project(AGENTS_CHANGED, ());

@@ -3,7 +3,7 @@
  * CTA-FR-GNJU), above the activity status of its turn.
  */
 import { activityStatus } from "../../state/agentActivity";
-import { useLiveText } from "../../state/liveText";
+import { useLiveActivity, useLiveReasoning, useLiveText } from "../../state/liveText";
 import { visibleBody } from "../../text/spokenPart";
 import type { AgentTurn, Comment } from "../../types";
 import type { AgentRoster } from "../agentTags";
@@ -25,6 +25,31 @@ export function LiveAnswer({ text, roster, className }: { text: string; roster: 
   return (
     <div className="live-answer" aria-hidden="true" data-testid="live-answer">
       <CommentMarkdown body={text} agentRoster={roster} className={className} />
+    </div>
+  );
+}
+
+/**
+ * AGT-FR-CEYS, LVT-FR-CYTT: the reasoning and the latest activity of a remote
+ * agent. Both are data of that agent, so they show as plain text.
+ */
+export function LivePreview({ turnId }: { turnId: string }) {
+  const reasoning = useLiveReasoning(turnId);
+  const activity = useLiveActivity(turnId);
+  if (!reasoning && !activity) return null;
+  return (
+    <div className="live-preview" data-testid="live-preview">
+      {reasoning && (
+        // A screen reader does not read it: the text changes many times each second.
+        <div className="live-preview__reasoning" aria-hidden="true" data-testid="live-reasoning">
+          <p>{reasoning}</p>
+        </div>
+      )}
+      {activity && (
+        <p className="live-preview__activity" data-testid="live-activity">
+          {activity}
+        </p>
+      )}
     </div>
   );
 }

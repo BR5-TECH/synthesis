@@ -36,7 +36,7 @@ mod preferences;
 pub use preferences::*;
 mod project_slot;
 pub use project_slot::ProjectSlot;
-pub use remote_agent_trust::RemoteTrust;
+pub use remote_agent_trust::{AcceptedLevel, RemoteTrust};
 
 /// A recent-projects entry (GSS-FR-05).
 ///

@@ -409,8 +409,8 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       p(
         "remote-agents",
         "Remote agents",
-        "Agents outside Synthesis that the agents of this project can give work to. The list is saved in the project and shared with the team.",
-        "a2a catalog oasf delegation token trust approval",
+        "Agents outside Synthesis that the agents of this project can give work to, and that you can call in conversations. The list is saved in the project and shared with the team.",
+        "a2a agui ag-ui catalog oasf delegation conversation nickname permission token trust approval",
         [
           {
             item: "address",

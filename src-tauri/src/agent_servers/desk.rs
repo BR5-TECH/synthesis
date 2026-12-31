@@ -192,13 +192,17 @@ impl<R: Runtime> AppDesk<R> {
     ) -> Result<Vec<String>, String> {
         use crate::factory::discussions::{routing::dispatch_slot_turn, tags::names};
         let settings = self.app.state::<GlobalSettingsStore>();
-        let roster =
+        let mut roster =
             crate::agents::list_project_agents_impl(&settings, &ground.key, &ground.synthesis)?;
+        // RAC-FR-WXWX: a call by name reaches a remote agent here too.
+        let remote = crate::remote_agents::conversation_roster::entries(&self.app, &roster);
+        roster.extend(remote);
         let named_in = |text: &str| -> Vec<String> {
             let everyone = names(text, RESERVED_NICKNAME);
             let reached = roster.iter().filter(|a| match a.availability {
                 AgentAvailability::Shadowed => false,
                 AgentAvailability::Ready if everyone => true,
+                AgentAvailability::RemoteUnavailable if everyone => false,
                 _ => names(text, &a.agent.nickname),
             });
             reached.map(|a| a.agent.nickname.clone()).collect()

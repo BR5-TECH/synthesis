@@ -85,7 +85,7 @@ fn is_text(bytes: &[u8]) -> bool {
 }
 
 /// The plain relative parts of a path of the project, or why it is refused.
-fn plain_relative(path: &str) -> Option<PathBuf> {
+pub(crate) fn plain_relative(path: &str) -> Option<PathBuf> {
     let mut out = PathBuf::new();
     for component in Path::new(path).components() {
         match component {
@@ -99,7 +99,7 @@ fn plain_relative(path: &str) -> Option<PathBuf> {
 
 /// Whether git ignores `relative` of `root`. A tracked file is not ignored. A
 /// repository that does not open refuses each file.
-fn is_ignored(root: &Path, relative: &Path) -> bool {
+pub(crate) fn is_ignored(root: &Path, relative: &Path) -> bool {
     let Ok(repo) = crate::changes::open_repo(root) else { return true };
     let prefix = crate::changes::project_prefix(&repo, root);
     let path = Path::new(&prefix).join(relative);

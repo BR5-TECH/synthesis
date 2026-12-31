@@ -97,6 +97,7 @@ fn agent_of(record: DefaultAgentRecord) -> Agent {
     Agent {
         id: DEFAULT_AGENT_ID.into(),
         identity: AgentIdentity::parse(&record.identity),
+        remote: None,
         nickname: DEFAULT_AGENT_NICKNAME.into(),
         title: record.title,
         model_id: record.model_id,

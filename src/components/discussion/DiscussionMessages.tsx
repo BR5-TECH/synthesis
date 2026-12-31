@@ -18,7 +18,7 @@ import { formatRelative } from "../ProjectPicker";
 import { SavedActivityRow, ToolDisclosure } from "./ToolActivity";
 import { AdvisorsListView, SynthesisLabel } from "./GroupMarks";
 import { useAnswerFacts } from "./AnswerFacts";
-import { answerStatus, LiveAnswer, useAnswerText } from "./LiveAnswer";
+import { answerStatus, LiveAnswer, LivePreview, useAnswerText } from "./LiveAnswer";
 import { splitAroundBubble } from "./LiveBubble";
 import { StopTurnButton } from "./TurnControls";
 import type { AgentRoster } from "../agentTags";
@@ -41,6 +41,7 @@ import {
 import { SpokenOriginal } from "./SpokenOriginal";
 import { useParticipantLabel } from "../../state/projectIdentity";
 import { visibleBody } from "../../text/spokenPart";
+import { RemoteMark } from "../RemoteMark";
 
 /**
  * CVP-FR-32: whether this message is one the author wrote.
@@ -155,6 +156,7 @@ export function DiscussionMessages({
                   {comment.author.kind === "agent" && "✦ "}
                   {participantLabel(comment.author)}
                 </span>
+                <RemoteMark of={comment.author} />
                 <span className="comment__time" title={comment.createdAt}>
                   {formatRelative(comment.createdAt)}
                 </span>
@@ -279,10 +281,12 @@ function PendingMessage({
         <span className="comment__author" data-agent="true">
           ✦ {turn.nickname}
         </span>
+        <RemoteMark of={turn} />
         <StopTurnButton testId="comment-pending-cancel" onStop={() => onCancel(turn.id)} />
       </div>
       {/* CTA-FR-YSNS */}
       <LiveAnswer text={text} roster={roster} />
+      <LivePreview turnId={turn.id} />
       {/* CTA-FR-XMCQ / CTA-FR-FBJR: the activity status, worded as a
           participant who has been asked something and has not answered yet.
           CTA-FR-GGYJ: a disclosure of the tool list once a call was made. */}

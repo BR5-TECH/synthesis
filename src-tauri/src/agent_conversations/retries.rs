@@ -82,7 +82,11 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         // deadline, whichever is less — so no per-call deadline ever outlives
         // the turn it belongs to and no expiry is ambiguous about which bound it
         // was.
-        let call_timeout = remaining.min(policy.call_timeout);
+        // RAC-FR-KBVW: one run of a remote agent has the time that remains.
+        let call_timeout = match plan.remote {
+            Some(_) => remaining,
+            None => remaining.min(policy.call_timeout),
+        };
         let physical = plan.physical_calls.fetch_add(1, Ordering::SeqCst) + 1;
         // AGC-FR-YQMD: the turn has reached the model from here on, whatever
         // this attempt returns and whatever terminates the turn afterwards.
@@ -139,8 +143,11 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
         #[allow(clippy::result_large_err)]
         let outcome = with_call_cancel(&plan.cancelled, || {
-            live_text::stream::with_text_sink(sink, || {
-                turns.seam.complete(request, exchange, endpoint, call_timeout)
+            live_text::stream::with_text_sink(sink, || match &plan.remote {
+                Some(remote) => {
+                    remote.complete(app, &plan.roots.store, request, exchange, call_timeout)
+                }
+                None => turns.seam.complete(request, exchange, endpoint, call_timeout),
             })
         })
         .map(|mut reply| {
@@ -260,6 +267,8 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         let no_spoken_part = !placeholder
             && !discarded
             && plan.sub_agent.is_none()
+            // RAC-FR-OHNI: a remote agent is not asked again for one.
+            && plan.remote.is_none()
             && outcome.as_ref().is_ok_and(|reply| {
                 reply_is_usable(reply, at_bound, &request.tools)
                     && reply_is_final(
@@ -286,7 +295,8 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                 );
                 // CVL-FR-OPTI: the context figures of this answered call, for
                 // every target kind. A compaction call reports none.
-                if !compaction {
+                // A remote agent has no context window that this side knows.
+                if !compaction && plan.remote.is_none() {
                     report_context(
                         app,
                         plan,
@@ -546,7 +556,9 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                 "providerRequestId" => failure.provider_request_id.as_deref(),
                 // CVL-FR-35: why the provider refused, in its own words, from a
                 // structured error alone.
-                "providerMessage" => failure.provider_message.as_deref(),
+                // RAC-FR-JHXA: the message of a remote agent is its content.
+                "providerMessage" => failure.provider_message.as_deref()
+                    .filter(|_| failure.failure != FAIL_REMOTE_FAILED),
                 "retrying" => will_retry,
                 // CVL-FR-19: the delay actually chosen, so a schedule is read
                 // back from the log rather than inferred.
@@ -581,7 +593,7 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             }
             // AGC-FR-MPWR: the provider's own message, which the turn carries
             // where it ends on this refusal.
-            if failure.failure == FAIL_REFUSED_REQUEST {
+            if carries_message(failure.failure) {
                 *plan.refused_message.lock().unwrap_or_else(|e| e.into_inner()) =
                     failure.provider_message.clone();
             }

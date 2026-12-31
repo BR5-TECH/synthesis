@@ -175,10 +175,23 @@ pub struct Agent {
     /// would land inside it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<ReasoningChoice>,
+    /// RAC-FR-LPIS: set for a remote agent alone. No stored agent has it, so it
+    /// is not read from a record. A table, so it stays after every scalar.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteMark>,
     /// AGR-FR-KPNV: the agent card. Every read fills it (AGR-FR-QRUT). A table,
     /// so it stays after every scalar.
     #[serde(skip_serializing_if = "AgentCard::is_unset")]
     pub card: AgentCard,
+}
+
+/// What the roster says of a remote agent (`RAC-remote-agent-conversations.md`).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteMark {
+    /// The effective level on this computer (RAC-FR-XZPM).
+    pub level: crate::remote_agents::conversation::Level,
+    pub reason: Option<crate::remote_agents::conversation::Unavailable>,
 }
 
 /// What `create_agent` and `update_agent` carry: an [`Agent`] without the three
@@ -232,6 +245,8 @@ pub enum AgentAvailability {
     /// A Personal agent that a Project agent of the same nickname hides in the
     /// open project (AGR-FR-15).
     Shadowed,
+    /// RAC-FR-BGYX: a remote agent that can not answer now.
+    RemoteUnavailable,
 }
 
 /// Where an agent is stored (AGR-FR-02, AGR-FR-12).
@@ -244,6 +259,8 @@ pub enum AgentScope {
     Personal,
     /// AGR-FR-EVUC: the default agent alone.
     Builtin,
+    /// A remote agent of the project (RAC-FR-XDSM). It is in no store of agents.
+    Remote,
 }
 
 /// An agent as a project sees it: with its scope and its availability.
@@ -287,6 +304,11 @@ pub fn validate_nickname(nickname: &str) -> Result<(), &'static str> {
 /// to exactly one agent in every project that could hold it.
 fn same_nickname(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
+}
+
+/// The nicknames of the remote agents that the project turned on.
+fn remote_nicknames(worktree: &RootFs) -> Vec<String> {
+    crate::remote_agents::conversation::enabled_nicknames(worktree)
 }
 
 /// AGR-FR-13 / AGR-FR-14: the stable order a listing of one scope returns.
@@ -395,9 +417,11 @@ fn sorted_personal(store: &GlobalSettingsStore) -> Result<Vec<Agent>, String> {
 
 /// AGR-FR-15, AGR-FR-GALU: whether a Project agent of the same nickname, or the
 /// default agent, hides this Personal agent.
-fn is_shadowed(project: &[Agent], agent: &Agent) -> bool {
+fn is_shadowed(project: &[Agent], remote: &[String], agent: &Agent) -> bool {
     default_agent::is_reserved_name(&agent.nickname)
         || project.iter().any(|p| same_nickname(&p.nickname, &agent.nickname))
+        // RAC-FR-JQZC: a remote agent of the project shadows as a Project agent does.
+        || remote.iter().any(|name| same_nickname(name, &agent.nickname))
 }
 
 /// AGR-FR-16: one agent with its scope and availability. A shadowed agent
@@ -430,10 +454,11 @@ pub fn list_personal_agents_impl(
         Some(root) => project_store::list(root).map(|f| f.agents).unwrap_or_default(),
         None => Vec::new(),
     };
+    let remote = worktree.map(remote_nicknames).unwrap_or_default();
     Ok(sorted_personal(store)?
         .into_iter()
         .map(|agent| {
-            let shadowed = is_shadowed(&project, &agent);
+            let shadowed = is_shadowed(&project, &remote, &agent);
             describe(store, project_key, agent, AgentScope::Personal, shadowed)
         })
         .collect())
@@ -467,8 +492,9 @@ fn others_of(
         let shadowed = default_agent::is_reserved_name(&agent.nickname);
         roster.push(describe(store, project_key, agent.clone(), AgentScope::Project, shadowed));
     }
+    let remote = remote_nicknames(worktree);
     for agent in sorted_personal(store)? {
-        let shadowed = is_shadowed(&files.agents, &agent);
+        let shadowed = is_shadowed(&files.agents, &remote, &agent);
         roster.push(describe(store, project_key, agent, AgentScope::Personal, shadowed));
     }
     roster.sort_by(|a, b| {
@@ -487,6 +513,7 @@ fn scope_rank(scope: AgentScope) -> u8 {
         AgentScope::Builtin => 0,
         AgentScope::Project => 1,
         AgentScope::Personal => 2,
+        AgentScope::Remote => 3,
     }
 }
 
@@ -515,6 +542,7 @@ fn list_scope_impl(
             Ok(roster)
         }
         AgentScope::Builtin => Err(ERR_AGENT_IS_BUILTIN.into()),
+        AgentScope::Remote => Err(ERR_AGENT_NOT_FOUND.into()),
     }
 }
 
@@ -589,6 +617,24 @@ fn validate_draft(
         return Err(ERR_NICKNAME_TAKEN.into());
     }
     validate_choices(store, project_key, draft)
+}
+
+/// RAC-FR-JQZC: a Project agent can not take the nickname of a remote agent. An
+/// update that keeps the nickname is never refused (AGR-FR-05).
+fn refuse_remote_nickname(
+    worktree: &RootFs,
+    agents: &[Agent],
+    draft: &AgentDraft,
+    exclude: Option<&str>,
+) -> Result<(), String> {
+    let keeps = agents
+        .iter()
+        .any(|a| Some(a.id.as_str()) == exclude && same_nickname(&a.nickname, &draft.nickname));
+    let taken = remote_nicknames(worktree).iter().any(|n| same_nickname(n, &draft.nickname));
+    match taken && !keeps {
+        true => Err(ERR_NICKNAME_TAKEN.into()),
+        false => Ok(()),
+    }
 }
 
 /// AGR-FR-EPYX, AGR-FR-06, AGR-FR-07: the voice options, the model, and the
@@ -683,6 +729,7 @@ fn record_of(
     Agent {
         id,
         identity: None,
+        remote: None,
         nickname: draft.nickname.clone(),
         title,
         model_id: draft.model_id.clone(),
@@ -691,7 +738,7 @@ fn record_of(
         voice_speed_percent: draft.voice_speed_percent,
         voice_style: draft.voice_style.trim().to_string(),
         skills: match scope {
-            AgentScope::Personal | AgentScope::Builtin => Vec::new(),
+            AgentScope::Personal | AgentScope::Builtin | AgentScope::Remote => Vec::new(),
             AgentScope::Project => normalise_skills(&draft.skills),
         },
         disabled_skills: normalise_skills(&draft.disabled_skills),
@@ -731,6 +778,7 @@ pub fn create_agent_impl(
             let root = require_worktree(worktree)?;
             let existing = project_store::list(root)?.agents;
             validate_draft(store, project_key, &existing, draft, None)?;
+            refuse_remote_nickname(root, &existing, draft, None)?;
             let card = card_after_save(None, draft, &title)?;
             let stamps = (String::new(), String::new());
             let agent = record_of(new_agent_id(), scope, draft, title, card, stamps);
@@ -738,6 +786,7 @@ pub fn create_agent_impl(
             Ok(agent)
         }
         AgentScope::Builtin => Err(ERR_AGENT_IS_BUILTIN.into()),
+        AgentScope::Remote => Err(ERR_AGENT_NOT_FOUND.into()),
     }
 }
 
@@ -772,6 +821,7 @@ pub fn update_agent_impl(
             let existing = project_store::list(root)?.agents;
             let old = existing.iter().find(|a| a.id == id).ok_or(ERR_AGENT_NOT_FOUND)?;
             validate_draft(store, project_key, &existing, draft, Some(id))?;
+            refuse_remote_nickname(root, &existing, draft, Some(id))?;
             let card = card_after_save(Some(old), draft, &title)?;
             let stamps = (String::new(), String::new());
             let updated = record_of(id.to_string(), scope, draft, title, card, stamps);
@@ -781,7 +831,7 @@ pub fn update_agent_impl(
         AgentScope::Builtin if id == DEFAULT_AGENT_ID => {
             default_agent::update_default_impl(store, project_key, draft)
         }
-        AgentScope::Builtin => Err(ERR_AGENT_NOT_FOUND.into()),
+        AgentScope::Builtin | AgentScope::Remote => Err(ERR_AGENT_NOT_FOUND.into()),
     }
 }
 
@@ -797,6 +847,7 @@ pub fn find_in_scope(
         AgentScope::Project => project_store::list(require_worktree(worktree)?)?.agents,
         // AGT-FR-HKEO: no card is made for the default agent.
         AgentScope::Builtin => return Err(ERR_AGENT_IS_BUILTIN.into()),
+        AgentScope::Remote => return Err(ERR_AGENT_NOT_FOUND.into()),
     };
     agents.into_iter().find(|a| a.id == id).ok_or_else(|| ERR_AGENT_NOT_FOUND.into())
 }
@@ -837,6 +888,7 @@ pub fn apply_generated_card(
         }
         AgentScope::Project => project_store::write(require_worktree(worktree)?, &agent)?,
         AgentScope::Builtin => return Ok(None),
+        AgentScope::Remote => return Ok(None),
     }
     Ok(Some(agent))
 }
@@ -863,6 +915,7 @@ pub fn delete_agent_impl(
                 project_store::remove(require_worktree(worktree)?, id)?;
             }
             AgentScope::Builtin => return Err(ERR_AGENT_IS_BUILTIN.into()),
+            AgentScope::Remote => return Err(ERR_AGENT_NOT_FOUND.into()),
         }
     }
     list_scope_impl(store, project_key, worktree, scope)

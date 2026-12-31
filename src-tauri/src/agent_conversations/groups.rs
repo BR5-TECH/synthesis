@@ -5,6 +5,9 @@
 //! `crate::agent_groups`. This module joins them to the turn registry.
 
 use super::*;
+
+mod driver;
+
 use crate::agent_groups::{
     self, parse_advice, parse_driver, plan_mode, ready_nicknames, GroupMode, GroupState,
     JoinOutcome, MemberStatus, PlannedMode,
@@ -12,6 +15,9 @@ use crate::agent_groups::{
 use crate::agents::Agent;
 use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::ProjectStores;
+#[cfg(test)]
+pub(super) use driver::classifier_request;
+use driver::*;
 
 /// CVL-FR-VUDT: the fixed prompt of the classifier.
 const CLASSIFIER_PROMPT: &str = include_str!("../../../resources/prompts/group-classifier.md");
@@ -157,12 +163,22 @@ pub fn dispatch_group_impl<R: tauri::Runtime>(
     if !settings.enabled {
         return dispatch_regular(app, roots, project_key, &nicknames, origin, trigger_comment_id);
     }
-    let roster =
+    let mut roster =
         agents::list_project_agents_impl(&store, project_key, roots.synthesis).unwrap_or_default();
+    // RAC-FR-GIAO: a remote agent can be a member of a group.
+    let remote = crate::remote_agents::conversation_roster::entries(app, &roster);
+    let local = roster.len();
+    roster.extend(remote);
     let ready = ready_nicknames(&roster);
     let addressed_ready: Vec<String> =
         nicknames.iter().filter(|n| ready.iter().any(|r| same(r, n))).cloned().collect();
-    let other_ready = ready.iter().filter(|r| !nicknames.iter().any(|n| same(r, n))).count();
+    // RAC-FR-WXWX: a remote agent is never an advisor and never a Meta agent.
+    let local_ready = ready_nicknames(&roster[..local]);
+    let meta_can_be_local = nicknames.iter().all(|n| local_ready.iter().any(|r| same(r, n)));
+    let other_ready = match meta_can_be_local {
+        true => local_ready.iter().filter(|r| !nicknames.iter().any(|n| same(r, n))).count(),
+        false => 0,
+    };
     let mode = plan_mode(true, nicknames.len(), addressed_ready.len(), other_ready);
     logging::log_info(
         app,
@@ -348,28 +364,28 @@ fn dispatch_synthesis<R: tauri::Runtime>(
     timeout: Duration,
 ) -> Result<AgentGroup, String> {
     let turns = app.project_store::<TurnRegistry>();
-    let driver =
-        match classify_driver(app, roots, project_key, &origin, trigger_comment_id, candidates) {
-            Ok(driver) => driver,
-            Err(code) => {
-                // AGC-FR-RMUQ: no driver, so the parallel flow of today.
-                logging::log_warn(
-                    app,
-                    turns.buffer(),
-                    &[Domain::Ai],
-                    "driver classifier did not pick a driver",
-                    log_fields! { "code" => code, "candidates" => candidates.len() },
-                );
-                return dispatch_regular(
-                    app,
-                    roots,
-                    project_key,
-                    nicknames,
-                    origin,
-                    trigger_comment_id,
-                );
-            }
-        };
+    let chosen = choose_writer(app, roots, project_key, &origin, trigger_comment_id, candidates);
+    let driver = match chosen {
+        Ok(driver) => driver,
+        Err(code) => {
+            // AGC-FR-RMUQ: no driver, so the parallel flow of today.
+            logging::log_warn(
+                app,
+                turns.buffer(),
+                &[Domain::Ai],
+                "driver classifier did not pick a driver",
+                log_fields! { "code" => code, "candidates" => candidates.len() },
+            );
+            return dispatch_regular(
+                app,
+                roots,
+                project_key,
+                nicknames,
+                origin,
+                trigger_comment_id,
+            );
+        }
+    };
     let state = Arc::new(GroupState::new(new_group_id(), GroupMode::Synthesis));
     let mut registered = Vec::new();
     for candidate in candidates {
@@ -879,96 +895,6 @@ pub(super) fn capture_contributions(
             )
         })
         .collect()
-}
-
-// ---------------------------------------------------------------------------
-// The classifier
-// ---------------------------------------------------------------------------
-
-/// AGC-FR-WPCZ: the request of the classifier.
-pub(super) fn classifier_request(
-    material: Vec<InputSection>,
-    candidates: &[Agent],
-) -> AgentRequest {
-    let body = candidates
-        .iter()
-        .map(|agent| {
-            let instructions: String =
-                agent.instructions.chars().take(CLASSIFIER_INSTRUCTIONS_CHARS).collect();
-            format!(
-                "nickname: {}\ntitle: {}\ninstructions:\n{}",
-                agent.nickname, agent.title, instructions
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    let mut input = vec![group_section("candidates", body)];
-    input.extend(material);
-    AgentRequest {
-        instructions: crate::prompts::instruction_text(CLASSIFIER_PROMPT),
-        input,
-        ..Default::default()
-    }
-}
-
-/// AGC-FR-WPCZ, AGC-FR-RMUQ: one call without tools; the nickname it names, or
-/// the typed reason it names none.
-pub(super) fn classify_with(
-    seam: &dyn CompletionSeam,
-    request: &AgentRequest,
-    endpoint: &AiApiCall,
-    candidates: &[Agent],
-) -> Result<String, &'static str> {
-    let nicknames: Vec<String> = candidates.iter().map(|a| a.nickname.clone()).collect();
-    match seam.complete(request, &[], endpoint, CLASSIFIER_LIMIT) {
-        Ok(reply) if !reply.refused && !reply.text.trim().is_empty() => {
-            parse_driver(&reply.text, &nicknames).ok_or("no_candidate_named")
-        }
-        Ok(_) => Err("empty_reply"),
-        Err(failure) => Err(failure.class),
-    }
-}
-
-/// AGC-FR-WPCZ: the driver of a synthesis group. The call uses the model and the
-/// reasoning stored for the AI API (AAP-FR-EDBQ).
-fn classify_driver<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    roots: Roots<'_>,
-    project_key: &str,
-    origin: &ConversationOrigin,
-    trigger_comment_id: &str,
-    candidates: &[Agent],
-) -> Result<String, &'static str> {
-    use tauri::Manager;
-    let store = app.state::<GlobalSettingsStore>();
-    let ai = app.state::<AiApiIntegrations>();
-    let turns = app.project_store::<TurnRegistry>();
-    let endpoint = ai_api::resolve_ai_api_call(&store, &ai, project_key)
-        .map_err(|_| "provider_unconfigured")?;
-    let budget = DocumentBudget::resolve(
-        &store,
-        &endpoint.provider,
-        endpoint.model_id.as_deref().unwrap_or_default(),
-    );
-    let material = build_input_within(roots, origin, trigger_comment_id, &budget).sections;
-    let request = classifier_request(material, candidates);
-    let started = std::time::Instant::now();
-    let outcome = classify_with(turns.seam.as_ref(), &request, &endpoint, candidates);
-    // Counts, the provider, and the duration: never the document or a persona.
-    logging::log_info(
-        app,
-        turns.buffer(),
-        &[Domain::Ai, Domain::Remote],
-        "driver classifier called",
-        log_fields! {
-            "provider" => &endpoint.provider,
-            "model" => endpoint.model_id.as_deref().unwrap_or("<provider default>"),
-            "candidates" => candidates.len(),
-            "picked" => outcome.is_ok(),
-            "durationMs" => started.elapsed().as_millis() as u64,
-        },
-    );
-    outcome
 }
 
 /// `"dispatch agent group"` (AGC-FR-KOHJ).

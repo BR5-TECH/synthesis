@@ -5,7 +5,7 @@ import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
 import { destinationCommand, landingOf, placeStreams } from "./mock-destinations";
 import { externalAgentsCommand } from "./mock-external-agents";
-import { remoteAgentsCommand } from "./mock-remote-agents";
+import { remoteAgentsCommand, remoteProjectAgents } from "./mock-remote-agents";
 import { intakeInvoke } from "./mock-intake";
 import { MEMORY_OWNER, memoryCommand } from "./mock-agent-memory";
 import { cardOf, delegationCommand } from "./mock-delegation";
@@ -13630,7 +13630,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       agentTurns = agentTurns.filter((t) => t.agentId !== a.id);
       return agentsOfScope(String(a.scope));
     case "list_project_agents":
-      return projectAgents();
+      return [...projectAgents(), ...remoteProjectAgents()];
     case "regenerate_agent_card": {
       const found = agentsRegistry.find((x) => x.id === a.id);
       if (!found) throw "agent_not_found";

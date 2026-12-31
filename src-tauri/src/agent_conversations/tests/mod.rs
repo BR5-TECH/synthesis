@@ -789,6 +789,7 @@ mod provider_failures;
 mod provider_tools;
 mod question_set_turns;
 mod refused_requests;
+mod remote_agents;
 mod remote_delegation;
 mod replay_compaction;
 mod replay_turns;

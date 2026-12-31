@@ -58,7 +58,10 @@ pub fn read_catalog(body: &[u8], linked: &mut Linked<'_>) -> Result<Vec<Draft>, 
         return Err(NotACatalog);
     }
     let mut drafts = Vec::new();
+    // Where each card starts, so cards of one name are told apart.
+    let mut starts = Vec::new();
     for entry in entries {
+        starts.push(drafts.len());
         match entry {
             Entry::Card(card) => drafts.extend(agents_of(card)),
             Entry::Record(record) => drafts.extend(agents_of_record(record, linked)),
@@ -68,8 +71,48 @@ pub fn read_catalog(body: &[u8], linked: &mut Linked<'_>) -> Result<Vec<Draft>, 
         }
     }
     drafts.truncate(MAX_AGENTS);
+    tell_cards_apart(&mut drafts, &starts);
     tell_apart(&mut drafts);
     Ok(drafts)
+}
+
+/// RAC-FR-QGJE: two cards with one name are told apart by their AG-UI address.
+fn tell_cards_apart(drafts: &mut [Draft], starts: &[usize]) {
+    let name_of = |drafts: &[Draft], at: usize| drafts.get(at).map(|d| d.card_name.clone());
+    let mut count: HashMap<String, usize> = HashMap::new();
+    for start in starts {
+        if let Some(name) = name_of(drafts, *start) {
+            *count.entry(name).or_default() += 1;
+        }
+    }
+    let mut taken: Vec<String> = Vec::new();
+    for (index, start) in starts.iter().enumerate() {
+        let end = starts.get(index + 1).copied().unwrap_or(drafts.len()).min(drafts.len());
+        let Some(name) = name_of(drafts, *start) else { continue };
+        if count.get(&name).copied().unwrap_or(0) < 2 {
+            continue;
+        }
+        let first = &drafts[*start];
+        let address = first
+            .conversation
+            .interface
+            .as_ref()
+            .map(|i| i.url.clone())
+            .or_else(|| first.interface.as_ref().map(|i| i.url.clone()));
+        let mut key = match address {
+            Some(address) => format!("{name}@{address}"),
+            None => name.clone(),
+        };
+        let mut times = 1;
+        while taken.contains(&key) {
+            times += 1;
+            key = format!("{name}#{times}");
+        }
+        taken.push(key.clone());
+        for draft in &mut drafts[*start..end] {
+            draft.conversation.card_key = key.clone();
+        }
+    }
 }
 
 /// RMA-FR-SIPA: two agents with one key are told apart by their interface.

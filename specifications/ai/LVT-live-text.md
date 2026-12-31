@@ -37,6 +37,9 @@ The author sees an answer while the model writes it. A turn can work for a minut
     - *Why:* the application repairs the replies of that route, and it repairs whole replies alone.
 15. **LVT-FR-WBFL** Each run logs its count of batches and characters and how it ended, through `LGC-logging.md`. No record holds a text.
 
+### Remote agents
+1. **LVT-FR-CYTT** The preview of a turn of a remote agent also holds its reasoning, as `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT`, and `REASONING_MESSAGE_END`, and its activity, as `ACTIVITY_SNAPSHOT` with `activityType` `remote-activity` and `content` `{ "text": string }` (RAC-FR-MXOZ). One piece of activity is at most 200 characters.
+
 ## Contract surface
 ### Events
 - `"agent live text"` — payload `LiveBatch`. Read by `../ui/CTA-comment-agent-turns.md` and `../core/AGS-agui-server.md`.

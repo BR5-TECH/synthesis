@@ -101,7 +101,8 @@ function sameRoster(
       entry.agent.id === b[i].agent.id &&
       entry.agent.nickname === b[i].agent.nickname &&
       entry.scope === b[i].scope &&
-      entry.availability === b[i].availability,
+      entry.availability === b[i].availability &&
+      entry.agent.remote?.reason === b[i].agent.remote?.reason,
   );
 }
 

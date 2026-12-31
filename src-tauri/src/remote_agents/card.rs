@@ -3,7 +3,8 @@
 
 use serde_json::{json, Value};
 
-use super::{Binding, Draft, Interface, Reason};
+use super::conversation::Unavailable;
+use super::{AguiInterface, Binding, CardConversation, Draft, Interface, Reason};
 use crate::agent_protocols::{auth_scheme_mismatch, check_url, Transport};
 
 /// RMA-FR-POKN: the longest name and description that are kept.
@@ -87,6 +88,43 @@ fn interface_of(card: &Value) -> Result<Interface, Reason> {
     })
 }
 
+/// RAC-FR-TCIA: the protocol binding of an AG-UI interface.
+pub const AGUI_BINDING: &str = "AG-UI";
+
+/// RAC-FR-TCIA, RAC-FR-XZIY: the first AG-UI interface of a version that this
+/// application speaks.
+fn agui_of(card: &Value) -> Result<AguiInterface, Unavailable> {
+    let items = card.get("supportedInterfaces").and_then(Value::as_array);
+    let mut offered = items
+        .into_iter()
+        .flatten()
+        .filter(|i| i.get("protocolBinding").and_then(Value::as_str) == Some(AGUI_BINDING))
+        .peekable();
+    if offered.peek().is_none() {
+        return Err(Unavailable::NoAgui);
+    }
+    let version = |item: &Value| text(item, "protocolVersion", MAX_NAME_CHARS);
+    let item = offered
+        .find(|item| matches!(version(item).as_str(), "1.0" | "1.1"))
+        .ok_or(Unavailable::AguiVersionUnsupported)?;
+    let url = check_url(item.get("url").and_then(Value::as_str), Transport::A2aJsonrpc)
+        .map_err(|_| Unavailable::InvalidAguiUrl)?;
+    Ok(AguiInterface { url, version: version(item) })
+}
+
+/// The conversation part of a card. One card is one agent (RAC-FR-QGJE).
+fn conversation_of(card: &Value, card_name: &str) -> CardConversation {
+    let agui = agui_of(card);
+    let (auth, requires_token) = auth_of(card, None);
+    let auth = auth.map(|_| Unavailable::AuthUnsupported);
+    CardConversation {
+        card_key: card_name.to_string(),
+        reason: agui.as_ref().err().copied().or(auth),
+        interface: agui.ok(),
+        requires_token,
+    }
+}
+
 /// RMA-FR-HPKU: whether the requirements can be met, and whether they need a
 /// token. `requirements` of a skill replace those of the card.
 fn auth_of(card: &Value, requirements: Option<&Value>) -> (Option<Reason>, bool) {
@@ -109,6 +147,11 @@ fn auth_of(card: &Value, requirements: Option<&Value>) -> (Option<Reason>, bool)
 pub fn unusable(name: &str, description: &str, reason: Reason) -> Draft {
     let name = clean(name, MAX_NAME_CHARS);
     let name = if name.is_empty() { "Unnamed agent".to_string() } else { name };
+    let conversation = CardConversation {
+        card_key: name.clone(),
+        reason: Some(Unavailable::CardUnreadable),
+        ..CardConversation::default()
+    };
     Draft {
         key: format!("{name}/"),
         card_name: name.clone(),
@@ -122,6 +165,7 @@ pub fn unusable(name: &str, description: &str, reason: Reason) -> Draft {
         requires_token: false,
         reason: Some(reason),
         link_origin: None,
+        conversation,
     }
 }
 
@@ -133,6 +177,7 @@ pub fn agents_of(card: &Value) -> Vec<Draft> {
         name => name,
     };
     let interface = interface_of(card);
+    let conversation = conversation_of(card, &card_name);
     let streaming = card
         .get("capabilities")
         .and_then(|c| c.get("streaming"))
@@ -167,6 +212,7 @@ pub fn agents_of(card: &Value) -> Vec<Draft> {
             requires_token,
             reason: interface.as_ref().err().copied().or(auth_reason),
             link_origin: None,
+            conversation: conversation.clone(),
         }
     };
     let skills: Vec<Draft> = card

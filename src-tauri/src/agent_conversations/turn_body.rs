@@ -110,7 +110,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             let (slot, ends) = task.start_work(app, store, &plan.project_key, &plan.cancelled)?;
             (None, Some(slot), Some(ends))
         }
-        None => (Some(wait_for_call_slot(app, turns, plan)?), None, None),
+        None => (start_running(app, turns, plan)?, None, None),
     };
 
     // AGC-FR-14: the provider the project resolved to at dispatch, with the
@@ -118,15 +118,19 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // reasoning selections are never used for an agent.
     // AAP-FR-VKMX: the worktree holds the project-local store, which keeps
     // the image check of a Custom model.
-    let endpoint = ai_api::resolve_ai_api_endpoint(
-        store,
-        ai,
-        Some(&plan.roots.worktree),
-        &plan.provider,
-        &plan.agent.model_id,
-        plan.agent.reasoning.clone(),
-    )
-    .map_err(|e| {
+    // RAC-FR-RJDN: a remote agent has no model of this application.
+    let resolved = match &plan.remote {
+        Some(_) => Ok(remote_run::endpoint()),
+        None => ai_api::resolve_ai_api_endpoint(
+            store,
+            ai,
+            Some(&plan.roots.worktree),
+            &plan.provider,
+            &plan.agent.model_id,
+            plan.agent.reasoning.clone(),
+        ),
+    };
+    let endpoint = resolved.map_err(|e| {
         let failure = classify_endpoint_error(&e);
         // The turn's own failure vocabulary collapses several refusals into
         // `agent_unavailable`, so the record carries `crate::ai_api`'s typed
@@ -283,25 +287,29 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // CVL-FR-LCXM .. CVL-FR-HFRL: a turn whose next call is over its
         // budget compacts its older history first. Never between two attempts
         // of one invocation, so a retry still presents its exchange unchanged.
-        let compacted = compaction::compact_if_over_budget(
-            app,
-            turns,
-            plan,
-            &endpoint,
-            &mut conversation,
-            ModelCall {
-                policy: bounds.retry,
-                deadline,
-                closing,
-                answer_waits: false,
-                model_calls: model_calls + 1,
-                at_bound: false,
-                may_contribute: false,
-                compaction: true,
-                speech_open: false,
-                recovery: false,
-            },
-        );
+        // RAC-FR-RJDN: the remote agent manages its own context.
+        let compacted = match plan.remote {
+            Some(_) => Ok(()),
+            None => compaction::compact_if_over_budget(
+                app,
+                turns,
+                plan,
+                &endpoint,
+                &mut conversation,
+                ModelCall {
+                    policy: bounds.retry,
+                    deadline,
+                    closing,
+                    answer_waits: false,
+                    model_calls: model_calls + 1,
+                    at_bound: false,
+                    may_contribute: false,
+                    compaction: true,
+                    speech_open: false,
+                    recovery: false,
+                },
+            ),
+        };
         if let Err(end) = compacted {
             // CVL-FR-PFIN.
             break closing_calls.answer_in_place_of(app, turns, plan, &mut corrections, end)?;
@@ -765,17 +773,18 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     })
 }
 
-/// AGC-FR-25: take a call slot, and report the turn as running.
-fn wait_for_call_slot<'a, R: tauri::Runtime>(
+/// AGC-FR-25: take a call slot, and report the turn as running. A remote turn
+/// takes no slot, so a slow remote agent holds up no other turn (RAC-FR-CAPO).
+fn start_running<'a, R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     turns: &'a TurnRegistry,
     plan: &TurnPlan,
-) -> Result<slots::TurnSlot<'a>, TurnEnd> {
+) -> Result<Option<slots::TurnSlot<'a>>, TurnEnd> {
     // AGC-FR-25: a slot, not a refusal. The turn is already `running` and
     // already reported by the time this waits. Recorded because the wait is
     // otherwise indistinguishable from a slow model: a turn that sat behind
     // three others explains a latency the provider had nothing to do with.
-    if turns.permits_available() == 0 {
+    if plan.remote.is_none() && turns.permits_available() == 0 {
         logging::log_debug(
             app,
             turns.buffer(),
@@ -784,7 +793,7 @@ fn wait_for_call_slot<'a, R: tauri::Runtime>(
             log_fields! { "turnId" => &plan.turn_id, "concurrency" => turns.concurrency() },
         );
     }
-    let slot = turns.take_slot(&plan.turn_id);
+    let slot = plan.remote.is_none().then(|| turns.take_slot(&plan.turn_id));
     check_cancelled(plan)?;
 
     // AGC-FR-24: the turn holds a slot, so it is running and is reported. The

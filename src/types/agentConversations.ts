@@ -89,6 +89,12 @@ export const AGENT_TURN_FAILURES = {
    * no model call was made. Recoverable: the author can retry.
    */
   toolsUnavailable: "tools_unavailable",
+  /** RAC-FR-BGYX: `providerMessage` holds the reason code. */
+  remoteUnavailable: "remote_unavailable",
+  /** RAC-FR-GAQF: `providerMessage` holds the message of the remote agent. */
+  remoteFailed: "remote_failed",
+  /** RAC-FR-KBVW. */
+  remoteTooLarge: "remote_too_large",
 } as const;
 
 export type AgentTurnFailure =
@@ -124,7 +130,8 @@ export interface AgentTurn {
   tlsFailure?: { host: string; cause: TlsCause } | null;
   /**
    * AGC-FR-MPWR: the provider's own bounded message. Present only when
-   * `failure` is `refused_request` and the provider gave one.
+   * `failure` is `refused_request` and the provider gave one. A
+   * `remote_unavailable` or `remote_failed` turn also uses it.
    */
   providerMessage?: string | null;
   /**

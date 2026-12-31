@@ -48,6 +48,7 @@ import { startRefusal, type StartRefusal } from "./changeRunStart";
 import { RefusalStatement } from "./ChangeRunActions";
 import { refusalCode } from "./decisions";
 import { knownRunTitle } from "./useChangeRuns";
+import { RemoteMark } from "../RemoteMark";
 
 /** OCW-FR-QCPB: each state in words, with its own marker. */
 const STATE: Record<ChangeActionRequestState, { word: string; mark: string }> = {
@@ -227,6 +228,7 @@ export function ChangeActionCard({
       <div className="dds-question__head">
         <TypeChip kind="run" />
         <span className="dds-question__author">{participantName(comment.author)}</span>
+        <RemoteMark of={comment.author} />
         <span className="dds-stream__time" title={comment.createdAt}>
           {formatRelative(comment.createdAt)}
         </span>

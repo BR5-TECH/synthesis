@@ -24,7 +24,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../logging";
 import { otherCommand } from "../test/invokeMocks";
-import type { RemoteAgent, RemoteAgentAddress } from "../types";
+import type { RemoteAgent, RemoteAgentAddress, RemoteConversation } from "../types";
 import { RemoteAgentsSettings } from "./RemoteAgentsSettings";
 
 const agent = (name: string, over: Partial<RemoteAgent> = {}): RemoteAgent => ({
@@ -43,6 +43,20 @@ const agent = (name: string, over: Partial<RemoteAgent> = {}): RemoteAgent => ({
   ...over,
 });
 
+const conversation = (name: string, over: Partial<RemoteConversation> = {}): RemoteConversation => ({
+  cardKey: name,
+  cardName: name,
+  enabled: false,
+  nickname: "",
+  title: "",
+  level: "talk",
+  effectiveLevel: "talk",
+  aguiVersion: "1.1",
+  origin: "https://gateway.example.com",
+  reason: null,
+  ...over,
+});
+
 const address = (over: Partial<RemoteAgentAddress> = {}): RemoteAgentAddress => ({
   id: "a1",
   url: "https://gateway.example.com/catalog",
@@ -53,6 +67,7 @@ const address = (over: Partial<RemoteAgentAddress> = {}): RemoteAgentAddress => 
   readAt: null,
   reading: false,
   agents: [agent("Reporter")],
+  conversations: [],
   ...over,
 });
 
@@ -63,7 +78,7 @@ let refuse: Record<string, string>;
 /** The commands that change something, with their arguments. */
 const changes = () =>
   invokeMock.mock.calls.filter(
-    ([cmd]) => String(cmd).includes("remote_agent") && cmd !== "list_remote_agent_addresses",
+    ([cmd]) => /remote_(agent|conversation)/.test(String(cmd)) && cmd !== "list_remote_agent_addresses",
   );
 
 beforeEach(() => {
@@ -74,7 +89,7 @@ beforeEach(() => {
   refuse = {};
   invokeMock.mockImplementation((cmd: string) => {
     if (refuse[cmd]) return Promise.reject(refuse[cmd]);
-    if (cmd.includes("remote_agent")) return Promise.resolve(list);
+    if (/remote_(agent|conversation)/.test(cmd)) return Promise.resolve(list);
     return otherCommand(cmd);
   });
 });
@@ -183,5 +198,86 @@ describe("RemoteAgentsSettings", () => {
       ],
       ["remove_remote_agent_address", { addressId: "a1" }],
     ]);
+  });
+});
+
+describe("RemoteAgentsSettings conversations", () => {
+  const rows = () => screen.findAllByTestId("remote-conversation");
+
+  it("RAS-FR-XOPP, RAS-FR-ZNPK, RAS-FR-DESE: the switch opens the fields, Save needs a nickname, and a refusal shows under the row", async () => {
+    const user = userEvent.setup();
+    list = [address({ conversations: [conversation("Translator")] })];
+    refuse = { set_remote_conversation: "nickname_taken" };
+    render(<RemoteAgentsSettings />);
+    const [row] = await rows();
+    expect(within(row).queryByRole("textbox")).toBeNull();
+    await user.click(within(row).getByRole("switch", { name: "Use in conversations: Translator" }));
+    const save = within(row).getByRole("button", { name: "Save Translator" });
+    expect(save).toBeDisabled();
+    expect(row).toHaveTextContent("Answers, asks you questions, and shows panels.");
+    expect(changes()).toEqual([]);
+
+    await user.type(within(row).getByRole("textbox", { name: "Nickname of Translator" }), "polyglot");
+    await user.type(within(row).getByRole("textbox", { name: "Title of Translator" }), "Translator");
+    const level = within(row).getByRole("combobox", { name: "Permission level of Translator" });
+    await user.selectOptions(level, "Read");
+    expect(row).toHaveTextContent("Also searches and reads the project.");
+    await user.selectOptions(level, "Propose");
+    expect(row).toHaveTextContent("Also proposes changes that you accept or reject.");
+    await user.click(save);
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent("Another agent of this project has this nickname.");
+    expect(within(row).getByRole("textbox", { name: "Nickname of Translator" })).toHaveValue("polyglot");
+    expect(changes()).toEqual([
+      [
+        "set_remote_conversation",
+        { addressId: "a1", cardKey: "Translator", enabled: true, nickname: "polyglot", title: "Translator", level: "propose" },
+      ],
+    ]);
+  });
+
+  it("RAS-FR-BYBM, RAS-FR-HTJL, RAS-FR-JPGK, RAS-FR-NKJP: each row says its state, a level is accepted, and off saves at once", async () => {
+    const user = userEvent.setup();
+    list = [
+      address({
+        conversations: [
+          conversation("Reviewer", { enabled: true, nickname: "rev", level: "propose", effectiveLevel: "talk" }),
+          conversation("Plain", { aguiVersion: null, reason: "no_agui" }),
+          conversation("Gone", { enabled: true, nickname: "gone", reason: "not_listed" }),
+        ],
+      }),
+    ];
+    render(<RemoteAgentsSettings />);
+    const [reviewer, plain, gone] = await rows();
+    expect(within(reviewer).getByTestId("remote-conversation-state")).toHaveTextContent("Ready");
+    expect(reviewer).toHaveTextContent("This computer allows Talk only.");
+    expect(plain).toHaveTextContent("This agent offers no AG-UI interface.");
+    expect(within(plain).getByRole("switch")).toBeDisabled();
+    expect(gone).toHaveTextContent("The address no longer lists this agent.");
+
+    await user.click(within(reviewer).getByRole("button", { name: "Accept Propose for Reviewer" }));
+    await user.click(within(reviewer).getByRole("switch"));
+    expect(changes()).toEqual([
+      ["accept_remote_conversation_level", { addressId: "a1", cardKey: "Reviewer", level: "propose" }],
+      [
+        "set_remote_conversation",
+        { addressId: "a1", cardKey: "Reviewer", enabled: false, nickname: "rev", title: "", level: "propose" },
+      ],
+    ]);
+  });
+
+  it("RAS-FR-JPGK: a row of an address that did not answer at the last read does not say Ready", async () => {
+    list = [
+      address({
+        error: "unreachable",
+        conversations: [conversation("Reviewer"), conversation("Gone", { reason: "not_listed" })],
+      }),
+    ];
+    render(<RemoteAgentsSettings />);
+    const [reviewer, gone] = await rows();
+    expect(within(reviewer).getByTestId("remote-conversation-state").textContent).toBe(
+      "The address did not answer at the last read.",
+    );
+    expect(gone).toHaveTextContent("The address no longer lists this agent.");
   });
 });

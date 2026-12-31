@@ -14,6 +14,7 @@ import { AGENT_TURN_FAILURES, isFragmentTargeted } from "../../types";
 import type { AgentTurn, Discussion } from "../../types";
 import { failedTurnDetail } from "./messages";
 import { RetryTurnButton } from "./TurnControls";
+import { RemoteMark } from "../RemoteMark";
 
 export interface ThreadActionsProps {
   thread: Discussion;
@@ -114,6 +115,7 @@ export function TurnOutcomes({
             <span className="comment__author" data-agent="true">
               ✦ {failedTurn.nickname}
             </span>
+            <RemoteMark of={failedTurn} />
             <span
               className="comment__failed-marker"
               role="img"

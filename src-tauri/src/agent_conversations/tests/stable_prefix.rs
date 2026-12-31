@@ -13,7 +13,7 @@ use crate::conversation::topics::{self, TopicChange, TopicLine, TopicState};
 const FLOOR: DiscussionTarget =
     DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None };
 
-fn with_memory(h: Harness) -> (Harness, tempfile::TempDir) {
+pub(super) fn with_memory(h: Harness) -> (Harness, tempfile::TempDir) {
     let author = tempfile::TempDir::new().unwrap();
     h.app.manage(MemoryHost::for_test(StoreChoice::InMemory, author.path()));
     h.app.manage(ReplayMemory::default());
@@ -74,7 +74,7 @@ fn turn(h: &Harness, thread: &Discussion) {
     h.settle();
 }
 
-fn remember(h: &Harness, title: &str) {
+pub(super) fn remember(h: &Harness, title: &str) {
     keep(h, Scope::Author, title);
 }
 

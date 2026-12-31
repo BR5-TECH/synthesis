@@ -12,6 +12,10 @@ use super::super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Said<'a> {
     Text(&'a str),
+    /// LVT-FR-CYTT: reasoning that a remote agent sends.
+    Reasoning(&'a str),
+    /// LVT-FR-CYTT: one piece of activity of a remote agent.
+    Activity(&'a str),
     /// The call is made again, so what it said before does not count.
     Again,
 }
@@ -163,6 +167,7 @@ mod tests {
             let sink: TextSink = Arc::new(move |said| match said {
                 Said::Text(text) => kept.lock().unwrap().push_str(text),
                 Said::Again => kept.lock().unwrap().clear(),
+                Said::Reasoning(_) | Said::Activity(_) => {}
             });
             let made = with_text_sink(Some(sink), || {
                 let first = streamed_or_whole(&endpoint, limit, call).is_ok();

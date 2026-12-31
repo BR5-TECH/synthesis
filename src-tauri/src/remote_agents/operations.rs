@@ -158,7 +158,7 @@ impl Context<'_> {
             .unwrap_or_else(|| Cached { url: address.url.clone(), ..Cached::default() })
     }
 
-    fn store_cache(&self, id: &str, cached: &Cached) -> Result<(), String> {
+    pub(super) fn store_cache(&self, id: &str, cached: &Cached) -> Result<(), String> {
         let text = serde_json::to_string(cached).map_err(|e| e.to_string())?;
         self.store.write_text_atomic(Self::cache_path(id), &text).map_err(|e| e.to_string())
     }
@@ -213,6 +213,7 @@ impl Context<'_> {
                 let trust = self.trust_of(address)?;
                 let has_token = self.token_of(address).is_some();
                 let cached = self.cached(address);
+                let conversations = self.conversations_of(address, &trust, has_token, &cached)?;
                 Ok(RemoteAgentAddress {
                     id: address.id.clone(),
                     url: address.url.clone(),
@@ -222,6 +223,7 @@ impl Context<'_> {
                     error: cached.error,
                     read_at: cached.read_at,
                     reading: reading.contains(&address.id),
+                    conversations,
                     agents: cached
                         .agents
                         .iter()
@@ -321,6 +323,7 @@ impl Context<'_> {
         // address names any more.
         let _ = self.tokens.delete(id);
         self.settings.save_remote_agent_trust(&self.key, id, None)?;
+        self.settings.remove_remote_agent_levels(&self.key, id)?;
         match self.store.delete_under(self.store.path(), Self::cache_path(id), false) {
             Ok(()) | Err(FsError::NotFound { .. }) => Ok(()),
             Err(e) => Err(e.to_string()),

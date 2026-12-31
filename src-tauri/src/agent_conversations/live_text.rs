@@ -46,6 +46,11 @@ struct State {
     /// What was sent of the message that is shown, or `None` where none is.
     sent: Option<String>,
     open: bool,
+    /// LVT-FR-CYTT: the reasoning that was not sent yet.
+    thought: String,
+    /// The id of the reasoning message that is open.
+    thinking: Option<String>,
+    thoughts: usize,
     last: Option<Instant>,
     chars: usize,
 }
@@ -111,6 +116,46 @@ impl Shared {
         events.push(Event::TextMessageContent { message_id: self.message_id(state), delta });
         state.sent = Some(now);
         events
+    }
+
+    /// LVT-FR-CYTT: the events that send the reasoning that waits.
+    fn think(&self, state: &mut State) -> Vec<Event> {
+        let delta = std::mem::take(&mut state.thought);
+        if delta.is_empty() {
+            return Vec::new();
+        }
+        let mut events = Vec::new();
+        let message_id = match &state.thinking {
+            Some(id) => id.clone(),
+            None => {
+                state.thoughts += 1;
+                let id = format!("{}-r{}", self.turn_id, state.thoughts);
+                state.thinking = Some(id.clone());
+                let role = Role::Reasoning;
+                events.push(Event::ReasoningMessageStart { message_id: id.clone(), role });
+                id
+            }
+        };
+        events.push(Event::ReasoningMessageContent { message_id, delta });
+        events
+    }
+
+    /// LVT-FR-CYTT: the rest of the reasoning, and its end.
+    fn end_thought(&self, state: &mut State) -> Vec<Event> {
+        let mut events = self.think(state);
+        let open = state.thinking.take();
+        events.extend(open.map(|message_id| Event::ReasoningMessageEnd { message_id }));
+        events
+    }
+
+    /// LVT-FR-CYTT.
+    fn activity(&self, text: &str) -> Event {
+        Event::ActivitySnapshot {
+            message_id: format!("{}-activity", self.turn_id),
+            activity_type: "remote-activity".to_string(),
+            content: serde_json::json!({ "text": text }),
+            replace: true,
+        }
     }
 
     fn close(&self, state: &mut State) -> Option<Event> {
@@ -180,15 +225,24 @@ impl LiveRun {
         shows.then(|| {
             let sink: stream::TextSink = Arc::new(move |said| {
                 let mut state = shared.state();
-                let stream::Said::Text(text) = said else {
-                    state.raw.clear();
-                    let events = shared.take_away(&mut state);
-                    return shared.batch(&mut state, events);
-                };
-                state.raw.push_str(text);
+                match said {
+                    stream::Said::Text(text) => state.raw.push_str(text),
+                    stream::Said::Reasoning(text) => state.thought.push_str(text),
+                    stream::Said::Activity(text) => {
+                        let events = vec![shared.activity(text)];
+                        return shared.batch(&mut state, events);
+                    }
+                    stream::Said::Again => {
+                        state.raw.clear();
+                        state.thought.clear();
+                        let events = shared.take_away(&mut state);
+                        return shared.batch(&mut state, events);
+                    }
+                }
                 let due = state.last.is_none_or(|last| last.elapsed() >= BETWEEN_BATCHES);
                 if due {
-                    let events = shared.grow(&mut state, false);
+                    let mut events = shared.think(&mut state);
+                    events.extend(shared.grow(&mut state, false));
                     shared.batch(&mut state, events);
                 }
             });
@@ -200,10 +254,11 @@ impl LiveRun {
     pub(super) fn end_call(&self) {
         let Some(shared) = &self.0 else { return };
         let mut state = shared.state();
+        let mut events = shared.end_thought(&mut state);
         if state.raw.is_empty() {
-            return;
+            return shared.batch(&mut state, events);
         }
-        let mut events = shared.grow(&mut state, true);
+        events.extend(shared.grow(&mut state, true));
         events.extend(shared.close(&mut state));
         shared.batch(&mut state, events);
     }
@@ -212,7 +267,8 @@ impl LiveRun {
     pub(super) fn set_aside(&self) {
         let Some(shared) = &self.0 else { return };
         let mut state = shared.state();
-        let mut events = shared.results(&mut state);
+        let mut events = shared.end_thought(&mut state);
+        events.extend(shared.results(&mut state));
         events.extend(shared.take_away(&mut state));
         shared.batch(&mut state, events);
     }
@@ -221,7 +277,8 @@ impl LiveRun {
     pub(super) fn tool_calls(&self, calls: &[rig::completion::message::ToolCall]) {
         let Some(shared) = &self.0 else { return };
         let mut state = shared.state();
-        let mut events = shared.take_away(&mut state);
+        let mut events = shared.end_thought(&mut state);
+        events.extend(shared.take_away(&mut state));
         for (at, call) in calls.iter().enumerate() {
             // Two replies of one turn can use one id.
             let id = format!("{}-b{}-{at}", shared.turn_id, state.number);
@@ -251,7 +308,8 @@ impl LiveRun {
             outcome,
             usage: Vec::new(),
         };
-        let mut events = shared.results(&mut state);
+        let mut events = shared.end_thought(&mut state);
+        events.extend(shared.results(&mut state));
         events.extend(shared.close(&mut state));
         events.push(match ended {
             AgentTurnState::Cancelled => finished(Outcome::Cancelled),

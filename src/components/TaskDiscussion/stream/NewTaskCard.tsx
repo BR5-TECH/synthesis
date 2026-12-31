@@ -39,6 +39,7 @@ import { newTaskMessage } from "../messages";
 import { DecompositionNextStep } from "./DecompositionNextStep";
 import { dispatchAfterDecision } from "./decompositionDispatch";
 import { TypeChip } from "./TypeChip";
+import { RemoteMark } from "../../RemoteMark";
 
 /** DCR-FR-QWXP: each state in words, with its own marker. */
 const STATE: Record<NewTaskState, { word: string; mark: string }> = {
@@ -202,6 +203,7 @@ export function NewTaskCard({
         <div className="dds-question__head">
           <TypeChip kind="newTask" />
           <span className="dds-question__author">{participantName(comment.author)}</span>
+          <RemoteMark of={comment.author} />
           <span className="dds-stream__time" title={comment.createdAt}>
             {formatRelative(comment.createdAt)}
           </span>

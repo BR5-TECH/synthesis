@@ -31,6 +31,7 @@ import { formatRelative } from "../ProjectPicker";
 import { TypeChip } from "../TaskDiscussion/stream/TypeChip";
 import { refusalCode } from "./decisions";
 import { newChangeBusyMessage, newChangeMessage, settleNewChangeDecision } from "./newChangeDecisions";
+import { RemoteMark } from "../RemoteMark";
 
 /** OCW-FR-BGDN: each state in words, with its own marker. */
 const STATE: Record<NewChangeState, { word: string; mark: string }> = {
@@ -205,6 +206,7 @@ export function NewChangeCard({
       <div className="dds-question__head">
         <TypeChip kind="newTask" />
         <span className="dds-question__author">{participantName(comment.author)}</span>
+        <RemoteMark of={comment.author} />
         <span className="dds-stream__time" title={comment.createdAt}>
           {formatRelative(comment.createdAt)}
         </span>

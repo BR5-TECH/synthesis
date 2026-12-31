@@ -219,6 +219,7 @@ fn a_gateway_that_does_not_stream_still_answers() {
     let sink: TextSink = Arc::new(move |said| match said {
         Said::Text(text) => kept.lock().unwrap().push_str(text),
         Said::Again => panic!("no second call"),
+        Said::Reasoning(_) | Said::Activity(_) => {}
     });
     with_text_sink(Some(sink), || {
         for _ in 0..2 {
@@ -328,6 +329,7 @@ fn a_stream_gives_its_text_in_parts_and_the_same_reply() {
         let sink: TextSink = Arc::new(move |said| match said {
             Said::Text(text) => kept.lock().unwrap().push(text.into()),
             Said::Again => kept.lock().unwrap().clear(),
+            Said::Reasoning(_) | Said::Activity(_) => {}
         });
         let reply = with_text_sink(Some(sink), || {
             RigCompletion.complete(&request, &exchange, &endpoint, Duration::from_secs(20))

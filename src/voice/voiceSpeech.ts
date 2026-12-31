@@ -3,6 +3,7 @@
  * one reply at a time, in order, with what a comment says.
  */
 import { cancelVoiceSpeech, speakVoiceSegment } from "../api";
+import { isRemoteAgentId } from "../components/RemoteMark";
 import { logDebug, logWarn } from "../logging";
 import { getVoiceState, patchVoiceState } from "../state/voiceSession";
 import { spokenPart } from "../text/spokenPart";
@@ -78,7 +79,8 @@ function drained(): void {
 }
 
 /**
- * VOM-FR-TRWN, VOM-FR-VSCQ: a comment speaks its spoken part alone. An agent
+ * VOM-FR-TRWN, VOM-FR-VSCQ: a comment speaks its spoken part alone, and a
+ * comment of a remote agent with none speaks its text (VOM-FR-XKTR). An agent
  * comment with nothing to speak still counts: it replaces a paused reply and
  * then says nothing (VOM-FR-ZPOD).
  */
@@ -86,7 +88,9 @@ export function commentSpeech(comment: Comment): Speech | null {
   if (comment.author.kind !== "agent" || QUESTION_COMMENT.test(comment.id)) return null;
   const part = spokenPart(comment.body);
   const { agentId } = comment.author;
-  if (part === null) return { text: "", agentId };
+  if (part === null) {
+    return { text: isRemoteAgentId(agentId) ? speakableText(comment.body) : "", agentId };
+  }
   const text = speakableText(part);
   return { text, agentId, full: fullReadingOf(comment.body), offers: endsWithReadOffer(text) };
 }

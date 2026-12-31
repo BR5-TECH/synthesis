@@ -12,6 +12,8 @@ pub const PROTOCOL_VERSION: &str = "1.0";
 #[serde(rename_all = "lowercase")]
 pub enum Role {
     Assistant,
+    /// LVT-FR-CYTT: the role of a reasoning message.
+    Reasoning,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +36,18 @@ pub enum Event {
         delta: String,
     },
     TextMessageEnd {
+        message_id: String,
+    },
+    /// LVT-FR-CYTT: the reasoning that a remote agent sends.
+    ReasoningMessageStart {
+        message_id: String,
+        role: Role,
+    },
+    ReasoningMessageContent {
+        message_id: String,
+        delta: String,
+    },
+    ReasoningMessageEnd {
         message_id: String,
     },
     ToolCallStart {
@@ -156,6 +170,9 @@ pub(crate) mod tests {
             },
             Event::TextMessageContent { message_id: id(), delta: "Hi".into() },
             Event::TextMessageEnd { message_id: id() },
+            Event::ReasoningMessageStart { message_id: id(), role: Role::Reasoning },
+            Event::ReasoningMessageContent { message_id: id(), delta: "Hm".into() },
+            Event::ReasoningMessageEnd { message_id: id() },
             Event::ToolCallStart { tool_call_id: id(), tool_call_name: "recall".into() },
             Event::ToolCallEnd { tool_call_id: id() },
             Event::ToolCallResult { message_id: id(), tool_call_id: id(), content: "".into() },

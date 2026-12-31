@@ -104,6 +104,10 @@ pub(in crate::agent_conversations) fn not_captured_because(
         Some(GroupRole::Synthesis) => return Some("synthesis"),
         _ => {}
     }
+    // RAC-FR-JOBY: a remote agent keeps no exchange.
+    if plan.remote.is_some() {
+        return Some("remote_agent");
+    }
     if trigger.is_none() {
         return Some("speech_with_no_comment");
     }

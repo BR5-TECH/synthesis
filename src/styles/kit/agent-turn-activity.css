@@ -227,6 +227,21 @@
   content: ""; display: inline-block; width: 7px; height: 1.1em; margin-inline-start: 2px;
   background: var(--accent); vertical-align: text-bottom;
 }
+/* LVT-FR-CYTT: the reasoning and the activity of a remote agent. The column
+   order keeps the end of a long reasoning in view. */
+.live-preview { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.live-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-preview__reasoning {
+  display: flex; flex-direction: column-reverse; overflow: hidden; max-height: 6em;
+  padding-inline-start: var(--sp-2); border-inline-start: 2px solid var(--border-1);
+}
+.live-preview__activity { color: var(--fg-2); }
+/* AGT-FR-CEYS: the mark of a remote agent beside its name. */
+.remote-mark {
+  flex: none; padding: 0 var(--sp-1); margin-inline-start: var(--sp-1);
+  border: 1px solid var(--border-1); border-radius: var(--r-xs);
+  font-size: var(--fs-ui-xs); font-weight: var(--fw-semi); color: var(--fg-3);
+}
 .dds-pending-foot { display: flex; align-items: flex-start; gap: var(--sp-3); }
 .dds-pending-foot > .dds-transient { flex: 1; min-width: 0; min-height: 26px; }
 

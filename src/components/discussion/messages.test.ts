@@ -68,7 +68,7 @@ describe("what a typed failure says", () => {
 
 describe("the detail of a failed contribution", () => {
   const turn = (fields: Partial<AgentTurn>) =>
-    ({ failure: "unreachable", tlsFailure: null, providerMessage: null, ...fields }) as AgentTurn;
+    ({ agentId: "a1", failure: "unreachable", tlsFailure: null, providerMessage: null, ...fields }) as AgentTurn;
 
   it("CTA-FR-GGWV, AGC-FR-MPWR: a refused request states the sentence, then the provider message", () => {
     expect(

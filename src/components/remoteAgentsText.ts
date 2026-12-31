@@ -65,6 +65,22 @@ export function commandError(code: string): string {
       return "The secure storage of this computer is not available.";
     case "no_project_open":
       return "Open a project first.";
+    case "nickname_empty":
+      return "A nickname is required.";
+    case "nickname_invalid":
+      return "A nickname cannot contain spaces or @.";
+    case "nickname_reserved":
+      return "“@all” addresses every agent on the project's roster.";
+    case "nickname_taken":
+      return "Another agent of this project has this nickname.";
+    case "agent_not_found":
+      return "This agent is not in the list now.";
+    case "address_not_found":
+      return "This address is not in the list now.";
+    case "no_agui":
+      return "This agent offers no AG-UI interface that Synthesis can use.";
+    case "level_changed":
+      return "The permission level changed. Read it again, then accept it.";
     default:
       return `The change failed: ${code}`;
   }

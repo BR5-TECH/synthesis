@@ -4,7 +4,7 @@
 **HLD:** GR-6, KN-5
 
 ## Intent
-A project can use **remote agents**: special functions that run outside Synthesis and are reached through the Agent2Agent protocol (A2A). The author gives the address of an agent or of a catalog, and the team shares that list. This module owns the addresses, the read of the cards and records behind them, the list of remote agents, their settings, and the trust and the token that each computer holds. `RDG-remote-delegation.md` owns the work that goes to these agents. Out of scope: the A2A backends of implementation runs (`PAB-protocol-agent-backends.md`), which stay a separate list; the connections of outside tools to Synthesis (`EXA-external-agent-connections.md`); gRPC, push notifications, record signatures, the OASF skill taxonomy, and a connection to an AGNTCY Directory.
+A project can use **remote agents**: special functions that run outside Synthesis and are reached through the Agent2Agent protocol (A2A). The author gives the address of an agent or of a catalog, and the team shares that list. This module owns the addresses, the read of the cards and records behind them, the list of remote agents, their settings, and the trust and the token that each computer holds. `RDG-remote-delegation.md` owns the work that goes to these agents. The same list serves conversations over AG-UI: `RAC-remote-agent-conversations.md` owns the conversation settings of a card and what a remote agent does in a discussion. Out of scope: the A2A backends of implementation runs (`PAB-protocol-agent-backends.md`), which stay a separate list; the connections of outside tools to Synthesis (`EXA-external-agent-connections.md`); gRPC, push notifications, record signatures, the OASF skill taxonomy, and a connection to an AGNTCY Directory.
 
 ## Functional requirements
 
@@ -28,7 +28,7 @@ A project can use **remote agents**: special functions that run outside Synthesi
 13. **RMA-FR-DKIS** The application reads the trusted addresses when a project opens, and when the author asks. One read of a request has a time limit of 30 seconds. When the `url`, the trust, or the token of an address changes, or the author asks, while a read of that address runs, one more read starts when that read ends.
 14. **RMA-FR-BRNW** A request carries the token of the address when one is set. A redirect to another origin is not followed.
 15. **RMA-FR-ULMT** When an address does not answer, or answers with no usable document, it holds an error class and keeps its last known agents. The classes are `unreachable`, `rejected`, `tls_untrusted`, `timed_out`, and `not_a_catalog`.
-16. **RMA-FR-FZAQ** A successful read replaces the agents of the address. An agent that the address no longer lists gets no work.
+16. **RMA-FR-FZAQ** A successful read replaces the agents of the address. An agent that the address no longer lists gets no work. Its conversation settings stay (RAC-FR-KBBW).
 17. **RMA-FR-IWCV** The last known agents of each address are kept in the repository machine store, so they survive a restart.
 
 ### Cards
@@ -69,7 +69,8 @@ RemoteAgentAddress {
   error:     "unreachable" | "rejected" | "tls_untrusted" | "timed_out" | "not_a_catalog" | null,
   readAt:    string | null,       // RFC 3339 UTC of the last successful read
   reading:   boolean,
-  agents:    RemoteAgent[]
+  agents:    RemoteAgent[],
+  conversations: RemoteConversation[]     // RAC-remote-agent-conversations.md
 }
 
 RemoteAgent {

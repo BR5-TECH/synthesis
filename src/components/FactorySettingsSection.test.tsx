@@ -22,7 +22,7 @@ import type { FactorySettings, ProjectAgent } from "../types";
 let stored: FactorySettings;
 let handlers: Record<string, (args: Record<string, unknown>) => unknown>;
 
-const agent = (id: string, nickname: string, scope: "project" | "personal") =>
+const agent = (id: string, nickname: string, scope: "project" | "personal" | "remote") =>
   ({ agent: { id, nickname }, scope, availability: "ready" }) as unknown as ProjectAgent;
 
 const writes = () =>
@@ -45,7 +45,8 @@ beforeEach(() => {
         stored = args.settings as FactorySettings;
         return Promise.resolve(stored);
       case "list_project_agents":
-        return Promise.resolve([agent("a1", "planner", "project")]);
+        // AGT-FR-ELJX: the remote agent is in no role select.
+        return Promise.resolve([agent("a1", "planner", "project"), agent("remote:a:c", "polyglot", "remote")]);
       case "list_personal_agents":
         return Promise.resolve([agent("a2", "foreman", "personal")]);
       default:

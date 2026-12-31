@@ -135,6 +135,7 @@ mod tests {
         let sink: TextSink = Arc::new(move |said| match said {
             Said::Text(text) => kept.lock().unwrap().push_str(text),
             Said::Again => kept.lock().unwrap().clear(),
+            Said::Reasoning(_) | Said::Activity(_) => {}
         });
         let stream = futures_util::stream::iter(parts.into_iter().map(Ok));
         let whole = tauri::async_runtime::block_on(whole_of(stream, &sink));

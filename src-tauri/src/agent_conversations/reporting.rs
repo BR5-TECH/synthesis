@@ -50,7 +50,11 @@ pub(super) fn report_tool_begun<R: tauri::Runtime>(
         "agent tool call begun",
         log_fields! {
             "turnId" => turn_id,
-            "tool" => tool,
+            // RAC-FR-JHXA: a remote agent chooses its names.
+            "tool" => match turn.agent_id.starts_with("remote:") {
+                true => remote_run::logged_name(tool),
+                false => tool,
+            },
             "activationSeq" => turn
                 .active_tool_calls
                 .last()

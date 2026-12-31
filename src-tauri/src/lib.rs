@@ -773,6 +773,8 @@ pub(crate) fn commands(
         remote_agents::commands::set_remote_agent_token,
         remote_agents::commands::clear_remote_agent_token,
         remote_agents::commands::set_remote_agent_setting,
+        remote_agents::commands::set_remote_conversation,
+        remote_agents::commands::accept_remote_conversation_level,
         remote_delegation::commands::approve_remote_message,
         remote_delegation::commands::refuse_remote_message,
         remote_delegation::commands::save_remote_file,

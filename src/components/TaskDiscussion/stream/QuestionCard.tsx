@@ -33,6 +33,7 @@ import {
   participantTitle,
   type Comment,
 } from "../../../types";
+import { RemoteMark } from "../../RemoteMark";
 
 export interface QuestionCardProps {
   card: QuestionCardModel;
@@ -87,6 +88,7 @@ export function QuestionCard({
         <span className="dds-question__author">
           {participantName(question.author)}
         </span>
+        <RemoteMark of={question.author} />
         {/* CTA-FR-KFUF / CTA-FR-KYPK: the role the agent asked under, from this
             comment's own snapshot. A card states it on the same terms every
             other message in the column does (DDS-FR-LWPC). */}

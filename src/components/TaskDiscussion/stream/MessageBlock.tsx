@@ -33,6 +33,7 @@ import { factoryEventLines, quietEventReason } from "../../../text/factoryEvent"
 import { visibleBody } from "../../../text/spokenPart";
 import { participantTitle, type Comment, type DiscussionTarget } from "../../../types";
 import { useParticipantLabel } from "../../../state/projectIdentity";
+import { RemoteMark } from "../../RemoteMark";
 
 export interface MessageBlockProps {
   /** DDS-FR-QJFE: the whole run by one author, oldest first. */
@@ -165,6 +166,7 @@ function MessageBlockView({
           {head.author.kind === "agent" && names?.agentMark}
           {own && names ? names.own : participantLabel(head.author)}
         </span>
+        <RemoteMark of={head.author} />
         {/* CTA-FR-KFUF / CTA-FR-KYPK: the role the agent answered under, from
             this comment's own snapshot. Absent and empty both render nothing. */}
         {title && !(names && head.author.kind === "agent" && head.author.handle === names.agent) && (

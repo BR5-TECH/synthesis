@@ -52,6 +52,7 @@ import { UnresolvedMarker } from "./UnresolvedMarker";
 import { formatRelative } from "./ProjectPicker";
 import { useParticipantLabel } from "../state/projectIdentity";
 import { visibleBody } from "../text/spokenPart";
+import { RemoteMark } from "./RemoteMark";
 
 interface CommentsProps {
   /** CMP-FR-15: the session-memory filter text, held above this component. */
@@ -344,6 +345,7 @@ export function Comments({ panel, onReveal }: CommentsProps) {
                 {opener.author.kind === "agent" && "✦ "}
                 {participantLabel(opener.author)}
               </span>
+              <RemoteMark of={opener.author} />
               {/* CMP-FR-08: the thread's last activity, absolute on hover. */}
               <time
                 className="comment-row__time"

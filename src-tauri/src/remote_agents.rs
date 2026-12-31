@@ -7,6 +7,8 @@ pub mod card;
 pub mod catalog;
 pub mod commands;
 pub mod config;
+pub mod conversation;
+pub mod conversation_roster;
 pub mod fetch;
 pub mod operations;
 
@@ -25,6 +27,8 @@ pub const ERR_ADDRESS_UNTRUSTED: &str = "address_untrusted";
 pub const ERR_AGENT_NOT_FOUND: &str = "agent_not_found";
 pub const ERR_TOKEN_MALFORMED: &str = "token_malformed";
 pub const ERR_KEYCHAIN_UNAVAILABLE: &str = "keychain_unavailable";
+pub const ERR_NO_AGUI: &str = "no_agui";
+pub const ERR_LEVEL_CHANGED: &str = "level_changed";
 
 /// The event of a changed list, for the settings section.
 pub const CHANGED_EVENT: &str = "remote-agents-changed";
@@ -46,6 +50,26 @@ pub struct Interface {
     pub binding: Binding,
     pub tenant: Option<String>,
     pub version: String,
+}
+
+/// RAC-FR-TCIA: the AG-UI interface of a card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AguiInterface {
+    pub url: String,
+    /// `1.0` or `1.1`.
+    pub version: String,
+}
+
+/// RAC-FR-XZIY, RAC-FR-ALIZ: what a card gives a conversation.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CardConversation {
+    pub card_key: String,
+    pub interface: Option<AguiInterface>,
+    /// Why the card can not take part, where the card itself says so.
+    pub reason: Option<conversation::Unavailable>,
+    pub requires_token: bool,
 }
 
 /// RMA-FR-ANXE, RMA-FR-NJBS: why an agent can not be used.
@@ -84,6 +108,9 @@ pub struct Draft {
     /// The origin of a linked card that was not read, because this computer
     /// does not trust it (RMA-FR-TWQB).
     pub link_origin: Option<String>,
+    /// The part of the card that serves conversations (RAC-FR-QGJE).
+    #[serde(default)]
+    pub conversation: CardConversation,
 }
 
 /// RMA-FR-YBDR: whether a message to an agent waits for the author.
@@ -156,6 +183,8 @@ pub struct RemoteAgentAddress {
     pub read_at: Option<String>,
     pub reading: bool,
     pub agents: Vec<RemoteAgent>,
+    /// The cards of the address as conversations see them (RAC-FR-QGJE).
+    pub conversations: Vec<conversation::RemoteConversation>,
 }
 
 /// The origin of a URL: scheme, host, and port (RMA-FR-GDYU).

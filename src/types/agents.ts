@@ -5,6 +5,7 @@
 // resolves to the same set and no import site moved.
 
 import { ReasoningChoice } from "./agentic";
+import type { RemoteConversationLevel, RemoteConversationReason } from "./remoteAgents";
 
 // --- Conversational agents (agents.rs / AGR-agent-registry.md) -------------
 
@@ -83,6 +84,8 @@ export interface Agent {
   updatedAt: string;
   /** `null` means the model's own default (AGR-FR-07). */
   reasoning: ReasoningChoice | null;
+  /** RAC-FR-JQZC: only a remote agent has it. `level` is the effective level. */
+  remote?: { level: RemoteConversationLevel; reason: RemoteConversationReason | null } | null;
 }
 
 /** What `createAgent` and `updateAgent` carry: an `Agent` without the three
@@ -139,15 +142,17 @@ export type AgentAvailability =
   | "provider_unconfigured"
   | "provider_unverified"
   | "model_unavailable"
-  | "shadowed";
+  | "shadowed"
+  | "remote_unavailable";
 
 /**
  * AGR-FR-12, AGR-FR-02: where an agent is stored. A Project agent is a file of
  * the project, committed and shared by every contributor. A Personal agent is
  * stored on this machine and is available in every project. `builtin` is the
- * default agent alone (AGR-FR-EVUC).
+ * default agent alone (AGR-FR-EVUC). `remote` is an agent outside Synthesis
+ * that serves conversations (RAC-FR-JQZC).
  */
-export type AgentScope = "project" | "personal" | "builtin";
+export type AgentScope = "project" | "personal" | "builtin" | "remote";
 
 /** AGR-FR-HTPR: the model that the default agent uses in one project. */
 export interface ProjectModel {

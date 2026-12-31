@@ -37,6 +37,45 @@ export interface RemoteAgent {
   reason: RemoteAgentReason | null;
 }
 
+/** RAC-FR-XDSM: what a remote agent can ask for in a conversation. */
+export type RemoteConversationLevel = "talk" | "read" | "propose";
+
+/** RAC-FR-BGYX, RAC-FR-XZIY: why a remote agent can not answer. */
+export type RemoteConversationReason =
+  | "address_untrusted"
+  | "untrusted_host"
+  | "needs_token"
+  | "auth_unsupported"
+  | "not_listed"
+  | "no_agui"
+  | "agui_version_unsupported"
+  | "invalid_agui_url"
+  | "card_unreadable"
+  | "not_read"
+  | "nickname_taken";
+
+/** The conversation settings of one card of an address. */
+export interface RemoteConversation {
+  cardKey: string;
+  cardName: string;
+  enabled: boolean;
+  nickname: string;
+  title: string;
+  /** The level of the definition. */
+  level: RemoteConversationLevel;
+  /** RAC-FR-XZPM: the level that applies on this computer. */
+  effectiveLevel: RemoteConversationLevel;
+  aguiVersion: "1.0" | "1.1" | null;
+  origin: string | null;
+  reason: RemoteConversationReason | null;
+}
+
+/** What "set remote conversation" stores. */
+export type RemoteConversationSetting = Pick<
+  RemoteConversation,
+  "enabled" | "nickname" | "title" | "level"
+>;
+
 export interface RemoteAgentAddress {
   id: string;
   url: string;
@@ -47,4 +86,5 @@ export interface RemoteAgentAddress {
   readAt: string | null;
   reading: boolean;
   agents: RemoteAgent[];
+  conversations: RemoteConversation[];
 }

@@ -103,4 +103,7 @@ pub(super) struct TurnPlan {
     pub(super) sub_agent: Option<sub_agent::SubAgentBinding>,
     /// LVT-FR-QDEJ.
     pub(super) live: live_text::LiveRun,
+    /// RAC-FR-RJDN: the AG-UI run of a remote agent, which stands in place of
+    /// the model call.
+    pub(super) remote: Option<Arc<remote_run::RemoteRun>>,
 }

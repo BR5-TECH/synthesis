@@ -441,6 +441,7 @@
 }
 .comment__body--failed {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--fg-2);
 }
 .comment__failed-actions {
@@ -594,7 +595,10 @@
   display: flex; align-items: baseline; gap: 8px;
   font-size: var(--fs-ui-xs); color: var(--fg-3);
 }
-.comment-row__author { font-weight: var(--fw-semi); color: var(--fg-2); }
+.comment-row__author {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: var(--fw-semi); color: var(--fg-2);
+}
 /* CMP-FR-07: an agent reads as one at a glance, as it does in the rail. */
 .comment-row__author[data-agent="true"] { color: var(--accent); }
 .comment-row__time { margin-left: auto; flex: none; cursor: default; }

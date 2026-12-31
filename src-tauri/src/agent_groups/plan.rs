@@ -16,7 +16,9 @@ pub enum PlannedMode {
 /// AGC-FR-YVNC: an agent is ready when it is not shadowed, it has a model, and it
 /// can run. The roster's availability already says all three.
 pub fn is_ready(agent: &ProjectAgent) -> bool {
-    agent.availability == AgentAvailability::Ready && !agent.agent.model_id.trim().is_empty()
+    // RAC-FR-GIAO: a remote agent has no model of this application.
+    agent.availability == AgentAvailability::Ready
+        && (agent.agent.remote.is_some() || !agent.agent.model_id.trim().is_empty())
 }
 
 /// AGC-FR-YVNC: the nicknames of the ready agents, in roster order.

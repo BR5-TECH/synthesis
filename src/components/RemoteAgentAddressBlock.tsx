@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from "react";
 
 import type { RemoteAgent, RemoteAgentAddress, RemoteAgentApproval } from "../types";
 import { addressState, AUTO_HAS_NO_EFFECT, REASON_TEXT } from "./remoteAgentsText";
+import { RemoteConversationRow, type ConversationActions } from "./RemoteConversationRow";
 
-export interface AddressActions {
-  onTrust: (host: string, origin: string | null, opener: HTMLElement) => void;
+export interface AddressActions extends ConversationActions {
   onToken: (opener: HTMLElement) => void;
   onRemove: (opener: HTMLElement) => void;
   onEdit: (url: string) => Promise<boolean>;
@@ -185,6 +185,21 @@ export function RemoteAgentAddressBlock({
             <AgentRow key={agent.key} agent={agent} trusted={trusted} actions={actions} />
           ))}
         </ul>
+      )}
+      {address.conversations.length > 0 && (
+        <>
+          <p className="remote-address__subhead">Conversations</p>
+          <ul className="remote-address__agents" aria-label={`Conversations of ${address.url}`}>
+            {address.conversations.map((conversation) => (
+              <RemoteConversationRow
+                key={conversation.cardKey}
+                conversation={conversation}
+                addressError={address.error}
+                actions={actions}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </li>
   );

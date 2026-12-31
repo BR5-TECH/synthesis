@@ -511,6 +511,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             plan_fingerprints: None,
             trigger_comment_id: None,
             live: live_text::LiveRun::none(),
+            remote: None,
             sub_agent: Some(SubAgentBinding {
                 run: Arc::clone(&self.run),
                 task_id: task_id.to_string(),

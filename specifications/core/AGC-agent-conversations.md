@@ -40,6 +40,9 @@ AgentTurnFailure =
   | "invalid_response"       // the provider answered with a reply that could not be read
   | "invalid_request"        // the framework refused to build the request, so nothing was sent
   | "refused_request"        // the provider answered a 4xx status that refuses this request (AGC-FR-MPWR)
+  | "remote_unavailable"     // a remote agent can not answer now (RAC-FR-BGYX)
+  | "remote_failed"          // a remote agent reported that its run failed (RAC-FR-GAQF)
+  | "remote_too_large"       // a remote agent sent more than the size limit (RAC-FR-KBVW)
   | "output_limit"           // the reply used the whole output budget of the model and holds nothing to deliver
   | "tools_unavailable"      // the MCP server of the application gave no tools (per ../ai/CVL-conversation-loop.md CVL-FR-IDBZ)
 
@@ -480,6 +483,10 @@ ModelDowngrade {
 82. **AGC-FR-XMLP** Turns are registered per open project. Every command takes `project_id`, and every event of this module carries it and goes to the window of that project only. A turn of a project tab that is not in front continues. Closing one project cancels only its turns (`PWN-project-windows.md` PWN-FR-XBSI).
 1. **AGC-FR-UOPJ** The builder of the `map` kind (per `CMS-comments-storage.md` CMS-FR-RHXL) assembles a short summary of the delivery plan in the `map_context` section, and the focus of the turn and the state of each row of the plan proposals of the discussion (per `MPR-map-plan-proposals.md` MPR-FR-PMLX, MPR-FR-NXDX) in the `discussion_state` section, with the item in focus (per MPR-FR-WOVI). The builder of every other kind adds the state of each row of the plan proposals of the discussion to the `discussion_state` section where the discussion holds a proposal (per `MPR-map-plan-proposals.md` MPR-FR-VYPE), and adds nothing where it holds none. The `map` builder assembles the plan references in a `plan_references` section after it (per MPR-FR-HRUK, MPR-FR-CHRV). It reads the plan from the read cache of `GDP-github-delivery-plan.md` and makes no request to GitHub. It adds no command signature and no payload shape.
 1. **AGC-FR-EFCL** A turn of a Map discussion that terminates `delivered` or `awaiting_reply` hands the fingerprints that its input was assembled with to the fingerprint record of `MPR-map-plan-proposals.md` (MPR-FR-VGCX), where it is a turn outside an agent group, a Meta turn, or a Synthesis turn. An advisor turn, a participant turn of a synthesis group, and a turn that terminates otherwise hand none.
+
+### Remote agents
+
+1. **AGC-FR-PQLI** A nickname that names a remote agent gets a turn on the terms of `RAC-remote-agent-conversations.md`. That specification states what differs: the model call is a run of AG-UI, the input holds less material, the tools follow a permission level, and the turn takes no call slot, compaction, exchange replay, or memory.
 
 ## Non-functional requirements
 - Dispatching is asynchronous and never blocks the surface that requested it: the command returns as soon as the turn is registered, whatever the model is about to do.

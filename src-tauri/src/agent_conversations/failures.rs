@@ -50,6 +50,14 @@ pub const FAIL_REFUSED_REQUEST: &str = "refused_request";
 pub const FAIL_OUTPUT_LIMIT: &str = "output_limit";
 /// CVL-FR-IDBZ: the MCP server of the application gave the turn no tools.
 pub const FAIL_TOOLS_UNAVAILABLE: &str = "tools_unavailable";
+/// RAC-FR-BGYX: a remote agent that can not answer. The turn also carries the
+/// reason.
+pub const FAIL_REMOTE_UNAVAILABLE: &str = "remote_unavailable";
+/// RAC-FR-GAQF: the remote agent reported an error. The turn also carries its
+/// message.
+pub const FAIL_REMOTE_FAILED: &str = "remote_failed";
+/// RAC-FR-KBVW: the remote agent sent more than a turn takes.
+pub const FAIL_REMOTE_TOO_LARGE: &str = "remote_too_large";
 /// Every command here answers only while a project is open.
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 /// `cancel_agent_turn` was given an id no turn carries.
@@ -289,7 +297,16 @@ pub fn is_recoverable(failure: &str) -> bool {
             | FAIL_REFUSED_REQUEST
             | FAIL_OUTPUT_LIMIT
             | FAIL_TOOLS_UNAVAILABLE
+            | FAIL_REMOTE_UNAVAILABLE
+            | FAIL_REMOTE_FAILED
+            | FAIL_REMOTE_TOO_LARGE
     )
+}
+
+/// The failures whose turn carries the message of the provider (AGC-FR-MPWR),
+/// or of the remote agent (RAC-FR-GAQF), or the reason (RAC-FR-BGYX).
+pub fn carries_message(failure: &str) -> bool {
+    matches!(failure, FAIL_REFUSED_REQUEST | FAIL_REMOTE_FAILED | FAIL_REMOTE_UNAVAILABLE)
 }
 
 /// CVL-FR-18: the three recoverable values the loop repeats by itself.

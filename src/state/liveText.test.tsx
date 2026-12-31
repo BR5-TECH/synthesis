@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 
-import { LiveAnswer, useAnswerText } from "../components/discussion/LiveAnswer";
+import { LiveAnswer, LivePreview, useAnswerText } from "../components/discussion/LiveAnswer";
 import { agentRoster } from "../components/agentTags";
 import type { AgentTurn, Comment, LiveBatch } from "../types";
 import { clearLiveText, foldLiveBatch } from "./liveText";
@@ -62,4 +62,19 @@ it("CTA-FR-GNJU: the text goes when the comment that it became shows", () => {
   expect(shown()).toBe("Yes.");
   rerender(<Host last={stored} />);
   expect(shown()).toBeNull();
+});
+
+it("LVT-FR-CYTT, AGT-FR-CEYS: the reasoning and the latest activity of a remote agent show as plain text", () => {
+  render(<LivePreview turnId="t1" />);
+  const reasoning = (delta: string) => ({ type: "REASONING_MESSAGE_CONTENT", messageId: "r1", delta }) as const;
+  const activity = (text: string, activityType = "remote-activity") =>
+    ({ type: "ACTIVITY_SNAPSHOT", messageId: "t1-activity", activityType, content: { text }, replace: true }) as const;
+  send([{ type: "REASONING_MESSAGE_START", messageId: "r1", role: "reasoning" }, reasoning("I **check** ")]);
+  send([reasoning("the files."), { type: "REASONING_MESSAGE_END", messageId: "r1" }, activity("Reading")]);
+  expect(screen.getByTestId("live-reasoning").textContent).toBe("I **check** the files.");
+  expect(screen.getByTestId("live-activity").textContent).toBe("Reading");
+  send([activity("Writing"), activity("Other", "plan")]);
+  expect(screen.getByTestId("live-activity").textContent).toBe("Writing");
+  send([{ type: "MESSAGES_SNAPSHOT", messages: [] }]);
+  expect(screen.queryByTestId("live-preview")).toBeNull();
 });

@@ -24,12 +24,13 @@ import { questionCardOf } from "./questionParse";
 import { coveredBy, streamItems, type StreamItem } from "./streamItems";
 import { SavedActivityRow, ToolDisclosure } from "../../discussion/ToolActivity";
 import { AdvisorsListView } from "../../discussion/GroupMarks";
-import { answerStatus, LiveAnswer, useAnswerText } from "../../discussion/LiveAnswer";
+import { answerStatus, LiveAnswer, LivePreview, useAnswerText } from "../../discussion/LiveAnswer";
 import { splitAroundBubble } from "../../discussion/LiveBubble";
 import { StopTurnButton } from "../../discussion/TurnControls";
 import type { AgentRoster } from "../../agentTags";
 import type { AgentTurn, Comment, DiscussionTarget, TurnToolCall } from "../../../types";
 import type { PairedHalf } from "../../discussion/questionPairs";
+import { RemoteMark } from "../../RemoteMark";
 
 export interface StreamMessagesProps {
   comments: readonly Comment[];
@@ -179,10 +180,12 @@ function PendingRow({
           {names?.agentMark}
           {turn.nickname}
         </span>
+        <RemoteMark of={turn} />
         {/* CTA-FR-VHOY: no timestamp — there is nothing to stamp yet. */}
       </div>
       {/* CTA-FR-YSNS */}
       <LiveAnswer text={text} roster={roster} className="dds-message__body" />
+      <LivePreview turnId={turn.id} />
       <div className="dds-pending-foot">
         <div className="dds-transient" data-testid="dds-transient-status">
           <span className="dds-transient__dot" aria-hidden="true" />

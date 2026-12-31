@@ -1,16 +1,23 @@
 ---
 title: Remote agents
-description: Let Gerald and your other agents give work to agents outside Synthesis, through the A2A protocol, and use the result in the discussion.
-specs: [RAS, RMA, DLC, RDG, RAT, NTF]
+description: Use agents that run outside Synthesis. Call them by name in a discussion, or let your own agents give them work.
+specs: [RAS, RAC, RMA, DLC, RDG, RAT, NTF, AGT, LVT]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-A remote agent is a service with a special function that runs outside Synthesis. It speaks the A2A protocol. Your agent writes a short brief for it, waits for the result, and uses it in the discussion.
+A remote agent is a service that runs outside Synthesis. You can use it in two ways. What it can do depends on the protocols that its card offers.
+
+| Way | What happens | The agent must offer |
+| --- | --- | --- |
+| [Call it in a discussion](#call-a-remote-agent-in-a-discussion) | You write `@nickname`, and it answers in the discussion | AG-UI 1.0 or 1.1 |
+| [Let your agents give it work](#give-work-to-a-remote-agent) | Gerald writes a brief, waits for the result, and uses it | A2A |
+
+One list in **Settings** serves both ways.
 
 **What you need**
 
-- The address of an A2A agent, or of a catalog that lists agents. The address uses `https`. An `http` address works only for your own computer.
+- The address of an agent, or of a catalog that lists agents. The address uses `https`. An `http` address works only for your own computer.
 - A token, if the service asks for one. Synthesis supports a bearer token, or no sign-in.
 
 ## Add an agent
@@ -23,11 +30,57 @@ A remote agent is a service with a special function that runs outside Synthesis.
 
 </Steps>
 
-The list shows each agent that the address offers. An agent with several skills shows once for each skill. A catalog can give A2A agent cards or OASF 1.x records.
+The list shows each agent that the address offers. A catalog can give A2A agent cards or OASF 1.x records.
 
-## Choose what each agent gets
+## Call a remote agent in a discussion
 
-A new agent is on, and it asks first.
+<Steps>
+
+1. Open **Settings**, **Agents and tools**, **Remote agents**.
+2. Below the address, find **Conversations**. Turn on **Use in conversations** for the agent.
+3. Enter a **Nickname** and, if you want, a **Title**.
+4. Select the **Permission level**, and then **Save**.
+5. In a discussion, write `@` and the nickname, and then your message.
+
+</Steps>
+
+The answer shows while the agent writes it, with its tool calls, and with the reasoning and activity that it sends. The comment shows **Remote** beside the name.
+
+A remote agent answers only when you name it. After you name it, it also answers your next comments in that discussion. To go back to Gerald, type `@Gerald`.
+
+When you name it with other agents, or you write `@all`, it gives its view, and an agent of your project writes the **Synthesis**.
+
+A remote agent can ask you a question or show a panel. Answer it, and the agent continues.
+
+In [voice mode](/synthesis/setup/voice/), Synthesis speaks the short spoken version of the answer. If the agent sends none, Synthesis reads the full answer.
+
+The nickname, the title, the level, and the switch are part of the project, so your team gets them. A nickname must be different from each other agent of the project.
+
+### Choose a permission level
+
+| Level | The agent can |
+| --- | --- |
+| **Talk** | Answer, ask you questions, and show panels |
+| **Read** | Also search and read the specifications, tasks, project documents, notes, HLD, and delivery plan |
+| **Propose** | Also propose the changes that your own agents can propose in that discussion. You accept or reject each one |
+
+At each level, a remote agent changes nothing without your decision. It cannot start a run, merge, or publish.
+
+It gets the discussion and the document that the discussion is about. It does not get the memory, other discussions, secrets, or the MCP servers of the project. At **Read** and **Propose**, it reads only files that Git does not ignore.
+
+When you ask it about a reference document, it gets the text of that document at each level, also if the file is outside your project. It gets no other reference document.
+
+A level that you set has effect on your computer at once. When a teammate raises a level, you see **This computer allows Talk only.** To allow the higher level, select **Accept**.
+
+## Give work to a remote agent
+
+Your agents give work to a remote agent through the A2A protocol.
+
+### Choose what each agent gets
+
+An agent with several skills shows once for each skill. Under **Conversations**, it shows once.
+
+A new agent is on for work, and it asks first. It is off for conversations.
 
 - To stop an agent from getting work, turn off its switch.
 - **Ask first**: you see each message before Synthesis sends it.
@@ -39,7 +92,7 @@ To read the address again, select **Refresh**. Synthesis also reads it when you 
 The addresses, the switches, and **Ask first** or **Send without asking** are part of the project. Your team gets them, and you get theirs.
 </Aside>
 
-## Give work to a remote agent
+### Ask for the work
 
 Ask one agent, such as Gerald, in a discussion:
 
@@ -56,9 +109,9 @@ A card in the discussion shows the work. If the agent asks first, the card shows
 
 A remote agent gets the brief and the selected files. It does not get the discussion or the memory. It can get only files of the project that Git does not ignore.
 
-When you ask several agents at once, or `@all`, none of them uses a remote agent.
+When you ask several agents at once, or `@all`, none of them gives work to a remote agent.
 
-## Long jobs
+### Long jobs
 
 The agent can wait for the result, or continue and get it later. A job that takes longer than the **Time limit for delegated work** continues in the background. The card shows **Background**.
 
@@ -72,7 +125,7 @@ A job that does not end in 7 days fails. A task that shows **Needs input** waits
 
 If Synthesis cannot read the token for a short time, for example when the keychain is locked, a job that runs is read again later. A new message is not sent, and the card shows the cause.
 
-## Save the files that come back
+### Save the files that come back
 
 Open the row of the task. **Returned files** lists each file. Select **Save…** and select a place. No file goes into your project before you save it.
 
@@ -97,9 +150,20 @@ Trust and tokens stay on your computer.
 ## If it does not work
 
 - **Not trusted on this computer**: select **Trust…**.
-- **Needs a token**: select **Set token**.
+- **Needs a token**, or **This agent needs a token.**: select **Set token**.
 - **This agent is on a host that you have not trusted.** Its card names another host. Select **Trust** with that host on the row.
 - **The address does not answer**: the list keeps the last known agents. Check the service, then select **Refresh**.
+- **The address did not answer at the last read.** You can still call the agent. If the call fails, check the service, then select **Refresh**.
 - **This agent needs a sign-in method other than a bearer token.** Synthesis cannot use this agent.
+- **This agent offers no AG-UI interface.** You cannot call it in a discussion. Your agents can give it work if it offers A2A.
+- **This agent does not offer version 1 of AG-UI.** Synthesis cannot call it.
+- **The address no longer lists this agent.** Check the address, then select **Refresh**.
+- **Another agent has this nickname.** Enter another **Nickname**, and select **Save**.
 - **This record has no A2A agent card.** The catalog record does not describe an agent that Synthesis can call.
+- **There is no connection to the remote agent, or the connection was lost.** Check your network and the service. Select **Retry**.
+- **The remote agent did not answer in time.** Select **Retry**, or ask for less work.
+- **The remote agent refused the token.** Select **Set token** or **Change token** on the address, then **Retry**.
+- **The remote agent refused the request**, **The answer of the remote agent can not be read**, or **The remote agent answered with nothing.** Select **Retry**. If it fails again, tell the owner of the agent.
+- **The remote agent reported an error.** The text after it comes from the agent. Select **Retry**.
+- **The remote agent sent more data than one turn can receive.** Ask for a shorter answer.
 - A task shows **Failed**: open its row to read the cause.

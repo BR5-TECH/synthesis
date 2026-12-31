@@ -1,14 +1,16 @@
 ## Intent
 
-The HLD is a free-text document. People write it and change it step by step, with the help of agents. Synthesis must capture the intent that the HLD states and connect it to the tickets of the project, with no upkeep for the user. The HLD holds no feature IDs, visible or hidden. Synthesis must not force a document format or a process on the user.
+The HLD is a free-text document. People write it and change it step by step, with the help of agents. Synthesis must capture the intent that the HLD states and connect it to the tickets of the project, with no upkeep for the user. Business features in the HLD have no IDs, visible or hidden. Technical requirements can have IDs that the author writes. Synthesis must not force a document format or a process on the user.
 
 This replaces the stable feature IDs of the HLD (HLD FA-1, FA-9, FA-23).
 
 Terms:
 
-- **Passage**: any part of the HLD that states something that the system must do or be.
+- **Business feature**: a part of the HLD that states a value for the user, for example a titled list item. It has a title and no ID.
+- **Requirement**: a statement of what the system must do or be, for example in EARS form. It can have an ID, for example `TF-6.2`. It stands in the HLD or in a feature.
+- **HLD part**: a business feature, a requirement, or a section of the HLD.
 - **Feature**: a feature ticket in the tracker of the project.
-- **Link**: a connection between a passage and a ticket.
+- **Link**: a line in the text of a ticket that names the HLD parts that the ticket delivers. It names a requirement by its ID, and each other part by its title or heading. Example: `From the HLD: Causal debugging above waveforms: TF-6.2, TF-6.10, TF-6.12`.
 
 ## User stories
 

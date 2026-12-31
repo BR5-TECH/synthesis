@@ -21,6 +21,8 @@ When a run ends, its work is on the branch of its stream, and a pull request is 
 
 </Steps>
 
+The agent that reviews the work also writes the description of the pull request. It follows the pull request template of your repository, if there is one. If the agent gives no description, Synthesis writes a short one that lists what the review checked.
+
 If the task is an issue on GitHub, the description of the pull request has a line such as `Resolves #290`. GitHub closes the issue when you merge into the default branch of the repository. The issue of a feature stays open: when its last task is merged, Gerald reminds you, and you can ask him to close it. When your plan is in a file, there is no reminder: close the issue of a feature on GitHub.
 
 Synthesis sees the merge after some minutes and removes the stream. To let it look at once, select **Refresh pull request** in the run. A stream stays while you have its folder open, or while it has uncommitted files.
@@ -61,6 +63,7 @@ The run says why, and its commits stay on the branch of the stream:
 
 - **The project has no remote**, or **the remote is not on GitHub**: merge the branch with Git.
 - **No GitHub token is set**: [add a token](/synthesis/setup/github/), then select **Create pull request**.
+- **The GitHub App could not act**: [verify the App](/synthesis/setup/github/#if-it-does-not-work), then select **Create pull request**.
 - **The push failed**, or **GitHub refused the pull request**: correct the cause, then select **Create pull request**.
 
 ## Let agents keep pull requests ready

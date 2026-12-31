@@ -1,5 +1,5 @@
-//! The run summary a `ready` review gives a task run
-//! (`../ai/GRL-graduation-loop.md` GRL-FR-FRNJ, GRL-FR-ECES; `GRD-graduation.md`
+//! The run summary that the review which ends the loop gives a run
+//! (`../ai/GRL-graduation-loop.md` GRL-FR-FRNJ, GRL-FR-TKOD, GRL-FR-ECES; `GRD-graduation.md`
 //! GRD-FR-UUGP), and the behaviors beside it (GRL-FR-BBYM, GRD-FR-NUSG).
 
 use super::*;
@@ -78,49 +78,81 @@ fn a_summary_that_cannot_be_read_is_dropped_and_the_verdict_stands() {
     assert!(done.run_summary.is_none());
 }
 
-// GRL-FR-FRNJ, GRL-FR-ECES: a `revise` verdict carries no summary, so a run
-// that ends on an advisory `revise` keeps none, and a summary sent beside a
-// `revise` changes nothing about the pass it starts.
-#[test]
-fn a_revise_verdict_gives_no_run_summary() {
-    let fx = Fixture::new();
-    let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
-    let revise_with_summary = Turn::answering(Answer::RawResult(serde_json::json!({
+/// A `revise` verdict of one finding of `severity` that carries a run summary.
+fn revise_with(severity: &str, summary: serde_json::Value) -> Turn {
+    Turn::answering(Answer::RawResult(serde_json::json!({
         "verdict": "revise",
-        "rationale": "A minor thing.",
-        "findings": [{ "severity": "minor", "description": "d", "correction": "c",
+        "rationale": "One thing.",
+        "findings": [{ "severity": severity, "description": "d", "correction": "c",
             "affected_files": ["src/panel.ts"] }],
-        "summary": { "title": "t", "description": "d" },
-    })));
-
-    let done = fx.drive(
-        &run,
-        ScriptedDispatch::new(vec![
-            Turn::work().writing("src/panel.ts", "1\n"),
-            revise_with_summary,
-        ]),
-    );
-
-    assert_eq!(done.state, GraduationRunState::Completed, "an advisory end");
-    assert!(done.run_summary.is_none());
+        "summary": summary,
+    })))
 }
 
-// GRD-FR-UUGP: a direct run records no run summary.
+// GRL-FR-TKOD, GRD-FR-UUGP: a run keeps the summary of the verdict that ends its
+// loop. An advisory `revise` ends it. The summary of a `revise` that starts a
+// pass is discarded, so a last review that gives none leaves none.
 #[test]
-fn a_direct_run_records_no_run_summary() {
-    let fx = Fixture::new();
-    let task = fx.committed_task("direct");
-    let run = fx.direct("Add the empty state.", &task);
-    let done = fx.drive(
-        &run,
-        ScriptedDispatch::new(vec![
-            Turn::work().writing("src/panel.ts", "1\n"),
-            ready_with(serde_json::json!({ "title": "t", "description": "d" })),
-        ]),
-    );
-    assert_eq!(done.state, GraduationRunState::Completed);
-    assert!(done.run_summary.is_none());
+fn a_run_keeps_the_summary_of_the_verdict_that_ends_its_loop() {
+    let summary = |title: &str| serde_json::json!({ "title": title, "description": "d" });
+    let work = || Turn::work().writing("src/panel.ts", "1\n");
+    let resolved = Turn::answering(Answer::RawResult(serde_json::json!({
+        "verdict": "ready",
+        "rationale": "It is corrected.",
+        "prior_findings": [{ "id": "R1.1", "status": "resolved" }],
+        "findings": [],
+    })));
+    for (case, turns, kept) in [
+        (
+            "an advisory end",
+            vec![work(), revise_with("minor", summary("Advisory"))],
+            Some("Advisory"),
+        ),
+        (
+            "a pass, then no summary",
+            vec![
+                work(),
+                revise_with("major", summary("Early")),
+                Turn::work().writing("src/panel.ts", "2\n"),
+                resolved,
+            ],
+            None,
+        ),
+    ] {
+        let fx = Fixture::new();
+        let stream = fx.stream("editor");
+        let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+
+        let done = fx.drive(&run, ScriptedDispatch::new(turns));
+
+        assert_eq!(done.state, GraduationRunState::Completed, "{case}");
+        assert_eq!(done.run_summary.as_ref().map(|s| s.title.as_str()), kept, "{case}");
+    }
+}
+
+// GRD-FR-UUGP: a direct run on the working copy of a stream records the run
+// summary. One with no stream records none.
+#[test]
+fn a_direct_run_records_a_run_summary_only_on_a_stream() {
+    for on_stream in [true, false] {
+        let fx = Fixture::new();
+        let task = fx.committed_task("direct");
+        let run = if on_stream {
+            let stream = fx.stream("editor");
+            fx.direct_in(&stream.worktree(), &stream.branch, Some(&stream), "Add it.", &task)
+        } else {
+            fx.direct("Add it.", &task)
+        };
+        let done = fx.drive(
+            &run,
+            ScriptedDispatch::new(vec![
+                Turn::work().writing("src/panel.ts", "1\n"),
+                ready_with(serde_json::json!({ "title": "t", "description": "d" })),
+            ]),
+        );
+        assert_eq!(done.state, GraduationRunState::Completed, "stream: {on_stream}");
+        assert_eq!(done.run_summary.is_some(), on_stream, "stream: {on_stream}");
+    }
 }
 
 // GRL-FR-BBYM: the list is read whole or not at all, and a long text is cut.

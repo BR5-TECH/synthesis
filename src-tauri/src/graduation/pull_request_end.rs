@@ -12,6 +12,7 @@
 //! `completed` (RPR-FR-WWSJ). `create_run_pull_request` runs the end again.
 
 mod commands;
+mod fallback;
 pub(crate) mod gateway;
 mod records;
 mod refresh;
@@ -430,16 +431,29 @@ fn find_open<R: tauri::Runtime>(
 }
 
 /// RPR-FR-MILL: the body of the pull request: the PR summary text of the head
-/// and the base, else the run summary, else empty.
+/// and the base, else the run summary, else the fallback description.
 fn body_for<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
+    title: &str,
     head: &str,
     base: &str,
 ) -> String {
     pr_summary_text(app, head, base)
         .or_else(|| run.run_summary.as_ref().map(|summary| summary.description.clone()))
-        .unwrap_or_default()
+        .unwrap_or_else(|| {
+            logging::log_info(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "pull request end found no run summary and wrote the fallback description",
+                log_fields! {
+                    "run_id" => run.id.clone(),
+                    "behaviors" => run.behaviors.len() as u64,
+                },
+            );
+            fallback::description(title, &run.behaviors)
+        })
 }
 
 /// The newest completed PR summary run of the head and the base that holds a
@@ -484,7 +498,7 @@ fn pull_request_step<R: tauri::Runtime>(
     }
     let name = run.listing_name();
     let title = if name.trim().is_empty() { stream.name.clone() } else { name };
-    let body = body_for(app, run, head, base);
+    let body = body_for(app, run, &title, head, base);
     let request = crate::git::pull_requests::create::NewPullRequest {
         title: &title,
         body: &body,

@@ -18,7 +18,8 @@ fn create_again(fx: &Fixture, run: &GraduationRun) -> Result<RunPullRequestStatu
 // RPR-FR-SOHA, RPR-FR-TCDJ, RPR-FR-PVKG, RPR-FR-MILL, RPR-FR-QQZA, RPR-FR-LXUO,
 // RPR-FR-KWCA, GRD-FR-WTGN: a run that completes archives its change on the
 // stream branch, then pushes that branch, then creates one pull request to its
-// target branch. The push carries the archive commit. The target branch does not
+// target branch. The push carries the archive commit. The run has no run summary,
+// so the body is the fallback description (RPR-FR-VIKO). The target branch does not
 // move. The run and the stream record hold the pull request, and the run waits
 // for it.
 #[test]
@@ -48,7 +49,7 @@ fn the_end_archives_then_pushes_then_creates_one_pull_request() {
         remote.created(),
         [(
             "Apply add-logout".to_string(),
-            String::new(),
+            "This pull request holds the work of \"Apply add-logout\".".to_string(),
             stream.base_branch.clone(),
             stream.branch.clone()
         )]
@@ -65,33 +66,53 @@ fn the_end_archives_then_pushes_then_creates_one_pull_request() {
     assert_eq!(tip(&fx, &stream.base_branch), base_before, "the target branch did not move");
 }
 
-// RPR-FR-SOHA, RPR-FR-MILL: a task run driven to its end makes the pull request
-// in the same way. Its body is the run summary of the run where no PR summary
-// exists, and its title is the run's name.
+// RPR-FR-SOHA, RPR-FR-MILL, RPR-FR-VIKO: a task run driven to its end makes the
+// pull request in the same way. Its title is the run's name. Where no PR summary
+// exists, its body is the run summary of the run, and where the last review gave
+// none, the fallback description with the behaviors of that review.
 #[test]
-fn a_task_run_that_completes_ends_in_a_pull_request_with_its_run_summary() {
-    let fx = Fixture::new();
-    let remote = bind(&fx);
-    let stream = fx.stream("editor");
-    let run = ready_run(&fx, &stream);
-    let dispatch = ScriptedDispatch::new(vec![
-        Turn::work().writing("src/panel.ts", "1\n"),
-        ready_with(serde_json::json!({ "title": "Empty state", "description": "Shows it." })),
-    ]);
+fn a_task_run_that_completes_ends_in_a_pull_request_with_a_description() {
+    let summary = serde_json::json!({ "title": "Empty state", "description": "Shows it." });
+    let advisory = Turn::answering(Answer::RawResult(serde_json::json!({
+        "verdict": "revise",
+        "rationale": "A minor thing.",
+        "findings": [{ "severity": "minor", "description": "d", "correction": "c" }],
+        "behaviors": [
+            { "behavior": "It says so", "state": "confirmed" },
+            { "behavior": "It is readable", "state": "not_clear", "note": "No screenshot." },
+        ],
+    })));
+    for (case, review, body) in [
+        ("a run summary", ready_with(summary), "Shows it."),
+        (
+            "an advisory end with no run summary",
+            advisory,
+            "This pull request holds the work of \"editor task\".\n\n- It says so\n\n\
+             Not confirmed by the review:\n\n- It is readable",
+        ),
+    ] {
+        let fx = Fixture::new();
+        let remote = bind(&fx);
+        let stream = fx.stream("editor");
+        let run = ready_run(&fx, &stream);
+        let dispatch =
+            ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), review]);
 
-    let done = fx.drive(&run, dispatch);
+        let done = fx.drive(&run, dispatch);
 
-    assert_eq!(done.state, GraduationRunState::Waiting);
-    assert_eq!(
-        remote.created(),
-        [(
-            "editor task".to_string(),
-            "Shows it.".to_string(),
-            stream.base_branch.clone(),
-            stream.branch.clone()
-        )]
-    );
-    assert!(done.pull_request.is_some());
+        assert_eq!(done.state, GraduationRunState::Waiting, "{case}");
+        assert_eq!(
+            remote.created(),
+            [(
+                "editor task".to_string(),
+                body.to_string(),
+                stream.base_branch.clone(),
+                stream.branch.clone()
+            )],
+            "{case}"
+        );
+        assert!(done.pull_request.is_some(), "{case}");
+    }
 }
 
 // RPR-FR-MILL: the PR summary of the head and the base is the body before the

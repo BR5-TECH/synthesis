@@ -779,7 +779,7 @@ export interface GraduationRun {
   drift?: DriftRunData | null;
   /** GRD-FR-LKGC: present on a propose run alone. */
   openspec?: GraduationOpenspec | null;
-  /** GRD-FR-UUGP: the run summary of a completed task run's `ready` review. */
+  /** GRD-FR-UUGP: the run summary of the review that ended the loop of a completed run. */
   runSummary?: RunSummary | null;
   /** GRD-FR-NUSG: absent where no review gave one. */
   behaviors?: BehaviorCheck[];

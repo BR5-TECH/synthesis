@@ -93,6 +93,7 @@ where
     let access = PullRequestAccess {
         project: GithubAccess { root, store: &store, tokens: &tokens, project_key: &project_key },
         client: state.client.as_ref(),
+        given: None,
     };
     Some(work(&state.session, &access))
 }

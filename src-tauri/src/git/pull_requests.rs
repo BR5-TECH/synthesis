@@ -34,6 +34,7 @@ use std::time::Instant;
 
 use tauri::Manager;
 
+use crate::agentic::SecretString;
 use crate::changes::{self};
 use crate::github_publication::remotes::{parse_remote_repository, RemoteRepository};
 use crate::github_tokens::{self, GithubTokens};
@@ -84,6 +85,14 @@ struct Target {
 pub(crate) struct PullRequestAccess<'a> {
     pub(crate) project: GithubAccess<'a>,
     pub(crate) client: &'a dyn GithubPullRequests,
+    /// GTC-FR-KDXK: the credential that takes the place of the project's token.
+    pub(crate) given: Option<&'a GivenCredential>,
+}
+
+/// GTC-FR-KDXK: a credential of the caller, and the repository that it is for.
+pub(crate) struct GivenCredential {
+    pub(crate) repository: RemoteRepository,
+    pub(crate) secret: SecretString,
 }
 
 /// Is `part` safe to place in a request path? GitHub names are letters, digits,
@@ -98,8 +107,14 @@ fn is_path_safe(part: &str) -> bool {
 /// The checks run in the order of what they cost: nothing leaves the machine
 /// until the remote is known to be on GitHub and the token is known to exist
 /// (GTC-FR-05, GTC-FR-10).
-fn resolve_target(project: GithubAccess<'_>) -> Result<Target, String> {
-    let GithubAccess { root, store, tokens, project_key } = project;
+///
+/// A given credential names its repository, so neither is read here.
+fn resolve_target(access: &PullRequestAccess<'_>) -> Result<Target, String> {
+    if let Some(GivenCredential { repository, secret }) = access.given {
+        let RemoteRepository { host, owner, repo } = repository.clone();
+        return Ok(Target { host, owner, repo, secret: secret.expose().to_string() });
+    }
+    let GithubAccess { root, store, tokens, project_key } = access.project;
     let parsed = locate_repository(root, store, &[])?;
     // The secret exists only for the length of this operation (GTC-FR-09). A
     // token of another host is refused before any request (GTC-FR-FSLC).
@@ -182,10 +197,13 @@ where
 {
     let started = Instant::now();
     fields.insert("operation".to_string(), serde_json::json!(operation));
+    // RPR-FR-BWQV: the kind of identity, and nothing of the credential.
+    let acting_as = if access.given.is_some() { "app" } else { "author" };
+    fields.insert("actingAs".to_string(), serde_json::json!(acting_as));
     logging::log_debug(sink, buffer, TRANSFER, "pull request read started", fields.clone());
 
     let client = access.client;
-    let result = resolve_target(access.project).and_then(|target| {
+    let result = resolve_target(access).and_then(|target| {
         fields.insert("owner".to_string(), serde_json::json!(target.owner));
         fields.insert("repo".to_string(), serde_json::json!(target.repo));
         fields.insert("host".to_string(), serde_json::json!(target.host));
@@ -377,6 +395,7 @@ pub async fn list_pull_requests(
                 project_key: &project_key,
             },
             client: &HttpGithubPullRequests,
+            given: None,
         };
         list_pull_requests_reported(&app, &logging::BUFFER, &access, &state)
     })
@@ -406,6 +425,7 @@ pub async fn get_pull_request_detail(
                 project_key: &project_key,
             },
             client: &HttpGithubPullRequests,
+            given: None,
         };
         get_pull_request_detail_reported(&app, &logging::BUFFER, &access, id)
     })
@@ -435,6 +455,7 @@ pub async fn list_pull_request_timeline(
                 project_key: &project_key,
             },
             client: &HttpGithubPullRequests,
+            given: None,
         };
         list_pull_request_timeline_reported(&app, &logging::BUFFER, &access, id)
     })
@@ -468,6 +489,7 @@ pub async fn create_pull_request(
                 project_key: &project_key,
             },
             client: &HttpGithubPullRequests,
+            given: None,
         };
         let request =
             create::NewPullRequest { title: &title, body: &body, base: &base, head: &head, draft };
@@ -501,6 +523,7 @@ pub async fn link_pull_request_issues(
                 project_key: &project_key,
             },
             client: &HttpGithubPullRequests,
+            given: None,
         };
         link::link_pull_request_issues_reported(&app, &logging::BUFFER, &access, number, &issues)
     })
@@ -539,6 +562,7 @@ fn with_access<T>(
     let access = PullRequestAccess {
         project: GithubAccess { root, store: &store, tokens: &tokens, project_key },
         client: &HttpGithubPullRequests,
+        given: None,
     };
     work(&access)
 }

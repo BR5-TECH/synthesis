@@ -133,6 +133,7 @@ fn the_pull_request_and_its_note_have_the_wire_shapes_of_the_contract() {
         PullRequestNote::NoToken,
         PullRequestNote::PushFailed,
         PullRequestNote::CreateFailed,
+        PullRequestNote::GithubAppFailed,
         PullRequestNote::ArchiveRefused,
     ]
     .iter()
@@ -140,6 +141,14 @@ fn the_pull_request_and_its_note_have_the_wire_shapes_of_the_contract() {
     .collect();
     assert_eq!(
         notes,
-        ["no_remote", "not_github", "no_token", "push_failed", "create_failed", "archive_refused"]
+        [
+            "no_remote",
+            "not_github",
+            "no_token",
+            "push_failed",
+            "create_failed",
+            "github_app_failed",
+            "archive_refused"
+        ]
     );
 }

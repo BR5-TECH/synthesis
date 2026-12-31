@@ -27,7 +27,7 @@ pub(crate) enum GithubView {
 
 /// GTC-FR-UOUS: read the repository of the primary remote.
 pub(crate) fn read_github_view(access: &PullRequestAccess<'_>) -> GithubView {
-    let target = match resolve_target(access.project) {
+    let target = match resolve_target(access) {
         Ok(target) => target,
         Err(error) if is_not_github(&error) => return GithubView::NotApplicable,
         Err(error) => return GithubView::Failed(error),
@@ -59,7 +59,7 @@ pub(crate) fn read_protection(
     if !git2::Reference::is_valid_name(&format!("refs/heads/{branch}")) {
         return Err(crate::changes::ERR_UNKNOWN_BRANCH.to_string());
     }
-    let target = resolve_target(access.project)?;
+    let target = resolve_target(access)?;
     let scoped = access.client.for_host(&target.host);
     let client = scoped.as_deref().unwrap_or(access.client);
     let path =

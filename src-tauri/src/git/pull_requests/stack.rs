@@ -238,7 +238,7 @@ fn compute_branch_stack<S>(
 where
     S: LogSink + Clone + Send + 'static,
 {
-    let (stack, target) = match resolve_target(access.project) {
+    let (stack, target) = match resolve_target(access) {
         Err(cause) => (unavailable(branch, &cause, None), None),
         Ok(target) => {
             let mut records = read_records(sink, buffer, machine, repo);
@@ -446,7 +446,7 @@ where
     let Some(entry) = entry else {
         return StackStep::not_added(ERR_STACK_RECORD_MISSING);
     };
-    let target = match resolve_target(access.project) {
+    let target = match resolve_target(access) {
         Ok(target) => target,
         Err(error) => return StackStep::not_added(error_code(&error)),
     };

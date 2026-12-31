@@ -75,10 +75,10 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("the list of GitHub Apps", () => {
-  it("GHA-FR-YUNI: an empty list says that agents act as the author", async () => {
+  it("GHA-FR-YUNI: an empty list says that runs and agents act as the author", async () => {
     backend([]);
     render(<GithubApps />);
-    expect(await screen.findByTestId("github-apps-empty")).toHaveTextContent("agents act as you");
+    expect(await screen.findByTestId("github-apps-empty")).toHaveTextContent("runs and agents act as you");
   });
 
   it("GHA-FR-JGNE, GHA-FR-YYXP, GHA-FR-SXSW: a row names the App and what it lacks", async () => {
@@ -157,7 +157,7 @@ describe("the list of GitHub Apps", () => {
     render(<GithubApps />);
     await user.click(await screen.findByRole("button", { name: "Remove Helper" }));
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Agents then act as you");
+    expect(dialog).toHaveTextContent("Runs and agents then act as you");
     expect(callsOf("remove_github_app")).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     expect(await screen.findByTestId("github-apps-empty")).toBeInTheDocument();
@@ -299,7 +299,7 @@ describe("the Add GitHub App dialog", () => {
       appProblems(app(over)).map((p) => [p.text, p.url.split("github.com/")[1]]);
     expect(of({})).toEqual([]);
     expect(of({ installations: [] })).toEqual([
-      ["The App is not installed on an account, so agents act as you.", "apps/acme-helper/installations/new"],
+      ["The App is not installed on an account, so runs and agents act as you.", "apps/acme-helper/installations/new"],
     ]);
     expect(of({ installations: [installation({ suspended: true })] })).toEqual([
       ["The installation on acme is suspended.", "settings/installations/7"],

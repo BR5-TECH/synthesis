@@ -147,6 +147,7 @@ describe("the pull request of a row (WSS-FR-PLYQ, WSS-FR-PXYB, WSS-FR-KUHU, WSS-
     ["no_token", "no GitHub token is set"],
     ["push_failed", "the push failed"],
     ["create_failed", "GitHub refused the pull request"],
+    ["github_app_failed", "the GitHub App could not act"],
     ["archive_refused", "the OpenSpec archive was refused"],
   ] as const)("WSS-FR-PXYB: the note %s says in words that no pull request was made and why", async (note, reason) => {
     status = { targetBranch: "release/2.1", pullRequest: null, prNote: note };

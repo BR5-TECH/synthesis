@@ -6,8 +6,8 @@
 //! in the memory of the process alone (GAC-FR-SNEK).
 //!
 //! An App record is no token of `github_tokens` (GAC-FR-OSVB): it is in no
-//! token list and in no project binding. The pull request tools are the one
-//! caller of [`resolve_app_token`].
+//! token list and in no project binding. The pull request tools and the pull
+//! request end of a run are the callers of [`resolve_app_token`].
 //!
 //! The API and the clock are behind seams, so the tests need no network and no
 //! real time.
@@ -61,7 +61,7 @@ const RENEW_BELOW_SECS: i64 = 600;
 /// GAC-FR-RXDK: how long "not installed" is kept.
 const NOT_INSTALLED_SECS: i64 = 300;
 
-/// GAC-FR-YBEK: what the pull request tools need, as GitHub names it.
+/// GAC-FR-YBEK: what the work on a pull request needs, as GitHub names it.
 /// Without `contents: read` GitHub refuses a new pull request with "not all refs
 /// are readable", and without `contents: write` an App cannot end a task.
 pub const NEEDED_PERMISSIONS: &[(&str, &str)] = &[
@@ -163,6 +163,11 @@ impl Default for GithubApps {
     }
 }
 
+/// GitHub names are the same in upper and lower case.
+fn slot_repository(owner: &str, repo: &str) -> String {
+    format!("{owner}/{repo}").to_lowercase()
+}
+
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -183,6 +188,13 @@ impl GithubApps {
     /// writes into a slot that nobody reads again.
     fn forget(&self, record_id: &str) {
         locked(&self.slots).retain(|(id, _), _| id != record_id);
+    }
+
+    /// GAC-FR-QKTD: forget the tokens of one repository, because GitHub refused
+    /// one. A token keeps the permissions that the App had when it was made.
+    pub fn forget_app_tokens(&self, owner: &str, repo: &str) {
+        let repository = slot_repository(owner, repo);
+        locked(&self.slots).retain(|(_, of), _| *of != repository);
     }
 
     /// GAC-FR-VHJY: forget each "not installed" of the Apps in `ids`.
@@ -449,7 +461,7 @@ fn token_of<S: LogSink + Clone + Send + 'static>(
     owner: &str,
     repo: &str,
 ) -> Result<Option<SecretString>, String> {
-    let slot = apps.slot(&record.id, &format!("{owner}/{repo}").to_lowercase());
+    let slot = apps.slot(&record.id, &slot_repository(owner, repo));
     let mut slot = locked(&slot);
     let now = (apps.clock)();
     if let Some((secret, expires)) = slot.token.as_ref() {

@@ -46,6 +46,7 @@ fn create(
                 project_key: "/dev/acme",
             },
             client: github,
+            given: None,
         },
         &NewPullRequest { title, body: "the description", base: "main", head: "feature", draft },
     )
@@ -101,6 +102,7 @@ fn an_empty_title_head_or_base_makes_no_request_and_opens_no_repository() {
                 project_key: "/dev/acme",
             },
             client: &github,
+            given: None,
         },
         &NewPullRequest { title: "t", body: "", base: "main", head: " ", draft: false },
     )
@@ -432,6 +434,7 @@ fn an_empty_base_makes_no_request_and_a_blank_title_wins_over_a_missing_token() 
                 project_key: "/dev/acme",
             },
             client: &github,
+            given: None,
         },
         &NewPullRequest { title: "t", body: "", base: "", head: "feature", draft: false },
     )
@@ -464,6 +467,7 @@ fn the_title_and_description_are_sent_as_given_and_draft_false_is_sent_as_false(
                 project_key: "/dev/acme",
             },
             client: &github,
+            given: None,
         },
         &NewPullRequest {
             title: "  spaced title  ",

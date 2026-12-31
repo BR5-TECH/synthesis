@@ -1,5 +1,6 @@
 //! The backend of the application for the pull request tools.
 
+use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
@@ -11,7 +12,7 @@ use crate::changes;
 use crate::git::pull_requests::client::{GithubPullRequests, HttpGithubPullRequests};
 use crate::git::pull_requests::locate_repository;
 use crate::git::{GithubAccess, ERR_NO_REMOTE_CONFIGURED};
-use crate::github_apps::{resolve_app_token, GithubApps};
+use crate::github_apps::{resolve_app_token, AppToken, GithubApps};
 use crate::github_publication::remotes::RemoteRepository;
 use crate::github_tokens::{self, GithubTokens, ERR_GITHUB_UNREACHABLE};
 use crate::global_settings::GlobalSettingsStore;
@@ -25,20 +26,40 @@ pub(crate) struct LiveBackend<R: tauri::Runtime> {
     pub(crate) app: tauri::AppHandle<R>,
 }
 
-impl<R: tauri::Runtime> LiveBackend<R> {
-    fn state<T: Send + Sync + 'static>(&self) -> Result<tauri::State<'_, T>, String> {
-        self.app.try_state::<T>().ok_or_else(|| ERR_GITHUB_UNREACHABLE.to_string())
-    }
+fn state<T: Send + Sync + 'static, R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<tauri::State<'_, T>, String> {
+    app.try_state::<T>().ok_or_else(|| ERR_GITHUB_UNREACHABLE.to_string())
+}
+
+/// The repository of the primary remote of the checkout at `root`. An App can
+/// be the only credential of a host, so its host counts as a GitHub host too.
+pub(crate) fn repository_at<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &Path,
+) -> Result<RemoteRepository, String> {
+    let store = state::<GlobalSettingsStore, R>(app)?;
+    let apps = store.load_github_app_registry().unwrap_or_default();
+    let known: Vec<String> = apps.into_iter().map(|app| app.host).collect();
+    locate_repository(root, &store, &known)
+}
+
+/// PRT-FR-ZBFK, RPR-FR-OQWT: the App that acts on the repository, or `None`
+/// where the author acts. A failed App is an error (PRT-FR-BEDD, RPR-FR-HVZD),
+/// so the caller must not continue as the author.
+pub(crate) fn acting_app<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    repository: &RemoteRepository,
+) -> Result<Option<AppToken>, String> {
+    let store = state::<GlobalSettingsStore, R>(app)?;
+    let apps = state::<GithubApps, R>(app)?;
+    let RemoteRepository { host, owner, repo } = repository;
+    resolve_app_token(app, &store, &apps, host, owner, repo)
 }
 
 impl<R: tauri::Runtime> Backend for LiveBackend<R> {
     fn repository(&self, binding: &Binding) -> Result<RemoteRepository, String> {
-        let store = self.state::<GlobalSettingsStore>()?;
-        // An App can be the only credential of a host, so its host counts as a
-        // GitHub host as well.
-        let apps = store.load_github_app_registry().unwrap_or_default();
-        let known: Vec<String> = apps.into_iter().map(|app| app.host).collect();
-        locate_repository(&binding.root, &store, &known)
+        repository_at(&self.app, &binding.root)
     }
 
     fn identity(
@@ -46,15 +67,14 @@ impl<R: tauri::Runtime> Backend for LiveBackend<R> {
         binding: &Binding,
         repository: &RemoteRepository,
     ) -> Result<Identity, String> {
-        let store = self.state::<GlobalSettingsStore>()?;
-        let apps = self.state::<GithubApps>()?;
-        let RemoteRepository { host, owner, repo } = repository;
         // PRT-FR-BEDD: a failed App ends the call here.
-        if let Some(token) = resolve_app_token(&self.app, &store, &apps, host, owner, repo)? {
+        if let Some(token) = acting_app(&self.app, repository)? {
             return Ok(Identity { actor: Actor::App(token.slug), secret: token.secret });
         }
-        let tokens = self.state::<GithubTokens>()?;
+        let store = state::<GlobalSettingsStore, R>(&self.app)?;
+        let tokens = state::<GithubTokens, R>(&self.app)?;
         let key = &binding.project_key;
+        let host = &repository.host;
         let secret = github_tokens::resolve_github_token_secret(&store, &tokens, key, host)?;
         let login = github_tokens::resolve_github_identity(&store, key).ok().map(|i| i.login);
         Ok(Identity { actor: Actor::Author(login), secret: SecretString::new(secret) })

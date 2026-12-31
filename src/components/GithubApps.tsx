@@ -16,7 +16,7 @@ import {
 } from "../types";
 
 /**
- * The GitHub Apps that agents use for pull requests —
+ * The GitHub Apps that runs and agents use for pull requests —
  * `specifications/ui/GHA-github-authentication.md` (GHA-FR-JGNE to
  * GHA-FR-YBZV). Its backend is
  * `specifications/core/GAC-github-app-credential.md`.
@@ -102,7 +102,7 @@ export function appProblems(app: GithubAppRecord): AppProblem[] {
   }
   if (app.installations.length === 0) {
     problems.push({
-      text: "The App is not installed on an account, so agents act as you.",
+      text: "The App is not installed on an account, so runs and agents act as you.",
       action: "Install",
       url: app.installUrl,
     });
@@ -266,7 +266,7 @@ export function AddAppDialog({ onClose, onAdd, onCheck }: AddAppDialogProps) {
         {added !== null && (
           <div className="modal__body">
             <p className="t-p">
-              Synthesis stored the App, but agents cannot do all their work with it. Solve this on
+              Synthesis stored the App, but runs and agents cannot do all their work with it. Solve this on
               GitHub, then check again.
             </p>
             <AppProblems app={added} />
@@ -552,10 +552,10 @@ export function GithubApps() {
   return (
     <section data-testid="github-apps" aria-labelledby="github-apps-title">
       <h3 className="t-h3" id="github-apps-title">
-        GitHub Apps for agents
+        GitHub Apps for runs and agents
       </h3>
       <p className="t-p" style={{ marginBottom: 12 }}>
-        Agents use an App to open pull requests under its own name. All other work with GitHub uses your tokens.
+        Runs and agents open pull requests under the name of the App. All other work with GitHub uses your tokens.
       </p>
 
       {apps === null && loadError === null && <div className="t-muted">Loading…</div>}
@@ -570,7 +570,7 @@ export function GithubApps() {
 
       {apps !== null && apps.length === 0 && (
         <div className="t-ui-sm t-muted" data-testid="github-apps-empty">
-          No App yet, so agents act as you on pull requests.
+          No App yet, so runs and agents act as you on pull requests.
         </div>
       )}
 
@@ -654,7 +654,7 @@ export function GithubApps() {
             </div>
             <div className="modal__body">
               <p className="t-p">
-                Agents then act as you on pull requests. The App itself stays on GitHub, and
+                Runs and agents then act as you on pull requests. The App itself stays on GitHub, and
                 its key stays valid there until you delete it.
               </p>
             </div>

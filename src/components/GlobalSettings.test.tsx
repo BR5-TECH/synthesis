@@ -637,7 +637,9 @@ describe("GitHub section (GLS-FR-03 / GLS-FR-15)", () => {
     );
     // GHA-FR-JGNE: the Apps stand below the tokens and say what they are for.
     const apps = await screen.findByTestId("github-apps");
-    expect(apps).toHaveTextContent("All other work with GitHub uses your tokens");
+    expect(apps).toHaveTextContent(
+      "Runs and agents open pull requests under the name of the App. All other work with GitHub uses your tokens.",
+    );
     const order = screen.getByTestId("github-tokens").compareDocumentPosition(apps);
     expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 

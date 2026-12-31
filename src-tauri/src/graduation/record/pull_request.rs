@@ -48,7 +48,7 @@ pub struct RunPullRequest {
 /// RPR-FR-WWSJ: why a completed run holds no pull request, as a typed code.
 ///
 /// Never a free text. The first three are RPR-FR-JOEU, the others are
-/// RPR-FR-PVKG, RPR-FR-CRRJ and RPR-FR-DOAV.
+/// RPR-FR-PVKG, RPR-FR-CRRJ, RPR-FR-HVZD and RPR-FR-DOAV.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PullRequestNote {
@@ -57,6 +57,7 @@ pub enum PullRequestNote {
     NoToken,
     PushFailed,
     CreateFailed,
+    GithubAppFailed,
     ArchiveRefused,
 }
 
@@ -68,6 +69,7 @@ impl PullRequestNote {
             Self::NoToken => "no_token",
             Self::PushFailed => "push_failed",
             Self::CreateFailed => "create_failed",
+            Self::GithubAppFailed => "github_app_failed",
             Self::ArchiveRefused => "archive_refused",
         }
     }

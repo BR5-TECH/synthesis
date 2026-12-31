@@ -3,7 +3,7 @@
 **Spec code:** `GAC`
 
 ## Intent
-A GitHub App is an identity of its own on GitHub: what it does belongs to `my-app[bot]` and not to a person. This module keeps the credentials of the Apps that the author owns, each one an App ID and a private key, and makes the short-lived installation tokens from them. An agent then works on a pull request as the App (per `../tools/PRT-pull-request-tools.md`), while the author's own work continues with the author's token. It is the backend of the Apps list of `../ui/GHA-github-authentication.md`. Out of scope: any use of an App outside the pull request tools, a sign-in through an App, and the registration of an App on GitHub.
+A GitHub App is an identity of its own on GitHub: what it does belongs to `my-app[bot]` and not to a person. This module keeps the credentials of the Apps that the author owns, each one an App ID and a private key, and makes the short-lived installation tokens from them. An agent then works on a pull request as the App (per `../tools/PRT-pull-request-tools.md`), and the pull request that ends a run belongs to the App (per `RPR-run-pull-request.md`), while the author's own work continues with the author's token. It is the backend of the Apps list of `../ui/GHA-github-authentication.md`. Out of scope: any other use of an App, a sign-in through an App, and the registration of an App on GitHub.
 
 ## Functional requirements
 
@@ -33,6 +33,7 @@ A GitHub App is an identity of its own on GitHub: what it does belongs to `my-ap
 16. **GAC-FR-LOMM** The module keeps an installation token in process memory until less than 10 minutes of its life remain by the wall clock. The next read then requests a new one. GitHub gives no refresh token for it.
 17. **GAC-FR-SKDB** Parallel reads for one App and one repository make one token request. Reads for other repositories do not wait for it.
 18. **GAC-FR-VHJY** `verify_github_app` and `remove_github_app` drop each kept token and each kept `404` of that App. `add_github_app` drops each kept `404` of its host.
+19. **GAC-FR-QKTD** `forget_app_tokens(owner, repo)` drops each kept token of one repository. A caller invokes it where GitHub refused such a token, so the next read requests a new one with the permissions that the App has then.
 19. **GAC-FR-MWAM** An App that fails for any reason except "not installed" ends `resolve_app_token` with its typed error. The module does not continue with the next App, and it never answers `None` for such a failure.
     - *Why:* A caller that reads `None` acts as the author, and a broken key must not silently change who acts.
 20. **GAC-FR-TIIW** GitHub's `401` is `github_app_rejected`. A suspended installation is `github_app_suspended`. A vault that does not answer, or holds no key for the record, is `keychain_unavailable`. A limit answer and a held request are `github_rate_limited` (per `GTC-git.md` GTC-FR-SQEX, GTC-FR-HZXW). A network failure and every other answer are `github_unreachable`.
@@ -50,9 +51,10 @@ Names match `../ui/GHA-github-authentication.md` byte-for-byte:
 - `"rename github app"` → `rename_github_app(id, label)` → `GithubAppRecord`. Errors: `unknown_github_app`, `duplicate_label`.
 - `"remove github app"` → `remove_github_app(id)`. Errors: `keychain_unavailable`.
 
-Internal, called by `../tools/PRT-pull-request-tools.md` alone:
+Internal, called by `../tools/PRT-pull-request-tools.md` and `RPR-run-pull-request.md` (RPR-FR-OQWT) alone:
 
 - `resolve_app_token(host, owner, repo)` → `AppToken | None`. Errors: those of GAC-FR-TIIW.
+- `forget_app_tokens(owner, repo)`. It has no error.
 
 ### Payload shapes
 ```

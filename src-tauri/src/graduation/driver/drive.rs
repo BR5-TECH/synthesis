@@ -716,7 +716,7 @@ async fn review_turn<R: tauri::Runtime>(
         if let Some(verdict) =
             read_verdict(run, &execution).map(|v| super::plan_turns::normalized(run, v))
         {
-            let summary = read_run_summary(app, run, &verdict, &execution);
+            let summary = read_run_summary(app, run, &execution);
             keep_behaviors(app, run, &execution);
             break (verdict, summary);
         }
@@ -885,10 +885,10 @@ async fn review_turn<R: tauri::Runtime>(
                 }
             };
         }
-        // GRD-FR-UUGP: a task run that is not a direct run keeps the run
-        // summary of its `ready` review. An advisory end is a `revise` verdict,
-        // which carries none.
-        let summary = summary.filter(|_| !run.is_direct() && !run.is_taskless());
+        // GRD-FR-UUGP, GRL-FR-TKOD: the run keeps the summary of the review that
+        // ended the loop, an advisory `revise` included. A direct run with no
+        // stream has no pull request to describe.
+        let summary = summary.filter(|_| !run.stream_id.is_empty() && !run.is_taskless());
         // GRD-FR-YTVE / GXD-FR-KOEX: a run that moved to `proving` makes its
         // proof turn now.
         if finish(app, run, worktree, summary) {

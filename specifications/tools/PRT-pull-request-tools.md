@@ -3,7 +3,7 @@
 **Spec code:** `PRT`
 
 ## Intent
-Four tools that let an agent on a coding-agent CLI work on a pull request: create it, read its state, change it, and comment on it. The agent runs without a GitHub credential, so the application does the work and the agent never gets a token. A call acts as the author's GitHub App where one is installed on the repository (per `../core/GAC-github-app-credential.md`), and as the author where none is. The tools add to what the application does and replace nothing: the pull request end of a run (per `../core/RPR-run-pull-request.md`) stays as it is. No agent reads a comment or a review through them, because each reader of a public repository can write one. Out of scope: a merge, auto-merge, a close, and an approval.
+Four tools that let an agent on a coding-agent CLI work on a pull request: create it, read its state, change it, and comment on it. The agent runs without a GitHub credential, so the application does the work and the agent never gets a token. A call acts as the author's GitHub App where one is installed on the repository (per `../core/GAC-github-app-credential.md`), and as the author where none is. The tools do not replace the pull request end of a run (per `../core/RPR-run-pull-request.md`), which acts as the same identity. No agent reads a comment or a review through them, because each reader of a public repository can write one. Out of scope: a merge, auto-merge, a close, and an approval.
 
 ## Functional requirements
 

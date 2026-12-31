@@ -309,13 +309,26 @@ describe("the pull request bar", () => {
     expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Pull request #7 is open" });
   });
 
-  it("MGD-FR-MJJU: a creation that is refused shows an error toast and keeps the note", async () => {
-    current = status(null, "no_token");
-    createAnswer = () => Promise.reject({ code: "pull_request_not_applicable", message: "The run has no pull request end." });
+  it.each([
+    [
+      "is refused",
+      "no_token",
+      () => Promise.reject({ code: "pull_request_not_applicable", message: "The run has no pull request end." }),
+      "Add a token, then create the pull request.",
+    ],
+    [
+      "ends with a note again",
+      "github_app_failed",
+      () => Promise.resolve(status(null, "github_app_failed")),
+      "The GitHub App could not act. The branch is pushed. Check the App in Settings → GitHub and delivery → GitHub.",
+    ],
+  ] as const)("MGD-FR-MJJU: a creation that %s shows an error toast and keeps the note", async (_name, note, answer, words) => {
+    current = status(null, note);
+    createAnswer = answer;
     renderTab();
     await userEvent.click(await screen.findByRole("button", { name: "Create pull request" }));
     await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Pull request not created" }));
-    expect(screen.getByTestId("mgd-note")).toBeInTheDocument();
+    expect(screen.getByTestId("mgd-note")).toHaveTextContent(words);
   });
 
   it("MGD-FR-EKHS: a pull request that closed says that it closed with no merge, and Create pull request is the primary action", async () => {

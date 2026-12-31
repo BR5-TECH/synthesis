@@ -76,6 +76,21 @@ export function pullRequestAfterword(state: RunPullRequestState): string | null 
   }
 }
 
+const NOTES: Record<PullRequestNote, true> = {
+  no_remote: true,
+  not_github: true,
+  no_token: true,
+  push_failed: true,
+  create_failed: true,
+  github_app_failed: true,
+  archive_refused: true,
+};
+
+/** Whether `text` is the typed code of a note. */
+export function isPullRequestNote(text: string): text is PullRequestNote {
+  return Object.keys(NOTES).includes(text);
+}
+
 /** WSS-FR-PXYB: why a run made no pull request, in the words the selector and Runs share. */
 export function pullRequestNoteReason(note: PullRequestNote): string {
   switch (note) {
@@ -89,6 +104,8 @@ export function pullRequestNoteReason(note: PullRequestNote): string {
       return "the push failed";
     case "create_failed":
       return "GitHub refused the pull request";
+    case "github_app_failed":
+      return "the GitHub App could not act";
     case "archive_refused":
       return "the OpenSpec archive was refused";
   }

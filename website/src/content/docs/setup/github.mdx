@@ -1,6 +1,6 @@
 ---
 title: GitHub
-description: Give Synthesis a GitHub token, so that a run can end in a pull request. You can also let the agents work under a name of their own.
+description: Give Synthesis a GitHub token, so that a run can end in a pull request. You can also give the runs and their agents a name of their own.
 specs: [GHA, GTS, GAC, SET, RPR, GHP, GPP]
 ---
 
@@ -35,7 +35,7 @@ Without a token you can still write, discuss, and implement tasks. A run then le
 
 Synthesis checks the token with GitHub before it stores it. The list then shows the account, the scopes, and the last four characters.
 
-<Shot name="settings-github" alt="The GitHub settings with the stored tokens and the list of GitHub Apps for agents" />
+<Shot name="settings-github" alt="The GitHub settings with the stored tokens and the list of GitHub Apps for runs and agents" />
 
 ### Permissions
 
@@ -55,9 +55,11 @@ With one stored token, each project uses it. With more, Synthesis asks one time 
 
 To change it, open **Settings**, **Project basics**, **Project**, and select **Change…** at **GitHub token**.
 
-## Give the agents their own name
+## Give runs and agents their own name
 
-During a run, a coding agent can open a pull request, change it, and comment on it. With only a token, this carries your name. With a GitHub App, it carries the name `your-app[bot]`. The pull request that Synthesis creates at the end of a run, and all other work, uses your token.
+A run ends in a pull request. During the run, a coding agent can also open a pull request, change it, and comment on it. With only a token, all of this carries your name. With a GitHub App that is installed on the repository, it carries the name `your-app[bot]`.
+
+All other work uses your token: the push of the branch, the merge, and each pull request that you create in the **Create a PR** window. So a project needs a token also when you have an App.
 
 <Steps>
 
@@ -84,4 +86,5 @@ Select **Remove** on its row. The projects that used it ask for another one. The
 | `No pull request was made: no GitHub token is set.` | Add a token. Then select **Create pull request** in the run |
 | `No pull request was made: the remote is not on GitHub.` | Synthesis creates pull requests only on GitHub. Merge the branch of the stream yourself |
 | `The project token belongs to another GitHub host than this remote.` | Add a token for the host of the repository, and choose it for the project |
+| `No pull request was made: the GitHub App could not act.` | Find the App in **Settings**, **GitHub and delivery**, **GitHub**, and select **Verify**. Solve each problem that its row shows. Then select **Create pull request** in the run |
 | `GitHub refused the App.` | Check that the App ID and the key belong together, and that the clock of your computer is correct |

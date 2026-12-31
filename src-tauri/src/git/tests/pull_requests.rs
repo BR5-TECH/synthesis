@@ -250,6 +250,7 @@ fn list(
                 project_key: "/dev/acme",
             },
             client: github,
+            given: None,
         },
         state,
     )
@@ -273,6 +274,7 @@ fn detail(
                 project_key: "/dev/acme",
             },
             client: github,
+            given: None,
         },
         id,
     )
@@ -528,7 +530,8 @@ fn a_project_with_no_resolvable_token_makes_no_request() {
                         tokens: &tokens.1,
                         project_key: "/dev/acme"
                     },
-                    client: &github
+                    client: &github,
+                    given: None,
                 },
                 3,
             )
@@ -752,6 +755,7 @@ fn a_merge_names_its_head_and_the_allowed_method() {
                 project_key: "/dev/acme",
             },
             client: &github,
+            given: None,
         };
         let done = crate::git::pull_requests::merge::merge_pull_request_reported(
             &NullSink,

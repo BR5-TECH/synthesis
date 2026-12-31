@@ -79,6 +79,7 @@ Terms:
 - Support for Jira and Linear.
 - A dedicated view to review links.
 - EARS requirements for tickets that exist, unless the author asks.
+- Changes to the HLD of this project, and the conversion of this project: its HLD, its tickets, and the `HLD:` lines of its specifications. The author does this with the agent after this task is implemented. Until then, the HLD of this project can disagree with this prompt, and this prompt applies.
 
 ## Expected deliverables
 

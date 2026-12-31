@@ -106,7 +106,7 @@ The Project Agents section of the Project group, where a persona shared by the p
 │ OpenSpec            │  Saved in .synthesis/agents/ and shared   │
 │ Factory             │  through the synthesis branch.            │
 │ MCP servers         │                                           │
-│ External agents     │  @arch    Claude Opus 5 · high            │
+│ Remote agents       │  @arch    Claude Opus 5 · high            │
 │ Project Agents    ◂ │                         [ Edit ] [ ✕ ]    │
 │                     │  @sec     Claude Opus 5                   │
 │                     │                         [ Edit ] [ ✕ ]    │

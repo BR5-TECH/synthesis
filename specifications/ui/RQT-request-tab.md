@@ -13,7 +13,7 @@ The page of one request that came from outside the application (per `../core/FIN
 4. **RQT-FR-KUGF** The body shows the text of the request as Markdown, read-only, and its links. A link opens in the browser of the system. An image that the text names on another computer is not loaded.
 5. **RQT-FR-LJWZ** The section **Work** lists each piece of work with its kind, its title, its status in words, and its pull request. A row opens the tab of its item. With no work, the section is not shown.
 6. **RQT-FR-MLWZ** The tab docks the Factory discussion of the surface `intake` with the request as its subject (per `FFL-factory-floor.md`). The questions and the plan proposal stand there. The review sheet of the proposal, with its **Go…**, shows over the text of the request, on the terms of `MPV-map-proposal-review.md` MPV-FR-ZQRE.
-7. **RQT-FR-RWSB** A comment of the source shows with the name of the source and the word `External agent`, and never as a message of the author.
+7. **RQT-FR-RWSB** A comment of the source shows with the name of the source and the words `Remote agent`, and never as a message of the author.
 8. **RQT-FR-ZQCA** An unknown request shows `This request does not exist on this computer.` A failed read shows its message and **Try again**.
 9. **RQT-FR-YWYL** The tab logs each open and each failed read through `LOG-logs.md`, with the id of the request and with no text.
 
@@ -21,7 +21,7 @@ The page of one request that came from outside the application (per `../core/FIN
 ```
 ┌ [Request] <title>                                                                 ┐
 │ <title>                                          │ Gerald                         │
-│ From claude · 27 Dec · Has questions             │ claude · External agent        │
+│ From claude · 27 Dec · Has questions             │ claude · Remote agent          │
 │                                                  │ │ <the request>                │
 │ <the text of the request>                        │ Gerald                         │
 │                                                  │ │ <answer>                     │

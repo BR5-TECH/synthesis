@@ -1,19 +1,19 @@
-# External agents settings
+# Connected agents settings
 
 **Spec code:** `EXU`
 **HLD:** KN-6, FA-21
 
 ## Intent
-The **External agents** section of the Project group of the Settings window (per `SET-project-settings.md` SET-FR-03). Here the author connects an agent that runs outside the application, such as Claude Code in a terminal, to this project. The author gives the connection a name, copies one command or the connection data, and sees when the agent last used it. The section also says plainly what such an agent can do, and that the author gives each Go in the application.
+The group **Agents that send requests to Synthesis** of the **Remote agents** section of the Settings window (per `RAS-remote-agents-settings.md` RAS-FR-AWJB). Here the author connects an agent that runs outside the application, such as Claude Code in a terminal, to this project. The author gives the connection a name, copies one command or the connection data, and sees when the agent last used it. The group also says plainly what such an agent can do, and that the author gives each Go in the application.
 
 ## Functional requirements
 
 ### The list
-1. **EXU-FR-JUZX** The section heading is followed by the sentence `Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.`
-2. **EXU-FR-IRRN** The section lists each connection of `list_external_connections`, in that order. A row shows the name, `Created <date>`, `Last used <relative time>` or `Not used yet`, and a `Remove` button.
-3. **EXU-FR-JAJW** With no connection, the section shows `No external agent is connected.` and the `Connect an agent` button.
-4. **EXU-FR-APBT** The section reads the list again at each `external-connections-changed` event of its project.
-5. **EXU-FR-UQTF** The section shows the line `Synthesis must run with this project open. Agents on this computer only.`
+1. **EXU-FR-JUZX** The setting `Connect an agent to this project` of the group has the note `Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.`
+2. **EXU-FR-IRRN** The group lists each connection of `list_external_connections`, in that order. A row shows the name, `Created <date>`, `Last used <relative time>` or `Not used yet`, and a `Remove` button.
+3. **EXU-FR-JAJW** With no connection, the group shows `No agent is connected.` and the `Connect an agent` button.
+4. **EXU-FR-APBT** The group reads the list again at each `external-connections-changed` event of its project.
+5. **EXU-FR-UQTF** The group shows the line `Synthesis must run with this project open. Agents on this computer only.`
 
 ### Connect
 6. **EXU-FR-FOSH** `Connect an agent` opens a dialog with a `Name` field that holds `claude`, or `claude-2` and so on where that name is taken. The hint under it is `Requests from this agent show this name.` `Create` calls `create_external_connection`.
@@ -31,9 +31,9 @@ The **External agents** section of the Project group of the Settings window (per
 12. **EXU-FR-SKKU** `Remove` opens a confirmation with the text `Remove <name>? The agent that uses it loses its access at once.` and the buttons `Cancel` and `Remove`. `Remove` calls `remove_external_connection`.
 
 ### The port
-13. **EXU-FR-SBLD** While `port_state` is `in_use`, the section shows `Another program uses port <saved port>, so the connected agents cannot reach Synthesis. Close that program and start Synthesis again, or use a new port and connect each agent again.` and the button `Use a new port`, which calls `save_current_external_port`.
+13. **EXU-FR-SBLD** While `port_state` is `in_use`, the group shows `Another program uses port <saved port>, so the connected agents cannot reach Synthesis. Close that program and start Synthesis again, or use a new port and connect each agent again.` and the button `Use a new port`, which calls `save_current_external_port`.
 13. **EXU-FR-KVOR** `Connect an agent` is disabled while the notice of EXU-FR-SBLD shows, and it gets the focus when the notice goes away.
-14. **EXU-FR-BCHN** While `port_state` is `unavailable` and a connection exists, the section shows `The connection service did not start. Start Synthesis again.`
+14. **EXU-FR-BCHN** While `port_state` is `unavailable` and a connection exists, the group shows `The connection service did not start. Start Synthesis again.`
 15. **EXU-FR-ANUS** Each other failure shows its message as an inline error, and the list stays.
 
 ## UI contract boundary

@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import { isImeComposing } from "../imeComposition";
 import { logInfo, logWarn } from "../logging";
+import { isPlainRemote, PLAIN_ENDPOINT_WARNING } from "../plainHttp";
 import type { ProtocolBackend, ProtocolBackendSettings } from "../types";
 import { Modal } from "./TasksPanelParts";
 import { Field } from "./McpDialogFields";
@@ -384,6 +385,13 @@ export function ProtocolBackendDialog({
                 </Field>
               )}
             </>
+          )}
+
+          {/* PAS-FR-RLAE */}
+          {!container && isPlainRemote(form.url) && (
+            <p className="protocol-dialog__plain" role="status" data-testid="protocol-dialog-plain">
+              {PLAIN_ENDPOINT_WARNING}
+            </p>
           )}
 
           <Field

@@ -68,13 +68,14 @@ afterEach(cleanup);
 
 const logged = () => JSON.stringify(calls("append_log_records"));
 
-describe("External agents section", () => {
-  it("EXU-FR-JAJW, EXU-FR-UQTF, EXU-FR-FOSH, EXU-FR-CTXY, EXU-FR-GPRM, EXU-FR-AMTG, EXU-FR-PMYY, EXU-FR-ATLD, EXU-FR-ODPT: connects an agent and shows its token one time", async () => {
+describe("the agents that send requests", () => {
+  it("EXU-FR-JUZX, EXU-FR-JAJW, EXU-FR-UQTF, EXU-FR-FOSH, EXU-FR-CTXY, EXU-FR-GPRM, EXU-FR-AMTG, EXU-FR-PMYY, EXU-FR-ATLD, EXU-FR-ODPT: connects an agent and shows its token one time", async () => {
     const user = userEvent.setup();
     const copied = vi.spyOn(navigator.clipboard, "writeText");
     render(<ExternalAgentsSettings />);
-    expect(await screen.findByText("No external agent is connected.")).toBeVisible();
+    expect(await screen.findByText("No agent is connected.")).toBeVisible();
     expect(screen.getByText(/Agents on this computer only/)).toBeVisible();
+    expect(screen.getByText(/It can send requests for new work, .* You give each Go in Synthesis\.$/)).toBeVisible();
 
     const opener = screen.getByRole("button", { name: "Connect an agent" });
     await user.click(opener);
@@ -180,7 +181,7 @@ describe("External agents section", () => {
     expect(await screen.findByText(/Last used \d+y ago/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Remove claude" }));
-    const dialog = screen.getByRole("dialog", { name: "Remove external agent" });
+    const dialog = screen.getByRole("dialog", { name: "Remove agent" });
     expect(dialog).toHaveTextContent(
       "Remove claude? The agent that uses it loses its access at once.",
     );

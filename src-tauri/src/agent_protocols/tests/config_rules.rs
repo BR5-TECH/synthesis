@@ -49,15 +49,14 @@ fn the_url_of_a_remote_transport_follows_the_rules() {
         check_url(Some(" https://agent.example/a "), http),
         Ok("https://agent.example/a".into())
     );
-    assert!(check_url(Some("http://localhost:8080"), http).is_ok());
-    assert!(check_url(Some("http://127.0.0.1:8080"), Transport::AcpHttp).is_ok());
-    assert!(check_url(Some("http://[::1]:8080"), http).is_ok());
+    assert!(check_url(Some("http://agent.example:8080"), http).is_ok());
+    assert!(check_url(Some("http://192.168.1.20"), Transport::AcpHttp).is_ok());
     assert!(check_url(Some("wss://acp.example/ws"), ws).is_ok());
-    assert!(check_url(Some("ws://localhost/ws"), ws).is_ok());
+    assert!(check_url(Some("ws://acp.example/ws"), ws).is_ok());
     for bad in [
-        "http://agent.example",
-        "ws://acp.example/ws",
         "https://user:pw@agent.example",
+        "http://user@agent.example",
+        "ws://acp.example/ws?token=x",
         "https://agent.example/?token=x",
         "https://agent.example/#part",
         "agent.example",
@@ -66,11 +65,30 @@ fn the_url_of_a_remote_transport_follows_the_rules() {
         let transport = if bad.starts_with("ws") { ws } else { http };
         assert_eq!(check_url(Some(bad), transport), Err(ERR_URL_INVALID.into()), "{bad}");
     }
-    assert_eq!(check_url(Some("https://agent.example"), ws), Err(ERR_URL_INVALID.into()));
-    assert_eq!(
-        check_url(Some("wss://acp.example"), Transport::AcpHttp),
-        Err(ERR_URL_INVALID.into())
-    );
+    for (other, transport) in [
+        ("https://agent.example", ws),
+        ("http://agent.example", ws),
+        ("wss://acp.example", Transport::AcpHttp),
+        ("ws://acp.example", Transport::AcpHttp),
+    ] {
+        assert_eq!(check_url(Some(other), transport), Err(ERR_URL_INVALID.into()), "{other}");
+    }
+}
+
+// RMA-FR-JKFE: which address is not encrypted. The frontend reads the same
+// cases, so its warning and the rules here agree.
+#[test]
+fn a_plain_address_of_another_computer_is_not_encrypted() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        url: String,
+        plain: bool,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../../../src/plainHttp.cases.json")).unwrap();
+    for case in cases {
+        assert_eq!(is_plain_remote(&case.url), case.plain, "{:?}", case.url);
+    }
 }
 
 // PAB-FR-VCUB: a stdio backend needs an image and a non-empty command.

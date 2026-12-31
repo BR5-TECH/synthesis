@@ -137,6 +137,8 @@ pub enum ReadError {
     Rejected,
     TlsUntrusted,
     TimedOut,
+    /// A redirect to another origin, for example from `http` to `https`.
+    Redirected,
     NotACatalog,
 }
 
@@ -147,6 +149,7 @@ impl ReadError {
             Self::Rejected => "rejected",
             Self::TlsUntrusted => "tls_untrusted",
             Self::TimedOut => "timed_out",
+            Self::Redirected => "redirected",
             Self::NotACatalog => "not_a_catalog",
         }
     }

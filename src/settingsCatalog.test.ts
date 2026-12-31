@@ -104,9 +104,9 @@ describe("the settings catalog", () => {
 
   it.each([
     [
-      "EXU-FR-JUZX",
-      "project/external-agents",
-      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.",
+      "RAS-FR-AWJB",
+      "project/remote-agents",
+      "Agents outside Synthesis: agents that send requests to this project, and agents that Synthesis calls.",
     ],
     [
       "AII-FR-54",

@@ -53,7 +53,7 @@ describe("searchSettings", () => {
     const agents = order("agents");
     expect(agents).toContain("openspec");
     expect(agents.indexOf("openspec")).toBeGreaterThan(agents.indexOf("agents"));
-    expect(agents.indexOf("openspec")).toBeGreaterThan(agents.indexOf("external-agents"));
+    expect(agents.indexOf("openspec")).toBeGreaterThan(agents.indexOf("remote-agents"));
   });
 
   it("SES-FR-OXRD: the groups of one scope stand together, the scope with the best match first", () => {

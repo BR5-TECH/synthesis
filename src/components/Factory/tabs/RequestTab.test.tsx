@@ -178,7 +178,7 @@ describe("the request tab", () => {
     expect(await within(column).findByText("The words of the request")).toBeInTheDocument();
     expect(calls("list_discussions")[0][1]).toEqual({ target: { kind: "factory", surface: "intake", subject: "r1" } });
     expect(column).toHaveTextContent("claude");
-    expect(column).toHaveTextContent("External agent");
+    expect(column).toHaveTextContent("Remote agent");
     // The review sheet of a plan proposal, with its Go, shows over the request.
     expect(within(screen.getByTestId("rqt-doc")).getByTestId("map-plan-announcement")).toBeInTheDocument();
   });

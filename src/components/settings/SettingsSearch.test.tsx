@@ -283,7 +283,18 @@ describe("the settings search", () => {
     // SES-FR-KHMW: Enter opens a section in the same way.
     search("external agents");
     await press("{Enter}");
-    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Project External agents");
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Project Remote agents");
+  });
+
+  it.each([
+    ["claude code", "Agents that send requests to Synthesis", "Agents that Synthesis calls"],
+    ["oasf", "Agents that Synthesis calls", "Agents that send requests to Synthesis"],
+  ])("RAS-FR-AWJB: a search for %s shows the group of its setting alone", (query, shown, hidden) => {
+    render(body());
+    search(query);
+    const group = within(results()).getByRole("region", { name: "Project Remote agents" });
+    expect(within(group).getByRole("region", { name: shown })).toBeVisible();
+    expect(within(group).queryByRole("region", { name: hidden })).toBeNull();
   });
 
   it("SES-FR-OUDF: a topic and a route clear the query", async () => {

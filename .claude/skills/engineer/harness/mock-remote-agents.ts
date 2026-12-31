@@ -102,6 +102,10 @@ let addresses = new URLSearchParams(window.location.search).has("remotenone")
           agents: [agent("Old reporter", { description: "Makes reports.", approval: "auto" })],
         },
       ),
+      block("a4", "http://192.168.1.20:8080/catalog", { error: "rejected" }),
+      block("a5", "http://build-agents.office.example.com:9000", {
+        trust: "untrusted",
+      }),
       block("a3", "https://down.example.com", {
         error: "unreachable",
         // RAS-FR-JPGK: the cards of the earlier read of a failed address.
@@ -116,6 +120,13 @@ let addresses = new URLSearchParams(window.location.search).has("remotenone")
         ],
       }),
     ];
+
+/** RMA-FR-HZWM */
+const validUrl = (text: string) => {
+  if (!URL.canParse(text)) return false;
+  const url = new URL(text);
+  return /^https?:$/.test(url.protocol) && !url.username && !url.search && !url.hash;
+};
 
 const answer = () => ({ value: Promise.resolve(structuredClone(addresses)) });
 const change = (id: string, over: (a: any) => any) => {
@@ -132,13 +143,30 @@ export function remoteAgentsCommand(
     case "refresh_remote_agents":
       return answer();
     case "add_remote_agent_address":
-      if (!/^https:\/\//.test(a.url)) return { value: Promise.reject("invalid_url") };
+      if (!validUrl(a.url)) return { value: Promise.reject("invalid_url") };
+      if (/\s/.test(a.token ?? "")) return { value: Promise.reject("token_malformed") };
       if (addresses.some((x) => x.url === a.url)) return { value: Promise.reject("duplicate_url") };
-      addresses = [...addresses, block(`a${Date.now()}`, a.url, { trust: "untrusted" })];
+      // RMA-FR-MFEK: an address that the author types is trusted. With no token
+      // it is refused, as a protected agent does.
+      addresses = [
+        ...addresses,
+        block(`a${Date.now()}`, a.url, {
+          hasToken: !!a.token,
+          error: a.token ? null : "rejected",
+          readAt: a.token ? new Date().toISOString() : null,
+          agents: a.token ? [agent("Reporter", { origin: new URL(a.url).origin })] : [],
+          conversations: a.token ? [conversation("Reporter", { origin: new URL(a.url).origin })] : [],
+        }),
+      ];
       return answer();
     case "update_remote_agent_address":
-      if (!/^https:\/\//.test(a.url)) return { value: Promise.reject("invalid_url") };
-      return change(a.addressId, () => ({ url: a.url, trust: "untrusted" }));
+      if (!validUrl(a.url)) return { value: Promise.reject("invalid_url") };
+      return change(a.addressId, () => ({
+        url: a.url,
+        origin: new URL(a.url).origin,
+        trust: "trusted",
+        hasToken: false,
+      }));
     case "remove_remote_agent_address":
       addresses = addresses.filter((x) => x.id !== a.addressId);
       return answer();

@@ -24,7 +24,7 @@ pub fn check_name(
     Ok(trimmed.to_string())
 }
 
-/// PAB-FR-DHXN: whether `host` is a loopback host.
+/// Whether `host` is a loopback host.
 fn is_loopback(host: &url::Host<&str>) -> bool {
     match host {
         url::Host::Domain(name) => name.eq_ignore_ascii_case("localhost"),
@@ -35,9 +35,9 @@ fn is_loopback(host: &url::Host<&str>) -> bool {
 
 /// PAB-FR-DHXN: the URL of a remote transport, trimmed, or the typed refusal.
 ///
-/// A WebSocket backend takes `wss`, or `ws` for a loopback host. The other
-/// remote transports take `https`, or `http` for a loopback host. The URL holds
-/// no user info, no query, and no fragment.
+/// A WebSocket backend takes `wss` or `ws`. The other remote transports take
+/// `https` or `http`. The URL holds no user info, no query, and no fragment.
+/// [`is_plain_remote`] tells a URL that is not encrypted.
 pub fn check_url(raw: Option<&str>, transport: Transport) -> Result<String, String> {
     let trimmed = raw.map(str::trim).unwrap_or("");
     if trimmed.is_empty() {
@@ -48,8 +48,8 @@ pub fn check_url(raw: Option<&str>, transport: Transport) -> Result<String, Stri
         Transport::AcpWebsocket => ("wss", "ws"),
         _ => ("https", "http"),
     };
-    let host = parsed.host().ok_or(ERR_URL_INVALID)?;
-    let scheme_ok = parsed.scheme() == secure || (parsed.scheme() == plain && is_loopback(&host));
+    parsed.host().ok_or(ERR_URL_INVALID)?;
+    let scheme_ok = parsed.scheme() == secure || parsed.scheme() == plain;
     let clean = parsed.username().is_empty()
         && parsed.password().is_none()
         && parsed.query().is_none()
@@ -58,6 +58,14 @@ pub fn check_url(raw: Option<&str>, transport: Transport) -> Result<String, Stri
         return Err(ERR_URL_INVALID.into());
     }
     Ok(trimmed.to_string())
+}
+
+/// RMA-FR-JKFE, PAB-FR-XUEH: whether `url` sends its data, the token too, over
+/// a network with no encryption: `http` or `ws` to a host that is not a
+/// loopback host. `isPlainRemote` of the frontend is the same rule.
+pub fn is_plain_remote(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url.trim()) else { return false };
+    matches!(parsed.scheme(), "http" | "ws") && parsed.host().is_some_and(|h| !is_loopback(&h))
 }
 
 /// PAB-FR-TLAY: the longest bearer secret accepted, in bytes.

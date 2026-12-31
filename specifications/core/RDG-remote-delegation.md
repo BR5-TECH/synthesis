@@ -57,7 +57,7 @@ A conversation agent can give a part of its work to a remote agent of `RMA-remot
 30. **RDG-FR-PIKV** Each returned file is kept in the repository machine store, never in the project. A file that a URL holds is fetched at the end only from a trusted origin of the address. One file is at most 25 MiB, and one task keeps at most 20 files. One answer or one stream event of the remote agent is at most 48 MiB.
 31. **RDG-FR-BZOE** The result for the agent holds the text of each returned text file, at most 20,000 characters for each file and 40,000 together.
 32. **RDG-FR-HSRA** A returned file reaches the project only when the author saves it to a place that the author selects. No returned file is run.
-33. **RDG-FR-UVCM** A file on an origin that is not trusted is fetched only when the author saves it, with no token, over `https` or from a loopback host.
+33. **RDG-FR-UVCM** A file on an origin that is not trusted is fetched only when the author saves it, with no token, over `https` or from a loopback host. A file over `http` on another host is fetched only where its origin is trusted.
 34. **RDG-FR-WNXJ** A returned file name is reduced to a plain file name before it is used.
 35. **RDG-FR-ODDD** The record counts each returned file that is not kept, by reason: `tooLarge` (more than 25 MiB), `unreadable` (data that does not decode, or a URL with no host), and `overLimit` (more than 20 files). The delegation card and the result for the agent show these counts. The log holds the number of these files.
 

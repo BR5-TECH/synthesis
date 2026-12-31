@@ -44,6 +44,8 @@ pub(crate) enum Reply {
     Events(Vec<Value>),
     Bytes(Vec<u8>),
     Status(u16),
+    /// A permanent redirect to this URL.
+    Redirect(String),
     /// The request is read, and the connection closes with no answer.
     Hangup,
     /// The request is read, and no answer comes while the connection is open.
@@ -166,6 +168,7 @@ async fn handle(
         true => json!({ "jsonrpc": "2.0", "id": id, "result": value }),
         false => value,
     };
+    let mut location = None;
     let (status, content_type, body) = match reply {
         Reply::Json(value) => (200, "application/json", wrap(value).to_string().into_bytes()),
         Reply::Events(events) => {
@@ -174,13 +177,18 @@ async fn handle(
             (200, "text/event-stream", text.into_bytes())
         }
         Reply::Bytes(bytes) => (200, "application/octet-stream", bytes),
+        Reply::Redirect(target) => {
+            location = Some(target);
+            (301, "text/plain", Vec::new())
+        }
         Reply::Status(status) => (status, "text/plain", Vec::new()),
         Reply::Hangup => return Err(std::io::ErrorKind::ConnectionAborted.into()),
         Reply::Silent => std::future::pending().await,
     };
-    Ok(hyper::Response::builder()
-        .status(status)
-        .header("content-type", content_type)
-        .body(Full::new(Bytes::from(body)))
-        .expect("a response"))
+    let mut response =
+        hyper::Response::builder().status(status).header("content-type", content_type);
+    if let Some(location) = location {
+        response = response.header("location", location);
+    }
+    Ok(response.body(Full::new(Bytes::from(body))).expect("a response"))
 }

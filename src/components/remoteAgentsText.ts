@@ -30,9 +30,10 @@ export const REASON_TEXT: Record<RemoteAgentReason, string> = {
 
 const READ_ERROR_TEXT: Record<RemoteAgentReadError, string> = {
   unreachable: "The address does not answer",
-  rejected: "The address refused the request",
+  rejected: "The address refused the token",
   tls_untrusted: "The certificate is not trusted",
   timed_out: "The address did not answer in time",
+  redirected: "The address redirects to another address",
   not_a_catalog: "No agent card or list of cards",
 };
 
@@ -44,6 +45,9 @@ export function addressState(address: RemoteAgentAddress): { text: string; tone:
     return { text: "Not trusted on this computer", tone: "badge--warn" };
   }
   if (address.reading) return { text: "Reading…", tone: "" };
+  if (address.error === "rejected" && !address.hasToken) {
+    return { text: "The address needs a token", tone: "badge--warn" };
+  }
   if (address.error) return { text: READ_ERROR_TEXT[address.error], tone: "badge--danger" };
   return { text: "Trusted", tone: "badge--ok" };
 }
@@ -52,7 +56,7 @@ export function addressState(address: RemoteAgentAddress): { text: string; tone:
 export function commandError(code: string): string {
   switch (code) {
     case "invalid_url":
-      return "Use an https address. http works only for this computer.";
+      return "Enter a full http or https address, with no user name, query, or fragment.";
     case "duplicate_url":
       return "This address is in the list already.";
     case "address_changed":

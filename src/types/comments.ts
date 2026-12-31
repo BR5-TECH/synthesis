@@ -105,6 +105,8 @@ export function participantName(p: Participant): string {
  */
 export function participantTitle(p: Participant): string | null {
   if (p.kind !== "agent") return null;
+  // RQT-FR-RWSB: the settings name an agent outside Synthesis this way.
+  if (isExternalAgent(p)) return "Remote agent";
   const title = p.title ?? "";
   return title === "" ? null : title;
 }

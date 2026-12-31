@@ -29,6 +29,23 @@ export const CONVERSATION_REASON_TEXT: Record<RemoteConversationReason, string> 
   nickname_taken: "Another agent has this nickname.",
 };
 
+/** RAS-FR-XOPP */
+export const NOT_SAVED_TEXT = "Select Save to turn this on.";
+
+/** RAS-FR-DESE */
+export const NICKNAME_REQUIRED_TEXT = "A nickname is required.";
+
+/** The longest nickname that the backend takes (AGR-FR-04). */
+const NICKNAME_MAX = 64;
+
+/** RAS-FR-DESE: a valid nickname that is made from the name of a card. */
+export function nicknameFrom(cardName: string): string {
+  const words = cardName.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const name = [...words.join("-")].slice(0, NICKNAME_MAX).join("").replace(/-$/, "");
+  // `@all` addresses every agent.
+  return name === "all" ? "all-agent" : name;
+}
+
 /** RAS-FR-BYBM: the reasons that a card can not be turned on. */
 export const NO_INTERFACE_REASONS: ReadonlySet<RemoteConversationReason> = new Set([
   "no_agui",

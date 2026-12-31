@@ -42,7 +42,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const human = { kind: "human", login: "raver119" } as const;
-const arch = { kind: "agent", nickname: "arch", title: "Architect" } as never;
+const arch = { kind: "agent", agentId: "arch", nickname: "arch", title: "Architect" } as never;
 
 function comment(id: string, body: string, author: Comment["author"] = human): Comment {
   return {

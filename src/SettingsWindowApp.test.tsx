@@ -433,8 +433,8 @@ describe("the save-before-close sweep (SWN-FR-08 / SWN-FR-10)", () => {
 
     // Away to another section, so the one holding the change is no longer the
     // one on screen — which is the whole of what SWN-FR-08 is about.
-    await openSettingsSection("External agents", "project");
-    await screen.findByRole("heading", { name: "External agents" });
+    await openSettingsSection("Remote agents", "project");
+    await screen.findByRole("heading", { name: "Remote agents" });
     expect(screen.queryByLabelText("Markdown source")).toBeNull();
 
     await requestSaveAndClose();
@@ -499,8 +499,8 @@ describe("a failed save cancels the close (SWN-FR-11)", () => {
     );
 
     // The backend routes the window to the failed section (SWN-FR-11); the
-    // author had navigated to External agents in the meantime.
-    await openSettingsSection("External agents", "project");
+    // author had navigated to Remote agents in the meantime.
+    await openSettingsSection("Remote agents", "project");
     act(() => {
       fireBusEvent("settings-window:present-failure", { section: "project/template" });
     });

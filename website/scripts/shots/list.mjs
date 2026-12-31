@@ -410,5 +410,5 @@ export const SHOTS = {
   agents: settings("global/agents", 440),
   memory: settings("global/memory", 700),
   "mcp-servers": settings("project/mcp", 620),
-  "external-agents": settings("project/external-agents", 440),
+  "external-agents": settings("project/remote-agents", 440),
 };

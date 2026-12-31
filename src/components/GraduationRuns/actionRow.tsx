@@ -32,6 +32,7 @@ import {
   runTitle,
 } from "../../state/graduation";
 import { refusalWords } from "../Factory/tabs/btdModel";
+import { isPullRequestNote, pushOnlyLine } from "../../state/graduation/pullRequest";
 import type { RunAction } from "../../state/graduation/runState";
 import {
   isWorkDone,
@@ -246,7 +247,8 @@ export function RunActionRow({
         );
       case "create-pr":
         // GRU-FR-QHZO: the pull request end runs again, and a refusal
-        // renders beside this row (GRU-FR-KQPE).
+        // renders beside this row (GRU-FR-KQPE). An end that made no pull
+        // request answers with its note, which is a refusal too.
         return (
           <button
             key={action}
@@ -257,8 +259,14 @@ export function RunActionRow({
             onClick={() =>
               act(
                 "Created the pull request.",
-                () => api.createRunPullRequest(run.id).then(onPullRequestStatus),
+                async () => {
+                  const status = await api.createRunPullRequest(run.id);
+                  onPullRequestStatus?.(status);
+                  if (!status.pullRequest && status.prNote) throw status.prNote;
+                },
                 from(action),
+                undefined,
+                (raw) => (isPullRequestNote(raw) ? pushOnlyLine(raw) : graduationErrorMessage(raw)),
               )
             }
           >

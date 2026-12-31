@@ -320,7 +320,7 @@ describe("the pull request bar", () => {
       "ends with a note again",
       "github_app_failed",
       () => Promise.resolve(status(null, "github_app_failed")),
-      "The GitHub App could not create the pull request. The branch is pushed. Check the App in Settings → GitHub and delivery → GitHub",
+      "The GitHub App could not act. The branch is pushed. Check the App in Settings → GitHub and delivery → GitHub.",
     ],
   ] as const)("MGD-FR-MJJU: a creation that %s shows an error toast and keeps the note", async (_name, note, answer, words) => {
     current = status(null, note);

@@ -259,15 +259,24 @@ describe("the push-only line and Create pull request (GRU-FR-RSNM, GRU-FR-QHZO)"
     expect(screen.queryByTestId("graduation-push-only")).toBeNull();
   });
 
-  it("GRU-FR-QHZO, GRU-FR-KQPE: a refusal, including pull_request_not_applicable, renders beside the action row and keeps the push-only line", async () => {
+  it.each([
+    ["a refusal of the call", "pull_request_not_applicable" as const, null],
+    [
+      "an end that made no pull request",
+      { targetBranch: "main", pullRequest: null, prNote: "github_app_failed" } as RunPullRequestStatus,
+      "No pull request was made: the GitHub App could not act.",
+    ],
+  ])("GRU-FR-QHZO, GRU-FR-KQPE: %s renders beside the action row and keeps the push-only line", async (_name, answer, words) => {
     status = { targetBranch: "main", pullRequest: null, prNote: "no_remote" };
-    created = "pull_request_not_applicable";
+    created = answer;
     await serve(makeRun("r1", "completed", { targetBranch: "main", prNote: "no_remote" }));
     await screen.findByTestId("graduation-push-only");
     await userEvent.click(within(region()).getByRole("button", { name: "Create pull request" }));
     const refusal = await screen.findByTestId("graduation-action-refusal");
     expect(refusal).toHaveAttribute("role", "alert");
-    expect(refusal.textContent).not.toContain("pull_request_not_applicable");
+    expect(refusal.textContent).not.toMatch(/pull_request_not_applicable|github_app_failed/);
+    if (words) expect(refusal).toHaveTextContent(words);
+    expect(screen.queryByText("Created the pull request.")).toBeNull();
     expect(screen.getByTestId("graduation-push-only")).toBeInTheDocument();
   });
 

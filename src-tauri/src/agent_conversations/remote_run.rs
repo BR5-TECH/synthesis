@@ -23,7 +23,7 @@ use super::*;
 use crate::remote_agents::conversation::{Callee, Unavailable};
 use crate::remote_agents::operations::NoToken;
 use crate::tools::ask_user_comment::NAME as ASK_USER_COMMENT;
-use crate::tools::factory_tools::READ_HLD_FEATURE;
+use crate::tools::factory_tools::READ_HLD_PART;
 use crate::tools::show_surface::NAME as SHOW_SURFACE;
 
 /// RAC-FR-KBVW: the most bytes that a turn receives from the agent.
@@ -394,19 +394,19 @@ pub(super) fn refusal_of<R: tauri::Runtime>(
             crate::tools::openspec_read_spec::NAME => {
                 levels::capability_file(argument("capability"))
             }
-            READ_HLD_FEATURE => hld_file(app, argument("feature_id"))?,
+            READ_HLD_PART => hld_file(app, argument("part"))?,
             _ => return None,
         };
         levels::file_refusal(plan.roots.worktree.path(), &path)
     })
 }
 
-/// The HLD file that holds the feature `id`, or `None` where no file holds it,
+/// The HLD file that holds the part `name`, or `None` where no file holds it,
 /// which the tool itself refuses.
-fn hld_file<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Option<String> {
+fn hld_file<R: tauri::Runtime>(app: &tauri::AppHandle<R>, name: &str) -> Option<String> {
     let root = crate::factory::settings::project_root(app).ok()?;
     let record = crate::factory::settings::read_record(&root).ok()?;
-    crate::factory::hld_text::feature_of(&root, &record, id.trim()).map(|feature| feature.path)
+    crate::factory::hld_text::part_of(&root, &record, name.trim()).map(|part| part.path)
 }
 
 #[cfg(test)]

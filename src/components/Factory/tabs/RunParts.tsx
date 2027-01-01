@@ -57,7 +57,7 @@ export function FailureView({ headline, actions }: { headline: string; actions: 
         </div>
         <div className="fac-run__way">
           <span className="fac-run__way-name">Amend the HLD</span>
-          <span className="fac-run__way-line">Change the cited HLD feature. The items that cite it show the change.</span>
+          <span className="fac-run__way-line">Change the linked HLD part. The items that link it show the change.</span>
           <button type="button" className="btn btn--sm" disabled={!actions.onAmend} onClick={() => actions.onAmend?.()}>
             Open the HLD
           </button>

@@ -4,8 +4,11 @@
 
 use serde_json::json;
 
-use super::assign::assign_impl;
-use super::ops::{load_gaps_impl, load_index_impl, load_trace_impl};
+use super::ops::{
+    confirm_links, decide_part_impl, load_gaps_impl, load_index_impl, load_trace_impl,
+    next_requirement_ids, report_check_impl,
+};
+use super::store::{self, PartDecision};
 use super::watch::touches_index;
 use super::*;
 use crate::delivery::github::tests::fake::{listen, Harness};
@@ -17,7 +20,7 @@ use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
 const TITLE: &str = "Secret feature title";
 
 fn hld_text() -> String {
-    format!("### Capability\n\n- **A-1 {TITLE}.** Hidden HLD text.\n- **A-2 Other.** y\n")
+    format!("- A-1 {TITLE}. Hidden HLD text shall stay.\n- A-2 Other shall.\n")
 }
 
 fn set_paths(h: &Harness, paths: Option<Vec<&str>>) {
@@ -55,13 +58,13 @@ fn the_index_reads_the_hld_files_of_the_settings() {
     let index = load_index_impl(&h.handle(), &BUFFER).unwrap();
     assert_eq!(index.files.len(), 1);
     assert_eq!(index.files[0].path, DEFAULT_HLD_PATH);
-    assert_eq!(index.feature_count(), 2);
+    assert_eq!(index.part_count(), 2);
 
-    h.write("core/HLD.md", "- **C-1 Core.** c\n- **A-2 Dup.** d\n");
+    h.write("core/HLD.md", "- C-1 Core.\n- A-2 Dup.\n");
     set_paths(&h, Some(vec!["core/HLD.md", "gone/HLD.md", "docs/HLD.md"]));
     let index = load_index_impl(&h.handle(), &BUFFER).unwrap();
     let files: Vec<(&str, bool, usize)> =
-        index.files.iter().map(|f| (f.path.as_str(), f.missing, f.features.len())).collect();
+        index.files.iter().map(|f| (f.path.as_str(), f.missing, f.parts.len())).collect();
     assert_eq!(
         files,
         [("core/HLD.md", false, 2), ("gone/HLD.md", true, 0), ("docs/HLD.md", false, 1)]
@@ -139,7 +142,7 @@ fn each_operation_refuses_without_a_project() {
 }
 
 /// HLI-FR-KCYB: each operation logs its outcome with the counts of files and
-/// features, and no record carries a feature title or HLD text.
+/// parts, and no record carries a title or HLD text.
 #[test]
 fn the_operations_log_counts_and_no_hld_text() {
     static LOG: LogBuffer = LogBuffer::new();
@@ -155,7 +158,7 @@ fn the_operations_log_counts_and_no_hld_text() {
     let text = serde_json::to_string(&page.records).unwrap();
     assert!(!text.contains(TITLE) && !text.contains("Hidden HLD text"), "{text}");
     let loaded = page.records.iter().find(|r| r.message == "hld index loaded").unwrap();
-    assert_eq!(loaded.fields.get("features").map(|v| v.to_string()).as_deref(), Some("2"));
+    assert_eq!(loaded.fields.get("parts").map(|v| v.to_string()).as_deref(), Some("2"));
     for message in ["hld trace loaded", "hld gaps loaded"] {
         assert!(page.records.iter().any(|r| r.message == message), "{message}");
     }
@@ -201,41 +204,89 @@ fn a_change_of_the_hld_files_emits_the_event() {
     assert_eq!(seen.lock().unwrap().len(), 4, "the types of the files changed");
 }
 
-/// HLI-FR-EFVS, HLI-FR-RIKY, HLI-FR-SHXJ: an assignment writes one marker and
-/// no other byte, and takes a number after each one that the plan or a
-/// specification cites. A second call returns the same ID and writes nothing,
-/// and each refusal leaves the file as it is.
+/// HLI-FR-LWSD, HLI-FR-PFNE, HLI-FR-AOLT, HLI-FR-UNKB: the decisions, the
+/// check, and the baselines stand in the store of the storage root, and each
+/// write of it emits the event.
 #[test]
-fn an_assignment_writes_one_marker_and_reuses_no_id() {
+fn the_store_keeps_decisions_checks_and_baselines() {
     let h = Harness::new();
     let app = h.handle();
-    let hld = "### Capability\r\n\r\n- **A-1 One.** x\r\n- **Fresh.** y\r\nPlain.\r\n";
-    h.write("docs/HLD.md", hld);
-    let read = || h.read("docs/HLD.md");
-    for (name, path, line, title, code) in [
-        ("another file", "docs/other.md", 4, "Fresh", "unknown_hld_file"),
-        ("plain text", "docs/HLD.md", 5, "Plain", "not_a_feature_line"),
-        ("another title", "docs/HLD.md", 4, "Old", "hld_changed"),
-        ("no such line", "docs/HLD.md", 99, "Fresh", "hld_changed"),
-    ] {
-        let err = assign_impl(&app, &BUFFER, path, line, title).unwrap_err();
-        assert_eq!(err.code, code, "{name}");
-        assert_eq!(read(), hld, "{name}: nothing is written");
-    }
+    h.write("docs/HLD.md", &hld_text());
+    flow_source(&h);
+    let seen = listen(&app, HLD_INDEX_CHANGED);
+    let held = || store::load(&h.root().synthesis_root()).unwrap();
 
-    let body = json!({ "version": 3, "name": "Plan", "items": [
-        { "id": "f1", "kind": "feature", "name": "F1", "hld": ["A-6"] }
-    ] });
+    decide_part_impl(&app, &BUFFER, "a-2", Some(PartDecision::NoTicket)).unwrap();
+    assert_eq!(held().decision("A-2"), Some(PartDecision::NoTicket));
+    let refused = decide_part_impl(&app, &BUFFER, "Z-9", Some(PartDecision::Gap)).unwrap_err();
+    assert_eq!(refused.code, crate::factory::error::ERR_UNKNOWN_FEATURE);
+    let gaps = load_gaps_impl(&app, &BUFFER, &PlanFacts).unwrap();
+    assert!(gaps.unplanned.is_empty());
+    assert!(held().links.contains_key("f1|A-1"), "the first sight records the baseline");
+    decide_part_impl(&app, &BUFFER, "A-2", None).unwrap();
+    assert!(held().decisions.is_empty());
+
+    assert_eq!(report_check_impl(&app, &BUFFER, None, Vec::new()).unwrap(), 0);
+    assert!(held().check.unwrap().whole);
+
+    // A changed text shows, and a confirmed link takes the text of now.
+    h.write("docs/HLD.md", &hld_text().replace("shall stay", "shall go"));
+    let changed = |app| load_gaps_impl(app, &BUFFER, &PlanFacts).unwrap().changed_since_planned;
+    assert_eq!(changed(&app)[0].feature_id, "A-1");
+    confirm_links(&app, &BUFFER, "f1", &["A-1".to_string()]);
+    confirm_links(&app, &BUFFER, "t1", &["A-1".to_string()]);
+    assert!(changed(&app).is_empty());
+    assert!(seen.lock().unwrap().len() >= 4);
+}
+
+/// HLI-FR-LWSD: a decision made while two parts had one title holds the name
+/// with the section. A removal takes it away also when the title is unique.
+#[test]
+fn a_decision_under_an_earlier_name_of_a_part_is_removed_with_it() {
+    let h = Harness::new();
+    let app = h.handle();
+    let files = "## Files\n\n- **Export.** Two.\n";
+    h.write("docs/HLD.md", &format!("## Views\n\n- **Export.** One.\n\n{files}"));
+    let held = || store::load(&h.root().synthesis_root()).unwrap();
+    decide_part_impl(&app, &BUFFER, "Files > Export", Some(PartDecision::NoTicket)).unwrap();
+    assert_eq!(held().decision("Files > Export"), Some(PartDecision::NoTicket));
+
+    h.write("docs/HLD.md", files);
+    decide_part_impl(&app, &BUFFER, "Files > Export", None).unwrap();
+    assert!(held().decisions.is_empty());
+}
+
+/// HLI-FR-CEQV: a new requirement ID is higher than each one that the store
+/// gave and that a file or a link holds.
+#[test]
+fn a_new_requirement_id_is_never_used_again() {
+    let h = Harness::new();
+    let app = h.handle();
+    h.write("docs/HLD.md", "- RQ-3 It shall.\n");
+    h.write("specifications/core/ABC-x.md", "# X\n\nStates RQ-9.\n");
+    assert_eq!(next_requirement_ids(&app, &BUFFER, 2).unwrap(), ["RQ-10", "RQ-11"]);
+    h.write("specifications/core/ABC-x.md", "# X\n");
+    assert_eq!(next_requirement_ids(&app, &BUFFER, 1).unwrap(), ["RQ-12"]);
+}
+
+/// HLI-FR-CEQV: an ID that stands in the text of a ticket or of a task alone is
+/// not given again.
+#[test]
+fn a_requirement_id_of_a_ticket_or_a_task_text_is_taken() {
+    let h = Harness::new();
+    let app = h.handle();
+    let body = json!({ "version": 3, "name": "Plan", "items": [{ "id": "f1", "kind": "feature",
+        "name": "F1", "description": "## Requirements\n\n- RQ-9 It shall.\n" }] });
     h.write(".synthesis/plan.flow", &body.to_string());
     h.save_delivery_settings(&DeliverySettings {
         source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
-    let id = assign_impl(&app, &BUFFER, "docs/HLD.md", 4, "Fresh").unwrap().id;
-    assert_eq!(id, "A-7", "the plan cites A-6, which the HLD does not hold any more");
-    let written = hld.replace("- **Fresh.** y", "- **Fresh.** <!-- id: A-7 --> y");
-    assert_eq!(read(), written);
-    assert_eq!(assign_impl(&app, &BUFFER, "docs/HLD.md", 4, "Fresh").unwrap().id, "A-7");
-    assert_eq!(read(), written);
-    assert_eq!(load_index_impl(&app, &BUFFER).unwrap().feature_count(), 2);
+    assert_eq!(next_requirement_ids(&app, &BUFFER, 1).unwrap(), ["RQ-10"]);
+    h.write(".synthesis/drafts/18f0a1b2c3d-0001-00c0ffee/files/t.md", "States RQ-20.\n");
+    h.write(
+        ".synthesis/drafts/18f0a1b2c3d-0001-00c0ffee/draft.toml",
+        "id = \"18f0a1b2c3d-0001-00c0ffee\"\nname = \"t\"\n",
+    );
+    assert_eq!(next_requirement_ids(&app, &BUFFER, 1).unwrap(), ["RQ-21"]);
 }

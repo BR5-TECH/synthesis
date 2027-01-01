@@ -4,22 +4,22 @@
 **HLD:** FA-9, FA-15
 
 ## Intent
-The tab where the author keeps the HLD true to the delivered work (per `docs/HLD.md` FA-9 and FA-15). After the pull request of a Factory item merges, an agent in the `reconcile` role slot compares the merged work with the HLD and records **findings** (per `../core/RCN-reconcile.md`): a feature that is in sync, a proposed HLD hunk, work built with no HLD feature (off-HLD), and plan items whose HLD text changed after they were planned. The author decides each finding here. HLD hunks are decided with the existing hunk review of `PCR-prompt-change-review.md`, so an HLD edit reads and works as any other document proposal. Nothing here blocks work or pauses the Factory: the tab is a reminder that the author reads when they choose.
+The tab where the author keeps the HLD true to the delivered work (per `docs/HLD.md` FA-9 and FA-15). After the pull request of a Factory item merges, an agent in the `reconcile` role slot compares the merged work with the HLD and records **findings** (per `../core/RCN-reconcile.md`): a feature that is in sync, a proposed HLD hunk, work built with no HLD part (off-HLD), and plan items whose HLD text changed after they were planned. The author decides each finding here. HLD hunks are decided with the existing hunk review of `PCR-prompt-change-review.md`, so an HLD edit reads and works as any other document proposal. Nothing here blocks work or pauses the Factory: the tab is a reminder that the author reads when they choose.
 
 ## Functional requirements
 1. **RCT-FR-TOFZ** The tab opens from **Reconcile** in the menu of the project line (per `PRL-project-line.md` PRL-FR-OGVE). One Reconcile tab is open at a time.
 2. **RCT-FR-NDQZ** The tab's label is `Reconcile`. Its header chip is `HLD`.
 3. **RCT-FR-IUFN** The tab reads `"list reconcile findings"` when it opens and on `"reconcile findings changed"`.
-4. **RCT-FR-UKBL** The **findings rail** at the leading edge lists each finding with a kind badge, the HLD feature id or the item id, and one line of summary. The badges read `HLD edit`, `off-HLD`, and `stale`.
+4. **RCT-FR-UKBL** The **findings rail** at the leading edge lists each finding with a kind badge, the name of the HLD part or the item id, and one line of summary. The badges read `HLD edit`, `off-HLD`, and `stale`.
 5. **RCT-FR-GQJW** The rail header says after how many merges the findings were made. A line under the rail names the agent of the `reconcile` role slot and says that it reads the HLD, the plan, the merged changes, and the run records, and that it only proposes.
-6. **RCT-FR-HZEN** Selecting an `HLD edit` finding shows its **detail**: a title, the HLD feature and the run it comes from, and one sentence from the agent on why the HLD must change.
+6. **RCT-FR-HZEN** Selecting an `HLD edit` finding shows its **detail**: a title, the HLD part and the run it comes from, and one sentence from the agent on why the HLD must change.
 7. **RCT-FR-YCKS** The detail of an `HLD edit` finding renders the hunk against the HLD file: the file path, the capability and the feature, and the removed and added lines with their line numbers, in the tones of `DCR-task-change-review.md` DCR-FR-07.
 8. **RCT-FR-CLEH** The detail offers **Accept edit**, **Reject**, and **Discuss**. They decide the hunk through the operations of `PCR-prompt-change-review.md`, on the same terms as in the HLD file's Editor tab, with its destination line.
 9. **RCT-FR-QNMB** **Discuss** opens a hunk discussion in the docked discussion column, on the terms of `PCR-prompt-change-review.md` PCR-FR-HDMC.
 10. **RCT-FR-PHBP** The detail of an `HLD edit` finding shows an **Evidence** row: the commit as its short id, the proof of delivery, and the run question and answer that the finding cites. The proof opens in `MGD-merge-decision.md`, and the run in `FRT-factory-run-tab.md`.
-11. **RCT-FR-EOIB** The detail shows an **Effect of accept** line: which plan items cite the feature, and that an accept changes no approval and no scope.
-12. **RCT-FR-NPAW** An `off-HLD` finding names the item and says that it was built with no HLD feature. It offers **Add to HLD…** and **Keep off-HLD**.
-13. **RCT-FR-RWLK** **Add to HLD…** posts a request to the agent of the `reconcile` role slot in the docked discussion, which names the item and asks for a proposal of an HLD feature. It writes nothing to the HLD.
+11. **RCT-FR-EOIB** The detail shows an **Effect of accept** line: which plan items link the part, and that an accept changes no approval and no scope.
+12. **RCT-FR-NPAW** An `off-HLD` finding names the item and says that it was built with no HLD part. It offers **Add to HLD…** and **Keep off-HLD**.
+13. **RCT-FR-RWLK** **Add to HLD…** posts a request to the agent of the `reconcile` role slot in the docked discussion, which names the item and asks for a proposal of an HLD change. It writes nothing to the HLD.
 14. **RCT-FR-QDRB** **Keep off-HLD** invokes `"dismiss reconcile finding (id)"`. The item keeps its `off-HLD` mark in the plan.
 15. **RCT-FR-HLIO** A `stale` finding lists the plan items whose HLD text changed after they were planned, each with **Open**, which opens the task in `CRA-task-approval.md`. It offers **Dismiss**, which invokes `"dismiss reconcile finding (id)"`.
 16. **RCT-FR-IMHM** Items in sync make no row. The rail header states their count for the last pass, for example `3 in sync`.

@@ -75,7 +75,7 @@ item with a shelf entry (FOR)              on the shelf
 role slot planning / floor / reconcile /   role slot: Planning / Dashboard /
   architecture                               Reconcile / Architecture
 proof (POD)                                proof of delivery
-item that cites no HLD feature             off-HLD
+item that links no HLD part                off-HLD
 HLD gap (HLI)                              HLD gap
 task of a feature with a plan item         task in the plan
 task of a feature with no plan item        task not in the plan

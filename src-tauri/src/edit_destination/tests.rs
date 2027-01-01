@@ -3,8 +3,9 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use super::options::{default_of, fitting, touched_features, OpenTask};
+use super::options::{default_of, fitting, touched_parts, OpenTask};
 use super::*;
+use crate::factory::hld::index::index_of;
 use crate::text_hunks::anchors::HunkKind;
 use crate::text_hunks::hunks::{plan, DiagramForm, ProposedHunk};
 
@@ -80,32 +81,41 @@ fn the_default_is_the_first_place_that_fits() {
     }
 }
 
-// EDN-FR-BKER: the tasks of the topic come before the ones that cite the feature.
+// EDN-FR-BKER: the tasks of the topic come before the ones that link the part.
 #[test]
-fn a_task_fits_by_its_topic_or_else_by_the_feature_that_it_cites() {
-    let task = |item: &str, text: &str, hld: &[&str]| OpenTask {
+fn a_task_fits_by_its_topic_or_else_by_the_part_that_it_links() {
+    let task = |item: &str, text: &str, hld: &[&str], linked: &[&str]| OpenTask {
         item_id: item.into(),
         task_id: Some(text.into()),
         hld: hld.iter().map(|id| id.to_string()).collect(),
+        linked: linked.iter().map(|name| name.to_string()).collect(),
         ..OpenTask::default()
     };
-    let tasks = [task("1", "d1", &["FA-1"]), task("2", "d2", &["FA-2"]), task("3", "d3", &[])];
-    let features = BTreeSet::from(["FA-2".to_string()]);
-    for (name, topic, expected) in [
-        ("topic", vec!["d1"], vec!["1"]),
-        ("citation", vec![], vec!["2"]),
-        ("other", vec!["d9"], vec!["2"]),
+    let tasks = [
+        task("1", "d1", &["FA-1"], &["FA-1"]),
+        task("2", "d2", &["Plan: FA-2"], &[]),
+        task("3", "d3", &[], &[]),
+        task("4", "d4", &["Export"], &["Export"]),
+        task("5", "d5", &[], &["Views > Export"]),
+    ];
+    for (name, topic, part, expected) in [
+        ("topic", vec!["d1"], "fa-2", vec!["1"]),
+        ("a link line of a new part", vec![], "fa-2", vec!["2"]),
+        ("other", vec!["d9"], "fa-2", vec!["2"]),
+        ("a title of two sections", vec![], "views > export", vec!["5"]),
     ] {
         let topic: HashSet<String> = topic.into_iter().map(String::from).collect();
-        assert_eq!(fitting(&tasks, &topic, &features), expected, "{name}");
+        let parts = BTreeSet::from([part.to_string()]);
+        assert_eq!(fitting(&tasks, &topic, &parts), expected, "{name}");
     }
 }
 
-// EDN-FR-BKER: an edit touches the features that its text holds, or else the feature
-// that it stands in.
+// EDN-FR-BKER: an edit touches the parts that its text holds, and the parts that
+// hold the lines that it changes.
 #[test]
-fn an_edit_names_the_features_that_it_adds_or_changes() {
-    let hld = "### Factory\n\n- **Roadmap.** <!-- id: FA-2 --> A plan.\n  It has items.\n- **Runs.** <!-- id: FA-3 --> A run.\n";
+fn an_edit_names_the_parts_that_it_adds_or_changes() {
+    let hld = "### Factory\n\n- **Roadmap.** <!-- id: FA-2 --> A plan.\n  It has items.\n- **Runs.** <!-- id: FA-3 --> A run.\n\n## Core\n\n- **Export.** A file.\n\n## Views\n\n- **Export.** A view.\n";
+    let index = index_of(vec![("docs/HLD.md".into(), Some(hld.into()))], &[]);
     let hunk = |before: Option<&str>, after: &str, after_text: Option<&str>| ProposedHunk {
         kind: if before.is_some() { HunkKind::Replace } else { HunkKind::Add },
         before: before.map(String::from),
@@ -120,9 +130,41 @@ fn an_edit_names_the_features_that_it_adds_or_changes() {
     };
     let added = "\n- **Onboard.** <!-- id: FA-23 --> A project.";
     for (name, hunk, expected) in [
-        ("a new feature", hunk(None, added, Some("A run.")), vec!["FA-23"]),
-        ("a part of a feature", hunk(Some("It has items."), "It has rows.", None), vec!["FA-2"]),
-        ("the head of a file", hunk(Some("### Factory"), "### The Factory", None), vec![]),
+        (
+            "a new part",
+            hunk(None, added, Some("A run.")),
+            vec!["fa-23", "factory > onboard", "onboard"],
+        ),
+        (
+            "a new part with a title that another section has",
+            hunk(None, "\n- **Export.** A run.", Some("A run.")),
+            vec!["factory > export"],
+        ),
+        (
+            "a new plain line in a part",
+            hunk(None, "\n  More.", Some("It has items.")),
+            vec!["fa-2", "factory"],
+        ),
+        (
+            "lines of two parts",
+            hunk(Some("  It has items.\n- **Runs.** <!-- id: FA-3 --> A run."), "  None.", None),
+            vec!["fa-2", "fa-3", "factory"],
+        ),
+        (
+            "a line of a part",
+            hunk(Some("It has items."), "It has rows.", None),
+            vec!["fa-2", "factory"],
+        ),
+        (
+            "a heading",
+            hunk(Some("### Factory"), "### The Factory", None),
+            vec!["factory", "the factory"],
+        ),
+        (
+            "a title of two sections",
+            hunk(Some("A view."), "A table.", None),
+            vec!["views", "views > export"],
+        ),
     ] {
         let mut ids = 0;
         let document = plan(hld, &[hunk], || {
@@ -131,7 +173,8 @@ fn an_edit_names_the_features_that_it_adds_or_changes() {
         })
         .expect("a hunk that fits");
         let hunks: Vec<_> = document.hunks.iter().collect();
-        let found: Vec<String> = touched_features(hld, &hunks).into_iter().collect();
+        let found: Vec<String> =
+            touched_parts(&index, "docs/HLD.md", hld, &hunks).into_iter().collect();
         assert_eq!(found, expected, "{name}");
     }
 }

@@ -128,13 +128,7 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
 
     image_preflight(&app).map_err(refuse)?;
 
-    let input = CapturedGraduationInput {
-        task_id: task_id.clone(),
-        task_name: record.task.name.clone(),
-        prompt: record.content.clone(),
-        prompt_checksum: crate::fs::sha256_bytes(record.content.as_bytes()),
-        captured_at: crate::notes::now_rfc3339(),
-    };
+    let input = commands::captured_input(&app, &task_id, &record);
     let target = pinned;
     let (stream_id, stream_name) = preflight
         .stream

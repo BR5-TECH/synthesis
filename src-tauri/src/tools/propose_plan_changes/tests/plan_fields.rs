@@ -3,7 +3,7 @@
 use super::*;
 
 /// PPT-FR-CKTB, MPR-FR-ZSCK: a new defect carries its release, its priority,
-/// and its HLD ids. A change records the priority before and after, and a
+/// and its HLD links. A change records the priority before and after, and a
 /// release on an issue that is not a defect is refused.
 #[test]
 fn github_rows_carry_the_plan_fields() {

@@ -41,9 +41,11 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         rig::tool::tool_definition(&ReadFactoryBriefTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactoryStateTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactoryInboxTool::new(app.clone())),
-        rig::tool::tool_definition(&ReadHldFeatureTool::new(app.clone())),
-        rig::tool::tool_definition(&ListHldFeaturesTool::new(app.clone())),
+        rig::tool::tool_definition(&ReadHldPartTool::new(app.clone())),
+        rig::tool::tool_definition(&ListHldPartsTool::new(app.clone())),
         rig::tool::tool_definition(&ListSpecificationsTool::new(app.clone())),
+        rig::tool::tool_definition(&ReportHldCheckTool::new(app.clone())),
+        rig::tool::tool_definition(&NewRequirementIdsTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactorySpendTool::new(app.clone())),
         rig::tool::tool_definition(&ReadRunFactsTool::new(app.clone())),
         rig::tool::tool_definition(&ProposeQueueChangeTool::new(
@@ -89,13 +91,15 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         rig::tool::tool_definition(&ReviseFollowUpTool::new(app.clone(), None)),
     ];
     // The texts of the section "The descriptions" of the spec.
-    let spec: [(&str, &str, &[&str], &[&str]); 19] = [
+    let spec: [(&str, &str, &[&str], &[&str]); 21] = [
         ("read_factory_brief", "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.", &["since"], &[]),
         ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, the id of its task, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
         ("read_factory_inbox", "Read the decision inbox: what waits for the author, in the order that the author sees it.", &[], &[]),
-        ("read_hld_feature", "Read one feature of the HLD by its id: its text, the plan items that deliver it, the specifications that cite it, and whether it has a plan item.", &["feature_id"], &["feature_id"]),
-        ("list_hld_features", "List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature, and the HLD files of the project with the count of features in each one. Use it to compare the HLD with the plan and with the specifications, and to see why an HLD outline is empty.", &[], &[]),
-        ("list_specifications", "List every specification of the project with its path, its title, and the HLD features that it states. A specification with no HLD line names no feature yet. Use it to find what is specified and is not in the HLD. It gives no text: read a specification with `read_file`.", &["off_hld"], &[]),
+        ("read_hld_part", "Read one part of the HLD by its name: its text, the plan items that link it, their tasks and runs, and whether it is a gap, changed, or decided.", &["part"], &["part"]),
+        ("list_hld_parts", "List the parts of the HLD: sections, business features, and requirements, each with its name, kind, file, the tickets that link it, and whether it is a gap or changed. It also gives the plan items that link no part, the names in links that match no part, and the findings of the last check. Give `scope`, the name of a part, to read one part of a large HLD.", &["scope"], &[]),
+        ("list_specifications", "List every specification of the project with its path and its title. It gives no text: read a specification with `read_file`.", &[], &[]),
+        ("report_hld_check", "Record the result of a check that the author asked for: the intent that has no ticket, the requirements that the tickets deliver only in part, and the tickets that disagree with the HLD. Give `scope` where you checked one part of the HLD. Call it after you read the HLD parts and their tickets. It changes no document and no ticket.", &["scope", "findings"], &["findings"]),
+        ("new_requirement_ids", "Get new requirement IDs for requirements that you add to a feature ticket. An ID is unique in the project and is never used again. Do not invent an ID.", &["count"], &["count"]),
         ("read_factory_spend", "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.", &["scope"], &["scope"]),
         ("read_run_facts", "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, the changed paths with their line counts, and the follow-ups that it proposed. It gives no source code and no diff.", &["run_id"], &["run_id"]),
         ("propose_queue_change", "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.", &["reason", "steps"], &["reason", "steps"]),
@@ -128,9 +132,12 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
             .unwrap_or_default();
         assert_eq!(listed, required, "{name}");
     }
-    let spend = &definitions[6].parameters["properties"]["scope"]["properties"]["kind"]["enum"];
+    let of = |name: &str| definitions.iter().find(|d| d.name == name).expect(name);
+    let spend =
+        &of("read_factory_spend").parameters["properties"]["scope"]["properties"]["kind"]["enum"];
     assert_eq!(*spend, serde_json::json!(["project", "milestone", "release"]));
-    let step = &definitions[8].parameters["properties"]["steps"]["items"]["properties"]["kind"];
+    let step = &of("propose_queue_change").parameters["properties"]["steps"]["items"]["properties"]
+        ["kind"];
     assert_eq!(
         step["enum"],
         serde_json::json!(["move", "add_edge", "remove_edge", "set_priority", "set_release"])
@@ -154,6 +161,8 @@ fn fields(item: &InboxItem) -> serde_json::Value {
 #[test]
 fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     let h = flow_harness();
+    // HLI-FR-RIGY: the inbox names the linked parts, so the HLD holds `A-1`.
+    h.write("docs/HLD.md", "- A-1 It shall.\n");
     let app = h.handle();
     let request = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
     crate::factory::orchestrator::ops_items::link_task_text_impl(

@@ -130,7 +130,7 @@ pub struct Item {
     /// FGV-FR-HBTA: absent means `normal`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
-    /// FGV-FR-PHDV: the IDs of the HLD features that the item delivers.
+    /// FGV-FR-PHDV: the HLD parts that the item delivers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hld: Option<Vec<String>>,
 }

@@ -142,7 +142,7 @@ describe("the close of a comment (EDT-FR-UYPS, EDT-FR-KMAR)", () => {
   });
 });
 
-describe("a line without its comments (HLI-FR-PRNP)", () => {
+describe("a line without its comments (HLI-FR-UXHN)", () => {
   it.each([
     ["Alerts <!-- id: FA-3 -->", "Alerts "],
     ["<!-- a -->One<!-- b --> two", "One two"],

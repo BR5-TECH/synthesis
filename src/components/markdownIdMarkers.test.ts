@@ -9,7 +9,6 @@ import { TextSelection } from "@tiptap/pm/state";
 
 import { resetLogBufferForTest } from "../logging";
 import { press } from "../test/richEditorFixtures";
-import { richFeatureAtCaret, titledBlockFinder } from "./Editor/hld/hldSurface";
 import { getMarkdown, markdownExtensions } from "./markdownFidelity";
 
 let editor: Editor | null = null;
@@ -60,7 +59,7 @@ describe("the ID marker", () => {
   it.each([
     ["a visible ID", "- **FA-1 Capture.** <!-- id: FA-9 --> Text."],
     ["prose", "Some <!-- id: FA-1 --> prose."],
-  ])("HLI-FR-TWFI, EDT-FR-UYPS: beside %s it is an ordinary comment", (_name, source) => {
+  ])("HLI-FR-UXHN, EDT-FR-UYPS: beside %s it is an ordinary comment", (_name, source) => {
     const e = mount(source);
     expect(e.view.dom.querySelectorAll("[data-md-chip]")).toHaveLength(1);
     expect(getMarkdown(e)).toBe(source);
@@ -91,26 +90,5 @@ describe("the ID marker", () => {
     const e = mount(LIST);
     e.commands.deleteRange({ from: 1, to: 1 + e.state.doc.firstChild!.firstChild!.nodeSize });
     expect(getMarkdown(e)).toBe("- **Payouts.** The funds.");
-  });
-});
-
-describe("the feature at the caret of the rich surface", () => {
-  const ids = new Set(["FA-1"]);
-
-  it("HLE-FR-PNUW, HLE-FR-TQZX: a hidden ID holds the caret, and the next item is not in the feature", () => {
-    const e = mount(LIST);
-    caretAt(e, "The card");
-    expect(richFeatureAtCaret(e, ids)).toBe("FA-1");
-    caretAt(e, "The funds");
-    expect(richFeatureAtCaret(e, ids)).toBeNull();
-  });
-
-  it("HLE-FR-KWVJ: the titled block over the caret is found in the source, by its order among equal titles", () => {
-    const source = "# HLD\n\n- **Alerts.** One.\n- **Alerts.** Two.\n\nLoose.";
-    const e = mount(source);
-    caretAt(e, "Two");
-    expect(titledBlockFinder(e)(source)).toBe(source.lastIndexOf("- **Alerts"));
-    caretAt(e, "Loose");
-    expect(titledBlockFinder(e)(source)).toBeNull();
   });
 });

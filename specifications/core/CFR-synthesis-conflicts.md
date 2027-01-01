@@ -9,7 +9,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 ## Functional requirements
 
 ### The join
-1. **CFR-FR-KNCM** The join compares the three sides **before** (the common commit), **here** (this computer), and **there** (the remote) by **units**: the plan file, a task by its id, a note by its id, an agent by its id, `project.toml`, `library.toml`, and each other file by its path. It builds the joined tree itself and uses no text merge of Git.
+1. **CFR-FR-KNCM** The join compares the three sides **before** (the common commit), **here** (this computer), and **there** (the remote) by **units**: the plan file, a task by its id, a note by its id, an agent by its id, `project.toml`, `library.toml`, the HLD store, and each other file by its path. It builds the joined tree itself and uses no text merge of Git.
 2. **CFR-FR-MXDS** A unit consists of **pieces**: the smallest parts that have one value for a person. A piece that one side changed takes the value of that side. A piece that both sides changed to one value takes it.
 3. **CFR-FR-FLBQ** A piece that both sides changed to different values is a **conflict**. The joined commit takes the value of the remote, and the value of this computer is kept as **waiting**. The join then ends as each other join does, and the push runs.
    - *Why:* the remote version is already in use by the team, so nobody but the person who shared later is asked.
@@ -31,6 +31,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 17. **CFR-FR-HESI** Where one side removed a unit or an item that the other side changed, its presence is the conflict. The presence of an item of the plan has its links and all items below it, which stay, go, and come back with it. An item whose place is gone comes back with the items that stood above it. Where the remote removed it, it is gone from the joined commit, and the waiting version is complete.
 18. **CFR-FR-GLLW** Where a task has the status implemented on one side, and the other side changed its text, the text of the implemented side is in use, and all edits of the other side are one conflict. No decision puts these edits into the implemented task.
 19. **CFR-FR-TCMF** An image with two versions is one conflict with both images.
+19. **CFR-FR-RHDC** The HLD store (per `HLI-hld-index.md` HLI-FR-UNKB) joins by its records: the decision for each part, the text hash of each link, the last check, and the last requirement number. Only two different decisions of the two sides for one part are a conflict. The later check stays, the higher number stays, and a link hash that both sides changed takes the remote value.
 
 ### Edits that are not shared
 20. **CFR-FR-GNVQ** Where the remote changes a held task (per `SBY-synthesis-branch-sync.md` SBY-FR-KDUW), the branch takes the version of the remote, and the text on disk takes each of its changes that fits. A piece with two values keeps the value on disk, and the conflict says that this value is in use on this computer alone.
@@ -84,7 +85,7 @@ ConflictList {
 }
 Conflict {
   id,
-  unit:  { kind, id?, name, path },   // kind: "plan" | "task" | "setting" | "agent" | "note" | "file_type" | "other"
+  unit:  { kind, id?, name, path },   // kind: "plan" | "task" | "setting" | "agent" | "note" | "file_type" | "hld" | "other"
   piece: { kind, key: string[], passage?: { text, span } },
                                             // kind: "value" | "text" | "place" | "presence" | "links" | "image" | "edits" | "file"
   before?: Value,

@@ -110,31 +110,33 @@ describe("the whole line", () => {
     expect(refunds.marks.map((m) => [m.id, m.next])).toEqual([["t3", "approve it"], ["d-9", "approve it"]]);
   });
 
-  it("PRL-FR-VMGU, PRL-FR-VIAO: features with no plan stand at the end, and a changed one and old coverage are named", () => {
+  it("PRL-FR-VMGU, PRL-FR-VIAO: gaps of the HLD stand at the end, and a changed one and old coverage are named", () => {
     const line = projectLine(
       input({
         gaps: { ...gaps(), unplanned: ["FA-3"], changedSincePlanned: [{ featureId: "FA-1", itemIds: ["f1"] }] } as unknown as ProjectLineInput["gaps"],
         coverage: [coverageResult({ old: true })],
       }),
     );
-    expect(line.loose.map((f) => [f.name, f.marks.length])).toEqual([["Alerts", 0]]);
+    expect(line.loose.map((f) => [f.name, f.marks.length])).toEqual([["FA-3", 0]]);
     expect(line.milestones[0].features[0]).toMatchObject({ gap: "changed", coverageOld: true });
     expect(gapWords(line.hld)).toBe("1 not planned yet, 1 changed after the plan");
-    expect(gapWords({ files: [], features: 2, unplanned: 0, changed: 0 })).toBeNull();
+    expect(gapWords({ files: [], unplanned: 0, changed: 0 })).toBeNull();
   });
 
-  it("PRL-FR-DSEZ: with no plan the features of the HLD follow it, and with no HLD the line is empty", () => {
+  it("PRL-FR-DSEZ: with no plan the gaps of the HLD follow it, and with no HLD the line is empty", () => {
     const none = { ...milestones(), milestones: [] } as DeliveryMilestones;
-    const line = projectLine(input({ milestones: none, plan: null, state: null }));
+    const line = projectLine(
+      input({ milestones: none, plan: null, state: null, gaps: { ...gaps(), unplanned: ["FA-3", "SV-1"] } as unknown as ProjectLineInput["gaps"] }),
+    );
     expect(line.empty).toBe(false);
-    expect(line.loose.map((f) => f.name)).toEqual(["Capture", "Payouts", "Alerts", "Refund API"]);
-    expect(projectLine(input({ milestones: none, plan: null, state: null, index: { files: [], duplicates: [] } })).empty).toBe(true);
+    expect(line.loose.map((f) => f.name)).toEqual(["FA-3", "SV-1"]);
+    expect(projectLine(input({ milestones: none, plan: null, state: null, index: { files: [], duplicates: [], legacyIds: false } })).empty).toBe(true);
   });
 
-  it("PRL-FR-YHJH: a component keeps its features, and an item with no HLD feature stands under Program alone", () => {
+  it("PRL-FR-YHJH: a component keeps its features, and an item with no linked part stands under Program alone", () => {
     const line = projectLine(input({ component: "server" }));
     expect(line.milestones[0].features.map((f) => f.name)).toEqual(["Refunds"]);
-    expect(line.hld).toMatchObject({ files: ["server/HLD.md"], features: 1 });
+    expect(line.hld).toMatchObject({ files: ["server/HLD.md"] });
   });
 });
 

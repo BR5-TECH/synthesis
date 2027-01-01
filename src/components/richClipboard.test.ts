@@ -174,7 +174,7 @@ describe("the plain-text flavour", () => {
     expect(copy(ed)["text/plain"]).toBe("entered wor");
   });
 
-  it("EDT-FR-VPQG, HLI-FR-PRNP: words inside a feature title copy with no ID, and the whole block keeps it", () => {
+  it("EDT-FR-VPQG, HLI-FR-UXHN: words inside a feature title copy with no ID, and the whole block keeps it", () => {
     const ed = mountRichEditor("### Retry policy <!-- id: FA-12 -->\n\nAfter");
     selectText(ed, "etry", "pol");
     expect(copy(ed)["text/plain"]).toBe("### etry pol");

@@ -37,7 +37,7 @@ pub struct Approval {
     pub item_id: String,
     /// FOR-FR-MKHV, FOR-FR-PGML: the scope fingerprint at the approval.
     pub fingerprint: String,
-    /// The text hash of each HLD feature the item cited, by feature id.
+    /// The text hash of each HLD part the item linked, by its name.
     #[serde(default)]
     pub hld_hashes: BTreeMap<String, String>,
     pub at: String,

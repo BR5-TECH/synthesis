@@ -4,7 +4,7 @@
 // serializes them (`src-tauri/src/synthesis_store/conflicts/`).
 // Re-exported from `./index`, so `from "../types"` resolves them.
 
-export type ConflictUnitKind = "plan" | "task" | "setting" | "agent" | "note" | "file_type" | "other";
+export type ConflictUnitKind = "plan" | "task" | "setting" | "agent" | "note" | "file_type" | "hld" | "other";
 
 export type ConflictPieceKind = "value" | "text" | "place" | "presence" | "links" | "image" | "edits" | "file";
 

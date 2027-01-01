@@ -89,7 +89,7 @@ When the line is too long for the window, it shows counts in place of a part of 
 | **✓ N finished** | The finished milestones |
 | **+ N more** | The other features of the current milestone. The line names at most four: those that failed, wait for you, or run. A narrow window names fewer |
 | **N later** | Milestones after those that the line names |
-| **+ N not planned** | Features of the design with no plan |
+| **+ N not planned** | Gaps: parts of the design that no ticket links |
 
 The current milestone then has a progress bar of its tasks. Select a count to open [all features](#find-a-feature). Beside the conversation, the line is thin: it names no feature, and shows how many wait for you and how many run.
 
@@ -134,14 +134,14 @@ On another tab, select **Gerald** at the top of the window to open the same conv
 
 ### Ask for new work
 
-Tell Gerald what you want in one sentence. He does not propose it at once. He first finds what your request touches: features of the design, specifications, items of the plan, and tasks. Then he asks what is not clear, and at least one question challenges the idea.
+Tell Gerald what you want in one sentence. He does not propose it at once. He first finds what your request touches: parts of the design, specifications, items of the plan, and tasks. Then he asks what is not clear, and at least one question challenges the idea.
 
 The questions stand above the message field, with what the request touches and an answer that Gerald recommends. After your answers, he looks again. If the work became larger, or a point is still open, he asks about that. If nothing is open, he proposes the work.
 
 - To get the proposal without more questions, select **Just propose it**, or write that in your request.
 - To have an idea or a document examined with no plan at the end, write "grill me on" and its name. You get a summary of what you decided.
 
-Gerald proposes the smallest work that is enough. An improvement of something that exists is one task. He proposes a feature, or a new feature of the design, for a new ability of the product or when you ask for it.
+Gerald proposes the smallest work that is enough. An improvement of something that exists is one task. He proposes a feature, or a new part of the design, for a new ability of the product or when you ask for it.
 
 A proposal can hold features with their tasks, and also one task that belongs to no feature, for example for a small fix. Such a task needs no [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan). Select **Accept**, and the task is in the project. To build it, [implement it](/synthesis/work/implement-a-task/).
 
@@ -188,7 +188,7 @@ A proposal for your request opens beside the conversation, on one page: each fea
 
 Proposals from other discussions of the project open on the same page, from [**Waits for you**](#waits-for-you).
 
-For a [ticket](#give-gerald-a-ticket), the page has a link to it. When the ticket is not clear, Gerald can also propose a better title or text for it. The page names each part of the ticket that changes on GitHub. To keep the title and the text as they are, select **Keep the ticket as it is**. What the plan needs still changes, for example the Type, the milestone, or a line at the end of the text that names a feature of your design (HLD). The text of the task has the full result in both cases.
+For a [ticket](#give-gerald-a-ticket), the page has a link to it. When the ticket is not clear, Gerald can also propose a better title or text for it. The page names each part of the ticket that changes on GitHub. To keep the title and the text as they are, select **Keep the ticket as it is**. What the plan needs still changes, for example the Type, the milestone, or a line at the end of the text that starts with `From the HLD:`. The text of the task has the full result in both cases.
 
 The sentence above the buttons says what the first one does. When a proposal has no new tasks, or only tasks that belong to no plan item, that button is **Accept**. If two tasks can change the same files, the button is **Go…**, and the [Go window](/synthesis/plan/tasks/#give-the-go) asks which one goes first.
 

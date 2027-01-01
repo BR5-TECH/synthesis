@@ -1,6 +1,7 @@
 //! The permission levels of a remote agent: the tools of each level, the check
 //! at each call, and what the agent is told (RAC-FR-BDWC to RAC-FR-GHVK).
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde_json::Value;
@@ -28,8 +29,8 @@ const READ: [&str; 15] = [
     tools::task_search::NAME,
     tools::task_read::NAME,
     tools::note_search::NAME,
-    factory_tools::LIST_HLD_FEATURES,
-    factory_tools::READ_HLD_FEATURE,
+    factory_tools::LIST_HLD_PARTS,
+    factory_tools::READ_HLD_PART,
     tools::plan_issue_read::LIST_NAME,
     tools::plan_issue_read::SEARCH_NAME,
     tools::plan_issue_read::READ_NAME,
@@ -116,8 +117,8 @@ pub(in crate::agent_conversations) fn without_ignored(
         tools::openspec_list_changes::NAME => {
             &[("changes", |row| row["path"].as_str().map(str::to_string))]
         }
-        factory_tools::LIST_HLD_FEATURES => &[
-            ("features", |row| row["path"].as_str().map(str::to_string)),
+        factory_tools::LIST_HLD_PARTS => &[
+            ("parts", |row| row["path"].as_str().map(str::to_string)),
             ("hldFiles", |row| row["path"].as_str().map(str::to_string)),
         ],
         _ => return result,
@@ -129,7 +130,25 @@ pub(in crate::agent_conversations) fn without_ignored(
         let Some(rows) = value.get_mut(*key).and_then(Value::as_array_mut) else { return unread() };
         rows.retain(|row| path_of(row).is_some_and(|path| file_refusal(root, &path).is_none()));
     }
+    if name == factory_tools::LIST_HLD_PARTS && keep_listed_parts(&mut value).is_none() {
+        return unread();
+    }
     value.to_string()
+}
+
+/// RAC-FR-QMVD: a finding and a changed section of `list_hld_parts` name a part
+/// and no file. Keep one only where its part is still in `parts`. `None` where a
+/// list cannot be read.
+fn keep_listed_parts(value: &mut Value) -> Option<()> {
+    let names: HashSet<String> = value["parts"]
+        .as_array()?
+        .iter()
+        .filter_map(|row| row["name"].as_str().map(str::to_string))
+        .collect();
+    let listed = |name: &Value| name.as_str().is_some_and(|n| names.contains(n));
+    value.get_mut("findings")?.as_array_mut()?.retain(|finding| listed(&finding["part"]));
+    value.get_mut("changedSections")?.as_array_mut()?.retain(listed);
+    Some(())
 }
 
 /// RAC-FR-AVBL: whether a remote agent can read the file `path` of the project
@@ -237,7 +256,8 @@ mod tests {
         assert!(why.contains("`read`") && why.contains("`talk`"), "{why}");
     }
 
-    // RAC-FR-QMVD: a list names no entry whose file or folder git ignores.
+    // RAC-FR-QMVD: a list names no entry whose file or folder git ignores, and
+    // no finding or changed section of a part of such a file.
     #[test]
     fn a_list_leaves_out_the_ignored_entries() {
         let dir = tempfile::tempdir().unwrap();
@@ -257,9 +277,14 @@ mod tests {
                 r#"{"changes":[{"path":"openspec/changes/a/"}]}"#,
             ),
             (
-                "list_hld_features",
-                r#"{"features":[{"path":"docs/secret.md"}],"hldFiles":[{"path":"docs/HLD.md"}]}"#,
-                r#"{"features":[],"hldFiles":[{"path":"docs/HLD.md"}]}"#,
+                "list_hld_parts",
+                r#"{"parts":[{"name":"Keys","path":"docs/secret.md"},{"name":"Login","path":"docs/HLD.md"}],"findings":[{"part":"Keys","text":"a"},{"part":"Login","text":"b"}],"changedSections":["Keys","Login","Removed"],"hldFiles":[{"path":"docs/HLD.md"}]}"#,
+                r#"{"parts":[{"name":"Login","path":"docs/HLD.md"}],"findings":[{"part":"Login","text":"b"}],"changedSections":["Login"],"hldFiles":[{"path":"docs/HLD.md"}]}"#,
+            ),
+            (
+                "list_hld_parts",
+                r#"{"parts":[],"hldFiles":[]}"#,
+                "Refused: the list could not be checked against the ignore rules.",
             ),
             (
                 "list_openspec_specs",

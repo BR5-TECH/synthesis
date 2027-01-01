@@ -14,6 +14,7 @@ import type {
   StageIntegration,
 } from "../../../types";
 import type { FlowOverlap } from "../../../types/flowPlan";
+import { hldMark } from "../../../state/hldLinks";
 
 /**
  * WQU-FR-AOPS: the short label of each task and defect, `T<n>` in the order of
@@ -43,12 +44,13 @@ export function itemName(plan: FactoryPlan | null, state: FactoryState | null, i
   return plan?.byId.get(id)?.name ?? state?.items.find((i) => i.itemId === id)?.name ?? id;
 }
 
-/** FRT-FR-AHWO / MGD-FR-CPMO: an ad-hoc item has no HLD citation, so it shows `AH-<n>` and the mark `off-HLD`. */
+/** FRT-FR-AHWO / MGD-FR-CPMO: an ad-hoc item has no HLD link, so it shows `AH-<n>` and the mark `off-HLD`. */
 export const isAdhoc = (item: FactoryItem | null | undefined): boolean => item?.kind === "adhoc";
 
-/** The HLD citation and the short label of an item: `FA-5 T2`. An ad-hoc item has the label `AH-<n>`. */
+/** CRA-FR-VKDE: the HLD mark and the short label of an item: `TF-5 T2`. An ad-hoc item has the label `AH-<n>`. */
 export function citation(item: FactoryItem, label: string): string {
-  return item.hld.length > 0 ? `${item.hld[0]} ${label}` : label;
+  const mark = hldMark(item.hld);
+  return mark ? `${mark} ${label}` : label;
 }
 
 /** The items of `state` by id. */

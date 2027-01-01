@@ -32,13 +32,11 @@ export interface OutsideMerge {
   title: string;
   at: string;
   pullRequest: number | null;
-  featureIds: string[];
 }
 
 export interface BriefReminders {
   unplanned: number;
   changedSincePlanned: number;
-  offHldSpecifications: number;
   changeSets: { itemId: string; count: number }[];
   notes: { runId: string; noteId: string; itemId: string }[];
   shelfDue: ShelfEntry[];

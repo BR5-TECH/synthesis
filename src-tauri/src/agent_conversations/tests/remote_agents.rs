@@ -332,8 +332,8 @@ fn a_remote_agent_reads_the_project() {
         calls.extend(call("c2", "read_file", json!({ "path": ".env" })));
         calls.extend(call("c3", "read_file", json!({ "path": "../outside.md" })));
         calls.extend(call("c4", "read_openspec_spec", json!({ "capability": "hidden" })));
-        calls.extend(call("c5", "read_hld_feature", json!({ "feature_id": "A-1" })));
-        calls.extend(call("c6", "list_hld_features", json!({})));
+        calls.extend(call("c5", "read_hld_part", json!({ "part": "A-1" })));
+        calls.extend(call("c6", "list_hld_parts", json!({})));
         // A call with a result is the work of the agent: nothing runs.
         calls.extend(call("own", "web_lookup", json!({})));
         calls.push(json!({ "type": "TOOL_CALL_RESULT", "messageId": "o", "toolCallId": "own",
@@ -359,7 +359,7 @@ fn a_remote_agent_reads_the_project() {
         let results = messages(&runs[1], "tool");
         assert!(results[0].contains("The port is 1420."), "{results:?}");
         assert!(results[1..5].iter().all(|r| r.starts_with("Refused")), "{results:?}");
-        assert!(results[5].contains("\"features\":[]"), "{results:?}");
+        assert!(results[5].contains("\"parts\":[]"), "{results:?}");
         assert!(!results[5].contains("HLD.md"), "{results:?}");
         assert_eq!(results.len(), 6, "the work of the agent has no result of ours");
         assert!(!runs[1].to_string().contains("SECRET=1"));

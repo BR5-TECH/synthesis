@@ -123,42 +123,39 @@ fn each_factory_skill_names_its_references_and_each_is_embedded() {
     }
 }
 
-// DSL-FR-QQUB: the example of the HLD feature format is read by the HLD
-// index as two features of one capability, and its nested items are not
-// features (per `HLI-hld-index.md` HLI-FR-MJIS, HLI-FR-DHRD).
+// DSL-FR-QQUB, DSL-FR-NWKC: the example of the HLD skill is read by the HLD
+// index as a business feature and two requirements, and the skill accepts any
+// format while it asks for requirements.
 #[test]
-fn the_hld_feature_format_example_parses_as_hld_features() {
+fn the_hld_format_example_parses_as_hld_parts() {
+    use crate::factory::hld::parse::{parse_parts, PartKind};
     let format = reference("hld-design", "references/feature-format.md");
-    assert!(format.contains("`**<ID> <title>.**`"));
-    assert!(format.contains("level 3 to 6"));
     let example = block(format, "```markdown\n", "\n```");
-    let features = crate::factory::hld::parse::parse_features(example);
-    let found: Vec<(&str, &str, Option<&str>)> = features
-        .iter()
-        .map(|f| (f.id.as_str(), f.title.as_str(), f.capability.as_deref()))
-        .collect();
+    let found: Vec<(PartKind, Option<String>, String)> =
+        parse_parts(example).into_iter().map(|p| (p.kind, p.id, p.title)).collect();
+    let names: Vec<(PartKind, &str)> =
+        found.iter().map(|(kind, id, title)| (*kind, id.as_deref().unwrap_or(title))).collect();
     assert_eq!(
-        found,
+        names,
         [
-            ("PAY-3", "Self-service refunds", Some("Payments")),
-            ("PAY-4", "Refund status", Some("Payments")),
+            (PartKind::Section, "Payments"),
+            (PartKind::Feature, "Self-service refunds"),
+            (PartKind::Requirement, "PAY-3"),
+            (PartKind::Requirement, "PAY-4"),
         ]
     );
+    assert!(format.contains("`From the HLD: Self-service refunds: PAY-3, PAY-4`"));
     let text = skill("hld-design");
-    assert!(text.contains("`**Value:**`"));
+    let description = text.split("---").nth(1).unwrap();
+    for part in ["any format", "needs a section of requirements"] {
+        assert!(description.contains(part), "{part}");
+    }
+    assert!(text.contains("remind the author, and offer to write them"));
+    assert!(text.contains("The reminder blocks nothing"));
     assert!(text.contains(&format!("`{}`", propose_prompt_changes::NAME)));
-    // DSL-FR-CVXA: the example of the ID marker gives the same kind of features.
-    let marked =
-        block(&format[format.find("## The ID marker").unwrap()..], "```markdown\n", "\n```");
-    let found: Vec<(String, String)> = crate::factory::hld::parse::parse_features(marked)
-        .into_iter()
-        .map(|f| (f.id, f.title))
-        .collect();
-    let expected = [("PAY-3", "Self-service refunds"), ("PAY-4", "Refund status")];
-    assert_eq!(found, expected.map(|(id, title)| (id.to_string(), title.to_string())));
 }
 
-// DSL-FR-WVRX, DSL-FR-JIEY, DSL-FR-LWDN, DSL-FR-WOIO, DSL-FR-CVXA, DSL-FR-SIFP,
+// DSL-FR-WVRX, DSL-FR-JIEY, DSL-FR-LWDN, DSL-FR-NWKC, DSL-FR-SIFP,
 // DSL-FR-KXFP, DSL-FR-HXWK, DSL-FR-NDQE, DSL-FR-MZRA, CVL-FR-FKZN, CVL-FR-XCYV, FDS-FR-ZHPW:
 // the rules of an onboarding, and the prompts that send the agent to them.
 #[test]
@@ -166,52 +163,47 @@ fn the_hld_skill_and_the_prompts_cover_the_onboarding_of_a_document() {
     let onboarding = reference("hld-design", "references/onboarding.md");
     for part in [
         "when the author asked only why the outline is empty",
-        "`missing` true is not this case",
+        "Tell the author to correct the path",
         "ask the author for the path before you treat the project as new",
         "Tell the author to add it in **HLD files** of the project settings",
         "You do not change a setting.",
-        "| Structure and IDs only |",
-        "| Rewrite into the full HLD form |",
-        "Ask before you offer an edit",
-        "Ask for **each document**.",
-        "You cannot change, remove, move, split, or join a sentence",
-        "Report each part that you cannot make a feature without a rewrite",
-        "indent each further paragraph under the item",
-        "A new title does not start with a word that holds a `-` and a digit",
-        "**An existing ID never changes.**",
-        "A new ID goes in an ID marker",
-        "cites for a different part is taken",
-        "the author can decide each one",
-        "Do it when the author says yes.",
-        "a `modify_issue` row with the feature IDs in `hld`",
-        "a `create_issue` row with `from_ticket` and `hld`",
-        "so no second ticket is made",
-        "Read each page",
-        "Name each issue to the author, and do not ask for their numbers",
-        "Ask the author whether to take this ticket with `ticket_only`",
-        "The author decides each link.",
-        "- the features with no ticket;\n- the tickets with no feature.",
+        "The onboarding and the mapping change no document.",
+        "Offer an edit of the HLD only when the author asks for one",
         "say that it can be built already",
         "offer a drift check of the code",
-        "say that the links need one",
         "name the Dashboard conversation",
         "say which step, and name the place to continue",
     ] {
         assert!(onboarding.contains(part), "{part}");
     }
-    for tool in [
-        factory_tools::LIST_HLD_FEATURES,
-        ask_discussion_questions::NAME,
-        crate::tools::list_unplanned_issues::NAME,
-        crate::tools::read_ticket::NAME,
-        factory_tools::CHECK_DRIFT,
+    let mapping = skill("hld-design");
+    for part in [
+        "map a release, a milestone, a feature, or an HLD part",
+        "**Propose all links of the scope as one batch**",
+        "with `from_ticket` and `hld`",
+        "takes up to 60 rows",
+        "Read each page",
+        "Name each issue to the author, and do not ask for their numbers",
+        "Ask the author whether to take this ticket with `ticket_only`",
+        "Propose no link that a person wrote already",
+        "the parts with no ticket and the tickets with no part",
+        "say that the links need one",
+        "when the author does not name the case",
     ] {
-        assert!(onboarding.contains(&format!("`{tool}`")), "{tool}");
+        assert!(mapping.contains(part), "{part}");
     }
-    assert!(skill("hld-design").contains("when the author does not name the case"));
+    for (text, tool) in [
+        (onboarding, factory_tools::LIST_HLD_PARTS),
+        (onboarding, factory_tools::CHECK_DRIFT),
+        (mapping, factory_tools::LIST_HLD_PARTS),
+        (mapping, crate::tools::list_unplanned_issues::NAME),
+        (mapping, crate::tools::read_ticket::NAME),
+    ] {
+        assert!(text.contains(&format!("`{tool}`")), "{tool}");
+    }
     // Each surface has the base prompt, so each agent knows the case.
     let base = prompt_template(OriginKind::ArtifactDiscussion);
-    assert!(base.contains("finds no feature in it"));
+    assert!(base.contains("it is not an HLD file of the project"));
     assert!(base.contains("asks only why the HLD outline is empty"));
     let floor = crate::skills::builtin::surface_skill_body("factory-floor").unwrap();
     assert!(floor.contains("the project is not new"));
@@ -235,6 +227,7 @@ fn the_feature_body_example_follows_the_feature_form() {
         [
             "### S1 Ask for a refund",
             "### S2 Decide a large refund",
+            "## Requirements",
             "## Qualities",
             "## Out of scope",
             "## Open questions",
@@ -374,9 +367,11 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         propose_prompt_changes::NAME,
         create_document::NAME,
         ask_discussion_questions::NAME,
-        factory_tools::READ_HLD_FEATURE,
-        factory_tools::LIST_HLD_FEATURES,
+        factory_tools::READ_HLD_PART,
+        factory_tools::LIST_HLD_PARTS,
         factory_tools::LIST_SPECIFICATIONS,
+        factory_tools::REPORT_HLD_CHECK,
+        factory_tools::NEW_REQUIREMENT_IDS,
         factory_tools::PROPOSE_QUEUE_CHANGE,
         crate::agent_conversations::DELEGATE_TOOL_NAME,
         plan_issue_read::LIST_NAME,
@@ -404,7 +399,8 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     ];
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
-    let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
+    // HLI-FR-PFNE: `no_ticket` is a kind of a finding of a check.
+    let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations", "no_ticket"];
     // PPT-FR-JCPZ: the fields of a `new_task` row that name its item.
     // TCV-FR-GRJP: the state of an answer that is not one word.
     // RST-FR-MWAE: a mode of a message.
@@ -467,7 +463,7 @@ fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
         .filter(|l| l.starts_with("| ") && !l.starts_with("| ---"))
         .map(|l| l.trim().trim_matches('|').split(" | ").map(str::trim).collect())
         .collect();
-    assert_eq!(rows[0], ["Feature", "Status", "Plan", "Evidence", "Gap"]);
+    assert_eq!(rows[0], ["Part", "Status", "Plan", "Evidence", "Gap"]);
     assert!(rows.len() > 2, "the example holds features");
     for row in &rows[1..] {
         assert!(statuses.contains(&row[1]), "{row:?}");
@@ -578,12 +574,12 @@ fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
         format!("Call `{DELEGATE_TOOL_NAME}` with one part of the work for each group"),
         format!("at most {DELEGATE_MAX_TASKS} parts"),
         format!("cut at {SUB_AGENT_RESULT_CHARS} characters"),
-        format!("to read with `{}`", factory_tools::READ_HLD_FEATURE),
+        format!("to read with `{}`", factory_tools::READ_HLD_PART),
         "the path of each specification to read".to_string(),
         "the definitions of the statuses".to_string(),
         format!("to read with `{}`", plan_issue_read::READ_NAME),
         "for each open plan item, `built`, `built in part`, or `not built`".to_string(),
-        "for each specification with no HLD line".to_string(),
+        format!("Call `{}` with each finding", factory_tools::REPORT_HLD_CHECK),
         "do one group in each turn".to_string(),
     ] {
         assert!(text.contains(&part), "{part}");
@@ -710,7 +706,7 @@ fn the_drift_check_skill_covers_both_comparisons_and_the_answer() {
     );
     for part in [
         "Both: your own comparison first",
-        "The skill `gap-analysis`. It gives a status for each feature",
+        "The skill `gap-analysis`. It gives a status for each HLD part",
         "at most 8 specifications",
         "at most 3 groups in one call",
         "A result of a sub-agent is a claim.",

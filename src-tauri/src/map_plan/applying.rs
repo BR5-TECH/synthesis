@@ -39,8 +39,53 @@ pub(super) fn failed(code: &str, message: &str) -> Applied {
     )
 }
 
-/// Apply the row at `at`. A task row makes no request to GitHub.
+/// Apply the row at `at`. MPR-FR-DKTV: a row that wrote a link records the
+/// text of each linked part as the one that the author confirmed.
 pub(super) fn apply_row_kind<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    project: &ProjectState,
+    store: &RootFs,
+    proposal: &MapPlanProposal,
+    at: usize,
+) -> Applied {
+    let applied = write_row(app, project, store, proposal, at);
+    if let Applied::Done(result) = &applied {
+        if let Some((item_id, entries)) = written_link(proposal, at, result) {
+            crate::factory::hld::ops::confirm_links(
+                app,
+                &crate::logging::BUFFER,
+                &item_id,
+                &entries,
+            );
+        }
+    }
+    applied
+}
+
+/// The plan item and the link entries that the accepted row wrote.
+fn written_link(
+    proposal: &MapPlanProposal,
+    at: usize,
+    result: &RowResult,
+) -> Option<(String, Vec<String>)> {
+    let entries = match &proposal.rows[at].fields {
+        RowFields::CreateIssue(fields) => fields.hld.clone()?,
+        RowFields::ModifyIssue(fields) => {
+            let after = &fields.changes.iter().find(|c| c.field == "hld")?.after;
+            after.as_array()?.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()
+        }
+        _ => return None,
+    };
+    let number = serde_json::to_value(result.issue_number.as_ref()?).ok()?;
+    let item_id = match number.as_str() {
+        Some(id) => id.to_string(),
+        None => format!("issue-{}", number.as_u64()?),
+    };
+    (!entries.is_empty()).then_some((item_id, entries))
+}
+
+/// Write the row. A task row makes no request to GitHub.
+fn write_row<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project: &ProjectState,
     store: &RootFs,

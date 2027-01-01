@@ -111,9 +111,11 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::request_document_export::NAME,
         crate::tools::file_read::NAME,
         crate::tools::spec_search::NAME,
-        crate::tools::factory_tools::READ_HLD_FEATURE,
-        crate::tools::factory_tools::LIST_HLD_FEATURES,
+        crate::tools::factory_tools::READ_HLD_PART,
+        crate::tools::factory_tools::LIST_HLD_PARTS,
         crate::tools::factory_tools::LIST_SPECIFICATIONS,
+        crate::tools::factory_tools::REPORT_HLD_CHECK,
+        crate::tools::factory_tools::NEW_REQUIREMENT_IDS,
         crate::tools::propose_new_task::NAME,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");

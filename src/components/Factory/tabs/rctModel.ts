@@ -5,6 +5,7 @@
  * hunk. Agent text and HLD text are rendered as escaped text by React.
  */
 import type { FactoryItem, ProposalHunk, ReconcileFinding, ReconcileFindingKind } from "../../../types";
+import { linksPart } from "../../../state/hldLinks";
 
 /** RCT-FR-UKBL: the badge words and tones of a finding kind. */
 export const BADGES: Readonly<Record<ReconcileFindingKind, { words: string; tone: "accent" | "warn" }>> = {
@@ -13,7 +14,7 @@ export const BADGES: Readonly<Record<ReconcileFindingKind, { words: string; tone
   changed_since_planned: { words: "stale", tone: "warn" },
 };
 
-/** RCT-FR-UKBL: the HLD feature id or the item ids of a finding. */
+/** RCT-FR-UKBL: the name of the HLD part or the item ids of a finding. */
 export function findingRef(finding: ReconcileFinding): string {
   return finding.featureId ?? (finding.itemIds.join(", ") || finding.id);
 }
@@ -25,7 +26,7 @@ export function findingSummary(finding: ReconcileFinding, label: (id: string) =>
     case "hld_hunk":
       return `The agent proposes an HLD change from ${items || "the merged work"}.`;
     case "off_hld":
-      return `${items || "An item"} was built with no HLD feature.`;
+      return `${items || "An item"} was built with no HLD part.`;
     case "changed_since_planned":
       return `The HLD text changed after ${items || "the items"} were planned.`;
   }
@@ -46,15 +47,15 @@ export function agentLine(nickname: string | null): string {
 
 /** RCT-FR-EOIB: the effect of an accept. */
 export function effectLine(featureId: string | null, items: readonly FactoryItem[], label: (id: string) => string): string {
-  const citing = featureId ? items.filter((i) => i.hld.includes(featureId)).map((i) => label(i.itemId)) : [];
-  const who = citing.length === 0 ? "No plan item cites this feature." : `${citing.join(", ")} ${citing.length === 1 ? "cites" : "cite"} this feature.`;
+  const citing = featureId ? items.filter((i) => linksPart(i.linked, featureId)).map((i) => label(i.itemId)) : [];
+  const who = citing.length === 0 ? "No plan item links this part." : `${citing.join(", ")} ${citing.length === 1 ? "links" : "link"} this part.`;
   return `${who} An accept changes no approval and no scope.`;
 }
 
 /** RCT-FR-RWLK: the request that Add to HLD… posts. It writes nothing to the HLD. */
 export function addToHldRequest(items: readonly string[]): string {
   const named = items.join(", ");
-  return `${named} was built with no HLD feature. Propose an HLD feature that covers it, as a change to the HLD file. Do not write the HLD.`;
+  return `${named} was built with no HLD part. Propose a change to the HLD file that covers it. Do not write the HLD.`;
 }
 
 /** RCT-FR-IMHM: the items in sync of the last pass, or null where none is. */

@@ -7,8 +7,7 @@ use std::sync::Arc;
 use super::focus::ProposeFocusArgs;
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
-    ListHldFeaturesArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs,
-    ReadHldFeatureArgs, ReadRunFactsArgs,
+    ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs, ReadRunFactsArgs,
 };
 use super::run_start::ProposeRunStartArgs;
 use super::show_decisions::ShowDecisionsArgs;
@@ -121,14 +120,19 @@ fn no_read_tool_changes_what_the_author_decides() {
         .run(args::<ReadFactoryInboxArgs>(serde_json::json!({})))
         .unwrap();
     assert_eq!(decided(&h), before, "read_factory_inbox");
-    ReadHldFeatureTool::new(app.clone())
-        .run(args::<ReadHldFeatureArgs>(serde_json::json!({ "feature_id": "A-1" })))
+    ReadHldPartTool::new(app.clone())
+        .run(args::<ReadHldPartArgs>(serde_json::json!({ "part": "A-1" })))
         .unwrap();
-    assert_eq!(decided(&h), before, "read_hld_feature");
-    ListHldFeaturesTool::new(app.clone())
-        .run(args::<ListHldFeaturesArgs>(serde_json::json!({})))
+    assert_eq!(decided(&h), before, "read_hld_part");
+    ListHldPartsTool::new(app.clone())
+        .run(args::<ListHldPartsArgs>(serde_json::json!({})))
         .unwrap();
-    assert_eq!(decided(&h), before, "list_hld_features");
+    assert_eq!(decided(&h), before, "list_hld_parts");
+    let finding = serde_json::json!({ "kind": "partial", "part": "A-1", "text": "x" });
+    ReportHldCheckTool::new(app.clone())
+        .run(args::<ReportHldCheckArgs>(serde_json::json!({ "findings": [finding] })))
+        .unwrap();
+    assert_eq!(decided(&h), before, "report_hld_check");
     let scope = serde_json::json!({ "scope": { "kind": "milestone", "item_id": "m1" } });
     ReadFactorySpendTool::new(app.clone()).run(args::<ReadFactorySpendArgs>(scope)).unwrap();
     assert_eq!(decided(&h), before, "read_factory_spend");
@@ -449,15 +453,17 @@ fn show_work_queue_posts_the_link_and_changes_nothing() {
     assert_eq!(decided(&h), before);
 }
 
-// FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-XYYC, DIB-FR-GBVX: the code of
+// FOR-FR-PSZE, FMR-FR-KDIX, FBR-FR-IFPO, HLI-FR-LWSD, HLC-FR-RKXV, DIB-FR-GBVX: the code of
 // the agent tools names none of the operations that only the author's surface
-// calls: a Go, a level, the shelf, the merge rule, a merge, the focus, the ID of an HLD
-// feature, the acceptance of recommendations, and the rejection of an item. The same holds for the drop of a
+// calls: a Go, a level, the shelf, the merge rule, a merge, the focus, a decision about
+// an HLD part, the conversion, the acceptance of recommendations, and the rejection of an item. The same holds for the drop of a
 // topic, the record of a decision, an undo (TPL-FR-QHKG, DCC-FR-TBHD), and the answers
 // to a drift check (DRF-FR-ULOI).
 #[test]
 fn no_agent_tool_names_an_operation_of_the_author() {
-    const AUTHOR_ONLY: [&str; 24] = [
+    const AUTHOR_ONLY: [&str; 26] = [
+        "decide_part_impl",
+        "convert_apply::",
         "go_impl",
         "set_autonomy_impl",
         "set_shelf_impl",

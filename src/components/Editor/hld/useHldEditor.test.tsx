@@ -25,10 +25,11 @@ import { resetHldIndexForTest } from "../../../state/hldIndex";
 import { factoryState, gaps, hldIndex, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { HldIndex, ProjectAgent } from "../../../types";
 import type { EditorReview } from "../props";
+import type { DocumentOutline } from "../useDocumentOutline";
 import { resetHldOutlinesForTest, useHldEditor } from "./useHldEditor";
 
 const SOURCE = [
-  "### Factory",
+  "## Factory",
   "",
   "- **FA-1 Capture.** The card is captured.",
   "- **FA-2 Payouts.** Funds reach the merchant.",
@@ -38,6 +39,8 @@ const SOURCE = [
 const agent = (id: string, nickname: string): ProjectAgent =>
   ({ agent: { id, nickname }, scope: "project", availability: "ready" }) as unknown as ProjectAgent;
 const AGENTS = [agent("a1", "claude"), agent("a2", "architect"), agent("a3", "planner")];
+
+const HEADINGS: DocumentOutline = { subscribe: () => () => {}, getSnapshot: () => [], reveal: () => {} };
 
 let index: HldIndex;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
@@ -62,7 +65,7 @@ beforeEach(() => {
       case "load_hld_index":
         return Promise.resolve(index);
       case "load_hld_gaps":
-        return Promise.resolve(gaps());
+        return Promise.resolve({ ...gaps(), linked: [{ featureId: "FA-1", itemIds: ["f1", "t1"] }] });
       case "get_factory_state":
         return Promise.resolve(factoryState({ roles: { planning: "a3", floor: null, reconcile: null, architecture: "a2" } }));
       case "get_delivery_source":
@@ -114,6 +117,7 @@ function useHld(artifactId: string, extra: { enabled?: boolean; review?: EditorR
         mode: "text",
         source: SOURCE,
         sourceRef: { current: textarea },
+        headings: HEADINGS,
         review: extra.review,
         agents: AGENTS,
         sessions: extra.sessions ?? new EditSessionStore(),
@@ -138,43 +142,45 @@ describe("useHldEditor", () => {
     expect(result.current?.architect).toBe("architect");
   });
 
-  it("HLE-FR-PNUW: moving the caret into a feature selects it", async () => {
+  it("HLE-FR-PNUW: moving the caret into a part selects it, and out of each part selects none", async () => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current).toBeTruthy());
-    act(() => {
-      textarea.setSelectionRange(SOURCE.indexOf("Funds"), SOURCE.indexOf("Funds"));
-      textarea.dispatchEvent(new Event("keyup"));
-    });
+    const moveTo = (offset: number) =>
+      act(() => {
+        textarea.setSelectionRange(offset, offset);
+        textarea.dispatchEvent(new Event("keyup"));
+      });
+    moveTo(SOURCE.indexOf("Funds"));
     expect(result.current?.selected).toBe("FA-2");
+    moveTo(0);
+    expect(result.current?.selected).toBeNull();
     act(() => result.current!.activate("docs/HLD.md", "FA-3"));
     expect(result.current?.selected).toBe("FA-3");
     expect(textarea.selectionStart).toBe(SOURCE.indexOf("- **FA-3"));
   });
 
-  it("HLE-FR-MKCV, HLE-FR-BNYR: a feature of another file, and a specification that is not in the HLD, open their file", async () => {
+  it("HLE-FR-MKCV: a part of another file opens that file", async () => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current).toBeTruthy());
     act(() => result.current!.activate("server/HLD.md", "SV-1"));
     expect(routes.openFile).toHaveBeenCalledWith("server/HLD.md");
-    act(() => result.current!.openSpecification("specs/a.md"));
-    expect(routes.openFile).toHaveBeenLastCalledWith("specs/a.md");
   });
 
-  it("HLE-FR-ESMW, HLE-FR-MKCV: the request of the opening turns the Gaps filter on and selects its feature", async () => {
+  it("HLE-FR-ESMW, HLE-FR-HCWD: the request of the opening shows the Gaps view and selects its part", async () => {
     openHldFile("docs/HLD.md", { gapFilter: true, featureId: "FA-2" });
     const { result } = useHld("docs/HLD.md");
-    await waitFor(() => expect(result.current?.gapsOnly).toBe(true));
+    await waitFor(() => expect(result.current?.view).toBe("gaps"));
     expect(result.current?.selected).toBe("FA-2");
   });
 
-  it("HLE-FR-FJSB: the loaders read again on their events, and a feature that is gone clears the selection", async () => {
+  it("HLE-FR-FJSB: the loaders read again on their events, and a part that is gone clears the selection", async () => {
     const { result } = useHld("docs/HLD.md");
-    await waitFor(() => expect(result.current).toBeTruthy());
+    await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
     act(() => result.current!.select("FA-3"));
     await waitFor(() => expect(invokeMock.mock.calls.filter((c) => c[0] === "load_hld_trace")).toHaveLength(1));
     const gapsReads = () => invokeMock.mock.calls.filter((c) => c[0] === "load_hld_gaps").length;
     const before = gapsReads();
-    index = { ...index, files: [{ ...index.files[0], features: index.files[0].features.filter((f) => f.id !== "FA-3") }, index.files[1]] };
+    index = { ...index, files: [{ ...index.files[0], parts: index.files[0].parts.filter((p) => p.key !== "FA-3") }, index.files[1]] };
     act(() => {
       emit("hld-index-changed");
       emit("factory-changed");
@@ -195,21 +201,18 @@ describe("useHldEditor", () => {
     await waitFor(() => expect(result.current?.outlineHidden).toBe(true));
   });
 
-  it("HLE-FR-NYCS, HLE-FR-BUSC: the hunks of each feature, and the chip line of a hunk that changes a cited feature", async () => {
+  it("HLE-FR-BUSC: the chip line of a hunk that changes a linked part", async () => {
     const shown = review([{ before: "The card is captured." }, { before: "An alert is sent." }]);
     const { result } = useHld("docs/HLD.md", { review: shown });
-    await waitFor(() => expect(result.current?.state.data).toBeTruthy());
-    expect(result.current?.hunks.get("FA-1")).toEqual(["h0"]);
-    expect(result.current?.chipNote("h0")).toBe("3 plan items cite FA-1. After you accept, they show as changed since planned.");
+    await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
+    expect(result.current?.chipNote("h0")).toBe("2 plan items link FA-1. After you accept, they show as changed.");
     expect(result.current?.chipNote("h1")).toBeNull();
-    act(() => result.current!.revealHunk("h0"));
-    expect(shown.onReveal).toHaveBeenCalledWith("h0");
   });
 
   it.each([
     ["HLE-FR-RKBB: Decompose", "decompose", "Propose the roadmap items for FA-3 of HLD.md."],
     ["HLE-FR-UDGS: Analyze gaps", "analyzeGaps", "Make a gap analysis of FA-3 of HLD.md against the specifications and the plan."],
-  ] as const)("%s opens the roadmap proposal tab with the selected feature in the composer, and sends nothing", async (_name, action, draft) => {
+  ] as const)("%s opens the roadmap proposal tab with the selected part in the composer, and sends nothing", async (_name, action, draft) => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
     act(() => result.current!.select("FA-3"));

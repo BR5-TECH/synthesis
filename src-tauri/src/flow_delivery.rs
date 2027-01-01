@@ -113,10 +113,14 @@ pub struct ItemDeliveryState {
     pub release: Option<String>,
     /// FDL-FR-SWOI: the item's own priority, `normal` where it has none.
     pub priority: Priority,
-    /// FDL-FR-LKBF: the HLD feature IDs the item cites.
+    /// FDL-FR-LKBF: the HLD parts the item links.
     pub hld: Vec<String>,
     /// FDL-FR-LKBF: true where `hld` comes from a feature ancestor.
     pub hld_inherited: bool,
+    /// The issue of an item of a GitHub plan. The HLD index reads it
+    /// (HLI-FR-EKPW).
+    #[serde(skip)]
+    pub issue: Option<IssueReference>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -397,6 +401,7 @@ pub fn delivery_state_with_tracker(
                 priority: item.priority.unwrap_or_default(),
                 hld,
                 hld_inherited,
+                issue: tracker.get(&item.id).and_then(|f| f.issue.clone()),
             }
         })
         .collect();

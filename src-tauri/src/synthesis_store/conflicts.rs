@@ -8,6 +8,7 @@ pub mod agent;
 pub mod arrive;
 pub mod desk;
 pub mod disk;
+pub mod hld;
 pub mod ledger;
 pub mod pieces;
 pub mod plan;

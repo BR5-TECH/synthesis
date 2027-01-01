@@ -7,7 +7,7 @@ use super::model::{HldEdit, WrittenEdit};
 use crate::factory::hld::parse::{headings, without_marker};
 
 /// The words of a text, each one with its 0-based line. The ID marker of an HLD
-/// feature is no part of a quote (HLI-FR-PRNP), so it is no word.
+/// feature is no part of a quote (HLI-FR-UXHN), so it is no word.
 fn words(text: &str) -> Vec<(usize, String)> {
     text.lines()
         .enumerate()

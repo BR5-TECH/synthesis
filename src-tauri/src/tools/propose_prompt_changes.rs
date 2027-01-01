@@ -398,7 +398,7 @@ pub(super) fn is_reconcile(origin: &ConversationOrigin) -> bool {
 }
 
 /// PPC-FR-XQMG: the retryable refusal of a path that is not an HLD file.
-pub const NOT_AN_HLD_FILE: &str = "This path is not an HLD file of the project. In a Factory discussion, propose changes to an HLD file only. Read `list_hld_features` for the paths.";
+pub const NOT_AN_HLD_FILE: &str = "This path is not an HLD file of the project. In a Factory discussion, propose changes to an HLD file only. Read `list_hld_parts` for the paths.";
 
 /// PPC-FR-05: whether `path` is a project-relative path this tool will act on at
 /// all.

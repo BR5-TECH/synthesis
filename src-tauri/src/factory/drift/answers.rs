@@ -134,7 +134,7 @@ fn cut(text: &str) -> String {
     }
 }
 
-/// The names of `ids` that are no feature of the HLD.
+/// The names of `ids` that are no part of the HLD.
 fn unknown_features<'a>(known: &Known<'_>, ids: &'a [String]) -> impl Iterator<Item = &'a String> {
     let features = known.features.clone();
     ids.iter().filter(move |id| !features.contains(id.trim()))
@@ -162,7 +162,7 @@ pub fn read_scope(result: &Value, known: &Known<'_>) -> Result<Vec<Part>, Vec<St
             ));
         }
         for id in unknown_features(known, &part.feature_ids) {
-            problems.push(format!("{name}: the HLD has no feature `{id}`"));
+            problems.push(format!("{name}: the HLD has no part `{id}`"));
         }
         let mut paths = |given: &[String], file: bool| -> Vec<String> {
             let mut out = Vec::new();
@@ -400,7 +400,7 @@ pub(super) fn check_difference(found: &mut AgentDifference, known: &Known<'_>) -
     let answers = [&found.answers.design, &found.answers.built];
     problems.extend(texts_too_long((&found.question, &found.statement), &answers, reason));
     for id in unknown_features(known, &found.feature_ids) {
-        problems.push(format!("the HLD has no feature `{id}`"));
+        problems.push(format!("the HLD has no part `{id}`"));
     }
     let is_test = found.kind == Kind::MissingTest;
     if is_test {

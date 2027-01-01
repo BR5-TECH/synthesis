@@ -139,10 +139,10 @@ pub fn check_release(item_id: &str, release: &str, out: &mut Vec<FlowViolation>)
     }
 }
 
-/// FGV-FR-PHDV: whether one HLD citation entry is a feature ID in form: not
-/// empty, and with no space. An ID that is in no HLD file is not refused.
+/// FGV-FR-PHDV: whether one link entry is valid in form: not empty, one line,
+/// with no space at an end. A name that matches no part is not refused.
 pub fn hld_entry_ok(entry: &str) -> bool {
-    !entry.is_empty() && !entry.chars().any(char::is_whitespace)
+    !entry.is_empty() && entry == entry.trim() && !entry.contains(['\n', '\r'])
 }
 
 /// FGV-FR-PHDV: `invalid_hld_citation` on each entry of the `hld` list of the
@@ -155,8 +155,8 @@ pub fn check_hld_citation(item_id: &str, entries: &[String], out: &mut Vec<FlowV
                 "invalid_hld_citation",
                 item_id,
                 format!(
-                    "item `{item_id}` has an HLD citation `{entry}` that is empty, \
-                     holds a space, or repeats"
+                    "item `{item_id}` has an HLD link entry `{entry}` that is empty, \
+                     is not one trimmed line, or repeats"
                 ),
             ));
         }

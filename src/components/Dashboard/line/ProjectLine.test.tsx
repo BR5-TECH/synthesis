@@ -58,7 +58,7 @@ async function show(full = true): Promise<HTMLElement> {
   // The plan, the state, and the HLD index arrive on their own.
   await screen.findByRole("button", { name: /^Beta/ });
   await screen.findByRole("button", { name: /^Card capture/ });
-  await screen.findByRole("button", { name: /^HLD, 4 features/ });
+  await screen.findByRole("button", { name: /^HLD, 2 files/ });
   return screen.getByTestId("project-line");
 }
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
@@ -141,13 +141,13 @@ describe("the folded line", () => {
     });
     sizes.row = 950;
     render(<Host full />);
-    await screen.findByRole("button", { name: /^HLD, 4 features/ });
+    await screen.findByRole("button", { name: /^HLD, 2 files/ });
     await screen.findByRole("button", { name: /^Beta/ });
     await waitFor(() => expect(screen.getByRole("toolbar", { name: "Project" }).querySelectorAll('[data-feature="true"]')).toHaveLength(2));
   });
 
   it.each([
-    { full: true, count: "1 feature of the HLD with no plan" },
+    { full: true, count: "1 part of the HLD with no plan" },
     { full: false, count: "2 finished milestones, 0 merged" },
   ])("PRL-FR-LNNO, PRL-FR-BKME: a line that does not fit folds, a count opens all features, and a wider row measures again (full: $full)", async ({ full, count }) => {
     backend.answers.load_hld_gaps = { unplanned: ["FA-3"], changedSincePlanned: [] };
@@ -164,7 +164,7 @@ describe("the folded line", () => {
     };
     render(<Host full={full} />);
     // Every loader answered: the plan, the state, the milestones, and the gaps of the HLD.
-    await screen.findByRole("button", { name: /^HLD, 4 features, 1 / });
+    await screen.findByRole("button", { name: /^HLD, 2 files, 1 / });
     await screen.findByRole("button", { name: /^Beta/ });
     await screen.findByRole("button", { name: count });
     // PRL-FR-HIZV: the bar of the current milestone has a part for each state.

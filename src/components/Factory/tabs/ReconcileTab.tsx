@@ -63,12 +63,12 @@ export function ReconcileTab() {
     return short && short !== id ? short : (plan.data?.byId.get(id)?.name ?? id);
   };
   const nickname = nicknameOf(agents, state.data?.roles.reconcile ?? null);
-  const capability = useMemo(() => {
+  const section = useMemo(() => {
     const id = selected?.featureId;
     if (!id) return null;
     for (const file of index.data?.files ?? []) {
-      const feature = file.features.find((f) => f.id === id);
-      if (feature) return feature.capability;
+      const part = file.parts.find((f) => f.key === id);
+      if (part) return part.section;
     }
     return null;
   }, [index.data, selected]);
@@ -224,7 +224,7 @@ export function ReconcileTab() {
                 hunk={hunk}
                 items={state.data?.items ?? []}
                 label={label}
-                capability={capability}
+                section={section}
                 busy={reconcile.busy || hunk.busy}
                 posting={posting}
                 onDiscuss={discuss}

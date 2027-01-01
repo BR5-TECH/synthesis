@@ -192,7 +192,7 @@ fn the_description_and_the_schema_are_fixed() {
     // PPT-FR-CKTB, PPT-FR-DNJA: the description ends with the plan fields and
     // the Flow plan.
     assert!(DESCRIPTION.ends_with(
-        "A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply."
+        "A row can also set `release`, `priority`, and `hld`, the link of an issue to the HLD. To map issues that exist, send one `modify_issue` row with `hld` for each issue of the scope in one call: such a call takes up to 60 rows. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply."
     ));
     assert!(DESCRIPTION.contains("Propose one complete step in one call"));
     assert!(DESCRIPTION.contains("A step of 5 to 10 related rows is normal."));
@@ -215,9 +215,9 @@ fn the_description_and_the_schema_are_fixed() {
         update["properties"]["row"]["properties"],
         schema["properties"]["rows"]["items"]["properties"]
     );
-    assert_eq!(schema["properties"]["updates"]["maxItems"], 20);
+    assert_eq!(schema["properties"]["updates"]["maxItems"], 60);
     assert_eq!(schema["properties"]["rows"]["minItems"], 1);
-    assert_eq!(schema["properties"]["rows"]["maxItems"], 20);
+    assert_eq!(schema["properties"]["rows"]["maxItems"], 60);
     let row = &schema["properties"]["rows"]["items"];
     assert_eq!(row["required"], json!(["key", "op"]));
     assert_eq!(

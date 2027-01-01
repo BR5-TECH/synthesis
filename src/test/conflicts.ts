@@ -45,6 +45,7 @@ export const EACH_KIND: Record<string, Conflict> = {
   agent: conflictOf({ unit: { kind: "agent", id: "a1", name: "Helga", path: ".synthesis/agents/a1.toml" }, piece: { kind: "value", key: ["title"] }, before: null, inUse: anna("Designer"), waiting: mine("Engineer") }),
   note: conflictOf({ unit: { kind: "note", id: "n1", name: "Ask", path: ".synthesis/notes/n1.toml" }, piece: { kind: "text", key: ["body"] }, before: "Ask", inUse: anna("Ask Ben"), waiting: mine("Ask the bank") }),
   fileType: conflictOf({ unit: { kind: "file_type", name: "", path: ".synthesis/library.toml" }, piece: { kind: "value", key: ["assignments", "docs/rules.md", "type"] }, before: null, inUse: anna("spec"), waiting: mine("doc") }),
+  hld: conflictOf({ unit: { kind: "hld", name: "", path: ".synthesis/hld/state.json" }, piece: { kind: "value", key: ["decisions", "Export"] }, before: null, inUse: anna("no_ticket"), waiting: mine("gap") }),
   other: conflictOf({ unit: { kind: "other", name: "labels.toml", path: ".synthesis/labels.toml" }, piece: { kind: "file", key: [] }, before: null, inUse: anna({ blob: "a", size: 9, text: "same\na = 1\n" }), waiting: mine({ blob: "b", size: 9, text: "same\na = 2\n" }) }),
   binary: conflictOf({ unit: { kind: "other", name: "x.bin", path: "x.bin" }, piece: { kind: "file", key: [] }, before: null, inUse: anna({ blob: "a", size: 1200 }), waiting: mine({ blob: "b", size: 9 }) }),
 };

@@ -11,7 +11,8 @@ use super::answers::AgentDifference;
 use super::model::{DifferenceState, DriftFile, Level, Part, Side};
 use super::plan_items::PlanItems;
 use super::sources::Sources;
-use crate::factory::hld::parse::parse_features;
+use crate::factory::hld::index::{index_of, read_index};
+use crate::factory::hld::item_links::Linker;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::settings::project_root;
@@ -21,6 +22,7 @@ use crate::logging::{log_warn, Domain, BUFFER};
 /// large project stays below the input limit of EAC-FR-08.
 const MAX_LISTED: usize = 1000;
 
+/// One HLD part. `id` is its name (HLI-FR-QYDF).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeatureEntry {
     pub id: String,
@@ -33,7 +35,6 @@ pub struct FeatureEntry {
 pub struct SpecificationEntry {
     pub path: String,
     pub title: String,
-    pub feature_ids: Vec<String>,
 }
 
 /// DRF-FR-WIDF: one open item of the plan.
@@ -97,30 +98,25 @@ pub struct CheckInput {
     open_plan_items: Vec<PlanEntry>,
     /// DRF-FR-WIDF: whether a plan proposal waits for the author.
     proposal_waits: bool,
-    /// The ids of the features, for the check of an answer.
+    /// The names of the HLD parts, for the check of an answer.
     pub feature_ids: BTreeSet<String>,
     /// The project paths of the specifications, for the same.
     pub specification_paths: BTreeSet<String>,
 }
 
-/// The features of the HLD files.
+/// The parts of the HLD files, as the index names them.
 pub(super) fn features(sources: &Sources) -> Vec<FeatureEntry> {
-    let mut seen = BTreeSet::new();
-    let mut out = Vec::new();
-    for (path, text) in sources.hld_files() {
-        for found in parse_features(text) {
-            // HLI-FR-KXUJ: the first occurrence of an id is the feature.
-            if seen.insert(found.id.clone()) {
-                out.push(FeatureEntry {
-                    id: found.id,
-                    title: found.title,
-                    path: sources.agent_path(path),
-                    line: found.line,
-                });
-            }
-        }
-    }
-    out
+    let files = sources.hld_files().map(|(path, text)| (path.clone(), Some(text.clone())));
+    let index = index_of(files.collect(), &[]);
+    index
+        .parts()
+        .map(|(file, part)| FeatureEntry {
+            id: part.key.clone(),
+            title: part.title.clone(),
+            path: sources.agent_path(&file.path),
+            line: part.line,
+        })
+        .collect()
 }
 
 /// What a check reads of the plan.
@@ -151,6 +147,8 @@ pub(super) fn read_plan<R: Runtime>(app: &AppHandle<R>) -> PlanNow {
     };
     let proposal_waits = crate::factory::inbox::reads::plan_proposals(app, &snapshot)
         .map_or(true, |found| !found.is_empty());
+    let index = read_index(&snapshot.root, &snapshot.settings).0;
+    let linker = Linker::new(&index, &snapshot.plan.document, &snapshot.plan.states);
     let open = snapshot.view.items.iter().filter(|i| !i.status.is_finished());
     let open_items = open
         .take(MAX_LISTED)
@@ -163,7 +161,7 @@ pub(super) fn read_plan<R: Runtime>(app: &AppHandle<R>) -> PlanNow {
                 .or_else(|| item.name.clone())
                 .unwrap_or_default(),
             status: item.status.as_str().to_string(),
-            feature_ids: item.hld.clone(),
+            feature_ids: linker.of(&item.item_id).linked,
         })
         .collect();
     PlanNow { open_items, proposal_waits, items: PlanItems::of(&snapshot) }
@@ -183,7 +181,6 @@ impl CheckInput {
             .map(|link| SpecificationEntry {
                 path: sources.agent_path(&link.path),
                 title: link.title,
-                feature_ids: link.hld.unwrap_or_default(),
             })
             .collect();
         let features = features(sources);

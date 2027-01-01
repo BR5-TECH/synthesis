@@ -78,6 +78,7 @@ const item = (
   blockedOnTracker: false,
   heldFor: [],
   hld: [],
+  linked: extra.hld ?? [],
   offHld: false,
   deliveredOutside: false,
   level: "step",
@@ -202,37 +203,104 @@ const FEATURES = [
   ["PAY-6", "Chargeback alerts", "Settlement"],
 ];
 
+const HLD_FILE = "flows/payments-hld.md";
+
+const hldPart = (key: string, kind: string, title: string, section: string | null, line: number, level: number | null = null) => ({
+  key,
+  kind,
+  requirementId: kind === "requirement" ? key : null,
+  title,
+  section,
+  line,
+  level,
+  textHash: `hash-${key}`,
+  tickets: [],
+});
+
 function hldIndex() {
-  if (flag("factoryNone")) return { files: [], duplicates: [] };
+  if (flag("factoryNone")) return { files: [], duplicates: [], legacyIds: false };
+  const parts: Item[] = [];
+  let section = "";
+  [...FEATURES, ...LARGE_PLAN.hldFeatures].forEach(([id, title, capability], i) => {
+    if (capability && capability !== section) {
+      section = capability;
+      parts.push(hldPart(section, "section", section, null, 8 + i * 6, 2));
+    }
+    parts.push(hldPart(id, "requirement", title, section || null, 10 + i * 6));
+  });
+  // HLE-FR-QMTB: a business feature with no ID, which the last check reports.
+  parts.push(hldPart("Export", "feature", "Export", null, 60));
   return {
-    files: [
-      {
-        path: "flows/payments-hld.md",
-        component: flag("factoryComponents") ? "checkout" : null,
-        missing: false,
-        features: [...FEATURES, ...LARGE_PLAN.hldFeatures].map(([id, title, capability], i) => ({
-          id,
-          title,
-          capability,
-          line: 10 + i * 6,
-          textHash: `hash-${id}`,
-        })),
-      },
-    ],
+    files: [{ path: HLD_FILE, component: flag("factoryComponents") ? "checkout" : null, missing: false, parts }],
     duplicates: [],
+    legacyIds: !converted,
   };
 }
 
-const gaps = () => ({
-  unplanned: ["PAY-6", ...LARGE_PLAN.unplanned],
-  specified: ["PAY-5"],
-  specifications: [{ featureId: "PAY-5", paths: ["specifications/ui/LIB-library.md"] }],
-  offHldSpecifications: ["specifications/ui/TRM-terminals.md", "specifications/core/PLG-plugins-system.md"],
-  unknownSpecificationCitations: [],
+let converted = false;
+const decisions: { part: string; decision: string }[] = [];
+
+// HLE-FR-QMTB, RMP-FR-WVPE: `?hldUnchecked` answers no gap and no check.
+const gaps = () => (flag("hldUnchecked") ? uncheckedGaps() : checkedGaps());
+
+const uncheckedGaps = () => ({
+  ...checkedGaps(),
+  unplanned: [],
+  changedSincePlanned: [],
+  unknownCitations: [],
+  findings: [],
+  checkedAt: null,
+  changedSections: [],
+});
+
+const checkedGaps = () => ({
+  unplanned: ["PAY-6", ...LARGE_PLAN.unplanned].filter((p) => !decisions.some((d) => d.part === p && d.decision === "no_ticket")),
   changedSincePlanned: [{ featureId: "PAY-5", itemIds: ["f5"] }],
   offHld: ["x1"],
-  unknownCitations: [],
+  unknownCitations: [{ featureId: "PAY-12", itemIds: ["t4"] }],
+  linked: ["PAY-1", "PAY-2", "PAY-3", "PAY-4", "PAY-5"].map((p, i) => ({ featureId: p, itemIds: [`f${i + 1}`] })),
+  decisions,
+  missingDecisions: [],
+  findings: [
+    { kind: "partial", part: "PAY-2", ticket: "f2", text: "The tickets give no partial refund." },
+    { kind: "no_ticket", part: "Export", ticket: null, text: "No ticket delivers the export." },
+  ].filter((f) => !decisions.some((d) => d.part === f.part)),
+  checkedAt: "2026-12-30T10:00:00Z",
+  changedSections: ["Settlement"],
 });
+
+/** HLI-FR-LWSD: one decision of the author, or its removal. */
+function decidePart(part: string, decision: string | null): null {
+  const at = decisions.findIndex((d) => d.part === part);
+  if (at >= 0) decisions.splice(at, 1);
+  if (decision) decisions.push({ part, decision });
+  fire("hld-index-changed", {});
+  return null;
+}
+
+/** HLC: the preview of a conversion, with the kinds that the author chose. */
+function conversion(choices: { id: string; kind: string }[]) {
+  const kindOf = (id: string) => choices.find((c) => c.id === id)?.kind ?? (id === "PAY-6" ? "requirement" : "feature");
+  const ids = FEATURES.map(([id, title]) => ({ id, title, path: HLD_FILE, kind: kindOf(id), name: kindOf(id) === "feature" ? title : id }));
+  return {
+    basis: `basis-${choices.map((c) => `${c.id}:${c.kind}`).join(",")}`,
+    ids,
+    tickets: [
+      { itemId: "issue-12", name: "Card capture at checkout", before: ["PAY-1"], after: ["Card capture"] },
+      { itemId: "issue-15", name: "Refunds of card payments", before: ["PAY-2, PAY-6"], after: ["Refunds", "PAY-6"] },
+    ],
+    specifications: ["specifications/core/PAY-capture.md", "specifications/ui/RFD-refunds.md"],
+    hldFiles: [HLD_FILE],
+    noTicket: [{ id: "PAY-5", name: "Disputes", specifications: ["specifications/core/DSP-disputes.md"] }],
+    unconverted: [{ id: "PAY-4", reason: "name_taken" }],
+  };
+}
+
+function applyConversion(): Item {
+  converted = true;
+  fire("hld-index-changed", {});
+  return { tickets: 2, specifications: 2, hldFiles: 1, failures: [], unconverted: [{ id: "PAY-4", reason: "name_taken" }] };
+}
 
 function inbox() {
   const rows: Item[] = [
@@ -693,6 +761,12 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       return hldIndex();
     case "load_hld_gaps":
       return gaps();
+    case "decide_hld_part":
+      return decidePart(a.part, a.decision ?? null);
+    case "preview_hld_conversion":
+      return conversion(a.choices ?? []);
+    case "apply_hld_conversion":
+      return applyConversion();
     case "load_hld_trace": {
       const feature = FEATURES.find(([id]) => id === a.featureId);
       if (!feature) return Promise.reject({ code: "unknown_feature", message: "The feature is in no HLD file." });

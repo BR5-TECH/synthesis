@@ -13,6 +13,7 @@ import type {
   InboxItem,
   TaskCoverage,
 } from "../../../types";
+import { normalizedName } from "../../../state/hldLinks";
 import { featureComponents, inComponent } from "../../Factory/factoryModel";
 
 /** PRL-FR-PFQB: the kinds of a mark. */
@@ -31,7 +32,7 @@ export interface TaskMark {
 }
 
 export interface LineFeature {
-  /** The plan feature, the HLD feature, or the group of other work. */
+  /** The plan feature, the part of the HLD that is a gap, or the group of other work. */
   id: string;
   kind: "feature" | "hld_feature" | "other";
   name: string;
@@ -42,7 +43,7 @@ export interface LineFeature {
   tone: MarkKind;
   /** PRL-FR-AOUG. */
   outside: boolean;
-  /** PRL-FR-VMGU: the text changed after the plan, or the feature has no plan. */
+  /** PRL-FR-VMGU: the linked text changed after the plan, or the part is a gap. */
   gap: "changed" | "unplanned" | null;
   /** PRL-FR-VIAO: the task coverage of the feature is old. */
   coverageOld: boolean;
@@ -62,11 +63,11 @@ export interface LineMilestone {
 export interface ProjectLineModel {
   /** PRL-FR-DSEZ: nothing exists yet: no HLD file and no plan. */
   empty: boolean;
-  hld: { files: string[]; features: number; unplanned: number; changed: number };
+  hld: { files: string[]; unplanned: number; changed: number };
   /** PRL-FR-FZXI: the finished milestones before the current one, folded. */
   done: LineMilestone[];
   milestones: LineMilestone[];
-  /** Features of the HLD that no milestone holds (PRL-FR-VMGU). */
+  /** The gaps of the HLD (PRL-FR-VMGU). */
   loose: LineFeature[];
 }
 
@@ -168,7 +169,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
   const { milestones, plan, state, index, gaps, coverage, component } = input;
   const components = featureComponents(index);
   const items = (state?.items ?? []).filter(
-    (item) => item.status !== "dropped" && inComponent(item.hld, component, components),
+    (item) => item.status !== "dropped" && inComponent(item.linked, component, components),
   );
   const byId = new Map(items.map((item) => [item.itemId, item]));
   const position = new Map((state?.order ?? []).map((id, at) => [id, at]));
@@ -269,16 +270,17 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
   });
 
   const files = (index?.files ?? []).filter((f) => !f.missing && (component === null || f.component === component));
-  const hldFeatures = files.flatMap((f) => f.features);
-  const unplannedIds = new Set(gaps?.unplanned ?? []);
-  const unplanned = hldFeatures.filter((f) => unplannedIds.has(f.id));
+  const unplannedNames = new Set(gaps?.unplanned ?? []);
+  const unplanned = new Set(
+    files.flatMap((f) => f.parts.map((part) => part.key)).filter((key) => unplannedNames.has(key)),
+  );
   const hasPlan = lineMilestones.length > 0;
-  // PRL-FR-VMGU: with no plan, each feature of the HLD stands after HLD (PRL-FR-DSEZ).
-  const loose = (hasPlan ? unplanned : hldFeatures).map(
-    (f): LineFeature => ({
-      id: f.id,
+  // PRL-FR-VMGU, PRL-FR-DSEZ: the gaps of the HLD stand after HLD, with a plan or with none.
+  const loose = [...unplanned].map(
+    (key): LineFeature => ({
+      id: key,
       kind: "hld_feature",
-      name: f.title,
+      name: key,
       marks: [],
       merged: 0,
       words: "not planned",
@@ -295,10 +297,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
     empty: files.length === 0 && !hasPlan,
     hld: {
       files: files.map((f) => f.path),
-      features: hldFeatures.length,
-      unplanned: unplanned.length,
+      unplanned: unplanned.size,
       changed: (gaps?.changedSincePlanned ?? []).filter(
-        (c) => component === null || components.get(c.featureId) === component,
+        (c) => component === null || components.get(normalizedName(c.featureId)) === component,
       ).length,
     },
     done: lineMilestones.slice(0, cut),

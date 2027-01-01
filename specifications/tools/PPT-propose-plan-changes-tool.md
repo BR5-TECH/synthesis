@@ -68,8 +68,9 @@ The tool an agent in a discussion uses to propose work on the delivery plan, a M
 34. **PPT-FR-MSRW** `milestone_row` names the `key` of an earlier `create_milestone` row of the same call, as the milestone of a new issue or of a changed issue. Another key is the **bad milestone row** refusal. A row gives `milestone` or `milestone_row`, never both. The row waits for its milestone row, and uses the real milestone when the milestone row is accepted (per `../core/MPR-map-plan-proposals.md` MPR-FR-MDEP, MPR-FR-MDAP). The existing `milestone` (the exact title of a plan milestone, or `null`) is unchanged.
 35. **PPT-FR-MROW** A `create_milestone` row and a `modify_milestone` row count toward the 20 rows of a call and follow the rules of `updates` (PPT-FR-STLY to PPT-FR-KOCG). A `milestone_row` names a `create_milestone` row that the proposal holds after the update. A `change` update cannot change the `op` of a row (PPT-FR-JDUV). A stray field of another `op` on a milestone row is the **bad rows** refusal.
 29. **PPT-FR-AUED** The fixed description tells the agent that the author may edit a row before the accept, that the agent does not see the edit before the accept, and that an update of a row discards that edit (per `../ui/MPV-map-proposal-review.md` MPV-FR-UPDS). The agent reads the edited values in its input after the accept (per `../core/MPR-map-plan-proposals.md` MPR-FR-CPGZ).
-36. **PPT-FR-CKTB** An issue row can carry `priority` and `hld`, and a milestone row or the row of a defect can carry `release`. Another `priority` value is the **bad priority** refusal. An `hld` id that `../core/HLI-hld-index.md` does not hold is the **unknown HLD feature** refusal. A `release` on another row is the **release not allowed** refusal.
-36. **PPT-FR-JUWZ** A `create_issue` row can cite an HLD feature that the same turn adds to the HLD: an ID with a number above the highest one of its capability, or the number 1 of a new capability. Until the author accepts the HLD hunk, the gap analysis shows it as an unknown citation.
+36. **PPT-FR-CKTB** An issue row can carry `priority` and `hld`, and a milestone row or the row of a defect can carry `release`. Another `priority` value is the **bad priority** refusal. An `hld` entry of a `modify_issue` row that names a part that the HLD does not hold, and that the issue does not link already, is the **unknown HLD part** refusal. A `release` on another row is the **release not allowed** refusal.
+36. **PPT-FR-JUWZ** A `create_issue` row can link a part that the same turn adds to the HLD. Until the author accepts the HLD hunk, the gap analysis shows the name as one that matches no part.
+36. **PPT-FR-RKWB** To map tickets that exist, the agent sends one `modify_issue` row with `hld` for each ticket of the scope that the author gave, in one call. A call of rows that set `hld` alone takes up to 60 rows, so one scope is one batch that the author accepts, rejects, or corrects.
 37. **PPT-FR-DNJA** For a `file` source, `number` and `parent_issue` name Flow item ids, `milestone` names a milestone item by its exact name, and `type` names a Type of the Type mapping that maps to a kind (per `../core/DSR-delivery-source.md` DSR-FR-ZJMC). `labels`, `labels_add`, `labels_remove`, `status`, `close_reason`, and `state` are the **not in a Flow plan** refusal.
 37. **PPT-FR-UYZS** For a `file` source, a call reads the Flow file once from disk and checks its rows against it. A modify row records the value before of each changed field from that read (per `../core/MPR-map-plan-proposals.md` MPR-FR-MYEN). The **milestone title taken** rule of PPT-FR-MCRT applies to a GitHub source alone.
 
@@ -123,7 +124,7 @@ PlanRowArg {
   state?: "open" | "closed",         // modify_milestone only; GitHub source alone
   release?: string | null,          // milestone rows, and issue rows of a defect; null removes it
   priority?: "high" | "normal" | "low" | null,   // create_issue and modify_issue
-  hld?: string[] | null             // create_issue and modify_issue: HLD feature ids
+  hld?: string[] | null             // create_issue and modify_issue: link entries
 }
 ```
 
@@ -141,7 +142,7 @@ The comment of the first successful call of a turn: the `rationale` as the model
 - **source changed** — `InvalidArgs`, retryable: *"The delivery source of the plan changed after your proposal was made. Wait for the decisions of the author, then propose again. Nothing was updated."*
 - **not in a Flow plan** — `InvalidArgs`, retryable: *"Row K: a Flow plan has no labels, no Status, no close, and no milestone state. Leave these fields out."*
 - **bad priority** — `InvalidArgs`, retryable: *"`priority` is `high`, `normal`, or `low`."*
-- **unknown HLD feature** — `InvalidArgs`, retryable: *"Row K: the HLD has no feature with the id X. Use the ids of the HLD, or the next free id of a capability for a feature that you add to the HLD in this turn."*
+- **unknown HLD part** — `InvalidArgs`, retryable: *"Row K: the HLD has no part with the name X. Read `list_hld_parts` for the names."*
 - **release not allowed** — `InvalidArgs`, retryable: *"Row K: only a milestone or a defect has a release."*
 - **conversation resolved** — `PermissionDenied`, not retryable: *"This conversation is resolved and takes no further comments, so nothing was proposed."*
 - **a card is open** — `PermissionDenied`, retryable: *"A proposal of yours still waits for the decisions of the author. To change it, send `updates` in place of `rows`. Otherwise wait for the decisions, then propose again. Nothing was proposed."*

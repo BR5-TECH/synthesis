@@ -254,8 +254,8 @@ fn release_priority_and_hld_are_allowed_by_kind() {
 }
 
 /// FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: an empty release, a priority
-/// outside the enumeration, and a citation entry that is empty, holds a
-/// space, or repeats. A citation of an ID in no HLD file is valid.
+/// outside the enumeration, and a link entry that is empty, has a space at an
+/// end, or repeats. A name of no HLD part is valid.
 #[test]
 fn release_priority_and_hld_values() {
     let mut m = item("m1", "milestone", None);
@@ -267,7 +267,7 @@ fn release_priority_and_hld_values() {
     let mut t2 = item("t2", "task", None);
     t2["priority"] = json!("HIGH");
     let mut f = item("f1", "feature", None);
-    f["hld"] = json!(["A-1", "", "B 2", "A-1", "C-3"]);
+    f["hld"] = json!(["A-1", "", "B 2 ", "A-1", "Self-service refunds"]);
     let mut f2 = item("f2", "feature", None);
     f2["hld"] = json!("A-1");
     let mut f3 = item("f3", "feature", None);

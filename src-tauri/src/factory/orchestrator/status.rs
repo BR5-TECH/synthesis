@@ -349,7 +349,7 @@ fn adhoc_base_status(
     latest_run(inputs.store, &adhoc.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
 }
 
-/// FOR-FR-VSBY: the ad-hoc item as a Factory item. It cites no HLD feature,
+/// FOR-FR-VSBY: the ad-hoc item as a Factory item. It links no HLD part,
 /// so it is `off_hld`, and it is never delivered outside the Factory.
 fn adhoc_item(
     inputs: &StatusInputs<'_>,
@@ -378,6 +378,7 @@ fn adhoc_item(
         start_accepted: inputs.store.start_accepted(&adhoc.id),
         waits_after_discard: waits_after_discard(inputs, &adhoc.id),
         hld: Vec::new(),
+        linked: Vec::new(),
         off_hld: true,
         delivered_outside: false,
         // FOR-FR-HYDQ: the level of an ad-hoc item is the project level.
@@ -612,6 +613,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 off_hld: hld.is_empty(),
                 delivered_outside: outside.contains(id),
                 hld,
+                linked: Vec::new(),
                 level: level_of(&hierarchy, id, inputs.project_level, inputs.item_levels),
                 profiles: inputs.store.profiles_of(id),
                 latest_run: matches!(item.kind, Kind::Task | Kind::Defect)

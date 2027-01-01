@@ -9,14 +9,17 @@ use tauri::{AppHandle, Runtime};
 
 use super::{folder_name, same_folder, standalone_id, EditDestination};
 use crate::comments::{self, Attachment, Comment};
-use crate::factory::hld::parse::parse_features;
-use crate::factory::hld::TaskText;
+use crate::factory::hld::index::read_index;
+use crate::factory::hld::links::{normalized, refs_of};
+use crate::factory::hld::parse::{parse_parts, ParsedPart};
+use crate::factory::hld::{HldIndex, HldPart, TaskText};
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::model::{FactoryItemKind, ItemStatus};
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::fs::RootFs;
 use crate::git::write_guard::{branch_at, commands::is_known_main};
 use crate::graduation::GraduationRunState;
+use crate::logging::{log_warn, Domain, BUFFER};
 use crate::map_plan::{MapPlanProposal, RowState};
 use crate::prompt_proposals::{HunkState, PromptChangeProposal};
 use crate::streams::WorkStream;
@@ -68,7 +71,10 @@ pub(super) struct OpenTask {
     pub name: String,
     /// The task that holds its text.
     pub task_id: Option<String>,
+    /// The entries of the link lines of its item.
     pub hld: Vec<String>,
+    /// HLI-FR-RIGY: the names of the parts that its item links.
+    pub linked: Vec<String>,
     pub stream_id: Option<String>,
     /// Runs of other tasks work on the stream too, so it is no branch of this task.
     pub shares_stream: bool,
@@ -160,6 +166,7 @@ fn open_tasks<R: Runtime>(app: &AppHandle<R>) -> Vec<OpenTask> {
                 name: summary.name,
                 task_id: Some(summary.id),
                 hld: Vec::new(),
+                linked: Vec::new(),
                 stream_id,
                 shares_stream: false,
             });
@@ -195,6 +202,7 @@ fn plan_tasks<R: Runtime>(app: &AppHandle<R>, known: &mut HashSet<String>) -> Ve
             task_id,
             stream_id: record.and_then(|record| record.stream_id.clone()),
             hld: item.hld,
+            linked: item.linked,
             item_id: item.item_id,
             shares_stream: false,
         });
@@ -274,24 +282,50 @@ pub(crate) fn content_roots(active: &RootFs) -> Vec<PathBuf> {
     roots
 }
 
-/// EDN-FR-BKER: the ids of the HLD features that the hunks add or change in
-/// `current`.
-pub(super) fn touched_features(current: &str, hunks: &[&ProposalHunk]) -> BTreeSet<String> {
-    let features = parse_features(current);
-    let mut ids = BTreeSet::new();
+/// EDN-FR-BKER: the names of the HLD parts that the hunks add or change in the
+/// file `path`, which holds `current`, with the parts that hold a changed line. A
+/// part that the index holds has its name of the index, as the links of an item do.
+/// A part that an edit adds has each name that a link can give it.
+pub(super) fn touched_parts(
+    index: &HldIndex,
+    path: &str,
+    current: &str,
+    hunks: &[&ProposalHunk],
+) -> BTreeSet<String> {
+    let files = index.files.iter().filter(|f| f.path == path);
+    let held: Vec<&HldPart> = files.flat_map(|f| &f.parts).collect();
+    let mut names = BTreeSet::new();
     for hunk in hunks {
-        let own = |text: &str| parse_features(text).into_iter().map(|f| f.id);
-        let stated: Vec<String> = own(hunk.after_text()).chain(own(hunk.before_text())).collect();
-        if stated.is_empty() {
-            // The hunk changes a part of the text of a feature.
-            let start = current.get(..hunk.anchor.hint_start).unwrap_or(current);
-            let line = start.matches('\n').count() + 1;
-            let inside = features.iter().filter(|f| f.line <= line && line < f.end_line);
-            ids.extend(inside.map(|f| f.id.clone()).next_back());
+        let added = parse_parts(hunk.after_text());
+        let before = hunk.before_text();
+        let start = current.get(..hunk.anchor.hint_start).unwrap_or(current);
+        let first = start.matches('\n').count() + 1;
+        // A new part stands at a place, and changes no part around it.
+        if !before.is_empty() || added.is_empty() {
+            let last = first + before.trim_end().matches('\n').count();
+            let changed = held.iter().filter(|p| p.line <= last && first < p.end_line);
+            names.extend(changed.map(|p| normalized(&p.key)));
         }
-        ids.extend(stated);
+        // A name that the index does not hold is of a part that the edit adds.
+        for part in added {
+            let new = names_of_added(&held, first, part).into_iter().map(|n| normalized(&n));
+            names.extend(new.filter(|name| index.resolve(name).is_none()));
+        }
     }
-    ids
+    names
+}
+
+/// HLI-FR-QYDF, HLI-FR-DNWK: each name of a part that a hunk adds at the line
+/// `at`: its ID, its title, and `<section> > <title>`.
+fn names_of_added(held: &[&HldPart], at: usize, part: ParsedPart) -> Vec<String> {
+    // The text of a hunk can have no heading, so the section is that of the place.
+    let holds_it = |h: &&&HldPart| {
+        let above = h.level.is_some_and(|level| part.level.is_none_or(|own| level < own));
+        above && h.line <= at && at < h.end_line
+    };
+    let of_place = || held.iter().rfind(holds_it).map(|h| h.title.clone());
+    let full = part.section.clone().or_else(of_place).map(|s| format!("{s} > {}", part.title));
+    [part.id, Some(part.title), full].into_iter().flatten().collect()
 }
 
 /// EDN-FR-BKER: the tasks that a plan proposal of the same topic made or changed.
@@ -331,11 +365,11 @@ pub(super) fn made_in_topic(
 }
 
 /// EDN-FR-BKER, EDN-FR-HKXF: the item ids of the tasks that fit: those of the
-/// topic, or else those that cite a feature of the edit.
+/// topic, or else those that link a part of the edit.
 pub(super) fn fitting(
     tasks: &[OpenTask],
     of_topic: &HashSet<String>,
-    features: &BTreeSet<String>,
+    parts: &BTreeSet<String>,
 ) -> Vec<String> {
     let ids = |keep: &dyn Fn(&OpenTask) -> bool| -> Vec<String> {
         tasks.iter().filter(|t| keep(t)).map(|t| t.item_id.clone()).collect()
@@ -344,7 +378,11 @@ pub(super) fn fitting(
     if !topical.is_empty() {
         return topical;
     }
-    ids(&|t| t.hld.iter().any(|id| features.contains(id)))
+    let touched = |name: &str| parts.contains(&normalized(name));
+    // The link lines can name a part that the edit adds, which the index does not
+    // hold yet.
+    let written = |t: &OpenTask| t.hld.iter().flat_map(|e| refs_of(e)).any(|r| touched(r.text()));
+    ids(&|t| t.linked.iter().any(|name| touched(name)) || written(t))
 }
 
 /// EDN-FR-NTFF, EDN-FR-HKXF: the default of a proposal with no choice. `session`
@@ -402,8 +440,31 @@ fn of_worktree<R: Runtime>(
     }
 }
 
+/// The HLD index of the project. Settings or a file that do not read leave parts
+/// out of it, so fewer tasks fit.
+fn hld_index<R: Runtime>(app: &AppHandle<R>, root: &RootFs) -> HldIndex {
+    let (index, code) = match crate::factory::settings::read_record(root) {
+        Ok(settings) => {
+            let (index, unreadable) = read_index(root, &settings);
+            (index, (!unreadable.is_empty()).then(|| "hld_file_unreadable".to_string()))
+        }
+        Err(e) => (HldIndex::default(), Some(e.code)),
+    };
+    if let Some(code) = code {
+        log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "hld parts not read for an edit destination",
+            crate::log_fields! { "code" => &code },
+        );
+    }
+    index
+}
+
 /// EDN-FR-BKER: the item ids of the tasks that fit the edits of a proposal.
-fn fitting_of(
+fn fitting_of<R: Runtime>(
+    app: &AppHandle<R>,
     root: &RootFs,
     store: &RootFs,
     record: &PromptChangeProposal,
@@ -414,8 +475,9 @@ fn fitting_of(
         |id: &str| record.ledger.iter().any(|r| r.id == id && r.state != HunkState::Withdrawn);
     let standing: Vec<&ProposalHunk> = hunks.iter().filter(|h| stands(&h.id)).collect();
     let current = root.read_text(root.path().join(&record.artifact_id)).unwrap_or_default();
-    let features = touched_features(&current, &standing);
-    fitting(tasks, &tasks_of_topic(store, root, record), &features)
+    let index = hld_index(app, root);
+    let parts = touched_parts(&index, &record.artifact_id, &current, &standing);
+    fitting(tasks, &tasks_of_topic(store, root, record), &parts)
 }
 
 /// EDN-FR-VAFA, EDN-FR-PHMD: each place that stands now.
@@ -426,7 +488,7 @@ fn options_of<R: Runtime>(
     record: Option<&PromptChangeProposal>,
 ) -> Vec<DestinationOption> {
     let tasks = open_tasks(app);
-    let fits = record.map(|r| fitting_of(root, store, r, &tasks)).unwrap_or_default();
+    let fits = record.map(|r| fitting_of(app, root, store, r, &tasks)).unwrap_or_default();
     let all = crate::streams::live_streams(app);
     let mut options: Vec<DestinationOption> = Vec::new();
     let streams: Vec<WorkStream> = all.iter().filter(|s| takes_work(s)).cloned().collect();

@@ -61,6 +61,7 @@ mod github_shadow;
 mod hold;
 mod idle_sandbox;
 mod landings;
+mod linked_parts;
 mod live_escalation;
 mod live_index;
 mod live_permissions;

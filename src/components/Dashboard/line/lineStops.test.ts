@@ -41,7 +41,7 @@ const current = [
 
 const model: ProjectLineModel = {
   empty: false,
-  hld: { files: ["docs/HLD.md"], features: 12, unplanned: 2, changed: 0 },
+  hld: { files: ["docs/HLD.md"], unplanned: 2, changed: 0 },
   done: [milestone("d1", false, [feature("old", "merged")]), milestone("d2", false)],
   milestones: [milestone("Beta", true, current), milestone("GA", false), milestone("v2", false), milestone("v3", false), milestone("v4", false)],
   loose: [feature("h1", "none"), feature("h2", "none")].map((f) => ({ ...f, kind: "hld_feature" as const, marks: [] })),

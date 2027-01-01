@@ -31,14 +31,14 @@ impl<R: Runtime> ProjectSources<R> {
         }
     }
 
-    fn hld_feature(&self, id: &str) -> Probe {
+    fn hld_part(&self, name: &str) -> Probe {
         let root = &self.roots.worktree;
         let Ok(record) = crate::factory::settings::read_record(root) else {
             return Probe::Unknown;
         };
         let (index, unreadable) = crate::factory::hld::index::read_index(root, &record);
-        match index.feature(id) {
-            Some((_, feature)) => Probe::Is(feature.text_hash.clone()),
+        match index.resolve(name) {
+            Some((_, part)) => Probe::Is(part.text_hash.clone()),
             None if unreadable.is_empty() => Probe::Gone,
             None => Probe::Unknown,
         }
@@ -76,7 +76,7 @@ impl<R: Runtime> SourceProbe for ProjectSources<R> {
         let of = source.reference.trim();
         match source.kind {
             SourceKind::File => self.file(of),
-            SourceKind::HldFeature => self.hld_feature(of),
+            SourceKind::HldFeature => self.hld_part(of),
             SourceKind::PlanItem => self.plan_item(of),
             SourceKind::Discussion => self.discussion(of),
             // MEM-FR-ZHQI: no request goes out for a check.

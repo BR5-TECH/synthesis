@@ -79,7 +79,7 @@ export interface FlowItem {
   release?: string;
   /** FGV-FR-HBTA: absent means `normal`. Not on a milestone or an epic. */
   priority?: FlowPriority;
-  /** FGV-FR-PHDV: the IDs of the HLD features the item delivers. Not on a milestone. */
+  /** FGV-FR-PHDV: the HLD parts the item delivers. Not on a milestone. */
   hld?: string[];
 }
 

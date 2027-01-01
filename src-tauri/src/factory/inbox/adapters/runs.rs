@@ -38,7 +38,7 @@ pub(super) fn run_item(
     );
     entry.item_id = Some(item.item_id.clone());
     entry.item_ids = vec![item.item_id.clone()];
-    entry.feature_ids = item.hld.clone();
+    entry.feature_ids = item.linked.clone();
     entry.run_id = Some(run_id);
     entry
 }

@@ -68,6 +68,8 @@ import { ConflictPanel } from "./ConflictPanel";
 import { ConflictsHere } from "./ConflictsHere";
 
 beforeEach(() => {
+  // A date in words has its year only when it is not the year of today, so today is fixed.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1) });
   resetLogBufferForTest();
   resetConflictsForTest();
   setMessageSubject(null);
@@ -76,7 +78,10 @@ beforeEach(() => {
   saveFails = false;
   next = { renewed: [], refused: [] };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const setting = (id: string, over: Partial<Conflict> = {}) => conflictOf({ id, ...over });
 const agentName = (id: string, over: Partial<Conflict> = {}): Conflict => ({ ...EACH_KIND.agent, id, ...over });

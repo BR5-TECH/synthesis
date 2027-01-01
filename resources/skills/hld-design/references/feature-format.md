@@ -1,69 +1,39 @@
-# The format of an HLD feature
+# Business features and requirements
 
-The application reads the HLD files with an index. The index finds the capabilities and the features by their form alone, and it ignores everything else. A feature that the index does not find has no trace, no gap mark, and no plan item can cite it. Thus follow this form exactly.
+Follow the form that the document of the author uses. Synthesis needs no form. It reads these parts:
 
-## A feature
+- a heading with the text under it, as a **section**;
+- a list item that starts with bold text, with the lines under it, as a **business feature**;
+- a line that starts with a requirement ID, as a **requirement**.
 
-A feature starts in one of two ways:
-
-- A list item that starts with bold text: `**<ID> <title>.**`, then the text of the feature.
-- A heading of level 3 to 6 that starts with `<ID> `, then the title.
-
-The `<ID>` is one token with no space. It holds a `-` and a digit, for example `PAY-3`, `FA-12`, or `AUTH-7`. The title is the rest of the bold text or the heading, with no final `.`. The ID can be visible, as here, or hidden in an ID marker.
+## An example
 
 ```markdown
-### Payments
+## Payments
 
-**Value:** a customer gets their money back without a call to support, and support spends its time on hard cases.
-
-- **PAY-3 Self-service refunds.** A customer asks for a refund of a card payment from the order page. The system refunds a payment of less than the refund limit at once, and sends a larger one to a support agent for a decision.
-  - **Limit.** The refund limit is a setting of the shop. Its default is 100 EUR.
-  - **Audit.** Each refund records who asked, who decided, and when.
-- **PAY-4 Refund status.** The customer sees the state of each refund on the order page.
+- **Self-service refunds.** A customer gets their money back without a call to support.
+  - PAY-3 When a customer asks for a refund below the refund limit, the system shall pay it at once.
+  - PAY-4 The system shall show the state of each refund on the order page.
 ```
 
-## The ID marker
+The ticket that delivers this links it with one line: `From the HLD: Self-service refunds: PAY-3, PAY-4`.
 
-The **ID marker** is an HTML comment that holds the ID. A reader of the rendered document does not see it, so the text reads as plain prose. It stands on the first line of the feature:
+A person can also write the reference to a ticket in the HLD, for example `#12`, in the part that the ticket delivers. It counts as a confirmed link.
 
-- after the bold text of a list item;
-- in a heading of level 3 to 6, at its end.
+## Business features
 
-```markdown
-### Payments
+- A business feature states a value: who gets which outcome.
+- It has a title and no ID. The title is its name in a link, so make it short and unique.
 
-- **Self-service refunds.** <!-- id: PAY-3 --> A customer asks for a refund from the order page.
+## Requirements
 
-#### Refund status <!-- id: PAY-4 -->
+- A requirement states one thing that the system must do or be. It can be checked.
+- EARS forms help: "When <trigger>, the <system> shall <response>.", "While <state>, the <system> shall <response>.", "The <system> shall <response>."
+- An ID is the choice of the author. Where the document uses IDs, follow their form and take a number that no file holds. Where it uses none, add none.
+- An ID names one requirement in all HLD files. Do not give an ID a second time, also after its requirement was removed.
 
-The customer sees the state of each refund on the order page.
-```
+## Changes
 
-- The marker is not part of the title or of the text of the feature. A marker that you add to a feature changes no hash.
-- Spaces inside the comment are free: `<!--id:PAY-3-->` is the same marker.
-- A feature has one ID. Where it has a visible ID, that one counts, and the marker is an ordinary comment. Of two markers on one line, the first one counts.
-- Follow the form that the file uses. In a file with no ID, use the marker.
-- Never turn a visible ID into a marker, or a marker into a visible ID, unless the author asks. The ID itself never changes.
-
-## The text of a feature
-
-- For a list item, the text is the item and each nested item under it.
-- For a heading, the text is the heading and the content under it, up to the next heading of the same level or a higher level.
-- Text in a fenced code block is never a feature.
-
-The index keeps a hash of the text of each feature. When the text changes after a plan item was approved, the gap analysis shows the feature as **changed since planned**. Thus a change of one word in a feature is a change of the design. Do not reword a feature only for style.
-
-## A capability
-
-The capability of a feature is the nearest level 3 heading above it that is not itself a feature. Start each capability with a `**Value:**` paragraph that says who gets which outcome. Put the features of the capability under it as a list or as level 4 headings.
-
-## IDs
-
-- An ID is unique in all the HLD files of the project. When an ID occurs twice, the index keeps the first one and reports the second as a duplicate.
-- Choose the prefix of the capability that the project already uses, and the next free number. Search the HLD files for the ID before you use it, also in the ID markers.
-- Never renumber and never reuse an ID. When a feature is no longer part of the design, remove it. Its ID stays retired.
-- The ID is the choice of the author. Where the project has no prefix for a new capability, propose one and say so.
-
-## Nested items
-
-Use nested items for the parts of one decision: a limit, a rule, a quality, a note on the architecture. A nested item is part of the text of the feature, so its change is a change of the feature. Do not use a nested item for a second decision: write a second feature.
+- A part that moves keeps its links.
+- A change of the text shows the part and its tickets as **changed**. Thus do not reword a part only for style.
+- A change of a title or an ID makes a link name a missing part. Offer the new links.

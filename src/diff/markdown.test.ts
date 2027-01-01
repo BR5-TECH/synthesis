@@ -94,7 +94,7 @@ describe("parseInline (DFV-FR-17)", () => {
   it.each([
     ["**Capture.** <!-- id: FA-1 --> Text", []],
     ["Alerts <!-- id: FA-3 -->", []],
-    // HLI-FR-TWFI: a visible ID counts, so the marker is an ordinary comment.
+    // HLI-FR-UXHN: a visible ID counts, so the marker is an ordinary comment.
     ["**FA-1 Capture.** <!-- id: FA-9 --> Text", ["<!-- id: FA-9 -->"]],
     ["Some <!-- id: FA-1 --> prose", ["<!-- id: FA-1 -->"]],
     ["**Capture.** <!-- a note -->", ["<!-- a note -->"]],

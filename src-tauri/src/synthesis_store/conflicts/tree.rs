@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::pieces::{outcome, Clash, Joined, Outcome, Piece, PieceKind};
-use super::{plan, table, task};
+use super::{hld, plan, table, task};
 use crate::synthesis_store::shares::{place, Place};
 
 /// What a unit is, in the words of the window.
@@ -21,6 +21,7 @@ pub enum UnitKind {
     Agent,
     Note,
     FileType,
+    Hld,
     Other,
 }
 
@@ -63,6 +64,8 @@ pub enum Join {
     Plan,
     /// A TOML record, by its keys.
     Record,
+    /// CFR-FR-RHDC: the HLD store, by its records.
+    Hld,
     /// The files of a task, by the rules of `task.rs`.
     Task,
     /// A file that the application writes for itself. The remote has the same one,
@@ -81,6 +84,7 @@ pub const JOINS: &[(&str, UnitKind, Join)] = &[
     ("library.toml", UnitKind::FileType, Join::Record),
     ("notes/", UnitKind::Note, Join::Record),
     ("agents/", UnitKind::Agent, Join::Record),
+    ("hld/", UnitKind::Hld, Join::Hld),
     ("drafts/.gitignore", UnitKind::Other, Join::Ours),
     ("drafts/.gitattributes", UnitKind::Other, Join::Ours),
     ("drafts/", UnitKind::Task, Join::Task),
@@ -326,6 +330,7 @@ pub fn join_texts(join: Join, before: &str, here: &str, there: &str) -> Option<J
     match join {
         Join::Plan => plan::join(before, here, there),
         Join::Record => table::join(before, here, there),
+        Join::Hld => hld::join(before, here, there),
         Join::Task | Join::Ours | Join::Whole => None,
     }
 }

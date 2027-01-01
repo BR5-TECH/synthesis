@@ -300,12 +300,30 @@ fn a_review_records_the_hld_hashes_and_keeps_the_approval() {
     assert_eq!(state.reviews.len(), 1);
     assert_ne!(state.reviews[0].hld_hashes["A-1"], state.approvals[0].hld_hashes["A-1"]);
     let index = crate::factory::hld::index::read_index(&h.root(), &Default::default()).0;
-    let current = index.feature("A-1").unwrap().1.text_hash.clone();
+    let current = index.resolve("A-1").unwrap().1.text_hash.clone();
     assert_eq!(state.recorded_hash("f1", "A-1"), Some(current));
     assert_eq!(
         get_state_impl(&app, &BUFFER, &fx).unwrap().items[0].approval,
         ApprovalState::Approved
     );
+}
+
+// HLI-FR-RIGY, HLI-FR-EKPW: the state names the parts that each item links,
+// also where the HLD alone names the item or its feature.
+#[test]
+fn the_state_names_the_linked_parts_of_an_item_that_the_hld_names() {
+    let h = flow_harness();
+    h.write(
+        "docs/HLD.md",
+        "- A-1 It shall.\n- **Export.** The user takes a view. See `f1` and `d1`.\n",
+    );
+    let state = get_state_impl(&h.handle(), &BUFFER, &FakeEffects::default()).unwrap();
+    let item = |id: &str| state.items.iter().find(|i| i.item_id == id).unwrap();
+    assert!(item("d1").hld.is_empty(), "no link line");
+    assert!(!item("d1").off_hld);
+    assert_eq!(item("d1").linked, ["Export"]);
+    // The task takes the link line and the HLD name of its feature.
+    assert_eq!(item("t1").linked, ["A-1", "Export"]);
 }
 
 // FOR-FR-STSU, FOR-FR-JNZO: a recorded proposal waits in the state; a

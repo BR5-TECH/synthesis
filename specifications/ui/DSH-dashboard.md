@@ -45,7 +45,7 @@ The home of a project, and the first tab that opens. Its page is one conversatio
 20. **DSH-FR-WYXZ** The rows stand in this order: `asks`, `failed`, `ready` to merge, `limit`, `merged`, `started`, the actions of the agent under its nickname, and `outside` for work that merged with no task. With no row the page shows no heading.
 20. **DSH-FR-YEAM** A note whose reminder is due (per `"list due reminders"`) adds one row `remind` with the first words of the note. Its name opens the note in the Notes panel.
 21. **DSH-FR-KPEZ** The name in a row that waits for the author opens its card in the conversation (per `DCC-decision-cards.md`). Each other name opens its place in the side.
-22. **DSH-FR-RNZW** The row `outside` has the action **Update the plan**, which posts a message of the author that names the commits and their HLD features and asks for the corrections of the plan.
+22. **DSH-FR-RNZW** The row `outside` has the action **Update the plan**, which posts a message of the author that names the commits and asks for the corrections of the plan.
 23. **DSH-FR-KZMY** The page invokes `"mark factory brief seen (at)"` when the author posts, decides, or leaves the page after it was shown, with the instant of the shown answer.
 24. **DSH-FR-JVXV** **Still open** lists the topics of `"list open topics"`, the newest first, at most five and then `N more`. Each row has the title, since when it is open, what it waits for, and one action.
 25. **DSH-FR-JNMK** The action reads **Decide** where the topic has a question set or an inbox item that waits, and it shows that card in the conversation. Otherwise it reads **Continue**, removes the cut where the topic stands before it, and goes to the last message of the topic.

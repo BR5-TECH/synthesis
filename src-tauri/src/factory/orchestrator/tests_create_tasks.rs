@@ -212,7 +212,7 @@ fn one_action_creates_orders_and_approves_the_tasks() {
         let s = h.fake.lock();
         let made = |n: u64| s.issues.iter().find(|i| i.number == n).unwrap();
         assert_eq!(made(one).title, "Check it");
-        assert_eq!(made(one).body, "## Intent\n\nCheck the tasks.\n\nHLD: A-1");
+        assert_eq!(made(one).body, "## Intent\n\nCheck the tasks.\n\nFrom the HLD: A-1");
         assert_eq!(made(one).issue_type.as_deref(), Some("Task"));
         assert_eq!(made(one).parent.as_ref().map(|p| p.number), Some(2));
         let blockers: Vec<u64> = made(two).blocked_by.iter().map(|b| b.number).collect();

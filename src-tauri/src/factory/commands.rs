@@ -4,14 +4,18 @@
 //! - `"get factory settings"` and `"set factory settings (settings)"`
 //!   (`FOR-factory-orchestrator.md` FOR-FR-KQRA).
 //! - `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`,
-//!   and `"assign hld feature id (path, line, title)"` (`HLI-hld-index.md`).
+//!   and `"decide hld part (part, decision)"` (`HLI-hld-index.md`).
+//! - `"preview hld conversion (choices)"` and `"apply hld conversion
+//!   (choices, rejected, basis)"` (`HLC-hld-conversion.md`).
 
 use crate::runtime::AppHandle;
 
 use crate::logging::BUFFER;
 
 use super::hld::analysis::{HldGaps, HldTrace};
-use super::hld::assign::{assign_impl, AssignedId};
+use super::hld::convert::{Choice, HldConversion};
+use super::hld::convert_apply::{self, HldConversionResult};
+use super::hld::store::PartDecision;
 use super::hld::{ops, FactoryFacts, HldIndex, PlanFacts};
 use super::orchestrator::effects::LiveEffects;
 use super::orchestrator::facts::OrchestratorFacts;
@@ -73,16 +77,37 @@ fn with_facts<T>(app: &AppHandle, work: impl FnOnce(&dyn FactoryFacts) -> T) -> 
     }
 }
 
-/// HLI-FR-EFVS: `"assign hld feature id (path, line, title)"`.
+/// HLI-FR-LWSD: `"decide hld part (part, decision)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn assign_hld_feature_id(
+pub fn decide_hld_part(
     app: AppHandle,
-    path: String,
-    line: usize,
-    title: String,
-) -> Result<AssignedId, FactoryError> {
-    assign_impl(&app, &BUFFER, &path, line, &title)
+    part: String,
+    decision: Option<PartDecision>,
+) -> Result<(), FactoryError> {
+    ops::decide_part_impl(&app, &BUFFER, &part, decision)
+}
+
+/// HLC-FR-RKXV: `"preview hld conversion (choices)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn preview_hld_conversion(
+    app: AppHandle,
+    choices: Vec<Choice>,
+) -> Result<HldConversion, FactoryError> {
+    convert_apply::preview_impl(&app, &BUFFER, &choices)
+}
+
+/// HLC-FR-YSNH: `"apply hld conversion (choices, rejected, basis)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn apply_hld_conversion(
+    app: AppHandle,
+    choices: Vec<Choice>,
+    rejected: Vec<String>,
+    basis: String,
+) -> Result<HldConversionResult, FactoryError> {
+    convert_apply::apply_impl(&app, &BUFFER, &choices, &rejected, &basis)
 }
 
 /// HLI-FR-YBBI: `"load hld trace (feature_id)"`, with the statuses, the

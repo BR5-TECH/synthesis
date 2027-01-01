@@ -197,7 +197,7 @@ pub struct CreateIssueFields {
     /// MPR-FR-ZSCK: `high`, `normal`, or `low`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
-    /// MPR-FR-ZSCK: the HLD feature ids that the issue delivers.
+    /// MPR-FR-ZSCK: the HLD parts that the issue delivers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hld: Option<Vec<String>>,
     /// MPR-FR-XTPU: the existing issue that the row takes into the plan, in

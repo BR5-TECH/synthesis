@@ -53,7 +53,7 @@ fn require_target(snapshot: &Snapshot, target: &ShelfTarget) -> Result<(), Facto
         // An ad-hoc item is no plan item.
         ShelfTarget::Item { item_id } => snapshot.plan.item(item_id).is_some(),
         ShelfTarget::HldFeature { feature_id } => {
-            read_index(&snapshot.root, &snapshot.settings).0.feature(feature_id).is_some()
+            read_index(&snapshot.root, &snapshot.settings).0.resolve(feature_id).is_some()
         }
     };
     known.then_some(()).ok_or_else(FactoryError::unknown_item)

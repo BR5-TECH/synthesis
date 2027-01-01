@@ -5,6 +5,7 @@
  */
 import type { FactoryRoute } from "../../state/factoryRoutes";
 import type { QueueLane } from "./queueModel";
+import { hldMark } from "../../state/hldLinks";
 
 export function DeliveredLane({ lane, onRoute }: { lane: QueueLane; onRoute: (route: FactoryRoute) => void }) {
   return (
@@ -16,7 +17,7 @@ export function DeliveredLane({ lane, onRoute }: { lane: QueueLane; onRoute: (ro
       data-delivered="true"
       aria-label={lane.name}
     >
-      <span className="fac-lane__ids">{lane.hld.join(", ")}</span>
+      <span className="fac-lane__ids">{hldMark(lane.hld)}</span>
       <button
         type="button"
         className="fac-lane__name fac-lane__open"

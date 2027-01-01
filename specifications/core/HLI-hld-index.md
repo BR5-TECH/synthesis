@@ -51,10 +51,10 @@ The backend that reads the HLD of a project and connects the intent that it stat
 
 ## Contract surface
 ### Tauri commands
-- `"load hld index"` → `load_hld_index()` → `HldIndex`. Invoked by `../ui/HLE-hld-editor.md` and `../ui/PRL-project-line.md`, and in-process by `../tools/FTL-factory-tools.md` and `RCN-reconcile.md`.
+- `"load hld index"` → `load_hld_index()` → `HldIndex`. Invoked by `../ui/HLE-hld-editor.md`, `../ui/HPN-hld-panel.md`, and `../ui/PRL-project-line.md`, and in-process by `../tools/FTL-factory-tools.md` and `RCN-reconcile.md`.
 - `"load hld trace (feature_id)"` → `load_hld_trace(feature_id)` → `HldTrace`. Invoked by `../ui/HLE-hld-editor.md`.
-- `"load hld gaps"` → `load_hld_gaps()` → `HldGaps`. Invoked by `../ui/PRL-project-line.md` and `../ui/HLE-hld-editor.md`, and in-process by `DIB-decision-inbox.md` and `RCN-reconcile.md`.
-- `"decide hld part (part, decision)"` → `decide_hld_part(part, decision)` → nothing. Side effect: the store. Errors `unknown_feature`, `hld_not_written`. Invoked by `../ui/HLE-hld-editor.md`.
+- `"load hld gaps"` → `load_hld_gaps()` → `HldGaps`. Invoked by `../ui/PRL-project-line.md`, `../ui/HLE-hld-editor.md`, and `../ui/HPN-hld-panel.md`, and in-process by `DIB-decision-inbox.md` and `RCN-reconcile.md`.
+- `"decide hld part (part, decision)"` → `decide_hld_part(part, decision)` → nothing. Side effect: the store. Errors `unknown_feature`, `hld_not_written`. Invoked by `../ui/HPN-hld-panel.md`.
 
 ### Events
 - `"hld index changed"` — payload `{}` (HLI-FR-LDDU).

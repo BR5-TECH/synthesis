@@ -38,7 +38,6 @@ fn every_field_changed() -> AppPreferences {
         docx_margins_mm: DocxMarginsMm { top: 12, bottom: 13, left: 14, right: 15 },
         graduation_rail_width_fraction: 0.28,
         git_files_width_fraction: 0.37,
-        hld_outline_width_px: 311,
         editor_zoom_percent: 137,
         editor_page_width_px: 1240,
         terminal_theme: TerminalThemePreference::Night,
@@ -63,7 +62,7 @@ fn every_field_changed() -> AppPreferences {
 }
 
 // GSS-FR-04, GSS-FR-19, GSS-FR-21, GSS-FR-24, GSS-FR-25, GSS-FR-29,
-// GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ, GSS-FR-TNXL, GSS-FR-KKYO,
+// GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ, GSS-FR-KKYO,
 // GSS-FR-UYXH, GSS-FR-FRBK, GSS-FR-OPBH, GSS-FR-JTZE, GSS-FR-TLHZ,
 // GSS-FR-MGNV, GSS-FR-RHYJ, GSS-FR-KOAB, GSS-FR-WYHC, GSS-FR-IGHP,
 // GSS-FR-THBY, GSS-FR-EKHX, GSS-FR-EJVZ: the wire name, the default, and a stored value of each field.
@@ -94,7 +93,6 @@ fn each_field_has_its_wire_name_and_its_default() {
         ),
         ("graduationRailWidthFraction", json!(0.20), json!(0.28)),
         ("gitFilesWidthFraction", json!(0.30), json!(0.37)),
-        ("hldOutlineWidthPx", json!(264), json!(311)),
         ("editorZoomPercent", json!(100), json!(137)),
         ("editorPageWidthPx", json!(820), json!(1240)),
         ("terminalTheme", json!("app"), json!("night")),
@@ -139,7 +137,7 @@ fn each_field_has_its_wire_name_and_its_default() {
 
 // GSS-FR-04, GSS-FR-13, GSS-FR-19, GSS-FR-20, GSS-FR-21, GSS-FR-24,
 // GSS-FR-25, GSS-FR-29, GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ,
-// GSS-FR-TNXL, GSS-FR-KKYO, GSS-FR-UYXH, GSS-FR-FRBK, GSS-FR-OPBH,
+// GSS-FR-KKYO, GSS-FR-UYXH, GSS-FR-FRBK, GSS-FR-OPBH,
 // GSS-FR-JTZE, GSS-FR-TLHZ, GSS-FR-MGNV, GSS-FR-RHYJ, GSS-FR-KOAB,
 // GSS-FR-WYHC, GSS-FR-THBY, GSS-FR-EKHX: a record from an earlier build loads
 // with each absent field at its default, and a key from a later build does not
@@ -196,7 +194,7 @@ fn a_record_from_an_earlier_build_reads_each_absent_field_as_its_default() {
 type Edit = fn(&mut AppPreferences);
 
 // GSS-FR-04, GSS-FR-19, GSS-FR-20, GSS-FR-21, GSS-FR-24, GSS-FR-25,
-// GSS-FR-29, GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ, GSS-FR-TNXL,
+// GSS-FR-29, GSS-FR-32, GSS-FR-33, GSS-FR-34, GSS-FR-MSPQ,
 // GSS-FR-KKYO, GSS-FR-UYXH, GSS-FR-FRBK, GSS-FR-OPBH, GSS-FR-JTZE,
 // GSS-FR-TLHZ, GSS-FR-MGNV, GSS-FR-RHYJ, GSS-FR-KOAB, GSS-FR-WYHC,
 // GSS-FR-THBY, GSS-FR-EKHX, GLS-FR-14: each editor loads the record, changes its
@@ -232,7 +230,6 @@ fn a_whole_record_write_of_one_field_carries_every_other_field_through() {
         // GRH-FR-MCHQ, EZM-FR-HYQD, VOP-FR-DSNZ).
         ("a rail width out of range", |p| p.graduation_rail_width_fraction = 0.90),
         ("a files width out of range", |p| p.git_files_width_fraction = 0.92),
-        ("an outline width out of range", |p| p.hld_outline_width_px = 900),
         ("a zoom out of range", |p| p.editor_zoom_percent = 900),
         ("a VAD silence out of range", |p| p.voice_vad_silence_ms = 90_000),
         ("the low VAD sensitivity", |p| p.voice_vad_sensitivity = VoiceVadSensitivity::Low),

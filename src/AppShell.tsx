@@ -200,8 +200,11 @@ export function AppShell(props: AppShellProps) {
     openUpdateFromMain,
   } = overlays;
 
-  // TAB-FR-RHHY / HLE-FR-MKCV / RMP-FR-HRGM: the routes of the Factory surfaces.
-  useFactoryShell(s, openGraduationRun);
+  // TAB-FR-RHHY / HPN-FR-MKCV / RMP-FR-HRGM: the routes of the Factory surfaces.
+  useFactoryShell(s, openGraduationRun, (surface) => {
+    if (vpanel.hidden) vpanel.setHidden(false);
+    s.setPanelSurface(surface);
+  });
 
   // STB-FR-RWPD: a status bar row with a destination opens the surface that owns
   // its target, by that surface's own route.
@@ -553,6 +556,8 @@ export function AppShell(props: AppShellProps) {
             onDocumentsRemoved={s.closeTabsForRemovedDocuments}
             // DPN-FR-ZMBQ / SNV-FR-56: the Add documents choice is an overlay.
             onOverlayOpening={closeOtherOverlays}
+            // HPN-FR-JMIO: the HLD files are a setting of the Factory section.
+            hld={{ sessions: s.sessions, onAddHldFile: () => s.openProjectSettings("factory") }}
             terminals={{
               activeWorktreePath: s.activeWorktree?.path ?? null,
               onOpenTerminal: s.openTerminalTab,

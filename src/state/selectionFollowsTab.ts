@@ -15,6 +15,7 @@
  * has to reach the next activation without a relaunch (GLS-FR-28). Seeded at
  * startup and updated by that section.
  */
+import { heldHldIndex, isHldPath } from "./hldIndex";
 import type { PanelSurface, Tab } from "../types";
 
 /**
@@ -40,7 +41,7 @@ export interface FollowTarget {
  * "this tab has an item but it cannot be resolved" (SNV-FR-67) at the call site,
  * because both leave the panel exactly as it was.
  */
-export function followTargetForTab(tab: Tab | undefined): FollowTarget | null {
+export function followTargetForTab(tab: Tab | undefined, surface: PanelSurface | null = null): FollowTarget | null {
   if (!tab) return null;
 
   // A New Artifact tab selects by the id of the task it is bound to
@@ -62,6 +63,10 @@ export function followTargetForTab(tab: Tab | undefined): FollowTarget | null {
   // that is not a project file — a Dashboard canned row — so there is no node to
   // reveal and nothing happens (SNV-FR-67).
   if (tab.kind === "editor" || tab.kind === "flow") {
+    // SNV-FR-QEQI: an author who moves in the HLD panel stays in it.
+    if (surface === "hld" && tab.kind === "editor" && isHldPath(heldHldIndex(), tab.artifactId)) {
+      return { panel: "hld", id: tab.artifactId! };
+    }
     return tab.artifactId ? { panel: "library", id: tab.artifactId } : null;
   }
 

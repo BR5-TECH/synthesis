@@ -6,13 +6,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import * as api from "../../../api";
-import { logInfo, logWarn } from "../../../logging";
-import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
-import { runMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWrite";
-import type { HldConversion, HldConversionResult, HldIdChoice, HldIdKind } from "../../../types";
-import { asWriteRefusal, originalRefusal } from "../../Factory/tabs/mergeFlow";
-import { Modal } from "../../TasksPanelParts";
+import * as api from "../../api";
+import { logInfo, logWarn } from "../../logging";
+import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
+import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
+import type { HldConversion, HldConversionResult, HldIdChoice, HldIdKind } from "../../types";
+import { asWriteRefusal, originalRefusal } from "../Factory/tabs/mergeFlow";
+import { Modal } from "../TasksPanelParts";
 
 const TITLE = "Convert HLD IDs";
 /** HLC-FR-TFGS: why an ID cannot be converted, in words. */

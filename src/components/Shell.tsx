@@ -21,6 +21,7 @@ import { PushControl } from "./PushControl";
 import { UpdateFromMainControl } from "./UpdateFromMainControl";
 import { Library } from "./Library";
 import { DocumentsPanel } from "./Documents";
+import { HldPanel, type HldPanelProps } from "./HldPanel";
 import { Notes } from "./Notes";
 import { Comments } from "./Comments";
 import type { DiscussionReveal } from "../state/revealDiscussion";
@@ -452,7 +453,16 @@ export function ActivityBar({
         >
           <Icon.Book size={16} />
         </ActivityToggle>
-        {/* DPN-FR-KYSK / SNV-FR-UCJH: Documents sits immediately after Project
+        {/* HPN-FR-AJKG / SNV-FR-PDJY: the HLD sits immediately after Project. */}
+        <ActivityToggle
+          label="HLD"
+          side={side}
+          active={isToggleActive(vertical, "hld")}
+          onClick={() => onSelectPanelSurface("hld")}
+        >
+          <Icon.Compass size={16} />
+        </ActivityToggle>
+        {/* DPN-FR-KYSK / SNV-FR-UCJH: Documents sits immediately after HLD
             and before Notes — the reference files of the project, beside the
             project's own content. It is not the default selection on project
             open (OVW-FR-05). */}
@@ -658,6 +668,8 @@ interface VPanelProps {
   surface: PanelSurface;
   /** TRM-FR-LAZH: what the Terminals panel needs from the shell. */
   terminals?: Pick<TerminalsPanelProps, "activeWorktreePath" | "onOpenTerminal">;
+  /** HPN-FR-AJKG: what the HLD panel needs from the shell. */
+  hld?: HldPanelProps;
   onOpenArtifact: (node: OpenableArtifact) => void;
   // LCM-FR-05: jump from a Library context menu to an artifact's Notes scope.
   onShowNotes: (artifact: OpenableArtifact) => void;
@@ -789,6 +801,7 @@ export function VPanel({
   onDocumentsRemoved,
   onOverlayOpening,
   terminals,
+  hld,
   projectKey,
 }: VPanelProps) {
   // LIB-FR-14 … LIB-FR-17: the Library's expand/filter state lives here rather
@@ -810,6 +823,7 @@ export function VPanel({
   // `<TasksPanel>` — so they live here, persisted per worktree (PSS-FR-20).
   const tasksPanel = useTasksPanelState();
 
+  if (surface === "hld" && hld) return <HldPanel {...hld} />;
   if (surface === "documents")
     return (
       <DocumentsPanel

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { revealRichHeading as revealRich } from "../headingReveal";
+import { endScrollRestore } from "../../hooks/useRememberedScroll";
 import type { EditMode } from "../../state/editHistory";
 import { logDebug, logWarn } from "../../logging";
 import {
@@ -115,6 +116,7 @@ export function revealSource(el: HTMLTextAreaElement, offset: number): boolean {
   const at = Math.min(offset, el.value.length);
   el.focus({ preventScroll: true });
   el.setSelectionRange(at, at);
+  endScrollRestore(el);
   const top = lineTop(el, at);
   if (typeof el.scrollTo === "function") {
     el.scrollTo({ top, behavior: "smooth" });

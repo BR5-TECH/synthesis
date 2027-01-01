@@ -49,6 +49,21 @@ export const FACTORY_HLD_BODY = [
   "",
 ].join("\n");
 
+/** HPN-FR-UTAO: the other HLD documents of `?hldMany`, by their headings. */
+export const MORE_HLD_FILES: { path: string; headings: [number, string][] }[] = [
+  {
+    path: "flows/ledger-hld.md",
+    headings: [[1, "Ledger HLD"], [2, "Books"], [3, "Double entry"], [3, "Settlement accounts"], [3, "Reconciliation"], [2, "Ledger decisions"]],
+  },
+  { path: "flows/risk-and-compliance-hld.md", headings: [[2, "Signals"], [2, "Rules of the card schemes and of the acquiring banks in the EU"]] },
+];
+
+/** The body of one of `MORE_HLD_FILES`, or null. */
+export function moreHldBody(path: string): string | null {
+  const file = MORE_HLD_FILES.find((f) => f.path === path);
+  return file ? file.headings.map(([level, title]) => `${"#".repeat(level)} ${title}\n\nThe text of this section.\n`).join("\n") : null;
+}
+
 const PLANNER = { kind: "agent", agentId: "planner", handle: "planner", model: "opus-5", title: "Planning" };
 const ME = { kind: "human", login: "" };
 const ROADMAP_ID = "factory-roadmap-1";

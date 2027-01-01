@@ -1,7 +1,7 @@
 /**
  * The two small dialogs of a plan item: **Put on the shelf…**
  * (`RMP-roadmap-proposal.md` RMP-FR-XJCP, `WQU-work-queue.md` WQU-FR-MMNV,
- * `HLE-hld-editor.md` HLE-FR-VWFZ) and **Waits for another project…**
+ * `HPN-hld-panel.md` HPN-FR-VWFZ) and **Waits for another project…**
  * (WQU-FR-LVUN).
  */
 import { useState } from "react";

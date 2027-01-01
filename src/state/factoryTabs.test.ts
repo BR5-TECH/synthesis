@@ -1,6 +1,6 @@
 /**
  * The Factory tabs and their routes (`TAB-tabs.md` TAB-FR-02, TAB-FR-RHHY,
- * TAB-FR-LQME; `HLE-hld-editor.md` HLE-FR-ESMW, HLE-FR-MKCV, HLE-FR-RKBB;
+ * TAB-FR-LQME; `HPN-hld-panel.md` HPN-FR-MKCV;
  * `RMP-roadmap-proposal.md` RMP-FR-HRGM).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,8 +12,6 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeM
 
 import { createFactoryTabActions, factoryTabRecord } from "../hooks/shell/factoryTabActions";
 import type { FactoryTabTarget, Tab } from "../types";
-import { consumePendingFocus } from "./discussionFocus";
-import { getDiscussionSession } from "./discussionSession";
 import { factoryGone } from "./factoryRestore";
 import {
   configureFactoryShell,
@@ -160,19 +158,15 @@ describe("Factory routes", () => {
     expect(routes.relabel).toHaveBeenCalledWith({ kind: "reconcile" }, "Reconcile · 3");
   });
 
-  it("RMP-FR-HRGM, HLE-FR-RKBB: the roadmap tab reads its discussion by surface, and the task goes into its composer, focused", async () => {
+  it("RMP-FR-HRGM: the roadmap tab reads its discussion by surface", async () => {
     invokeMock.mockImplementation((cmd: string) =>
       cmd === "open_factory_discussion" ? Promise.resolve({ id: "disc-r" }) : Promise.resolve(),
     );
-    await expect(openRoadmapProposal(null, "Propose FA-3.")).resolves.toBe(true);
+    await expect(openRoadmapProposal(null)).resolves.toBe(true);
     expect(invokeMock).toHaveBeenCalledWith("open_factory_discussion", {
       target: { kind: "factory", surface: "roadmap", subject: null },
     });
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "roadmap", discussionId: "disc-r", subject: null }, "Roadmap proposal");
-    expect(getDiscussionSession("disc-r").body).toBe("Propose FA-3.");
-    expect(consumePendingFocus("disc-r")).toBe("composer");
-    // RMP-FR-HRGM: nothing is sent.
-    expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("add_comment");
   });
 
   it("RMP-FR-HRGM: a refusal opens no tab and shows an Error toast", async () => {
@@ -184,14 +178,12 @@ describe("Factory routes", () => {
     expect(visibleToasts().map((t) => [t.level, t.title])).toEqual([["Error", "Roadmap proposal not opened"]]);
   });
 
-  it("HLE-FR-ESMW, HLE-FR-MKCV: an HLD file opens with a request that its tab takes once", () => {
-    openHldFile("docs/HLD.md", { gapFilter: true });
+  it("HPN-FR-MKCV: an HLD file opens with a request that its tab takes once", () => {
     openHldFile("server/HLD.md", { featureId: "SV-1" });
     openHldFile("other/HLD.md");
-    expect(routes.openFile.mock.calls).toEqual([["docs/HLD.md"], ["server/HLD.md"], ["other/HLD.md"]]);
-    expect(takeHldRequest("docs/HLD.md")).toEqual({ gapFilter: true });
-    expect(takeHldRequest("docs/HLD.md")).toBeNull();
+    expect(routes.openFile.mock.calls).toEqual([["server/HLD.md"], ["other/HLD.md"]]);
     expect(takeHldRequest("server/HLD.md")).toEqual({ featureId: "SV-1" });
+    expect(takeHldRequest("server/HLD.md")).toBeNull();
     expect(takeHldRequest("other/HLD.md")).toBeNull();
   });
 

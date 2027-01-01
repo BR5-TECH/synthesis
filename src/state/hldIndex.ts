@@ -1,7 +1,7 @@
 /**
  * The HLD index of the open project, read once and shared (`HLE-hld-editor.md`
- * HLE-FR-ATND, HLE-FR-FJSB): the tab strip reads it for the `HLD` chip, and
- * each HLD Editor tab for its outline.
+ * HLE-FR-ATND, `HPN-hld-panel.md` HPN-FR-HUVN): the tab strip reads it for the
+ * `HLD` chip, each HLD Editor tab for its parts, and the HLD panel for its list.
  *
  * The first subscriber starts the read and the subscription to
  * `"hld index changed"`; the event reads it again. A read that fails leaves the
@@ -19,6 +19,7 @@ const EMPTY: HldIndex = { files: [], duplicates: [], legacyIds: false };
 
 let index: HldIndex = EMPTY;
 let loaded = false;
+let failed = false;
 let started = false;
 let sequence = 0;
 let unlisten: (() => void) | null = null;
@@ -28,7 +29,7 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-/** HLE-FR-FJSB: read the index again. An older answer never replaces a newer one. */
+/** HPN-FR-HUVN: read the index again. An older answer never replaces a newer one. */
 export function refreshHldIndex(): void {
   const asked = ++sequence;
   // A promise chain, so a call that throws at once is a failed read too.
@@ -42,12 +43,15 @@ export function refreshHldIndex(): void {
           ? { files: next.files, duplicates: next.duplicates ?? [], legacyIds: next.legacyIds === true }
           : EMPTY;
         loaded = true;
+        failed = false;
         logDebug(["frontend"], "hld index read", { files: index.files.length });
         emit();
       },
       (e: unknown) => {
         if (asked !== sequence) return;
         logWarn(["frontend"], "hld index read failed", { code: factoryErrorCode(e) });
+        failed = true;
+        emit();
       },
     );
 }
@@ -88,6 +92,26 @@ export function hldIndexLoaded(): boolean {
   return loaded;
 }
 
+/** The index that is held now, for a caller outside React. */
+export function heldHldIndex(): HldIndex {
+  return index;
+}
+
+/** HPN-FR-ETRZ: where the first read of the index stands. */
+export function useHldIndexStatus(): "reading" | "ready" | "failed" {
+  return useSyncExternalStore(subscribePassive, () => (loaded ? "ready" : failed ? "failed" : "reading"));
+}
+
+/** HPN-FR-HUVN: another project or worktree has an index of its own, so the held one goes. */
+export function rereadHldIndex(): void {
+  if (!started) return;
+  index = EMPTY;
+  loaded = false;
+  failed = false;
+  emit();
+  refreshHldIndex();
+}
+
 /** HLE-FR-ATND: whether `load_hld_index` lists `path`. */
 export function isHldPath(held: HldIndex, path: string | undefined): boolean {
   return path !== undefined && held.files.some((f) => f.path === path && !f.missing);
@@ -99,6 +123,7 @@ export function resetHldIndexForTest(): void {
   unlisten = null;
   started = false;
   loaded = false;
+  failed = false;
   index = EMPTY;
   sequence += 1;
   listeners.clear();

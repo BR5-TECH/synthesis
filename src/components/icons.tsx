@@ -751,6 +751,15 @@ export const Icon = {
       <path d="M10 21a2 2 0 0 0 4 0" />
     </I>
   ),
+  /** SNV-FR-PDJY: a drafting compass, for the design of the project. */
+  Compass: (p: IconProps) => (
+    <I data-icon="compass" {...p}>
+      <circle cx="12" cy="5" r="2" />
+      <path d="m3 21 8-14.3" />
+      <path d="m21 21-8-14.3" />
+      <path d="M19.1 12a10 10 0 0 1-14.2 0" />
+    </I>
+  ),
   Layers: (p: IconProps) => (
     <I {...p}>
       <path d="m12 2 10 6-10 6L2 8z" />

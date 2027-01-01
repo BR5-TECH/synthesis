@@ -12,6 +12,9 @@ import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { emptyConversation } from "./test/emptyConversation";
 import { resetAppPreferencesCache } from "./state/appPreferences";
+import { openHldGaps } from "./state/factoryTabs";
+import { resetHldIndexForTest } from "./state/hldIndex";
+import { resetHldPanel } from "./state/hldPanel";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import type { LayoutPreferences, TreeNode } from "./types";
 import { treeCommand } from "./test/treeCommands";
@@ -183,6 +186,8 @@ beforeEach(() => {
   );
   resetAppPreferencesCache();
   resetLayoutPreferencesCache();
+  resetHldIndexForTest();
+  resetHldPanel();
   storedLayout = null;
   savedLayouts = [];
   vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
@@ -253,6 +258,35 @@ describe("the vertical panel's toggles (SNV-FR-45 / SNV-FR-37 / SNV-FR-45)", () 
     );
     expect(vpanel()).toBeTruthy();
     expect(toggle("Notes")).toHaveAttribute("data-active", "false");
+  });
+});
+
+describe("the HLD panel (HPN-hld-panel.md)", () => {
+  it("HPN-FR-AJKG, HPN-FR-VMLU, SNV-FR-QEQI: a gap opens the hidden panel on HLD, and a document that the panel opens leaves it there", async () => {
+    const part = (title: string) => ({ key: title, kind: "section", requirementId: null, title, section: null, line: 1, level: 1, textHash: "h", tickets: [] });
+    const answers: Record<string, unknown> = {
+      load_hld_index: {
+        files: [
+          { path: "a.md", component: null, missing: false, parts: [part("Design A")] },
+          { path: "b.md", component: null, missing: false, parts: [part("Design B")] },
+        ],
+        duplicates: [],
+        legacyIds: false,
+      },
+    };
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => answers[cmd] ?? defaultInvoke(cmd, args));
+    render(<App />);
+    await enterIde();
+    await userEvent.click(toggle("Project"));
+    await waitFor(() => expect(vpanel()).toBeNull());
+    act(() => openHldGaps());
+    await waitFor(() => expect(toggle("HLD")).toHaveAttribute("data-active", "true"));
+    expect(await screen.findByRole("radio", { name: "Gaps" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Outline" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Design A" }));
+    await screen.findByRole("tab", { name: /a\.md/ });
+    expect(toggle("HLD")).toHaveAttribute("data-active", "true");
+    expect(screen.getByTestId("hld-panel")).toBeInTheDocument();
   });
 });
 

@@ -13,7 +13,7 @@ import { logInfo, logWarn } from "../../../logging";
 import type { DashboardViewControls } from "../../../state/dashboardView";
 import { sameThing } from "../../../state/dashboardView";
 import { factoryErrorCode } from "../../../state/factoryErrors";
-import { recordHldRequest } from "../../../state/factoryTabs";
+import { openHldGaps } from "../../../state/factoryTabs";
 import { showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FactoryLevel, FactoryPauseReason, FactoryState } from "../../../types";
 import { formatRelative } from "../../ProjectPicker";
@@ -121,10 +121,10 @@ export function ProjectLine({
 
   const open = (target: LineTarget) => {
     if (target.kind === "hld") {
-      // HLE-FR-ESMW: the gap filter belongs to the outline of the Editor tab.
+      // HPN-FR-VMLU: the gaps are in the HLD panel, beside the document.
       const document = { kind: "document", path: target.path } as const;
       if (!target.gaps && sameThing(view.side, document)) return view.closeSide();
-      if (target.gaps) recordHldRequest(target.path, { gapFilter: true });
+      if (target.gaps) openHldGaps();
       view.openSide(document);
     } else if (sameThing(view.side, target.thing)) view.closeSide();
     else view.openSide(target.thing);

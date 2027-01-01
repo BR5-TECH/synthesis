@@ -139,7 +139,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 
 ## Contract surface
 ### Tauri commands
-- `"get factory state"` → `get_factory_state()` → `FactoryState`. Invoked by `../ui/PRL-project-line.md`, `../ui/DCC-decision-cards.md`, `../ui/WQU-work-queue.md`, `../ui/BTD-batch-decision.md`, `../ui/HLE-hld-editor.md`, `../ui/RMP-roadmap-proposal.md`, `../ui/FFL-factory-floor.md`, `../ui/MIV-map-issue-view.md`, and in-process by `DIB-decision-inbox.md` and `../tools/FTL-factory-tools.md`.
+- `"get factory state"` → `get_factory_state()` → `FactoryState`. Invoked by `../ui/PRL-project-line.md`, `../ui/DCC-decision-cards.md`, `../ui/WQU-work-queue.md`, `../ui/BTD-batch-decision.md`, `../ui/HLE-hld-editor.md`, `../ui/HPN-hld-panel.md`, `../ui/RMP-roadmap-proposal.md`, `../ui/FFL-factory-floor.md`, `../ui/MIV-map-issue-view.md`, and in-process by `DIB-decision-inbox.md` and `../tools/FTL-factory-tools.md`.
 - `"approve factory item (item_id, plan_revision)"` → `approve_factory_item(item_id, plan_revision)` → `ApprovalAnswer`. Invoked by `../ui/RMP-roadmap-proposal.md`, `../ui/CRA-task-approval.md`, and `../ui/WQU-work-queue.md`.
 - `"revoke factory approval (item_id)"` → `revoke_factory_approval(item_id)` → `ApprovalAnswer`. Invoked by `../ui/RMP-roadmap-proposal.md` and `../ui/CRA-task-approval.md`.
 - `"get ready effect (item_id)"` → `get_ready_effect(item_id)` → `ReadyEffect`. Invoked by `../ui/MIV-map-issue-view.md`.
@@ -149,7 +149,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 - `"set factory autonomy (scope, level)"` → `set_factory_autonomy(scope, level)` → `FactoryState`. Invoked by `../ui/PRL-project-line.md` and `../ui/SET-project-settings.md`.
 - `"preview factory go (scope, order)"` → `preview_factory_go(scope, order)` → `GoPreview`. Invoked by `../ui/BTD-batch-decision.md`.
 - `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` → `go_factory(scope, plan_revision, seen, order, hold, merge_rule?)` → `GoAnswer`. Invoked by `../ui/BTD-batch-decision.md`.
-- `"set factory shelf (target, entry)"` → `set_factory_shelf(target, entry)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`, `../ui/RMP-roadmap-proposal.md`, and `../ui/HLE-hld-editor.md`.
+- `"set factory shelf (target, entry)"` → `set_factory_shelf(target, entry)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`, `../ui/RMP-roadmap-proposal.md`, and `../ui/HPN-hld-panel.md`.
 - `"start factory runs (item_ids, hold)"` → `start_factory_runs(item_ids, hold)` → `StartResult`. Invoked by `../ui/WQU-work-queue.md` and `../ui/BTD-batch-decision.md`.
 - `"release factory hold (item_id)"` → `release_factory_hold(item_id)` → `FactoryState`. Invoked by `../ui/WQU-work-queue.md`.
 - `"get run change facts (run_id)"` → `get_run_change_facts(run_id)` → `{ files, added, removed, passes, checks }` (FOR-FR-OHEK). Error `unknown_run`. Invoked by `../ui/DCC-decision-cards.md`.

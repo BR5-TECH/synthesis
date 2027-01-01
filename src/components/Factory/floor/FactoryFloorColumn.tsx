@@ -31,7 +31,7 @@ import { useIsEmbedded } from "../../TaskDiscussion/embeddedSurface";
 import { CommentExtrasProvider } from "../../TaskDiscussion/stream/commentExtras";
 import { ComposerPlaceholderContext } from "../../discussion/composerPlaceholder";
 import { SubjectChip } from "../../discussion/SubjectChip";
-import { nicknameOf } from "../../Editor/hld/useHldEditor";
+import { nicknameOf } from "../../Editor/hld/useHldProject";
 import { useFactoryLoad } from "../useFactoryLoad";
 import { askAbout, slotOf } from "./floorModel";
 import { useFactoryCards } from "./useFactoryCards";

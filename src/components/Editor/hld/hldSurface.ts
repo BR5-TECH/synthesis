@@ -1,6 +1,6 @@
 /**
  * The HLD parts on the two editing surfaces of the Editor tab
- * (`HLE-hld-editor.md` HLE-FR-PNUW, HLE-FR-HCWD): where each part stands, and
+ * (`HLE-hld-editor.md` HLE-FR-PNUW, `HPN-hld-panel.md` HPN-FR-HCWD): where each part stands, and
  * the move of the caret to a part.
  *
  * On the rich surface the offsets are positions of the document. On the source
@@ -11,6 +11,7 @@ import type { Editor as TiptapEditor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import type { Node as PmNode } from "@tiptap/pm/model";
 
+import { endScrollRestore } from "../../../hooks/useRememberedScroll";
 import type { HldPart } from "../../../types";
 import { revealSource } from "../useDocumentOutline";
 import { leadingId, partRanges, signatureOf, sourceCandidates, type PartCandidate, type PartRange } from "./hldModel";
@@ -123,7 +124,7 @@ export function selectedText(surface: Surface): { text: string; offset: number }
   return text.trim() === "" ? null : { text, offset: from };
 }
 
-/** HLE-FR-HCWD: put the caret at the start of a part and scroll it into view. */
+/** HPN-FR-HCWD: put the caret at the start of a part and scroll it into view. */
 export function revealRange(surface: Surface, range: PartRange): boolean {
   if (surface.mode === "text") {
     return surface.textarea ? revealSource(surface.textarea, range.start) : false;
@@ -132,6 +133,7 @@ export function revealRange(surface: Surface, range: PartRange): boolean {
   const { view } = surface.editor;
   view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(range.start + 1))));
   view.focus();
+  endScrollRestore(view.dom);
   const dom = view.nodeDOM(range.start);
   if (dom instanceof HTMLElement && typeof dom.scrollIntoView === "function") {
     dom.scrollIntoView({ behavior: "smooth", block: "start" });

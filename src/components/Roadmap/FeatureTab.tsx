@@ -24,7 +24,7 @@ import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../sta
 import { openFeatureTasks, openFeaturePlanning, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget, ShelfTarget } from "../../types";
-import { nicknameOf } from "../Editor/hld/useHldEditor";
+import { nicknameOf } from "../Editor/hld/useHldProject";
 import { ShelfDialog, shelfEntryOf, shelfWords, takeOffShelf } from "../Factory/ItemDialogs";
 import { CoverageCard, useFeatureCoverage } from "../Factory/taskCoverage/CoverageCard";
 import { coverageRequest } from "../Factory/taskCoverage/coverageModel";

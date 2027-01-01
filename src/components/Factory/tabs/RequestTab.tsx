@@ -19,7 +19,7 @@ import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
 import { SplitControls } from "../../TaskDiscussion/SplitControls";
 import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { MapPlanReviewLayer } from "../../MapPlanProposal";
-import { nicknameOf } from "../../Editor/hld/useHldEditor";
+import { nicknameOf } from "../../Editor/hld/useHldProject";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
 import { isAddress, pullRequestWords, stateTone, stateWords, WORK_KIND, workWords } from "./rqtModel";

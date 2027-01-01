@@ -15,7 +15,7 @@ A large project has more features than one line can name. The project line folds
 6. **AFT-FR-EOSI** In an open group, the merged features stand in one closed row `Merged N` after the others, under each filter but **All**.
 7. **AFT-FR-KRGF** A group shows its first 20 rows, then `N more`, which shows the others in place. The same button then says `Show fewer` and hides them again.
 8. **AFT-FR-HMXZ** While the field has text, the view shows each feature whose name holds that text, with no respect to case and to the filter, in its group, and every group with a match is open. With no match it says `No feature has this name.` **Escape** in a field with text empties the field, and the side stays open.
-9. **AFT-FR-CUPL** Activating a row opens the feature in the side (per `RMP-roadmap-proposal.md` RMP-FR-VHAE), and **Back** returns to this view with its filter, its text, its open groups, and its scroll position. A feature of the HLD with no plan opens its HLD file with the gap filter.
+9. **AFT-FR-CUPL** Activating a row opens the feature in the side (per `RMP-roadmap-proposal.md` RMP-FR-VHAE), and **Back** returns to this view with its filter, its text, its open groups, and its scroll position. A feature of the HLD with no plan opens its HLD file in the side and the gaps of the HLD panel (per `HPN-hld-panel.md` HPN-FR-VMLU).
 10. **AFT-FR-JWNE** The view shows what the project line reads, reads again with it, and takes its component filter.
 
 ## User stories

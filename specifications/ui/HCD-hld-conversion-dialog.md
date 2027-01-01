@@ -7,7 +7,7 @@
 The dialog in which the author converts a project with HLD feature IDs (`../core/HLC-hld-conversion.md`). It shows what the conversion takes as a feature ID and what as a requirement ID, what it changes, and what it cannot convert. Nothing changes before the author confirms. Out of scope: a view that reviews links.
 
 ## Functional requirements
-1. **HCD-FR-KTRA** The footer of the HLD outline (per `HLE-hld-editor.md`) holds **Convert HLD IDs…** while `load_hld_index` reports `legacyIds`. It opens the dialog, which invokes `"preview hld conversion (choices)"`.
+1. **HCD-FR-KTRA** The header menu of the HLD panel (per `HPN-hld-panel.md` HPN-FR-LGHI) holds **Convert HLD IDs…** while `load_hld_index` reports `legacyIds`. It opens the dialog, which invokes `"preview hld conversion (choices)"`.
 2. **HCD-FR-PWNX** The dialog lists each ID with its title and a choice **Feature** or **Requirement**. A change of a choice reads the preview again.
 3. **HCD-FR-MBGE** The dialog states the number of tickets, specifications, and HLD files that change, and it shows the link lines of each ticket before and after.
 4. **HCD-FR-ZVQH** The parts that need no ticket show with a checkbox each, checked at first, with the text `A part that you clear shows as a gap`.

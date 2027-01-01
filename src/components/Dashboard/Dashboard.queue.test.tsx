@@ -24,6 +24,7 @@ vi.mock("../../logging", async (importOriginal) => {
 });
 
 import { EditSessionStore } from "../../state/editSessions";
+import { configureFactoryShell, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
 import { ago, dashboardBackend, NOW, refuse, said, type DashboardBackend } from "../../test/dashboardFixtures";
 import { factoryState, item } from "../../test/factoryFixtures";
@@ -210,10 +211,12 @@ describe("all features", () => {
     expect(await screen.findByTestId("all-features")).toBeInTheDocument();
   });
 
-  it("AFT-FR-CUPL, AFT-FR-HMXZ: Back returns to the filter and the search, a feature with no plan opens its HLD file, and Escape empties the search first", async () => {
+  it("AFT-FR-CUPL, AFT-FR-HMXZ, HPN-FR-VMLU: Back returns to the filter and the search, a feature with no plan opens its HLD file and the gaps, and Escape empties the search first", async () => {
     backend.answers.load_hld_gaps = { unplanned: ["FA-3"], changedSincePlanned: [] };
     backend.layout = { factoryView: { side: { kind: "features", id: null } } };
     backend.comments = [said("me", "Hello.", 1)];
+    const openHldPanel = vi.fn();
+    configureFactoryShell({ openHldPanel } as unknown as FactoryShellRoutes);
     renderPage();
     await screen.findByTestId("all-features");
     await waitFor(() => expect(side()).toHaveTextContent(/5 in 2 milestones/));
@@ -222,6 +225,7 @@ describe("all features", () => {
     await userEvent.type(find(), "FA-3");
     await press(/^FA-3/);
     expect(side()).toHaveAccessibleName("HLD.md");
+    expect(openHldPanel).toHaveBeenCalledTimes(1);
     await press("Back");
     await screen.findByTestId("all-features");
     expect(find()).toHaveValue("FA-3");

@@ -147,7 +147,6 @@ describe("Top-chrome theme selector (SNV-FR-15 / SNV-FR-16)", () => {
       notificationsEnabled: true,
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
-      hldOutlineWidthPx: 264,
       gitFilesWidthFraction: 0.3,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,

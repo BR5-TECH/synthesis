@@ -103,7 +103,7 @@ Build arg    SYNTHESIS_BUILD_VERSION = the release tag
 49. **CIP-FR-OTKR** The workflow scans `actions`, `javascript-typescript`, `python`, and `rust` in one matrix job each, with `build-mode: none` and `fail-fast` set to `false`. Each job uploads under the category `/language:<language>`. The workflow token holds `contents: read`, and the scan job adds `security-events: write` alone.
 50. **CIP-FR-YCKR** The `main` ruleset blocks a merge on the CodeQL result of the pull request. The `gate` job does not name the scan. The default setup of CodeQL in the repository settings is off.
     - *Why:* GitHub refuses the upload of a workflow while the default setup is on.
-51. **CIP-FR-BCVL** The Rust scan reads the production code of `src-tauri/` and `server/`. It leaves out the test modules and test files, `tests/`, `tools/agentic-cli-mock/`, and `host/`.
+51. **CIP-FR-BCVL** The Rust scan reads the production code of `src-tauri/` and `server/`. It leaves out each file that has the name of a test module or is in the directory of one, and the folders `tests/`, `tools/agentic-cli-mock/`, and `host/`. It leaves out no production file of the two crates.
     - *Why:* Tests are half of the Rust code and gave only false alerts, and `host/` loads `src-tauri/` a second time for a start function of a few lines.
 52. **CIP-FR-AJQC** The Rust scan runs with `cfg(test)` off, so it analyzes the code under `#[cfg(not(test))]`. The path filter of CIP-FR-BCVL and this option are always set together.
     - *Why:* The filter alone lets CodeQL read a test module again as a library file, and the option alone makes it read each test file without its types.
@@ -115,7 +115,7 @@ Build arg    SYNTHESIS_BUILD_VERSION = the release tag
 - Every lane but `host`, and the job that publishes the server image, run on GitHub-hosted `ubuntu-latest` runners. The application's Rust suite exercises Tauri's mock runtime and never opens a real window, so no virtual display server is provisioned.
 - Third-party and first-party actions are referenced by released version tags, never by a mutable branch ref such as `@main`.
 - Dependency resolution is deterministic in every lane: `pnpm-lock.yaml`, `website/pnpm-lock.yaml`, `src-tauri/Cargo.lock`, `tools/agentic-cli-mock/Cargo.lock`, `server/Cargo.lock`, and `host/Cargo.lock` are committed and are the sole source of dependency versions.
-- The Rust scan of a pull request takes no longer than the `backend` lane, so the scan does not set the time of a merge.
+- The Rust scan of a pull request takes approximately the time of the `backend` lane, 15 minutes, so the scan does not set the time of a merge.
 - Network access in the verification workflow is limited to the package registries and system-package mirrors the lanes install from. No lane contacts a project-owned service. The publishing workflow of the server image additionally reaches GitHub Container Registry, which is the one registry that a workflow writes to.
 - Caching is a wall-clock optimisation only. Every lane produces the same verdict on a cold runner with every cache evicted as it does on a warm one.
 - The verification workflow gates merges and produces no artifact. The publishing workflows produce the server image, the packages of the environment service, and the documentation site, and gate nothing. Native bundling of the desktop application belongs to neither and remains a local and release-time concern.

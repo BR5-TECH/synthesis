@@ -23,15 +23,15 @@ use super::typography as ty;
 use super::{Assets, Picture};
 
 /// DXP-FR-OSRE: the body font and the code font.
-const BODY_FONT: &str = "Arial";
-const MONO: &str = "Courier New";
+pub(super) const BODY_FONT: &str = "Arial";
+pub(super) const MONO: &str = "Courier New";
 /// The colour of the light lines: table borders, the quote bar, and a rule.
 const LINE_COLOR: &str = "D0D0D0";
 /// The colour of quoted text.
 const MUTED_COLOR: &str = "666666";
 /// The fill of a code block, a code span, and a table header.
 const SUNKEN_FILL: &str = "F3F3F3";
-const INDENT_TWIPS: i32 = 360;
+pub(super) const INDENT_TWIPS: i32 = 360;
 
 /// The body text size, in half-points.
 fn body_half_points() -> usize {

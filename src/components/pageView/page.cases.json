@@ -1,0 +1,24 @@
+{
+  "about": "The page values that the DOCX export and the page view share (PGV-FR-BZEI). The page view sets its pages from this file. A Rust test compares it with the export.",
+  "page": { "widthTwips": 11906, "heightTwips": 16838 },
+  "defaultMarginsMm": { "top": 35, "bottom": 30, "left": 30, "right": 30 },
+  "fonts": { "body": "Arial", "code": "Courier New" },
+  "bodyPt": 11,
+  "bodyLineHeight": 1.5,
+  "paragraphAfterPt": 9,
+  "headings": [
+    { "sizePt": 20.5, "beforePt": 0, "afterPt": 12 },
+    { "sizePt": 16, "beforePt": 18, "afterPt": 9 },
+    { "sizePt": 13, "beforePt": 15, "afterPt": 6 },
+    { "sizePt": 12, "beforePt": 12, "afterPt": 6 },
+    { "sizePt": 11, "beforePt": 12, "afterPt": 6 },
+    { "sizePt": 11, "beforePt": 12, "afterPt": 6 }
+  ],
+  "headingLineHeight": 1.2,
+  "listItemGapPt": 3,
+  "blockAfterPt": 9,
+  "ruleSpacePt": 18,
+  "codePt": 10,
+  "codeLineHeight": 1.4,
+  "indentTwips": 360
+}

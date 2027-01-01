@@ -1,7 +1,7 @@
 ---
 title: Editor and diagrams
 description: Write Markdown as rich text or as source, draw diagrams from text, and export a document to PDF or DOCX.
-specs: [EDT, ESH, EFR, EPW, EZM, CAD, OAV, FLO, HVW, EXD, DXP, DIM]
+specs: [EDT, PGV, ESH, EFR, EPW, EZM, CAD, OAV, FLO, HVW, EXD, DXP, DIM]
 ---
 
 import { Steps } from "@astrojs/starlight/components";
@@ -49,6 +49,19 @@ The editor writes space and alignment as HTML comments, so other Markdown tools 
 
 Put each mark on a line of its own, outside lists and quotes. Leave no blank line between an alignment mark and its block. Another HTML comment shows as a small mark in rich text. Point at it to read it.
 
+## See the document as pages
+
+To see where each page of an export ends, select **Show pages** at the top of the tab, next to the button for the source. The text shows on A4 pages with the fonts, sizes, and margins of a DOCX export, and you can edit it there. Each page has its number at the bottom. The numbers are only on your screen: they are not in the file or in the export.
+
+<Shot name="editor-pages" alt="A document on A4 pages in the editor, with the number of the page at the bottom" />
+
+To start a new page at a point that you choose, add **V1** from the **Vx** menu. To return to one long sheet, select **Hide pages**. Synthesis keeps your choice for each file.
+
+- **Another program can end a page a few lines earlier or later**, because each program sets text in its own way. A PDF export has other margins, so its pages end at other places.
+- **All pages are portrait.** A wide diagram gets smaller to fit, also when landscape pages are on in the settings.
+- **A row of a table does not break.** It goes to the next page as a whole.
+- **The button is not available** in source text, and while an edit of an agent waits for your decision.
+
 ## Find and replace
 
 - <kbd>⌘ F</kbd>, or <kbd>Ctrl F</kbd>, opens **Find**. <kbd>Enter</kbd> goes to the next match, and <kbd>⇧ Enter</kbd> to the previous one.
@@ -61,7 +74,7 @@ Three buttons in the search field set how the text matches: without regard to ca
 - **Page width**: drag a handle on the ruler below the document. Double-click a handle for the default width.
 - **Zoom**: press <kbd>⌘ =</kbd> and <kbd>⌘ -</kbd>, or <kbd>Ctrl =</kbd> and <kbd>Ctrl -</kbd>. Press <kbd>⌘ 0</kbd>, or <kbd>Ctrl 0</kbd>, for 100%. You can also pinch on a trackpad, or select a level in the status bar.
 
-Both apply to each document, and they stay after a restart.
+Both apply to each document, and they stay after a restart. Pages have a fixed width, so the ruler does not show with them.
 
 ## Draw a diagram
 
@@ -134,4 +147,4 @@ You can export a Markdown file of the type **Document**, and a [report of an age
 
 Diagrams become pictures. If one cannot be drawn, it stays as code, and the dialog names it. An image from the internet is not loaded: its alternative text shows in its place.
 
-The margins of a DOCX file, and landscape pages for wide diagrams, are in **Settings**, **Look and behavior**, **Documents**.
+The margins of a DOCX file, and landscape pages for wide diagrams, are in **Settings**, **Look and behavior**, **Documents**. [Pages in the editor](/synthesis/work/editor-and-diagrams/#see-the-document-as-pages) use the same margins.

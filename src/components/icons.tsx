@@ -813,6 +813,14 @@ export const Icon = {
       <path d="M5 12h14" />
     </I>
   ),
+  /** PGV-FR-JYLC: two sheets, one behind the other. */
+  Pages: (p: IconProps) => (
+    <I {...p}>
+      <rect x="8" y="3" width="12" height="14" rx="1.5" />
+      <path d="M4 7.5V19.5A1.5 1.5 0 0 0 5.5 21H16" />
+      <path d="M11.5 8h5M11.5 12h5" />
+    </I>
+  ),
   Minimize: (p: IconProps) => (
     <I {...p}>
       <path d="M6 18h12" />

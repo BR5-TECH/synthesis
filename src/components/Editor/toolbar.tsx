@@ -4,6 +4,8 @@ import type { EditMode } from "../../state/editHistory";
 import { TocControl } from "./TocControl";
 import { SHOW_API_VIEW, SHOW_OPENAPI_SOURCE } from "./OpenApiView";
 import type { DocumentOutline } from "./useDocumentOutline";
+import { PageViewToggle } from "./PageViewToggle";
+import type { PageViewControls } from "./usePageView";
 
 /**
  * EDT-FR-16: the Editor's primary actions rendered as graphical icon controls in
@@ -30,6 +32,8 @@ interface ActionClusterProps {
   modeLocked?: string;
   /** DTV-FR-VZNE: the toggle of a reader shows a view and edits nothing. */
   readerMode?: boolean;
+  /** PGV-FR-JYLC: the page view toggle, directly after the mode toggle. */
+  pageView?: PageViewControls | null;
   /**
    * CMT-FR-29 / DDS-FR-XQMF: the discussion column's presets, accelerator hint,
    * and hide control. Omitted on surfaces with no column (a task's embedded
@@ -85,6 +89,7 @@ export function ActionCluster({
   onToggleMode,
   modeLocked,
   readerMode = false,
+  pageView,
   split,
   proposal,
   report,
@@ -138,6 +143,7 @@ export function ActionCluster({
           {mode === "wysiwyg" ? <Icon.Code size={15} /> : <Icon.Doc size={15} />}
         </button>
       )}
+      {pageView && <PageViewToggle controls={pageView} />}
       {/* CAD-FR-OJTD, CAD-FR-QADV: enabled in every state of the tab, because
           a switch of the view changes no byte. */}
       {architecture && (

@@ -1,0 +1,291 @@
+/* ---------- Page view of the Editor tab (PGV-page-view.md) ---------- */
+
+/* The custom properties `--pv-*` are the page and the typography of a DOCX
+   export at the scale of the page. `src/components/pageView/geometry.ts` sets
+   them on the region. */
+
+/* ACT-FR-09: the strip that keeps the action control clear of the page follows
+   the width of a page. */
+.editor-zoom[data-page-view="on"] {
+  --doc-page-box: var(--pv-width);
+  /* One page, until the pages are laid out. */
+  --pv-total: var(--pv-height);
+}
+
+/* PGV-FR-RMHU: the scroller is the field, and the prose is the strip of pages. */
+[data-page-view="on"] .editor {
+  max-width: none;
+  margin: 0;
+  padding: var(--doc-page-inset) 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: hidden;
+  scrollbar-gutter: stable both-edges;
+}
+/* PGV-FR-MSBX: the frontmatter region is a sheet of its own, as wide as a page. */
+.editor-tab[data-frontmatter="on"] [data-page-view="on"] .editor {
+  margin-top: 0;
+  border-radius: 0;
+}
+[data-page-view="on"] .editor__frontmatter {
+  max-width: var(--pv-width);
+  border-bottom: 1px solid var(--border-1);
+  border-radius: var(--doc-page-radius);
+}
+
+[data-page-view="on"] .editor__prose {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--pv-width);
+  min-height: var(--pv-total);
+  margin: 0 auto;
+  padding: var(--pv-top) var(--pv-right) var(--pv-bottom) var(--pv-left);
+  background: var(--doc-page-bg);
+  outline: 1px solid var(--border-1);
+  font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
+  font-size: var(--pv-body);
+  line-height: var(--pv-body-leading);
+  overflow-wrap: anywhere;
+  /* The export sets its text with no ligature and no extra space. */
+  letter-spacing: 0;
+}
+
+/* PGV-FR-HVRC: the gap between two pages. It paints over everything that the
+   text has there, such as the bar of a quote or the ground of a code block. */
+.pv-gap {
+  display: block;
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.pv-gap--row { display: table-row; }
+/* The table closes at the end of a page and opens again on the next one. */
+.doc .pv-gap--row > td {
+  position: relative;
+  border-width: 1px 0;
+  padding: 0;
+  background: none;
+}
+.pv-gap__page {
+  /* Where the band of field starts; each gap has its own. */
+  --pv-gap-band: 0px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--pv-width);
+  /* One pixel over the edge of a code block above and below. */
+  margin: -1px 0;
+  background: var(--doc-page-bg);
+  z-index: 1;
+}
+.pv-gap--row .pv-gap__page { margin: 0; }
+.pv-gap__page::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--pv-gap-band) + 1px);
+  left: -1px;
+  right: -1px;
+  height: var(--pv-band);
+  box-sizing: border-box;
+  border: solid var(--border-1);
+  border-width: 1px 0;
+  background: var(--doc-field-bg);
+}
+/* PGV-FR-NOMS: the page number, in the middle of the bottom margin. */
+.pv-gap__page::after,
+.pv-last::after {
+  content: attr(data-page);
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--pv-bottom);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-3);
+  font: normal 400 calc(var(--pv-body) * 0.82) / 1 Arial, "Liberation Sans", Helvetica, sans-serif;
+  letter-spacing: 0;
+  text-decoration: none;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pv-gap__page::after { top: calc(var(--pv-gap-band) + 1px - var(--pv-bottom)); }
+.pv-last { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+.pv-last::after { bottom: 0; }
+/* The plain flow, while the pages are laid out. */
+.pv-measuring .pv-gap { display: none; }
+
+/* PGV-FR-TFGO: the typography of the export. The space between two blocks is
+   the larger of the space after the first and the space before the second, as
+   in a word processor. Only a heading and a break have space before them. It is
+   padding, so that a page break can measure it, and a negative margin takes
+   back the smaller of the two spaces. */
+[data-page-view="on"] .editor__prose :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, table) {
+  letter-spacing: 0;
+}
+[data-page-view="on"] .editor__prose :is(p, ul, ol) {
+  font-size: var(--pv-body);
+  line-height: var(--pv-body-leading);
+  color: var(--fg-1);
+}
+[data-page-view="on"] .editor__prose p { margin: 0 0 var(--pv-paragraph-after); }
+[data-page-view="on"] .editor__prose :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0;
+  font-weight: 700;
+  line-height: var(--pv-heading-leading);
+}
+[data-page-view="on"] .editor__prose h1 { font-size: var(--pv-h1-size); padding-top: var(--pv-h1-before); margin-bottom: var(--pv-h1-after); }
+[data-page-view="on"] .editor__prose h2 { font-size: var(--pv-h2-size); padding-top: var(--pv-h2-before); margin-bottom: var(--pv-h2-after); }
+[data-page-view="on"] .editor__prose h3 { font-size: var(--pv-h3-size); padding-top: var(--pv-h3-before); margin-bottom: var(--pv-h3-after); }
+[data-page-view="on"] .editor__prose h4 { font-size: var(--pv-h4-size); padding-top: var(--pv-h4-before); margin-bottom: var(--pv-h4-after); }
+[data-page-view="on"] .editor__prose h5 { font-size: var(--pv-h5-size); padding-top: var(--pv-h5-before); margin-bottom: var(--pv-h5-after); }
+[data-page-view="on"] .editor__prose h6 { font-size: var(--pv-h6-size); padding-top: var(--pv-h6-before); margin-bottom: var(--pv-h6-after); }
+[data-page-view="on"] .editor__prose * + :is(h2, h3, h4, h5, h6) { margin-top: calc(-1 * var(--pv-paragraph-after)); }
+[data-page-view="on"] .editor__prose h1 + :is(h2, h3, h4, h5, h6) { margin-top: calc(-1 * var(--pv-h1-after)); }
+[data-page-view="on"] .editor__prose :is(h3, h4, h5, h6) + :is(h2, h3, h4, h5, h6) { margin-top: calc(-1 * var(--pv-h3-after)); }
+/* The export ends a table and a code block with a small paragraph of its own,
+   and a vertical break is one, so the space of a heading adds to it. */
+[data-page-view="on"] .editor__prose :is(table, .tableWrapper, pre:not(.mermaid-block--diagram, .mermaid-block--pending), .md-break) + :is(h2, h3, h4, h5, h6) { margin-top: 0; }
+[data-page-view="on"] .editor__prose hr + h2 { margin-top: calc(-1 * var(--pv-h2-before)); }
+[data-page-view="on"] .editor__prose hr + h3 { margin-top: calc(-1 * var(--pv-h3-before)); }
+[data-page-view="on"] .editor__prose hr + :is(h4, h5, h6) { margin-top: calc(-1 * var(--pv-h4-before)); }
+[data-page-view="on"] .editor__prose strong { font-weight: 700; }
+
+/* Lists: the marker is text at the indent, and the next lines start below it. */
+[data-page-view="on"] .editor__prose :is(ul, ol) {
+  margin: 0 0 var(--pv-block-after);
+  padding-left: var(--pv-indent);
+  list-style: none;
+}
+[data-page-view="on"] .editor__prose li { margin: 0; }
+[data-page-view="on"] .editor__prose li > :is(ul, ol) { margin-bottom: var(--pv-item-gap); }
+[data-page-view="on"] .editor__prose li > p,
+[data-page-view="on"] .editor__prose ul[data-type="taskList"] li > div > p { margin: 0 0 var(--pv-item-gap); }
+[data-page-view="on"] .editor__prose ul:not([data-type="taskList"]) > li > p:first-of-type::before { content: "• "; }
+[data-page-view="on"] .editor__prose ol > li > p:first-of-type::before { content: counter(list-item) ". "; }
+[data-page-view="on"] .editor__prose :is(ul, ol)[data-align] > li > p:first-child { display: block; }
+/* The box stands before the first line of the item, as the box of the export. */
+[data-page-view="on"] .editor__prose ul[data-type="taskList"] { padding-left: var(--pv-indent); }
+[data-page-view="on"] .editor__prose ul[data-type="taskList"] li { display: block; position: relative; }
+[data-page-view="on"] .editor__prose ul[data-type="taskList"] li > label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: var(--pv-body);
+  line-height: var(--pv-body-leading);
+}
+[data-page-view="on"] .editor__prose ul[data-type="taskList"] li > label input {
+  width: 0.9em;
+  height: 0.9em;
+  margin: 0;
+  font-size: inherit;
+  vertical-align: -0.08em;
+}
+[data-page-view="on"] .editor__prose ul[data-type="taskList"] li > div > p:first-child { text-indent: 1.2em; }
+
+[data-page-view="on"] .editor__prose blockquote {
+  margin: 0 0 var(--pv-block-after);
+  /* The bar stands in the indent. */
+  padding: 0 0 0 calc(var(--pv-indent) - 2px);
+}
+[data-page-view="on"] .editor__prose blockquote p { color: var(--fg-3); }
+[data-page-view="on"] .editor__prose blockquote > :last-child { margin-bottom: 0; }
+
+[data-page-view="on"] .editor__prose code {
+  padding: 0;
+  font-family: "Courier New", "Liberation Mono", monospace;
+  font-size: 1em;
+  border-radius: 0;
+}
+[data-page-view="on"] .editor__prose pre {
+  margin: 0 0 var(--pv-block-after);
+  padding: calc(3pt * var(--pv-scale)) calc(6pt * var(--pv-scale));
+  border-radius: 0;
+  font-family: "Courier New", "Liberation Mono", monospace;
+  font-size: var(--pv-code);
+  line-height: var(--pv-code-leading);
+  /* A page does not scroll, so a long line wraps as in the export. */
+  white-space: pre-wrap;
+  overflow: visible;
+}
+
+[data-page-view="on"] .editor__prose :is(p, ul, ol, blockquote) + hr { margin-top: calc(-1 * var(--pv-paragraph-after)); }
+
+[data-page-view="on"] .editor__prose .tableWrapper { overflow: visible; margin: 0; }
+[data-page-view="on"] .editor__prose table {
+  table-layout: fixed;
+  margin: 0 0 var(--pv-block-after);
+  font-size: var(--pv-body);
+  line-height: var(--pv-body-leading);
+  color: var(--fg-1);
+}
+/* The line of the export is half a point, and the line here is one pixel. */
+[data-page-view="on"] .editor__prose tr:not(.pv-gap) > :is(th, td) {
+  padding: calc(3.25pt * var(--pv-scale) - 0.5px) calc(6pt * var(--pv-scale));
+}
+[data-page-view="on"] .editor__prose th { font-weight: 700; }
+[data-page-view="on"] .editor__prose :is(th, td) p { margin: 0; }
+
+[data-page-view="on"] .editor__prose hr {
+  height: 1px;
+  margin: 0 0 var(--pv-rule-space);
+  border: solid transparent;
+  border-width: var(--pv-rule-space) 0 0;
+  background: var(--border-2) content-box;
+}
+
+/* PGV-FR-XDIF: V2 to V4 have the height of the export. V1 ends its page, so it
+   needs only a line to select it by, and it says what it does. */
+[data-page-view="on"] .editor__prose .md-break { height: calc(var(--md-break-lines) * var(--pv-break-line)); }
+[data-page-view="on"] .editor__prose .md-break[data-level="1"] {
+  height: 0;
+  outline: 0;
+  border-radius: 0;
+}
+[data-page-view="on"] .editor__prose .md-break[data-level="1"]::after {
+  content: "";
+  position: absolute;
+  width: calc(var(--pv-width) - var(--pv-left) - var(--pv-right));
+  height: 10px;
+  background: linear-gradient(var(--border-2), var(--border-2)) center / 100% 1px no-repeat;
+  opacity: 0.6;
+  /* Over the gap that starts below it. */
+  z-index: 2;
+}
+[data-page-view="on"] .editor__prose.ProseMirror-focused .md-break[data-level="1"].ProseMirror-selectednode::after {
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+/* PGV-FR-EOJN: a picture and a diagram have the scale of the page and fit it. */
+[data-page-view="on"] .editor__prose img:not(.editor__image--pending, .editor__image--unresolved),
+[data-page-view="on"] .editor__prose .mermaid-diagram svg {
+  zoom: var(--pv-scale);
+  width: auto;
+  max-width: 100%;
+  max-height: var(--pv-picture-height);
+}
+[data-page-view="on"] .editor__prose pre:is(.mermaid-block--diagram, .mermaid-block--pending) {
+  margin: 0 0 var(--pv-paragraph-after);
+  padding: 0;
+  border: 0;
+  background: none;
+  /* EDT-FR-UYEN: the hidden source takes no height. */
+  font-size: 0;
+  line-height: 0;
+}
+[data-page-view="on"] .editor__prose .mermaid-head .mermaid-diagram { padding: 0; justify-content: flex-start; }
+[data-page-view="on"] .editor__prose pre[data-align="center"] .mermaid-diagram { justify-content: center; }
+[data-page-view="on"] .editor__prose pre[data-align="right"] .mermaid-diagram { justify-content: flex-end; }
+/* The controls of a diagram stand in the margin of the page, so they take no
+   height that the export does not have. */
+[data-page-view="on"] .editor__prose .mermaid-block--diagram .mermaid-controls {
+  top: 0;
+  right: auto;
+  left: calc(100% + 4px);
+  flex-direction: column;
+}

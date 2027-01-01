@@ -373,6 +373,8 @@ function ViewportSurface({
       onThreadFocused={onThreadFocused}
       // EDT-FR-LGQA: an Editor tab carries the table of contents control.
       toc
+      // PGV-FR-RMHU: and the page view.
+      pages
     />
   );
 }

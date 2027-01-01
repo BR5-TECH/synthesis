@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { DEFAULT_MARGINS, pageGeometry, pageProperties } from "../components/pageView/geometry";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -551,9 +552,11 @@ describe("the design system's own tokens are the only ones used", () => {
     const css = ["colors_and_type.css", "components.css", "kit.css"]
       .map(sheet)
       .join("\n");
-    const defined = new Set(
-      [...css.matchAll(/(--[A-Za-z0-9-]+)\s*:/g)].map((m) => m[1]),
-    );
+    const defined = new Set([
+      ...[...css.matchAll(/(--[A-Za-z0-9-]+)\s*:/g)].map((m) => m[1]),
+      // PGV-FR-BZEI: the page view computes these from the values of the export.
+      ...Object.keys(pageProperties(pageGeometry(DEFAULT_MARGINS, 1))),
+    ]);
     const used = new Set(
       [...css.matchAll(/var\(\s*(--[A-Za-z0-9-]+)/g)].map((m) => m[1]),
     );

@@ -1,19 +1,16 @@
 /**
  * Where the HLD parts stand in the Editor tab of an HLD file
- * (`HLE-hld-editor.md`): the outline at the leading side of the document
- * column (HLE-FR-WXMB), the trace band above the editing surface
- * (HLE-FR-ZQZR), and the subject of the next message in the discussion column
+ * (`HLE-hld-editor.md`): the trace band above the editing surface
+ * (HLE-FR-ZQZR), the context menu of a selection (HLE-FR-TVLF), and the subject of the next message in the discussion column
  * (HLE-FR-BABV).
  */
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { useEffect, useState } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { withQuote } from "../../../state/messageSubject";
 import { SubjectChip } from "../../discussion/SubjectChip";
 import { PointMenu } from "../../PointMenu";
 import { partLabel } from "./hldModel";
-import { HldOutline } from "./HldOutline";
-import { OutlineSplitter, useOutlineWidth } from "./HldOutlineSplitter";
 import { HldTraceBand } from "./HldTraceBand";
 import type { HldEditor } from "./useHldEditor";
 
@@ -48,29 +45,12 @@ function useSelectionMenu(hld: HldEditor) {
 }
 
 export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children: ReactNode }) {
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const outline = useOutlineWidth(layoutRef);
   const menu = useSelectionMenu(hld);
-  // HLE-FR-KQDM: the outline takes its width from this variable (HLE-FR-CNSY).
-  const style = { "--hld-outline-width": `${outline.width}px` } as CSSProperties;
   return (
-    <div
-      ref={layoutRef}
-      className="hld-layout"
-      style={style}
-      data-outline={hld.outlineHidden ? "hidden" : "shown"}
-      data-dragging={outline.dragging ? "true" : undefined}
-    >
-      {/* The row is inside the container, so a narrow layout can stack the outline above the document. */}
-      <div className="hld-layout__row">
-        {!hld.outlineHidden && <HldOutline hld={hld} />}
-        {!hld.outlineHidden && !outline.stacked && <OutlineSplitter outline={outline} />}
-        <div className="hld-layout__doc" onContextMenu={menu.open}>
-          <HldTraceBand hld={hld} />
-          {children}
-          {menu.shown}
-        </div>
-      </div>
+    <div className="hld-layout" onContextMenu={menu.open}>
+      <HldTraceBand hld={hld} />
+      {children}
+      {menu.shown}
     </div>
   );
 }

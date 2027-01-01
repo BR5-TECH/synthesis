@@ -8,15 +8,28 @@ import { useEffect, useRef } from "react";
 import { configureConflictShell } from "../state/conflictRoutes";
 import { configureDriftShell } from "../state/driftFiles";
 import { configureFactoryShell } from "../state/factoryTabs";
+import { rereadHldIndex } from "../state/hldIndex";
+import { resetHldPanel } from "../state/hldPanel";
+import type { PanelSurface } from "../types";
 import type { useShellSession } from "./useShellSession";
 
 export function useFactoryShell(
   s: ReturnType<typeof useShellSession>,
   openRun: (runId: string) => void,
+  showPanel: (surface: PanelSurface) => void,
 ): void {
   // The shell gives new functions on each render; the routes read the latest.
-  const latest = useRef({ s, openRun });
-  latest.current = { s, openRun };
+  const latest = useRef({ s, openRun, showPanel });
+  latest.current = { s, openRun, showPanel };
+  // HPN-FR-QWJE, HPN-FR-HUVN: the HLD of another project or worktree is another one.
+  const root = `${s.projectPath}::${s.contentRootEpoch}`;
+  const shownRoot = useRef(root);
+  useEffect(() => {
+    if (shownRoot.current === root) return;
+    shownRoot.current = root;
+    resetHldPanel();
+    rereadHldIndex();
+  }, [root]);
   useEffect(() => {
     configureFactoryShell({
       openTab: (target, label) => latest.current.s.factoryTabs.openTab(target, label),
@@ -33,7 +46,9 @@ export function useFactoryShell(
         latest.current.s.openSpecMap();
       },
       // MGD-FR-LNQZ: the Commits panel.
-      openChanges: () => latest.current.s.setPanelSurface("changes"),
+      openChanges: () => latest.current.showPanel("changes"),
+      // HPN-FR-VMLU: the HLD panel.
+      openHldPanel: () => latest.current.showPanel("hld"),
     });
     // CFP-FR-STJB: where each thing with two versions is.
     configureConflictShell({
@@ -42,7 +57,7 @@ export function useFactoryShell(
       openFile: (path) =>
         latest.current.s.openArtifact({ id: path, name: path.split("/").pop() ?? path }),
       openSettings: (section) => latest.current.s.openProjectSettings(section),
-      showNotes: () => latest.current.s.setPanelSurface("notes"),
+      showNotes: () => latest.current.showPanel("notes"),
     });
     configureDriftShell({
       saveFile: async (path) => {

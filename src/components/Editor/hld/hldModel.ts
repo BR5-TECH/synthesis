@@ -230,16 +230,3 @@ export function linkNote(source: string, ranges: readonly PartRange[], gaps: Hld
 export function fileName(path: string): string {
   return path.split("/").pop() ?? path;
 }
-
-/** HLE-FR-RKBB: the draft text that names the selected part. */
-export function decomposeDraft(part: string | null, path: string): string {
-  return part
-    ? `Propose the roadmap items for ${part} of ${fileName(path)}.`
-    : `Propose the roadmap items for the gaps of ${fileName(path)}.`;
-}
-
-/** HLE-FR-UDGS: the draft text that asks for a check of the selected part, or of the file. */
-export function analyzeDraft(part: string | null, path: string): string {
-  const scope = part ? `${part} of ${fileName(path)}` : fileName(path);
-  return `Make a gap analysis of ${scope} against the specifications and the plan.`;
-}

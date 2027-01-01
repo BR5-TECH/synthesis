@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 
-import { TabScrollScope, useRememberedScroll } from "./useRememberedScroll";
+import { endScrollRestore, TabScrollScope, useRememberedScroll } from "./useRememberedScroll";
 import { resetLogBufferForTest } from "../logging";
 import {
   holdTabScroll,
@@ -84,6 +84,16 @@ afterEach(() => {
 });
 
 describe("useRememberedScroll", () => {
+  it("HPN-FR-MKCV: a move to a place ends the restore, so content that arrives later does not take the surface back", () => {
+    holdTabScroll("tab-a", "doc", 420);
+    const { rerender } = render(inTab("tab-a"));
+    expect(scroller().scrollTop).toBe(420);
+    endScrollRestore(screen.getByText("content"));
+    scroller().scrollTop = 30;
+    rerender(inTab("tab-a", { content: 1 }));
+    expect(scroller().scrollTop).toBe(30);
+  });
+
   it("EDT-FR-UERT, DFV-FR-YMJA: a scroll is held for the tab and restored when the surface mounts again", () => {
     const { unmount } = render(inTab("tab-a"));
     scrollTo(420);

@@ -1,8 +1,7 @@
 /**
  * The HLD parts of the Editor tab of an HLD file (`HLE-hld-editor.md`): the
- * outline, the HLD tree, the Gaps view, the trace band, the subject of the next
- * message, the addressee, the outline toggle, and the `HLD` chip of the tab
- * strip.
+ * context menu of a selection, the trace band, the subject of the next message,
+ * the addressee, and the `HLD` chip of the tab strip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -11,9 +10,6 @@ import userEvent from "@testing-library/user-event";
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("./HldConversionDialog", () => ({
-  HldConversionDialog: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>conversion dialog</button>,
-}));
 
 import { TabStrip } from "../../TabStrip";
 import { DASHBOARD_TAB } from "../../../hooks/shell/tabRecords";
@@ -22,8 +18,6 @@ import { configureFactoryShell, resetFactoryTabsForTest, type FactoryShellRoutes
 import { resetHldIndexForTest } from "../../../state/hldIndex";
 import { factoryState, gaps, hldIndex, plan } from "../../../test/factoryFixtures";
 import type { HldTrace } from "../../../types";
-import type { OutlineEntry } from "../outline";
-import { ActionCluster } from "../toolbar";
 import { addressed, HldDocumentLayout, useHldSubject } from "./HldLayout";
 import type { HldEditor } from "./useHldEditor";
 
@@ -36,18 +30,6 @@ const trace: HldTrace = {
 };
 
 const load = <T,>(data: T | null, error: string | null = null) => ({ data, error, refresh: vi.fn() });
-
-const heading = (level: OutlineEntry["level"], text: string, offset: number): OutlineEntry => ({
-  level,
-  text,
-  target: { kind: "source", offset },
-});
-/** The headings of the open file, and where its parts stand. */
-const HEADINGS = [heading(1, "Product", 0), heading(2, "FA-1 Capture", 10), heading(3, "", 20)];
-const RANGES = [
-  { key: "Product", start: 0, end: 40 },
-  { key: "FA-1", start: 10, end: 20 },
-];
 
 /** The gap analysis with a link of each kind of part. */
 const linkedGaps = () => ({
@@ -80,21 +62,11 @@ function hldEditor(over: Partial<HldEditor> = {}): HldEditor {
     state: load(factoryState({ items: [...factoryState().items.slice(0, 8)] })),
     plan: load(plan()),
     trace: load(trace),
-    headings: { subscribe: () => () => {}, getSnapshot: () => HEADINGS, reveal: vi.fn() },
-    ranges: () => RANGES,
     selected: null,
-    select: vi.fn(),
-    activate: vi.fn(),
-    view: "outline",
-    setView: vi.fn(),
-    outlineHidden: false,
-    toggleOutline: vi.fn(),
     planner: "planner",
     architect: "architect",
-    decompose: vi.fn(),
     planPart: vi.fn(),
     selectionPlan: vi.fn(() => null),
-    analyzeGaps: vi.fn(),
     chipNote: () => null,
     ...over,
   };
@@ -129,146 +101,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const outline = () => screen.getByTestId("hld-outline");
-
-const headingsOf = (file: string) => within(screen.getByRole("list", { name: `Headings of ${file}` }));
-const decisions = () => invokeMock.mock.calls.filter((c) => c[0] === "decide_hld_part").map((c) => c[1]);
-const menuLabels = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
-
-describe("HLD outline", () => {
-  it("HLE-FR-WXMB: the outline lists the headings of the file by level, and no heading with no text", () => {
-    const hld = hldEditor();
-    hld.index.files = [hld.index.files[0]];
-    render(<HldDocumentLayout hld={{ ...hld, selected: "FA-1" }}>doc</HldDocumentLayout>);
-    const rows = headingsOf("HLD.md").getAllByRole("button").filter((b) => b.dataset.level);
-    expect(rows.map((b) => [b.textContent, b.dataset.level, b.getAttribute("aria-current")])).toEqual([
-      ["Product", "1", null],
-      ["FA-1 Capture", "2", "true"],
-    ]);
-    expect(within(rows[1]).getByText("FA-1")).toHaveClass("hld-outline__id");
-  });
-
-  it("HLE-FR-PNUW: activating a heading goes to it and selects its part", async () => {
-    const hld = hldEditor();
-    render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    await userEvent.click(headingsOf("HLD.md").getByRole("button", { name: "FA-1 Capture" }));
-    expect(hld.headings.reveal).toHaveBeenCalledWith(HEADINGS[1]);
-    expect(hld.select).toHaveBeenCalledWith("FA-1");
-  });
-
-  it("HLE-FR-UTAO, HLE-FR-MKCV: several files make a tree; a heading of another file opens it there", async () => {
-    const hld = hldEditor();
-    hld.index.files[1].parts[0].level = 2;
-    render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    const nodes = within(outline()).getAllByRole("button", { name: /HLD\.md/ });
-    expect(nodes.map((n) => n.textContent)).toEqual(["▾HLD.mddesktop", "▸HLD.mdserver"]);
-    await userEvent.click(nodes[1]);
-    await userEvent.click(within(outline()).getByRole("button", { name: "SV-1 Refund API" }));
-    expect(hld.activate).toHaveBeenCalledWith("server/HLD.md", "SV-1");
-  });
-
-  it("HLE-FR-TVLF, HLE-FR-VWFZ: the row menu plans the part and takes the choices of the author", async () => {
-    const hld = hldEditor();
-    const { rerender } = render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    const open = () => userEvent.click(screen.getByRole("button", { name: "Actions of FA-1 Capture" }));
-    await open();
-    expect(menuLabels()).toEqual(["Plan this with @planner", "No ticket needed", "Put on the shelf…"]);
-    await userEvent.click(screen.getByRole("menuitem", { name: "Plan this with @planner" }));
-    expect(hld.planPart).toHaveBeenCalledWith("docs/HLD.md", "FA-1", undefined);
-    await open();
-    await userEvent.click(screen.getByRole("menuitem", { name: "No ticket needed" }));
-    expect(decisions()).toEqual([{ part: "FA-1", decision: "no_ticket" }]);
-    // HLI-FR-DNWK: a choice under an earlier name of the part counts too.
-    const earlier = "Product > Capture";
-    const decided = { ...linkedGaps(), decisions: [{ part: earlier, decision: "no_ticket" as const }] };
-    const shelf = [{ target: { kind: "hld_feature" as const, featureId: earlier }, note: null, until: null }];
-    const state = factoryState({ shelf } as never);
-    rerender(<HldDocumentLayout hld={{ ...hld, gaps: load(decided), state: load(state) }}>doc</HldDocumentLayout>);
-    await open();
-    expect(menuLabels()).toEqual(["Plan this with @planner", "Remove decision", "Take off the shelf"]);
-  });
-
-  it("HLE-FR-ESMW: the header switches between the outline and the Gaps view, with the count of its rows", async () => {
-    const hld = hldEditor();
-    render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    const gapsTab = screen.getByRole("tab", { name: /Gaps/ });
-    expect(gapsTab).toHaveTextContent("Gaps2");
-    expect(screen.getByRole("tab", { name: "Outline" })).toHaveAttribute("aria-selected", "true");
-    await userEvent.click(gapsTab);
-    expect(hld.setView).toHaveBeenCalledWith("gaps");
-  });
-
-  it("HLE-FR-QMTB, HLE-FR-HCWD, HLE-FR-ZNFJ: a row of the Gaps view goes to its part and offers its choices", async () => {
-    const data = { ...gaps(), missingDecisions: ["Gone"] };
-    const hld = hldEditor({ view: "gaps", gaps: load(data) });
-    render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    const none = within(screen.getByRole("region", { name: "No ticket" }));
-    await userEvent.click(none.getByRole("button", { name: "FA-3 Alerts" }));
-    expect(hld.activate).toHaveBeenCalledWith("docs/HLD.md", "FA-3");
-    await userEvent.click(none.getByRole("button", { name: "No ticket needed" }));
-    await userEvent.click(within(screen.getByRole("region", { name: "Not in the HLD" })).getByRole("button", { name: "Remove decision" }));
-    expect(decisions()).toEqual([
-      { part: "FA-3", decision: "no_ticket" },
-      { part: "Gone", decision: null },
-    ]);
-    await userEvent.click(none.getByRole("button", { name: "Put on the shelf…" }));
-    expect(screen.getByRole("dialog", { name: "Put FA-3 on the shelf" })).toHaveTextContent("Work that is in the plan already goes on.");
-  });
-
-  it("HLE-FR-QMTB, HLE-FR-ZNFJ: a business feature that the check reports stands one time, is marked, and is restored", async () => {
-    const finding = { kind: "no_ticket" as const, part: "Export", text: "No ticket delivers it." };
-    const reported = {
-      ...gaps(),
-      unplanned: ["Export"],
-      changedSincePlanned: [],
-      findings: [finding],
-      checkedAt: "2026-12-20T09:00:00Z",
-    };
-    const hld = hldEditor({ view: "gaps", gaps: load(reported) });
-    hld.index.files[0].parts.push({ key: "Export", kind: "feature", requirementId: null, title: "Export", section: null, line: 20, level: null, textHash: "h9", tickets: [] });
-    const { rerender } = render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    expect(screen.queryByRole("region", { name: "No ticket" })).toBeNull();
-    expect(screen.getByRole("tab", { name: /Gaps/ })).toHaveTextContent("Gaps1");
-    await userEvent.click(within(screen.getByRole("region", { name: "From the last check" })).getByRole("button", { name: "No ticket needed" }));
-
-    const marked = { ...reported, unplanned: [], findings: [], decisions: [{ part: "Export", decision: "no_ticket" as const }] };
-    rerender(<HldDocumentLayout hld={{ ...hld, gaps: load(marked) }}>doc</HldDocumentLayout>);
-    expect(outline()).toHaveTextContent("No gaps");
-    const decided = within(screen.getByRole("region", { name: "Decided" }));
-    expect(decided.getByRole("button", { name: /Export/ })).toHaveTextContent("ExportNo ticket needed");
-    await userEvent.click(decided.getByRole("button", { name: "Remove decision" }));
-    expect(decisions()).toEqual([
-      { part: "Export", decision: "no_ticket" },
-      { part: "Export", decision: null },
-    ]);
-  });
-
-  it.each([
-    ["after a check", "2026-12-20T09:00:00Z", "No gaps"],
-    ["before a check", null, "No check ran yet. Text with no requirement ID needs a check to show its gaps."],
-  ])("HLE-FR-QMTB: with no row %s the view says so", (_case, checkedAt, sentence) => {
-    const empty = { ...gaps(), unplanned: [], changedSincePlanned: [], checkedAt };
-    render(<HldDocumentLayout hld={hldEditor({ view: "gaps", gaps: load(empty) })}>doc</HldDocumentLayout>);
-    expect(outline()).toHaveTextContent(sentence);
-  });
-
-  it("HLE-FR-MJHZ, HLE-FR-RKBB, HLE-FR-UDGS: the footer holds Decompose and Analyze gaps, and the conversion where it applies", async () => {
-    const hld = hldEditor();
-    const { rerender } = render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    await userEvent.click(screen.getByRole("button", { name: "Decompose with @planner…" }));
-    expect(hld.decompose).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Analyze gaps with @planner…" }));
-    expect(hld.analyzeGaps).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Convert HLD IDs…" })).toBeNull();
-    const legacy = { ...hld, index: { ...hld.index, legacyIds: true } };
-    rerender(<HldDocumentLayout hld={legacy}>doc</HldDocumentLayout>);
-    await userEvent.click(screen.getByRole("button", { name: "Convert HLD IDs…" }));
-    // The dialog stays after the conversion removes the button.
-    rerender(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
-    await userEvent.click(screen.getByRole("button", { name: "conversion dialog" }));
-    expect(screen.queryByRole("button", { name: "conversion dialog" })).toBeNull();
-  });
-
+describe("context menu of a selection", () => {
   it("HLE-FR-TVLF: the context menu of a selection plans it; with no selection the system menu stays", async () => {
     const run = vi.fn();
     const hld = hldEditor();
@@ -284,17 +117,6 @@ describe("HLD outline", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Plan this with @planner" }));
     expect(run).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("HLE-FR-WLMF: the toolbar control hides and shows the outline", async () => {
-    const onToggle = vi.fn();
-    render(<ActionCluster dirty={false} hldOutline={{ hidden: false, onToggle }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Hide the HLD outline" }));
-    expect(onToggle).toHaveBeenCalled();
-    cleanup();
-    render(<HldDocumentLayout hld={hldEditor({ outlineHidden: true })}>doc</HldDocumentLayout>);
-    expect(screen.queryByTestId("hld-outline")).toBeNull();
-    expect(screen.getByText("doc")).toBeInTheDocument();
   });
 });
 

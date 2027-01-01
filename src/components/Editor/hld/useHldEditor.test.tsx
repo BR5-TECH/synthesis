@@ -19,14 +19,14 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../../../logging";
 import { EditSessionStore } from "../../../state/editSessions";
-import { getDiscussionSession } from "../../../state/discussionSession";
 import { configureFactoryShell, openHldFile, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
 import { resetHldIndexForTest } from "../../../state/hldIndex";
 import { factoryState, gaps, hldIndex, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { HldIndex, ProjectAgent } from "../../../types";
 import type { EditorReview } from "../props";
 import type { DocumentOutline } from "../useDocumentOutline";
-import { resetHldOutlinesForTest, useHldEditor } from "./useHldEditor";
+import { resetActiveHldEditorForTest, useActiveHldEditor } from "./activeHldEditor";
+import { useHldEditor } from "./useHldEditor";
 
 const SOURCE = [
   "## Factory",
@@ -54,7 +54,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetFactoryTabsForTest();
   resetHldIndexForTest();
-  resetHldOutlinesForTest();
+  resetActiveHldEditorForTest();
   for (const k in listeners) delete listeners[k];
   index = hldIndex();
   invokeMock.mockReset();
@@ -136,7 +136,7 @@ describe("useHldEditor", () => {
     expect(reader.result.current).toBeNull();
   });
 
-  it("HLE-FR-MJHZ, HLE-FR-AIDV: the slot agents come from the roles of the Factory state", async () => {
+  it("HLE-FR-TVLF, HLE-FR-AIDV: the slot agents come from the roles of the Factory state", async () => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current?.planner).toBe("planner"));
     expect(result.current?.architect).toBe("architect");
@@ -154,30 +154,38 @@ describe("useHldEditor", () => {
     expect(result.current?.selected).toBe("FA-2");
     moveTo(0);
     expect(result.current?.selected).toBeNull();
-    act(() => result.current!.activate("docs/HLD.md", "FA-3"));
+  });
+
+  it("HPN-FR-MKCV, HPN-FR-ZHWE: the tab gives its file and its selection to the HLD panel, and takes them back", async () => {
+    const panel = renderHook(() => useActiveHldEditor());
+    const { result, unmount } = useHld("docs/HLD.md");
+    await waitFor(() => expect(panel.result.current?.path).toBe("docs/HLD.md"));
+    act(() => panel.result.current!.reveal("FA-3"));
     expect(result.current?.selected).toBe("FA-3");
+    expect(panel.result.current?.selected).toBe("FA-3");
     expect(textarea.selectionStart).toBe(SOURCE.indexOf("- **FA-3"));
+    unmount();
+    expect(panel.result.current).toBeNull();
   });
 
-  it("HLE-FR-MKCV: a part of another file opens that file", async () => {
+  it("HPN-FR-MKCV, HPN-FR-HCWD: the request of the opening selects its part", async () => {
+    openHldFile("docs/HLD.md", { featureId: "FA-2" });
     const { result } = useHld("docs/HLD.md");
-    await waitFor(() => expect(result.current).toBeTruthy());
-    act(() => result.current!.activate("server/HLD.md", "SV-1"));
-    expect(routes.openFile).toHaveBeenCalledWith("server/HLD.md");
-  });
-
-  it("HLE-FR-ESMW, HLE-FR-HCWD: the request of the opening shows the Gaps view and selects its part", async () => {
-    openHldFile("docs/HLD.md", { gapFilter: true, featureId: "FA-2" });
-    const { result } = useHld("docs/HLD.md");
-    await waitFor(() => expect(result.current?.view).toBe("gaps"));
-    expect(result.current?.selected).toBe("FA-2");
+    await waitFor(() => expect(result.current?.selected).toBe("FA-2"));
   });
 
   it("HLE-FR-FJSB: the loaders read again on their events, and a part that is gone clears the selection", async () => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
-    act(() => result.current!.select("FA-3"));
+    act(() => {
+      const at = SOURCE.indexOf("An alert");
+      textarea.setSelectionRange(at, at);
+      textarea.dispatchEvent(new Event("keyup"));
+    });
     await waitFor(() => expect(invokeMock.mock.calls.filter((c) => c[0] === "load_hld_trace")).toHaveLength(1));
+    // HLE-FR-FJSB: the trace of the selected part follows the events too.
+    act(() => emit("factory-changed"));
+    await waitFor(() => expect(invokeMock.mock.calls.filter((c) => c[0] === "load_hld_trace")).toHaveLength(2));
     const gapsReads = () => invokeMock.mock.calls.filter((c) => c[0] === "load_hld_gaps").length;
     const before = gapsReads();
     index = { ...index, files: [{ ...index.files[0], parts: index.files[0].parts.filter((p) => p.key !== "FA-3") }, index.files[1]] };
@@ -189,38 +197,11 @@ describe("useHldEditor", () => {
     expect(gapsReads()).toBeGreaterThan(before);
   });
 
-  it("HLE-FR-WLMF: the hidden state of the outline is restored per file", async () => {
-    const { result, rerender } = useHld("docs/HLD.md");
-    await waitFor(() => expect(result.current).toBeTruthy());
-    act(() => result.current!.toggleOutline());
-    expect(result.current?.outlineHidden).toBe(true);
-    rerender({ artifactId: "server/HLD.md" });
-    await waitFor(() => expect(result.current?.path).toBe("server/HLD.md"));
-    expect(result.current?.outlineHidden).toBe(false);
-    rerender({ artifactId: "docs/HLD.md" });
-    await waitFor(() => expect(result.current?.outlineHidden).toBe(true));
-  });
-
   it("HLE-FR-BUSC: the chip line of a hunk that changes a linked part", async () => {
     const shown = review([{ before: "The card is captured." }, { before: "An alert is sent." }]);
     const { result } = useHld("docs/HLD.md", { review: shown });
     await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
     expect(result.current?.chipNote("h0")).toBe("2 plan items link FA-1. After you accept, they show as changed.");
     expect(result.current?.chipNote("h1")).toBeNull();
-  });
-
-  it.each([
-    ["HLE-FR-RKBB: Decompose", "decompose", "Propose the roadmap items for FA-3 of HLD.md."],
-    ["HLE-FR-UDGS: Analyze gaps", "analyzeGaps", "Make a gap analysis of FA-3 of HLD.md against the specifications and the plan."],
-  ] as const)("%s opens the roadmap proposal tab with the selected part in the composer, and sends nothing", async (_name, action, draft) => {
-    const { result } = useHld("docs/HLD.md");
-    await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
-    act(() => result.current!.select("FA-3"));
-    await act(async () => {
-      result.current![action]();
-    });
-    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "roadmap", discussionId: "disc-r", subject: null }, "Roadmap proposal"));
-    expect(getDiscussionSession("disc-r").body).toBe(draft);
-    expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("add_comment");
   });
 });

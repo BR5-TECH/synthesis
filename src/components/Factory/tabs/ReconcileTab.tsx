@@ -17,7 +17,7 @@ import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
 import type { HunkOpening } from "../../TaskDiscussion/OpenDiscussion";
 import { SplitControls } from "../../TaskDiscussion/SplitControls";
 import { gridTemplate } from "../../TaskDiscussion/ratio";
-import { nicknameOf } from "../../Editor/hld/useHldEditor";
+import { nicknameOf } from "../../Editor/hld/useHldProject";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
 import { ReconcileDetail } from "./ReconcileDetail";

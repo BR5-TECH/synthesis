@@ -34,16 +34,6 @@ const namesIn = (el: Element) =>
     .map((b) => b.getAttribute("aria-label"));
 
 describe("the Documents toggle (DPN-FR-KYSK, SNV-FR-UCJH, SNV-FR-49)", () => {
-  it("DPN-FR-KYSK, SNV-FR-UCJH: Documents is the second toggle of the leading cluster, right after Project and before Notes", () => {
-    renderBar();
-    const [leading] = clusters();
-    const names = namesIn(leading);
-    expect(names.indexOf("Documents")).toBe(names.indexOf("Project") + 1);
-    expect(names.indexOf("Notes")).toBe(names.indexOf("Documents") + 1);
-    // It is a vertical-panel toggle, so it is not in the bottom cluster.
-    const [, trailing] = clusters();
-    expect(namesIn(trailing)).not.toContain("Documents");
-  });
 
   it("DPN-FR-KYSK, SNV-FR-UCJH: activating Documents asks for the documents surface on the terms of the other toggles", async () => {
     const props = renderBar();
@@ -105,9 +95,11 @@ describe("the activity bar's two clusters (SNV-FR-44)", () => {
     const [leading, trailing] = clusters();
     // CMP-FR-01: Comments sits immediately below Notes. SNV-FR-44 /
     // SNV-FR-PULG: Terminals closes the cluster, after Commits.
-    // DPN-FR-KYSK / SNV-FR-UCJH: Documents sits immediately after Project.
+    // HPN-FR-AJKG / SNV-FR-PDJY: HLD sits immediately after Project, and
+    // DPN-FR-KYSK / SNV-FR-UCJH: Documents immediately after HLD.
     expect(namesIn(leading)).toEqual([
       "Project",
+      "HLD",
       "Documents",
       "Notes",
       "Comments",
@@ -124,7 +116,7 @@ describe("the activity bar's two clusters (SNV-FR-44)", () => {
   it("holds only panel toggles — nothing else (SNV-FR-03 / SNV-FR-42)", () => {
     renderBar();
     const bar = document.querySelector(".activity-bar") as HTMLElement;
-    expect(within(bar).getAllByRole("button")).toHaveLength(11);
+    expect(within(bar).getAllByRole("button")).toHaveLength(12);
   });
 
   it("routes each toggle to its own cluster's callback", async () => {
@@ -142,6 +134,7 @@ describe("the activity bar's two clusters (SNV-FR-44)", () => {
     // at "notes" would otherwise pass the enumeration test above untouched.
     for (const [name, surface] of [
       ["Project", "library"],
+      ["HLD", "hld"],
       ["Documents", "documents"],
       ["Notes", "notes"],
       ["Comments", "comments"],

@@ -10,10 +10,12 @@ import { useEffect } from "react";
 import { useRailSelection, type ColumnKey } from "../../state/discussionColumn";
 import { hldIndexLoaded } from "../../state/hldIndex";
 import type { FactoryDiscussionTarget, FactorySelection } from "../../types";
-import { NO_CHECK_NOTE } from "../Editor/hld/gapsModel";
 import { FactoryFloorColumn } from "../Factory/floor/FactoryFloorColumn";
 import { coverageRows, hasHldFile, type FeatureCard } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
+
+/** RMP-FR-WVPE: what the coverage says with no gap and no check. */
+const NO_CHECK_NOTE = "No check ran yet. Text with no requirement ID needs a check to show its gaps.";
 
 function Coverage({ roadmap, onShowCard }: { roadmap: Roadmap; onShowCard: (card: FeatureCard) => void }) {
   const rows = coverageRows(roadmap.index, roadmap.gaps.data, roadmap.cards);

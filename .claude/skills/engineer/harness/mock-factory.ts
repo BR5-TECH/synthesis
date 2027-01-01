@@ -7,7 +7,7 @@
  * HLD line, the decision inbox, and the work queue of the Dashboard show each
  * marker.
  *
- * Flags: `?factoryNone` answers with no HLD file, `?factoryComponents` names
+ * Flags: `?factoryNone` answers with no HLD file, `?hldMany` with several, `?factoryComponents` names
  * two components, `?factoryLimitReached` marks the spend of Beta as reached,
  * `?factoryStalePlan` refuses each apply with `stale_plan`, `?factoryFails`
  * refuses `get_factory_state`, `?factoryInboxMany` adds rows so a group
@@ -34,6 +34,7 @@ import { acceptedRows, goInvoke, goRows, mergeOf, recommendedRows } from "./mock
 import { deliveryIsGithub } from "./mock-delivery";
 import { MANY_TASKS } from "./mock-flow-plan";
 import { LARGE_PLAN } from "./mock-large-plan";
+import { MORE_HLD_FILES } from "./mock-factory-surfaces";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
@@ -219,19 +220,35 @@ const hldPart = (key: string, kind: string, title: string, section: string | nul
 
 function hldIndex() {
   if (flag("factoryNone")) return { files: [], duplicates: [], legacyIds: false };
-  const parts: Item[] = [];
+  // HPN-FR-WXMB: the headings of the body, as `mock-factory-surfaces.ts` has them.
+  const parts: Item[] = [hldPart("Payments v2 HLD", "section", "Payments v2 HLD", null, 1, 1), hldPart("Capabilities", "section", "Capabilities", null, 5, 2)];
   let section = "";
   [...FEATURES, ...LARGE_PLAN.hldFeatures].forEach(([id, title, capability], i) => {
     if (capability && capability !== section) {
       section = capability;
-      parts.push(hldPart(section, "section", section, null, 8 + i * 6, 2));
+      parts.push(hldPart(section, "section", section, "Capabilities", 8 + i * 6, 3));
     }
     parts.push(hldPart(id, "requirement", title, section || null, 10 + i * 6));
   });
-  // HLE-FR-QMTB: a business feature with no ID, which the last check reports.
+  // HPN-FR-QMTB: a business feature with no ID, which the last check reports.
   parts.push(hldPart("Export", "feature", "Export", null, 60));
   return {
-    files: [{ path: HLD_FILE, component: flag("factoryComponents") ? "checkout" : null, missing: false, parts }],
+    files: [
+      { path: HLD_FILE, component: flag("factoryComponents") ? "checkout" : null, missing: false, parts },
+      // HPN-FR-UTAO: `?hldMany` has three more documents: one with a title, one
+      // with no title, and one that is missing.
+      ...(flag("hldMany")
+        ? [
+            ...MORE_HLD_FILES.map((file) => ({
+              path: file.path,
+              component: null,
+              missing: false,
+              parts: file.headings.map(([level, title], i) => hldPart(title, "section", title, null, 1 + i * 4, level)),
+            })),
+            { path: "flows/retired-hld.md", component: null, missing: true, parts: [] },
+          ]
+        : []),
+    ],
     duplicates: [],
     legacyIds: !converted,
   };
@@ -240,7 +257,7 @@ function hldIndex() {
 let converted = false;
 const decisions: { part: string; decision: string }[] = [];
 
-// HLE-FR-QMTB, RMP-FR-WVPE: `?hldUnchecked` answers no gap and no check.
+// HPN-FR-QMTB, RMP-FR-WVPE: `?hldUnchecked` answers no gap and no check.
 const gaps = () => (flag("hldUnchecked") ? uncheckedGaps() : checkedGaps());
 
 const uncheckedGaps = () => ({

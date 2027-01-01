@@ -45,6 +45,18 @@ const SLACK = 1;
 /** Input from the author that ends a restore that still waits for content. */
 const AUTHOR_INPUT = ["wheel", "pointerdown", "keydown", "touchstart"];
 
+/** The restore that holds each scroller now, as the function that ends it. */
+const restores = new WeakMap<Element, () => void>();
+
+/**
+ * EDT-FR-UERT / HPN-FR-MKCV: a surface is about to scroll to a place that the
+ * author chose outside it, so a restore that still holds the scroller around
+ * `from` ends. Without this the restore puts the old offset back.
+ */
+export function endScrollRestore(from: Element): void {
+  for (let el: Element | null = from; el; el = el.parentElement) restores.get(el)?.();
+}
+
 export interface RememberedScrollInput {
   /** The element that scrolls now, or null while it is not rendered. */
   scroller: () => HTMLElement | null;
@@ -111,6 +123,15 @@ export function useRememberedScroll({
     restoredRef.current?.(applied.current);
   }, []);
 
+  /** Hold the scroller at an offset, until the author or a move to a place ends it. */
+  const hold = useCallback((el: HTMLElement, offset: number) => {
+    pending.current = offset;
+    restores.set(el, () => {
+      if (releaseRef.current) releaseRef.current();
+      else pending.current = null;
+    });
+  }, []);
+
   // Layout rather than effect: the restored offset is on screen in the frame
   // the tab comes back in, not one frame after it showed the top.
   useLayoutEffect(() => {
@@ -130,7 +151,7 @@ export function useRememberedScroll({
         if (was !== null) el.scrollTop = 0;
         return;
       }
-      pending.current = held;
+      hold(el, held);
       apply();
       logDebug(["frontend"], "a tab restored its scroll position", {
         offset: held,
@@ -151,10 +172,10 @@ export function useRememberedScroll({
       // DFV-FR-52: the same surface on a new scroller (a Diff mode switch
       // between side-by-side and the other modes) keeps the offset.
       const held = tabScrollOf(tabId, surface);
-      if (held > 0) pending.current = held;
+      if (held > 0) hold(el, held);
     }
     apply();
-  }, [tabId, surface, content, apply]);
+  }, [tabId, surface, content, apply, hold]);
 
   // EDT-FR-NYCP / DFV-FR-YMJA: while a restore holds, content that grows
   // without a render (an image that loads) applies it again, and input from

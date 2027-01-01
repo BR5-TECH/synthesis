@@ -1,4 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../logging", () => ({ logDebug: vi.fn(), logInfo: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (cmd: string) => (cmd === "load_hld_index" ? Promise.resolve(hldIndex()) : Promise.reject(new Error(`unexpected ${cmd}`))),
+}));
 
 import {
   followTargetForTab,
@@ -6,10 +12,15 @@ import {
   selectionFollowsTabEnabled,
   setSelectionFollowsTab,
 } from "./selectionFollowsTab";
+import { hldIndex } from "../test/factoryFixtures";
 import type { Tab } from "../types";
+import { heldHldIndex, refreshHldIndex, resetHldIndexForTest } from "./hldIndex";
 import { DEFAULT_APP_PREFERENCES } from "./appPreferences";
 
-afterEach(() => resetSelectionFollowsTab());
+afterEach(() => {
+  resetSelectionFollowsTab();
+  resetHldIndexForTest();
+});
 
 /**
  * SNV-FR-66: which panel a tab selects in, and by what identity.
@@ -51,6 +62,16 @@ describe("followTargetForTab (SNV-FR-66)", () => {
       panel: "library",
       id: "flows/build.flow",
     });
+  });
+
+  it("SNV-FR-QEQI: an Editor tab of an HLD file selects in the HLD panel only while that panel is the active surface", async () => {
+    const tab = (path: string): Tab => ({ id: `art:${path}`, label: path, kind: "editor", artifactId: path });
+    expect(followTargetForTab(tab("docs/HLD.md"), "hld")?.panel).toBe("library");
+    refreshHldIndex();
+    await vi.waitFor(() => expect(heldHldIndex().files).toHaveLength(2));
+    expect(followTargetForTab(tab("docs/HLD.md"), "hld")).toEqual({ panel: "hld", id: "docs/HLD.md" });
+    expect(followTargetForTab(tab("docs/HLD.md"), "notes")?.panel).toBe("library");
+    expect(followTargetForTab(tab("src/other.md"), "hld")?.panel).toBe("library");
   });
 
   it("routes a Diff tab to Changes by the file half of its identifying pair", () => {

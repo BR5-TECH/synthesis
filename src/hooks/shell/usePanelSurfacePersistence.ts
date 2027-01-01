@@ -14,6 +14,7 @@ import type { PanelSurface } from "../../types";
 
 const SURFACES: readonly PanelSurface[] = [
   "library",
+  "hld",
   "documents",
   "notes",
   "comments",

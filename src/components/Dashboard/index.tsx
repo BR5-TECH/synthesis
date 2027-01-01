@@ -21,7 +21,7 @@ import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from 
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
-import { factoryTabRoutes, openFactoryTab, recordHldRequest } from "../../state/factoryTabs";
+import { factoryTabRoutes, openFactoryTab, openHldGaps } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
 import { isWatched, newMessages, type NewMessages } from "../../state/newMessages";
 import { useQuestionSet } from "../../state/questionSets";
@@ -703,7 +703,7 @@ export function Dashboard({
     if (milestoneId) return openSide({ kind: "milestone", itemId: milestoneId });
     const file = data.index.state.data?.files.find((f) => f.parts.some((part) => part.key === feature.id))?.path;
     if (!file) return;
-    recordHldRequest(file, { gapFilter: true });
+    openHldGaps();
     openSide({ kind: "document", path: file });
   };
 

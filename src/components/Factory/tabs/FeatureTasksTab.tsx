@@ -25,7 +25,7 @@ import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
 import { SplitControls } from "../../TaskDiscussion/SplitControls";
 import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { MapPlanReviewLayer } from "../../MapPlanProposal";
-import { nicknameOf } from "../../Editor/hld/useHldEditor";
+import { nicknameOf } from "../../Editor/hld/useHldProject";
 import { CoverageCard, useFeatureCoverage } from "../taskCoverage/CoverageCard";
 import { coverageRequest } from "../taskCoverage/coverageModel";
 import { useFactoryLoad } from "../useFactoryLoad";

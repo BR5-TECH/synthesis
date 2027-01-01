@@ -26,6 +26,7 @@ import type { Tab } from "../types";
 /** The vertical-panel surfaces an address can name (NTF-FR-03, SNV-FR-44). */
 export const PANEL_TARGETS = [
   "library",
+  "hld",
   "documents",
   "notes",
   "comments",

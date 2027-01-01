@@ -1,0 +1,62 @@
+/* ---------- HLD panel (HPN-hld-panel.md) ----------
+   The header, the filter, the selector, and the rows are those of the other
+   vertical panels. This file holds what the panel adds to a row: two controls
+   in place of one, and the gaps. */
+.hld-panel { display: flex; flex-direction: column; height: 100%; }
+.hld-panel__list { margin: 0; padding: 0; list-style: none; }
+.hld-panel__message { flex-direction: column; gap: var(--sp-2); }
+.hld-panel__note { margin: 0; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-3); }
+
+/* A row holds buttons, so each one takes its whole height and the row pads no side. */
+.hld-panel__row { padding: 2px 0; gap: 0; cursor: default; }
+.hld-panel__main {
+  flex: 1; min-width: 0; height: 100%; padding: 0 var(--sp-2) 0 0;
+  border: 0; border-radius: var(--r-xs); background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* HPN-FR-PYVQ: a heading that only says where a match stands. */
+.hld-panel__main--muted { color: var(--fg-3); }
+.hld-panel__main:focus-visible,
+.hld-panel__caret:focus-visible { outline: none; box-shadow: inset var(--shadow-focus); }
+.hld-panel__row--document .hld-panel__main { font-weight: var(--fw-medium); }
+.hld-panel__caret {
+  flex: none; width: 22px; height: 100%; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--r-xs); background: none; color: var(--fg-3); cursor: pointer;
+}
+.hld-panel__caret:disabled { cursor: default; }
+.hld-panel__row--off { color: var(--fg-3); padding-right: var(--sp-2); }
+.hld-panel__row--off:hover { background: none; }
+.hld-panel__id { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.hld-panel__path { font-weight: 400; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+
+/* The menu of a row shows on the row in use, so a long outline stays calm. */
+.hld-panel__row .hld-panel__menu { opacity: 0; }
+.hld-panel__row:hover .hld-panel__menu, .hld-panel__row:focus-within .hld-panel__menu,
+.hld-panel__row[data-selected="true"] .hld-panel__menu, .hld-panel__menu[aria-expanded="true"] { opacity: 1; }
+
+/* A menu that does not show takes no width, so a long name keeps its text. */
+.hld-panel__row:not(:hover, :focus-within, [data-selected="true"]) .dlens-menu:not(:has([aria-expanded="true"])) { width: 0; overflow: hidden; }
+
+/* HPN-FR-ACCN: the groups of the Gaps view. */
+.hld-gaps__group + .hld-gaps__group { margin-top: var(--sp-3); }
+.hld-gaps__head {
+  margin: 0 0 var(--sp-1); padding: var(--sp-1) var(--sp-2) 0;
+  font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3);
+  text-transform: uppercase; letter-spacing: var(--ls-caps);
+}
+.hld-gaps__row { border-radius: var(--r-sm); }
+.hld-gaps__name { min-width: 0; }
+.hld-gaps__row[data-selected="true"] { background: var(--bg-active); }
+.hld-gaps__main {
+  box-sizing: border-box; width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: 4px var(--sp-2); border: 0; border-radius: var(--r-sm);
+  background: none; font: inherit; font-size: var(--fs-ui-sm); color: var(--fg-1); text-align: left;
+  overflow-wrap: anywhere;
+}
+button.hld-gaps__main { cursor: pointer; }
+button.hld-gaps__main:hover { background: var(--bg-hover); }
+button.hld-gaps__main:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.hld-gaps__detail { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.hld-gaps__offers { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-2) 4px; }

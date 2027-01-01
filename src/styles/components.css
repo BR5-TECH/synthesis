@@ -34,6 +34,7 @@
 @import "./components/graduation-log-window.css";
 @import "./components/ready-issues.css";
 @import "./components/documents.css";
+@import "./components/hld-panel.css";
 @import "./components/document-viewer.css";
 @import "./components/pdf-viewer.css";
 @import "./components/mermaid-diagrams.css";

@@ -1,21 +1,21 @@
 /**
- * The row menu of a heading in the HLD outline (`HLE-hld-editor.md`
- * HLE-FR-TVLF, HLE-FR-VWFZ): Plan this, and the choices of the author for the
+ * The row menu of a heading in the HLD panel (`HPN-hld-panel.md` HPN-FR-VWFZ,
+ * `HLE-hld-editor.md` HLE-FR-TVLF): Plan this, and the choices of the author for the
  * part of the heading.
  */
 import { useState } from "react";
 
-import * as api from "../../../api";
-import { logInfo, logWarn } from "../../../logging";
-import { factoryErrorCode } from "../../../state/factoryErrors";
-import { showFactoryRefusal } from "../../../state/factoryToasts";
-import type { HldPartDecision, ShelfTarget } from "../../../types";
-import { ShelfDialog, takeOffShelf } from "../../Factory/ItemDialogs";
-import { OverflowMenu, type OverflowMenuEntry } from "../../OverflowMenu";
-import { findPart } from "./hldModel";
-import type { HldEditor } from "./useHldEditor";
+import * as api from "../../api";
+import { logInfo, logWarn } from "../../logging";
+import { factoryErrorCode } from "../../state/factoryErrors";
+import { showFactoryRefusal } from "../../state/factoryToasts";
+import type { HldPartDecision, ShelfTarget } from "../../types";
+import { ShelfDialog, takeOffShelf } from "../Factory/ItemDialogs";
+import { OverflowMenu, type OverflowMenuEntry } from "../OverflowMenu";
+import { findPart } from "../Editor/hld/hldModel";
+import type { HldProject } from "../Editor/hld/useHldProject";
 
-/** HLE-FR-ZNFJ: store the decision of the author. A refusal shows in an Error toast. */
+/** HPN-FR-ZNFJ: store the decision of the author. A refusal shows in an Error toast. */
 export async function decidePart(part: string, decision: HldPartDecision | null): Promise<void> {
   try {
     await api.decideHldPart(part, decision);
@@ -29,12 +29,12 @@ export async function decidePart(part: string, decision: HldPartDecision | null)
 export const shelfTargetOf = (part: string): ShelfTarget => ({ kind: "hld_feature", featureId: part });
 
 export function PartMenu({
-  hld,
+  project,
   path,
   part,
   heading,
 }: {
-  hld: HldEditor;
+  project: HldProject;
   path: string;
   /** The name of the part of the heading, or null where the index has none. */
   part: string | null;
@@ -44,16 +44,16 @@ export function PartMenu({
   const [shelving, setShelving] = useState(false);
   const entries: OverflowMenuEntry[] = [
     {
-      label: `Plan this with @${hld.planner ?? "planner"}`,
+      label: `Plan this with @${project.planner ?? "planner"}`,
       // A heading with no part has no name, so the request quotes its text.
-      onSelect: () => hld.planPart(path, part, part === null ? heading : undefined),
+      onSelect: () => project.planPart(path, part, part === null ? heading : undefined),
     },
   ];
   if (part !== null) {
     // A decision and a shelf entry can hold an earlier name of the part, as `<section> > <title>`.
-    const named = (name: string) => findPart(hld.index, name)?.part.key === part;
-    const decision = hld.gaps.data?.decisions.find((d) => named(d.part))?.decision;
-    const entry = (hld.state.data?.shelf ?? []).find(
+    const named = (name: string) => findPart(project.index, name)?.part.key === part;
+    const decision = project.gaps.data?.decisions.find((d) => named(d.part))?.decision;
+    const entry = (project.state.data?.shelf ?? []).find(
       (e) => e.target.kind === "hld_feature" && named(e.target.featureId),
     );
     const target = entry?.target ?? shelfTargetOf(part);
@@ -70,7 +70,7 @@ export function PartMenu({
   }
   return (
     <>
-      <OverflowMenu floating label={`Actions of ${heading}`} toggleClassName="hld-outline__menu" entries={entries} />
+      <OverflowMenu floating label={`Actions of ${heading}`} toggleClassName="hld-panel__menu" entries={entries} />
       {shelving && part !== null && (
         <ShelfDialog target={shelfTargetOf(part)} name={part} onClose={() => setShelving(false)} />
       )}

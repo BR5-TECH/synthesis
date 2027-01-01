@@ -233,7 +233,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
       gitFilesWidthFraction: 0.3,
-      hldOutlineWidthPx: 264,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
     });
@@ -269,7 +268,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
       gitFilesWidthFraction: 0.3,
-      hldOutlineWidthPx: 264,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
     });
@@ -298,7 +296,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
       gitFilesWidthFraction: 0.3,
-      hldOutlineWidthPx: 264,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
     });
@@ -340,7 +337,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
       gitFilesWidthFraction: 0.3,
-      hldOutlineWidthPx: 264,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
     });

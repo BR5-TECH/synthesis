@@ -65,7 +65,7 @@ import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
-import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
+import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke, moreHldBody } from "./mock-factory-surfaces";
 import { conversationHits, conversationInvoke, recordDecision } from "./mock-conversation";
 import { acceptedRows } from "./mock-factory-go";
 import { goChangeInvoke, planProposalInvoke } from "./mock-plan-proposal";
@@ -2792,6 +2792,8 @@ function seededArtifactBody(id: string): string {
   if (id.endsWith(".flow.md")) return FLOW_PLAN_BODY;
   // HLE-hld-editor.md: the HLD of the delivery plan.
   if (id === FACTORY_HLD_PATH) return FACTORY_HLD_BODY;
+  const moreHld = moreHldBody(id);
+  if (moreHld !== null) return moreHld;
   if (id.endsWith(".calm.json")) return CALM_ARCHITECTURE_BODY;
   if (id === OPENAPI_PATH) return PETSTORE_OPENAPI_BODY;
   if (source !== undefined) return source;

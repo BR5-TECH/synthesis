@@ -16,7 +16,7 @@ import type { FactoryTabTarget } from "../../types";
 import { Splitter, useDiscussionSplit } from "../TaskDiscussion";
 import { SplitControls } from "../TaskDiscussion/SplitControls";
 import { gridTemplate } from "../TaskDiscussion/ratio";
-import { nicknameOf } from "../Editor/hld/useHldEditor";
+import { nicknameOf } from "../Editor/hld/useHldProject";
 import { FeatureCard } from "./FeatureCard";
 import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import { RowFeatureView } from "./RowFeatureView";

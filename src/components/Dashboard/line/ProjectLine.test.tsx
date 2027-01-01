@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { useDashboardView } from "../../../state/dashboardView";
+import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
 import { visibleToasts } from "../../../state/toasts";
 import { dashboardBackend, refuse, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { coverageResult, factoryState, settings, spend } from "../../../test/factoryFixtures";
@@ -68,6 +69,16 @@ async function choose(name: string | RegExp, role: "menuitem" | "menuitemradio" 
 }
 
 describe("the two forms", () => {
+  it("HPN-FR-VMLU, PRL-FR-VMGU: a gap at the end of the line opens its document and the gaps of the HLD panel", async () => {
+    const openHldPanel = vi.fn();
+    configureFactoryShell({ openHldPanel } as unknown as FactoryShellRoutes);
+    backend.answers.load_hld_gaps = { unplanned: ["FA-3"], changedSincePlanned: [] };
+    await show();
+    await userEvent.click(await screen.findByRole("button", { name: /^(FA-3|Alerts)/ }));
+    expect(openHldPanel).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("shown")).toHaveTextContent('"path":"docs/HLD.md"');
+  });
+
   it("PRL-FR-YOOZ, PRL-FR-HFVU, PRL-FR-XNNA: the names and the goal stand in the full form alone", async () => {
     const line = await show();
     expect(within(line).getByText("Card capture")).toBeInTheDocument();

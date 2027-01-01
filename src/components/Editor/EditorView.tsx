@@ -779,7 +779,6 @@ export function EditorView(props: EditorViewProps) {
               ? { view: architecture.view, onToggle: architecture.toggle }
               : undefined
           }
-          hldOutline={props.hld ? { hidden: props.hld.outlineHidden, onToggle: props.hld.toggleOutline } : undefined}
           openApi={
             openApi.active
               ? {

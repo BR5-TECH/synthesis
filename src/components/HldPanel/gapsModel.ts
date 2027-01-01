@@ -1,9 +1,9 @@
 /**
- * The groups and rows of the Gaps view (`HLE-hld-editor.md` HLE-FR-QMTB,
- * HLE-FR-ZNFJ), from the gap analysis of the whole project.
+ * The groups and rows of the Gaps view (`HPN-hld-panel.md` HPN-FR-QMTB,
+ * HPN-FR-ACCN, HPN-FR-ZNFJ, HPN-FR-YERB), from the gap analysis of the whole project.
  */
-import type { HldCheckFinding, HldGaps, HldIndex, ShelfEntry } from "../../../types";
-import { findPart } from "./hldModel";
+import type { HldCheckFinding, HldGaps, HldIndex, ShelfEntry } from "../../types";
+import { findPart } from "../Editor/hld/hldModel";
 
 export interface GapRow {
   key: string;
@@ -21,9 +21,6 @@ export interface GapGroup {
   title: string;
   rows: GapRow[];
 }
-
-/** HLE-FR-QMTB, RMP-FR-WVPE: what the Gaps view and the roadmap say with no gap and no check. */
-export const NO_CHECK_NOTE = "No check ran yet. Text with no requirement ID needs a check to show its gaps.";
 
 /** The group of the parts that have no gap by a choice of the author. It is not counted. */
 export const DECIDED_GROUP = "Decided";
@@ -124,7 +121,22 @@ export function gapGroups(
   return groups.filter((g) => g.rows.length > 0);
 }
 
-/** HLE-FR-ESMW: the count of the rows of the Gaps view that are a gap or a fault. */
+/** HPN-FR-ESMW: the count of the rows of the Gaps view that are a gap or a fault. */
 export function gapCount(groups: readonly GapGroup[]): number {
   return groups.filter((g) => g.title !== DECIDED_GROUP).reduce((sum, g) => sum + g.rows.length, 0);
+}
+
+/**
+ * HPN-FR-FCID: the groups with the rows that hold the typed text. `documentOf`
+ * gives the name of the document that a row shows, or null.
+ */
+export function filteredGroups(
+  groups: readonly GapGroup[],
+  needle: string,
+  documentOf: (row: GapRow) => string | null,
+): GapGroup[] {
+  if (needle === "") return [...groups];
+  const holds = (row: GapRow) =>
+    [row.name, row.target?.title, documentOf(row), ...row.details].some((text) => text?.toLowerCase().includes(needle));
+  return groups.map((g) => ({ ...g, rows: g.rows.filter(holds) })).filter((g) => g.rows.length > 0);
 }

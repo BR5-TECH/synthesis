@@ -41,7 +41,7 @@ import type { FactoryDiscussionTarget, FactoryTabTarget, GraduationRun } from ".
 import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
 import { SplitControls } from "../../TaskDiscussion/SplitControls";
 import { gridTemplate } from "../../TaskDiscussion/ratio";
-import { nicknameOf } from "../../Editor/hld/useHldEditor";
+import { nicknameOf } from "../../Editor/hld/useHldProject";
 import { GraduationLogWindow } from "../../GraduationLogWindow";
 import type { PressedAction, RunAct } from "../../GraduationRuns/actionRow";
 import { bringIntoView } from "../../GraduationRuns/bringIntoView";

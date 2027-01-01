@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 import * as api from "../api";
 import { useProjectAgents } from "../state/agentRegistry";
 import { planThis, type PlanSource } from "../state/planThis";
-import { nicknameOf } from "./Editor/hld/useHldEditor";
+import { nicknameOf } from "./Editor/hld/useHldProject";
 import { useFactoryLoad } from "./Factory/useFactoryLoad";
 
 export function PlanThisEntry({

@@ -333,7 +333,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     if (!followArmed.current) return;
     followArmed.current = false;
     if (!selectionFollowsTabEnabled()) return;
-    const target = followTargetForTab(tabs.find((t) => t.id === activeTab));
+    const target = followTargetForTab(tabs.find((t) => t.id === activeTab), panelSurface);
     // SNV-FR-66 / SNV-FR-67: a tab with no item to name, and one whose item
     // cannot be identified, both leave the panel exactly as it is. The panel
     // itself decides the rest of SNV-FR-67 — an id it does not hold reveals

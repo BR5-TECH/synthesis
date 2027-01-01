@@ -1,12 +1,12 @@
 /**
  * The routes of the Factory surfaces to the shell (`TAB-tabs.md` TAB-FR-RHHY,
- * `HLE-hld-editor.md` HLE-FR-ESMW, HLE-FR-MKCV, HLE-FR-RKBB,
- * `RMP-roadmap-proposal.md` RMP-FR-HRGM).
+ * `HPN-hld-panel.md` HPN-FR-VMLU, HPN-FR-MKCV, `RMP-roadmap-proposal.md`
+ * RMP-FR-HRGM).
  *
  * The shell registers the routes once, on the terms of `decompositionRoutes.ts`:
  * the surfaces that open a Factory tab sit several layers below the tab strip.
- * This module also holds the requests that an HLD file takes when its Editor
- * tab opens: the Gaps filter and the feature to select.
+ * This module also holds the part that an HLD file selects when its Editor tab
+ * opens.
  */
 import { useSyncExternalStore } from "react";
 
@@ -16,6 +16,7 @@ import type { FactoryDiscussionTarget, FactoryTabTarget } from "../types";
 import { openBatchDecision } from "./batchDecision";
 import { getDiscussionSession, setComposerBody } from "./discussionSession";
 import { focusDiscussion, requestPendingFocus } from "./discussionFocus";
+import { showGapsInHldPanel } from "./hldPanel";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets, type RunTabView } from "./factoryRoutes";
 import { featureOf, loadFactoryPlan } from "./factoryPlan";
 import { requestTabView } from "./factoryTabRequests";
@@ -31,6 +32,8 @@ export interface FactoryShellRoutes extends FactoryRouteTargets {
   close: (target: FactoryTabTarget) => void;
   /** MGD-FR-LNQZ: show the Commits panel. */
   openChanges?: () => void;
+  /** HPN-FR-VMLU: show the HLD panel. */
+  openHldPanel?: () => void;
 }
 
 let routes: FactoryShellRoutes | null = null;
@@ -134,7 +137,7 @@ export function routeFactoryFromTab(route: FactoryRoute): void {
 }
 
 /**
- * HLE-FR-ESMW / RMP-FR-HRGM / RMP-FR-VHAE: the routes of `routeFactory` that
+ * RMP-FR-HRGM / RMP-FR-VHAE: the routes of `routeFactory` that
  * open a Factory surface.
  */
 export function factoryTabRoutes(): Pick<
@@ -233,22 +236,14 @@ export function roadmapTarget(subject: string | null): FactoryDiscussionTarget {
 }
 
 /**
- * RMP-FR-HRGM / HLE-FR-RKBB: open the roadmap proposal tab. The tab reads its
+ * RMP-FR-HRGM: open the roadmap proposal tab. The tab reads its
  * discussion through `open_factory_discussion`, and it is identified by the
- * discussion id. A `draft` goes into the composer of the discussion, which
- * takes the focus. Nothing is sent.
+ * discussion id.
  */
-export async function openRoadmapProposal(
-  subject: string | null,
-  draft?: string,
-): Promise<boolean> {
-  logInfo(["frontend"], "roadmap proposal open started", { subject: subject !== null, draft: !!draft });
+export async function openRoadmapProposal(subject: string | null): Promise<boolean> {
+  logInfo(["frontend"], "roadmap proposal open started", { subject: subject !== null });
   try {
     const discussion = await api.openFactoryDiscussion(roadmapTarget(subject));
-    if (draft !== undefined) {
-      setComposerBody(discussion.id, draft);
-      requestPendingFocus(discussion.id, "composer");
-    }
     openFactoryTab({ kind: "roadmap", discussionId: discussion.id, subject });
     return true;
   } catch (e) {
@@ -261,10 +256,9 @@ export async function openRoadmapProposal(
 // The requests of an HLD file
 // ---------------------------------------------------------------------------
 
-/** HLE-FR-ESMW / HLE-FR-MKCV: what an HLD file is asked to show when it opens. */
+/** HPN-FR-MKCV: the part that an HLD file selects when it opens. */
 export interface HldRequest {
-  gapFilter?: boolean;
-  featureId?: string;
+  featureId: string;
 }
 
 let hldRequests = new Map<string, HldRequest>();
@@ -277,19 +271,23 @@ function emitHld(): void {
 }
 
 /**
- * HLE-FR-ESMW / HLE-FR-MKCV: open an HLD file in its Editor tab, or focus the
- * tab that shows it, with a request that the tab takes once.
+ * HPN-FR-MKCV: open an HLD file in its Editor tab, or focus the tab that shows
+ * it, with a part that the tab selects once.
  */
-export function openHldFile(path: string, request: HldRequest = {}): void {
-  recordHldRequest(path, request);
+export function openHldFile(path: string, request: Partial<HldRequest> = {}): void {
+  const { featureId } = request;
+  if (featureId) {
+    hldRequests = new Map(hldRequests).set(path, { featureId });
+    emitHld();
+  }
   routes?.openFile(path);
 }
 
-/** HLE-FR-ESMW: keep a request for an HLD file that a caller opens itself. */
-export function recordHldRequest(path: string, request: HldRequest): void {
-  if (!request.gapFilter && !request.featureId) return;
-  hldRequests = new Map(hldRequests).set(path, request);
-  emitHld();
+/** HPN-FR-VMLU: show the gaps of the project in the HLD panel. */
+export function openHldGaps(): void {
+  logDebug(["frontend"], "gaps shown in the hld panel", {});
+  showGapsInHldPanel();
+  routes?.openHldPanel?.();
 }
 
 /** The request of an HLD file, taken. Null when there is none. */

@@ -522,7 +522,7 @@ fn the_records_of_the_module_hold_no_ticket_text_and_no_token() {
     let records = crate::logging::BUFFER.query(&filter, None, 200).unwrap().records;
     let text = serde_json::to_string(&records).unwrap();
     assert!(text.contains("ticket index updated") && text.contains("ticket index update failed"));
-    for secret in ["ghp_secret_token_value", "Export fails", "Dark theme", "above 2 GB"] {
-        assert!(!text.contains(secret), "{secret}");
+    for text_part in ["ghp_secret_token_value", "Export fails", "Dark theme", "above 2 GB"] {
+        assert!(!text.contains(text_part), "{text_part}");
     }
 }

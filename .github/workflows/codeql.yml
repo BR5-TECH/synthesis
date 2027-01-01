@@ -1,0 +1,65 @@
+name: CodeQL
+
+# CIP-FR-JGKF. No `paths` filter: the ruleset of `main` waits for a CodeQL
+# result, and a scan that never runs leaves a pull request pending forever.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 3 * * 1"
+
+# A new commit supersedes the scan in progress of the same pull request. Each
+# scan of `main` has a group of its own, so none is cancelled: the next pull
+# requests are compared with its result.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # CIP-FR-SAQR: only Rust has a configuration file. A query filter turns
+        # off the incremental scan that the other languages can have.
+        include:
+          - language: actions
+          - language: javascript-typescript
+          - language: python
+          - language: rust
+            config-file: ./.github/codeql/rust.yml
+    env:
+      # CIP-FR-AJQC: the extractor sets `cfg(test)` by default, which hides the
+      # code under `#[cfg(not(test))]` from the scan. Only the Rust extractor
+      # reads this variable.
+      CODEQL_EXTRACTOR_RUST_OPTION_CARGO_CFG_OVERRIDES: "-test"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ${{ matrix.config-file }}
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+          upload: never
+          output: sarif
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sarif-${{ matrix.language }}
+          path: sarif

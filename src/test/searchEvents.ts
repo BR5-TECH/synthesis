@@ -14,6 +14,7 @@ import type {
   SearchGroup,
   SearchHit,
   SearchMatchKind,
+  TicketIndexGap,
 } from "../types";
 
 type Handler = (event: { payload: unknown }) => void;
@@ -64,8 +65,9 @@ export function emitEnded(
   bus: EventBus,
   searchId: string,
   reason: SearchEndReason = "completed",
+  ticketIndex?: TicketIndexGap,
 ): void {
-  bus.emit(SEARCH_ENDED, { searchId, reason });
+  bus.emit(SEARCH_ENDED, { searchId, reason, ...(ticketIndex ? { ticketIndex } : {}) });
 }
 
 let nextOrdinal = 0;

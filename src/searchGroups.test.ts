@@ -217,22 +217,30 @@ describe("routeForHit (SCH-FR-09)", () => {
 });
 
 describe("Semantic groups (SCH-FR-03 / SCH-FR-09 / SCH-FR-LTSO)", () => {
-  it("SCH-FR-03, SCH-FR-LTSO: Documents and Tasks follow Artifacts, in rank order", () => {
+  it("SCH-FR-03, SCH-FR-LTSO, SCC-FR-TOFX: Documents, Tasks, and Tickets follow Artifacts, in rank order", () => {
     resetHitOrdinals();
     const groups = groupHits([
       hit({ path: "Core", group: "task", ordinal: 0 }),
       hit({ path: "/refs/b.md", group: "document", ordinal: 1 }),
       hit({ path: "/refs/a.md", group: "document", ordinal: 0 }),
       hit({ path: "specifications/x.md", group: "artifact", subtype: "spec", ordinal: 0 }),
+      hit({ id: "7", path: "#7 · open", group: "ticket", ordinal: 0 }),
       hit({ path: ".synthesis/playbooks/p.md", group: "playbook" }),
     ]);
-    expect(groups.map((g) => g.title)).toEqual(["Artifacts", "Documents", "Tasks", "Playbooks"]);
+    expect(groups.map((g) => g.title)).toEqual([
+      "Artifacts",
+      "Documents",
+      "Tasks",
+      "Tickets",
+      "Playbooks",
+    ]);
     expect(groups[1].hits.map((h) => h.path)).toEqual(["/refs/a.md", "/refs/b.md"]);
   });
 
   it("SCH-FR-09: a document routes to its viewer and a task to the Tasks panel's open", () => {
     expect(routeForHit(hit({ group: "document" })).kind).toBe("document");
     expect(routeForHit(hit({ group: "task" })).kind).toBe("task");
+    expect(routeForHit(hit({ group: "ticket" })).kind).toBe("ticket");
   });
 
 

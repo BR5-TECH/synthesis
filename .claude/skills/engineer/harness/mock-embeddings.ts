@@ -12,6 +12,7 @@
  * in the collection (mock-documents.ts).
  */
 
+import { ticketGap, ticketHits } from "./mock-ticket-search";
 import { conversationHits } from "./mock-conversation";
 import { NOT_HANDLED } from "./mock-github-polling";
 
@@ -176,9 +177,9 @@ export function embeddingsInvoke(cmd: string, a: Record<string, any>): unknown {
       const id = `semantic-${++semanticSeq}`;
       setTimeout(() => {
         const fire = (globalThis as any).__fireBusEvent;
-        const hits = [...conversationHits(String(a.query ?? "")), ...SEMANTIC_HITS];
+        const hits = [...conversationHits(String(a.query ?? "")), ...SEMANTIC_HITS, ...ticketHits()];
         fire?.("search-results", { searchId: id, hits });
-        fire?.("search-ended", { searchId: id, reason: "completed", total: hits.length });
+        fire?.("search-ended", { searchId: id, reason: "completed", total: hits.length, ...ticketGap() });
       }, 30);
       return id;
     }

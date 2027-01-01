@@ -96,6 +96,7 @@ pub mod skill_search;
 pub mod spec_search;
 pub mod task_read;
 pub mod task_search;
+pub mod ticket_search;
 pub mod view_image;
 pub mod web_fetch;
 pub mod web_search;

@@ -275,6 +275,7 @@ mod protocol_backends;
 pub use model_downgrades::LoadedSuppressions;
 mod recents;
 mod remote_agent_trust;
+mod ticket_search;
 mod unreadable_copy;
 mod voice_ai;
 mod workspace;
@@ -904,6 +905,9 @@ impl GlobalSettingsStore {
                 github_token_id,
                 mcp_trust: std::mem::take(&mut own.mcp_trust),
                 export_preference: own.export_preference.take(),
+                // TIX-FR-XPPW: a move does not carry the ticket search, which
+                // belongs to this computer.
+                ticket_search: own.ticket_search,
                 ..new
             };
         })

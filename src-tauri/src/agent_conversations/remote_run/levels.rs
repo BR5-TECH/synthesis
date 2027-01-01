@@ -19,7 +19,7 @@ const TALK: [&str; 3] = [
 ];
 
 /// RAC-FR-TBHM.
-const READ: [&str; 15] = [
+const READ: [&str; 16] = [
     tools::spec_search::NAME,
     factory_tools::LIST_SPECIFICATIONS,
     tools::openspec_list_specs::NAME,
@@ -35,6 +35,7 @@ const READ: [&str; 15] = [
     tools::plan_issue_read::SEARCH_NAME,
     tools::plan_issue_read::READ_NAME,
     tools::plan_issue_read::milestones::NAME,
+    tools::ticket_search::NAME,
 ];
 
 /// RAC-FR-MTMC.

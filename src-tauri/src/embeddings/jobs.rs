@@ -704,6 +704,8 @@ impl EmbeddingsService {
             super::service::status_of(&st)
         };
         let _ = app.emit_project(EMBEDDINGS_STATUS_CHANGED, status);
+        // TIX-FR-CFFC: the ticket passages get vectors when the model is ready.
+        crate::ticket_search::on_embeddings_changed(app);
     }
 
     /// EMB-FR-ZFGT: publish a progress-only change, at most a few times a

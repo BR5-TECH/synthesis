@@ -24,6 +24,7 @@ export * from "./documentExport";
 export * from "./agentSurfaces";
 export * from "./documentImages";
 export * from "./embeddings";
+export * from "./ticketSearch";
 export * from "./flowPlan";
 export * from "./delegation";
 export * from "./delivery";

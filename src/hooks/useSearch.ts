@@ -24,10 +24,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { onSearchEnded, onSearchResults } from "../events";
 import type {
+  SearchEndedPayload,
   SearchEndReason,
   SearchHit,
   SearchMode,
   SearchScope,
+  TicketIndexGap,
 } from "../types";
 
 /**
@@ -59,6 +61,8 @@ export interface SearchState {
   reason: SearchEndReason | null;
   /** SCH-FR-21: the query did not compile; rendered in place of the groups. */
   error: string | null;
+  /** SCH-FR-LJOM: the ticket index has a gap; null when it has none. */
+  ticketIndex: TicketIndexGap | null;
   /** SCH-FR-20: stop the search in flight and clear the result set. */
   cancel: () => void;
 }
@@ -114,7 +118,7 @@ const MAX_BUFFERED_SEARCHES = 2;
 /** Drop the oldest buffered ids once past the bound (insertion-ordered Maps). */
 function pruneBuffers(
   hits: Map<string, SearchHit[]>,
-  ends: Map<string, SearchEndReason>,
+  ends: Map<string, SearchEndedPayload>,
 ): void {
   while (hits.size > MAX_BUFFERED_SEARCHES) {
     const oldest = hits.keys().next().value as string;
@@ -139,6 +143,7 @@ export function useSearch({
   const [ended, setEnded] = useState(false);
   const [reason, setReason] = useState<SearchEndReason | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ticketIndex, setTicketIndex] = useState<TicketIndexGap | null>(null);
 
   /** The id of the search whose events this hook is currently accepting. */
   const currentId = useRef<string | null>(null);
@@ -149,7 +154,7 @@ export function useSearch({
    * accumulating for the life of the session.
    */
   const buffered = useRef(new Map<string, SearchHit[]>());
-  const bufferedEnd = useRef(new Map<string, SearchEndReason>());
+  const bufferedEnd = useRef(new Map<string, SearchEndedPayload>());
   /**
    * Increments on every dispatch. An `invoke` that resolves after a newer
    * dispatch has already started compares its token and declines to install
@@ -188,7 +193,7 @@ export function useSearch({
   const [retryNonce, setRetryNonce] = useState(0);
 
   const finish = useCallback(
-    (why: SearchEndReason) => {
+    ({ reason: why, ticketIndex: gap }: SearchEndedPayload) => {
       // A superseded search this consumer means to retry has not ended as far
       // as the surface is concerned: leaving `running` true is what keeps the
       // page showing "Searching…" instead of flashing a truncated result set —
@@ -201,6 +206,7 @@ export function useSearch({
       setRunning(false);
       setEnded(true);
       setReason(why);
+      setTicketIndex(gap ?? null);
     },
     [retryOnSuperseded],
   );
@@ -223,10 +229,10 @@ export function useSearch({
 
     void onSearchEnded((payload) => {
       if (payload.searchId === currentId.current) {
-        finish(payload.reason);
+        finish(payload);
         return;
       }
-      bufferedEnd.current.set(payload.searchId, payload.reason);
+      bufferedEnd.current.set(payload.searchId, payload);
       pruneBuffers(buffered.current, bufferedEnd.current);
     }).then((fn) => (cancelled ? fn() : unlisteners.push(fn)));
 
@@ -257,6 +263,7 @@ export function useSearch({
     setEnded(false);
     setReason(null);
     setError(null);
+    setTicketIndex(null);
   }, []);
 
   /**
@@ -275,6 +282,7 @@ export function useSearch({
       setEnded(false);
       setReason(null);
       setError(null);
+      setTicketIndex(null);
       // SCC-FR-12: starting supersedes anything still running, so the previous
       // search needs no explicit cancel here.
       void api
@@ -403,5 +411,5 @@ export function useSearch({
     };
   }, []);
 
-  return { hits, running, ended, reason, error, cancel };
+  return { hits, running, ended, reason, error, ticketIndex, cancel };
 }

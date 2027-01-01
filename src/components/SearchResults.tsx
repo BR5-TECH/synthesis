@@ -86,6 +86,7 @@ export function SearchResults({
       hits: live.hits,
       reason: live.reason,
       error: live.error,
+      ticketIndex: live.ticketIndex,
     });
   }, [
     resumed,
@@ -93,6 +94,7 @@ export function SearchResults({
     live.hits,
     live.reason,
     live.error,
+    live.ticketIndex,
     finalReason,
     sessions,
     tabId,
@@ -102,6 +104,7 @@ export function SearchResults({
   const error = resumed ? resumed.error : live.error;
   const ended = resumed ? true : live.ended;
   const running = resumed ? false : live.running;
+  const ticketIndex = resumed ? (resumed.ticketIndex ?? null) : live.ticketIndex;
 
   /**
    * SCH-FR-10: the full results page exposes filters over the result set that
@@ -159,6 +162,7 @@ export function SearchResults({
           ended={ended}
           error={error}
           hasQuery={target.query.trim().length > 0}
+          ticketIndex={ticketIndex}
           onActivate={onActivate}
           // SCH-FR-10: the page's counts move as its filters narrow the set.
           showCounts

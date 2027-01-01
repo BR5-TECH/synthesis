@@ -19,7 +19,8 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         | "search_tasks"
         | "search_notes"
         | "search_documents"
-        | "search_skills" => &["query"],
+        | "search_skills"
+        | "search_tickets" => &["query"],
         "read_file" | "create_document" => &["path"],
         "measure_document" => &["path", "task_id", "change_id", "draft_id", "changeId", "draftId"],
         "read_task" => &["task_id", "change_id", "draft_id", "changeId", "draftId"],
@@ -118,6 +119,7 @@ mod tests {
         let cases = [
             ("search_specifications", serde_json::json!({ "query": "tabs", "limit": 3 }), "tabs"),
             ("search_tasks", serde_json::json!({ "query": "changes" }), "changes"),
+            ("search_tickets", serde_json::json!({ "query": "export" }), "export"),
             ("search_notes", serde_json::json!({ "query": "notes" }), "notes"),
             ("search_documents", serde_json::json!({ "query": "docs" }), "docs"),
             ("search_skills", serde_json::json!({ "query": "skills" }), "skills"),

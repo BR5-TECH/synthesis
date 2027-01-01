@@ -243,3 +243,38 @@ fn a_semantic_search_is_bm25_while_embeddings_are_not_ready() {
     let (again, _) = run_semantic(&app, "needle", SearchScope::Full);
     assert_eq!(order(&again), order(&with_service));
 }
+
+// SCC-FR-TOFX, SCC-FR-WQTR: while ticket search is on, the Semantic mode
+// carries the tickets in their own group, and its end names a gap of the index.
+#[test]
+fn semantic_mode_returns_tickets_and_names_a_gap_of_the_index() {
+    let fixture = crate::ticket_search::tests::Fixture::new();
+    fixture.harness.app.manage(crate::bm25_index::Bm25Indexer::default());
+    fixture.harness.app.manage(CandidateStore::default());
+    fixture.enable();
+    *fixture.source.failures.lock().unwrap() =
+        vec![Some(crate::ticket_search::SourceError::Failed("github_unreachable".into()))];
+    crate::ticket_search::request_update(&fixture.handle());
+    fixture.update();
+
+    let recorder = Recorder::default();
+    super::super::semantic::run(
+        &fixture.handle(),
+        &recorder,
+        "test-search",
+        Some(crate::fs::RootFs::for_root(fixture.harness.dir.path())),
+        "export crashes",
+        SearchScope::Capped,
+        &Stop::new(),
+    );
+
+    let tickets: Vec<SearchHit> =
+        recorder.hits().into_iter().filter(|h| h.group == SearchGroup::Ticket).collect();
+    let shown: Vec<(&str, &str, &str)> =
+        tickets.iter().map(|h| (h.id.as_str(), h.name.as_str(), h.path.as_str())).collect();
+    assert_eq!(shown, [("1", "Export fails for large files", "#1 · open · Bug")]);
+    let log = recorder.log.lock().unwrap();
+    let Some(Recorded::Ended(ended)) = log.last() else { panic!("no end") };
+    let gap = ended.ticket_index.as_ref().expect("the last update failed");
+    assert!(gap.complete && gap.failed && gap.last_success_at.is_some());
+}

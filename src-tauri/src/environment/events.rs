@@ -81,6 +81,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "synthesis-conflicts-changed",
     "synthesis-status-changed",
     "terminals-changed",
+    "ticket-search-changed",
     "voice-activity-changed",
     "voice-ai-changed",
     "voice-chunk-changed",

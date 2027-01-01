@@ -157,6 +157,25 @@ fn resolve_repository<R: Runtime>(
     })
 }
 
+/// The token and the polling repository of the open project, for a read that
+/// is not a poll (TIX-FR-ORGM). The error is the typed code.
+pub(crate) fn repository_access<R: Runtime>(
+    app: &AppHandle<R>,
+    project_key: &str,
+) -> Result<(String, crate::ticket_search::Repository), String> {
+    let token = project_token(app, project_key)
+        .ok_or_else(|| crate::ticket_search::ERR_NO_TOKEN.to_string())?;
+    let resolved = resolve_repository(app, Some(&token))?;
+    Ok((
+        token.secret.clone(),
+        crate::ticket_search::Repository {
+            host: resolved.host,
+            owner: resolved.owner,
+            name: resolved.name,
+        },
+    ))
+}
+
 /// The repository the session already resolved, or a fresh resolution that
 /// the session remembers only while it is still the live one.
 fn session_repository<R: Runtime>(
@@ -533,6 +552,9 @@ pub(crate) fn poll_impl<R: Runtime>(app: &AppHandle<R>) -> Result<GithubPollingV
     // RPR-FR-ONCM: each tick of the poll also reads the pull requests of runs.
     // The read runs on a thread of its own.
     crate::graduation::refresh_open_pull_requests_in_background(app);
+    // GPP-FR-ATQQ: each scan also asks for a ticket update, which runs on a
+    // thread of its own.
+    crate::ticket_search::request_update(app);
     let begun = match begin_poll(app)? {
         Ok(begun) => begun,
         Err(view) => return Ok(view),
@@ -863,4 +885,4 @@ fn listed_issue_url_impl<R: Runtime>(app: &AppHandle<R>, number: u64) -> Result<
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

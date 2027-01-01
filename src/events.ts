@@ -252,6 +252,12 @@ export const onEmbeddingsStatusChanged = (
     handler(event.payload),
   );
 
+/** TIX-FR-OQNE: the state of the ticket index changed. */
+export const TICKET_SEARCH_CHANGED = "ticket-search-changed";
+
+export const onTicketSearchChanged = (handler: () => void): Promise<UnlistenFn> =>
+  alsoAfterResync(listenProject(TICKET_SEARCH_CHANGED, () => handler()), handler);
+
 /** MCS-FR-NOKX: the status of one MCP server changed. */
 export const MCP_SERVER_STATUS_CHANGED = "mcp-server-status-changed";
 

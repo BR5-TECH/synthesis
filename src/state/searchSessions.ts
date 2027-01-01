@@ -19,7 +19,7 @@
  * claiming to be searching forever. That tab re-dispatches on return, which is
  * the honest outcome.
  */
-import type { SearchEndReason, SearchHit } from "../types";
+import type { SearchEndReason, SearchHit, TicketIndexGap } from "../types";
 
 /** A finished search, exactly as its tab last rendered it. */
 export interface SearchSession {
@@ -27,6 +27,8 @@ export interface SearchSession {
   reason: SearchEndReason | null;
   /** SCH-FR-21: an uncompilable query is a terminal outcome worth resuming. */
   error: string | null;
+  /** SCH-FR-LJOM: the gap of the ticket index at the end of the search. */
+  ticketIndex?: TicketIndexGap | null;
 }
 
 export class SearchSessionStore {

@@ -442,6 +442,8 @@ fn publish_task_to_github_impl<R: tauri::Runtime>(
     // GHP-FR-JDMU: a changed persisted remote refreshes the metadata cache.
     if previous != crate::project_settings::load_publication_remote_selection_from(&root) {
         metadata_refresh::invalidate(app, "publication_remote");
+        // TIX-FR-ANBL: the tickets of the previous repository leave the index.
+        crate::ticket_search::request_update(app);
     }
     let attempt = flow::open_attempt_with(
         &root,

@@ -130,6 +130,8 @@ fn close_project_in_scope<R: tauri::Runtime>(
     crate::documents::lifecycle::on_project_closed(&app);
     // EMB-FR-RMZH: stop every embedding job and close the store.
     crate::embeddings::on_project_closed(&app);
+    // TIX-FR-CYZI: stop the ticket update of this project.
+    crate::ticket_search::on_project_closed(&app);
     // MCS-FR-QTSW: every MCP session of the project ends.
     crate::mcp::on_project_closed(&app);
     // PST-FR-30: closing a project schedules the task-asset housekeeping pass

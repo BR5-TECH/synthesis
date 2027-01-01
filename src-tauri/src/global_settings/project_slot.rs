@@ -85,6 +85,10 @@ pub struct ProjectSlot {
     /// scalar, so it stays before the arrays and tables below.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embeddings_mode: Option<crate::embeddings::ProjectEmbeddingsMode>,
+    /// GSS-FR-TXWX: whether the ticket search of this project is on. Unset
+    /// reads as off. A scalar, so it stays before the arrays and tables below.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket_search: Option<bool>,
     /// GSS-FR-ARIP: whether the project's messages are answered as agent groups
     /// (advisors and Synthesis). Unset reads as on. User-global because the
     /// project's committed files never hold it. A scalar, so it stays before the

@@ -24,6 +24,7 @@ mod jobs;
 mod projects;
 mod search;
 mod switches;
+mod tickets;
 
 const SPEC_A: &str =
     "# Worktrees\n\nHow a worktree is torn down.\n\n# Branches\n\nHow a branch is created.";

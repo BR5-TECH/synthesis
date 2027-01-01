@@ -1,0 +1,28 @@
+# The CodeQL configuration of the Rust scan (.github/workflows/codeql.yml).
+name: Rust
+
+# CIP-FR-BCVL: the scan reads production code only. The first six patterns are
+# the names that the crates give to test modules. The workflow also sets
+# `cfg(test)` off, and the two belong together (CIP-FR-AJQC).
+paths-ignore:
+  - "**/tests/**"
+  - "**/*_tests/**"
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests_*.rs"
+  - "**/test_support.rs"
+  - "host/**"
+  - "tests/**"
+  - "tools/agentic-cli-mock/**"
+
+# CIP-FR-ATCG: these queries count internal inconsistencies of CodeQL. They
+# report no alert, and they take minutes on a code base of this size.
+query-filters:
+  - exclude:
+      id:
+        - rust/diagnostics/ast-consistency-counts
+        - rust/diagnostics/cfg-consistency-counts
+        - rust/diagnostics/data-flow-consistency-counts
+        - rust/diagnostics/ssa-consistency-counts
+        - rust/diagnostics/type-inference-consistency-counts
+        - rust/summary/nodes-at-type-path-length-limit

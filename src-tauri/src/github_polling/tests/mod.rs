@@ -104,7 +104,7 @@ pub(super) fn ready(number: u64) -> ProjectItem {
 /// One recorded GitHub call, so a test asserts what reached the wire and in
 /// what order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Call {
+pub(crate) enum Call {
     Viewer,
     Owner(String),
     Shape(String),
@@ -114,7 +114,7 @@ pub(super) enum Call {
 }
 
 /// A fake Projects client. Nothing here opens a socket.
-pub(super) struct FakeProjects {
+pub(crate) struct FakeProjects {
     pub calls: Mutex<Vec<Call>>,
     pub shape: Mutex<Result<ProjectShape, String>>,
     pub items: Mutex<Result<Vec<ProjectItem>, String>>,
@@ -391,11 +391,11 @@ impl crate::github_publication::GithubIssues for OpenRepositories {
     }
 }
 
-pub(super) type Mock = tauri::test::MockRuntime;
+pub(crate) type Mock = tauri::test::MockRuntime;
 
 /// A project in a real repository with a GitHub `origin`, opened in a mock
 /// application whose Projects client is a fake.
-pub(super) struct Harness {
+pub(crate) struct Harness {
     pub app: tauri::App<Mock>,
     pub dir: TempDir,
     pub store: TempDir,

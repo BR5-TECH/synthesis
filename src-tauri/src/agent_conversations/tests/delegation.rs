@@ -601,6 +601,13 @@ fn every_tool_of_a_delegating_turn_is_given_or_withheld() {
     );
     seam.cli_state(&crate::openspec::tests::Silent, crate::openspec::tests::buffer());
     h.app.manage(seam);
+    // TKS-FR-MDLO: the ticket search is a tool only while it is on.
+    let tickets = crate::ticket_search::TicketSearch::new(false);
+    let store_dir = tempfile::TempDir::new().unwrap();
+    let dir = crate::fs::RootFs::for_root(store_dir.path());
+    let mounted = crate::ticket_search::Mounted { key: "p".into(), dir };
+    tickets.mount(|| Some((mounted, true))).unwrap();
+    h.app.manage(tickets);
 
     let id = || "x".to_string();
     let mut targets = vec![

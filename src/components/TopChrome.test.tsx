@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -215,6 +216,25 @@ describe("search overlay dismissal (SCH-FR-07)", () => {
 
     await user.click(searchInput());
     expect(overlayMarker()).toBeInTheDocument();
+  });
+
+  it("SCH-FR-LJOM: the overlay says under the groups that the last ticket update failed", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await streamResults(user, "needle", [hit({ id: "7", name: "Export fails", group: "ticket" })]);
+    expect(screen.queryByText(/ticket index/)).not.toBeInTheDocument();
+    const at = "2026-12-30T10:00:00Z";
+
+    act(() =>
+      emitEnded(bus, lastSearchId(), "completed", { complete: true, failed: true, lastSuccessAt: at }),
+    );
+
+    expect(
+      screen.getByText(
+        `The last update of the ticket index failed. Last successful update: ${new Date(at).toLocaleString()}.`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Export fails")).toBeInTheDocument();
   });
 
   it("SCH-FR-09: activating a result routes it and dismisses the overlay", async () => {

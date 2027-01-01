@@ -2,8 +2,8 @@
 //!
 //! It reads no file and walks no candidate list. Specifications and documents
 //! are ranked by `hybrid_search` of `EMB-embeddings-index.md`, tasks by the
-//! `drafts` BM25 index, and each group keeps the best chunk of each file,
-//! document, or task.
+//! `drafts` BM25 index, and tickets by the index of `TIX-ticket-index.md`.
+//! Each group keeps the best chunk of each file, document, task, or ticket.
 
 use crate::project_scope::ProjectStores;
 use std::collections::HashSet;
@@ -14,6 +14,7 @@ use super::{
 };
 use crate::bm25_index::{self, Bm25Indexer, ChunkHit, IndexId};
 use crate::scanning::{ArtifactType, CandidateStore};
+use crate::ticket_search::{IndexGap, TicketHit};
 
 /// SCC-FR-WEAK: hits per group of an overlay search.
 pub const CAPPED_PER_GROUP: usize = 10;
@@ -36,10 +37,11 @@ pub(super) fn run<R: tauri::Runtime>(
     scope: SearchScope,
     stop: &Stop,
 ) -> EndReason {
-    let end = |reason: EndReason| {
-        sink.ended(&SearchEndedPayload { search_id: search_id.to_string(), reason });
+    let ended = |reason: EndReason, ticket_index: Option<IndexGap>| {
+        sink.ended(&SearchEndedPayload { search_id: search_id.to_string(), reason, ticket_index });
         reason
     };
+    let end = |reason: EndReason| ended(reason, None);
     // SCC-FR-17: no project open — an id, no hits, and an immediate end.
     let (Some(root), Some(indexer)) = (root, app.try_project_store::<Bm25Indexer>()) else {
         return end(EndReason::Completed);
@@ -65,13 +67,55 @@ pub(super) fn run<R: tauri::Runtime>(
 
     let tasks = bm25_index::search(&indexer, &[IndexId::Tasks], query, wanted);
     hits.extend(task_hits(tasks, &root, per_group));
+    // SCC-FR-TOFX: no ticket hit while ticket search is off. An index that
+    // cannot be read gives none, and the other groups stay.
+    let tickets = crate::ticket_search::search(app, query, per_group).unwrap_or_else(|code| {
+        crate::logging::log_warn(
+            app,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "ticket search failed",
+            crate::log_fields! { "code" => code },
+        );
+        None
+    });
+    let ticket_index = tickets.and_then(|answer| {
+        hits.extend(ticket_hits(answer.hits));
+        answer.gap
+    });
     if let Some(reason) = stop.reason() {
         return end(reason);
     }
     if !hits.is_empty() {
         sink.results(&SearchResultsPayload { search_id: search_id.to_string(), hits });
     }
-    end(EndReason::Completed)
+    ended(EndReason::Completed, ticket_index)
+}
+
+/// SCC-FR-TOFX: ticket hits, best first.
+pub fn ticket_hits(tickets: Vec<TicketHit>) -> Vec<SearchHit> {
+    tickets
+        .into_iter()
+        .enumerate()
+        .map(|(rank, ticket)| SearchHit {
+            id: ticket.number.to_string(),
+            path: ticket.label(),
+            snippet: Some(snippet_of(&ticket.passage)).filter(|snippet| !snippet.is_empty()),
+            name: ticket.title,
+            ordinal: rank as u64,
+            group: SearchGroup::Ticket,
+            match_kind: MatchKind::Content,
+            subtype: None,
+            edit_context: None,
+            line: None,
+            document_id: None,
+            task_id: None,
+            comment_id: None,
+            author: None,
+            at: None,
+            topic: None,
+        })
+        .collect()
 }
 
 /// SCC-FR-VXJL: the chunk text, cut at a character boundary.

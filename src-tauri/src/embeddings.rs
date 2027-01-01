@@ -33,6 +33,8 @@ mod service;
 mod settings;
 mod store;
 
+pub(crate) use store::register_sqlite_vec;
+
 pub use catalog::{list as list_models, EmbeddingModelEntry};
 pub use commands::*;
 pub use engine::ReindexScope;

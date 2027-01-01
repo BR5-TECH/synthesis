@@ -6,10 +6,10 @@ use bm25::{DefaultTokenizer, Language, Tokenizer};
 ///
 /// The library removes the line ends and the tabs of a text that has a character outside
 /// ASCII, and then the last word of a line and the first word of the next one are one word.
-pub(super) struct Words(DefaultTokenizer);
+pub(crate) struct Words(DefaultTokenizer);
 
 impl Words {
-    pub(super) fn of(language: Language) -> Words {
+    pub(crate) fn of(language: Language) -> Words {
         Words(DefaultTokenizer::new(language))
     }
 }

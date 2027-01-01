@@ -85,7 +85,7 @@ pub struct Store {
 }
 
 /// Register `sqlite-vec` with every connection this process opens.
-fn register_sqlite_vec() {
+pub(crate) fn register_sqlite_vec() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         // SAFETY: `sqlite3_vec_init` is the extension entry point that

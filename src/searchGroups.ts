@@ -26,6 +26,7 @@ const GROUP_ORDER: ReadonlyArray<{ group: SearchGroup; title: string }> = [
   { group: "artifact", title: "Artifacts" },
   { group: "document", title: "Documents" },
   { group: "task", title: "Tasks" },
+  { group: "ticket", title: "Tickets" },
   { group: "playbook", title: "Playbooks" },
   { group: "workstream", title: "Workstreams" },
   { group: "role", title: "Roles" },
@@ -139,13 +140,15 @@ export function groupHits(
  * - a run opens the Runs bottom panel; a history match the History viewer;
  * - a **file** opens in the Editor as a plain text file (ESH-FR-ATDS);
  * - a **document** opens in its viewer tab by its id (DPN-FR-CDFO);
- * - a **task** opens as the Tasks panel opens it (DRP-FR-09).
+ * - a **task** opens as the Tasks panel opens it (DRP-FR-09);
+ * - a **ticket** opens on GitHub in the browser (SCH-FR-09).
  */
 export type SearchRoute =
   | { kind: "conversation"; hit: SearchHit }
   | { kind: "editor"; hit: SearchHit }
   | { kind: "document"; hit: SearchHit }
   | { kind: "task"; hit: SearchHit }
+  | { kind: "ticket"; hit: SearchHit }
   | { kind: "flow"; hit: SearchHit }
   | { kind: "workstream"; hit: SearchHit }
   | { kind: "runs"; hit: SearchHit }
@@ -165,6 +168,8 @@ export function routeForHit(hit: SearchHit): SearchRoute {
       return { kind: "document", hit };
     case "task":
       return { kind: "task", hit };
+    case "ticket":
+      return { kind: "ticket", hit };
     case "artifact":
       return hit.editContext === "flow" || hit.subtype === "flow"
         ? { kind: "flow", hit }

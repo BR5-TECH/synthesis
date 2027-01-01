@@ -89,7 +89,7 @@ pub struct SpecificationSearchArgs {
 /// The same forgiveness `SST-skill-search-tool.md` applies, and for the same
 /// reason: losing a perfectly good `query` over the shape of an optional
 /// parameter is the opposite of what TLC-FR-07 asks for.
-fn lenient_limit<'de, D: serde::Deserializer<'de>>(
+pub(crate) fn lenient_limit<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<i64>, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;

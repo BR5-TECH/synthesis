@@ -286,3 +286,29 @@ fn only_a_person_lets_a_turn_read_the_tickets() {
         assert!(results.iter().any(|r| r.contains(answer)), "{name} {author:?}: {results:?}");
     }
 }
+
+// TKS-FR-WJQJ, TKS-FR-CKHC: a turn that no person started gets the ticket
+// search too, and only while the author turned it on.
+#[test]
+fn the_ticket_search_reaches_a_turn_only_while_it_is_on() {
+    let fixture = crate::ticket_search::tests::Fixture::new();
+    let root = crate::fs::RootFs::for_root(fixture.harness.dir.path());
+    let store = crate::fs::RootFs::for_root(fixture.harness.store.path());
+    let origin = ConversationOrigin::stub_note("t", "n");
+    let attached = || {
+        crate::agent_conversations::tool_wiring::plan_work_tools(
+            &fixture.handle(),
+            Roots::new(&root, &store),
+            &origin,
+            &crate::tools::tests::plan_fixture::agent(),
+            &Default::default(),
+            false,
+        )
+        .iter()
+        .any(|tool| tool.name() == crate::tools::ticket_search::NAME)
+    };
+
+    assert!(!attached());
+    fixture.enable();
+    assert!(attached());
+}

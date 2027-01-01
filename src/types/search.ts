@@ -43,6 +43,7 @@ export type SearchGroup =
   | "artifact"
   | "document"
   | "task"
+  | "ticket"
   | "playbook"
   | "workstream"
   | "role"
@@ -99,10 +100,32 @@ export type SearchEndReason =
   | "superseded"
   | "failed";
 
+/**
+ * SCC-FR-WQTR: the state of a ticket index that cannot answer for all tickets.
+ * The sync is not complete, or the last update failed.
+ */
+export interface TicketIndexGap {
+  complete: boolean;
+  failed: boolean;
+  lastSuccessAt: string | null;
+}
+
 /** Payload of the backend `"search ended"` event (SCC-FR-13). */
 export interface SearchEndedPayload {
   searchId: string;
   reason: SearchEndReason;
+  /** SCC-FR-WQTR: present only when the ticket index has a gap. */
+  ticketIndex?: TicketIndexGap;
+}
+
+/** The ticket search of the open project (TIX-ticket-index.md). */
+export interface TicketSearchState {
+  enabled: boolean;
+  ticketCount: number;
+  lastSuccessAt: string | null;
+  complete: boolean;
+  lastError: { code: string; message: string } | null;
+  updating: boolean;
 }
 
 /**

@@ -185,6 +185,12 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
     tools.push(erase_tool(crate::tools::read_ticket::ReadTicketTool::new(app.clone(), by_person)));
     let unplanned = crate::tools::list_unplanned_issues::ListUnplannedIssuesTool::new;
     tools.push(erase_tool(unplanned(app.clone(), by_person)));
+    // CVL-FR-DZLE: each turn on each surface, while the author has ticket
+    // search on, whatever started the turn.
+    if crate::ticket_search::is_on(app) {
+        let search = crate::tools::ticket_search::TicketSearchTool::new(app.clone());
+        tools.push(erase_tool(search));
+    }
     tools
 }
 

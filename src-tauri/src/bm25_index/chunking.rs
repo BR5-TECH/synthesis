@@ -321,7 +321,7 @@ pub fn detect_file_language(text: &str) -> Language {
 /// A stable key for a language, so shards order deterministically. `Language`
 /// carries `Hash`/`Eq` but no `Ord`, and a `HashMap`'s iteration order would
 /// make a merged result set's tie-breaking depend on hash seeding.
-pub(super) fn language_key(language: &Language) -> &'static str {
+pub(crate) fn language_key(language: &Language) -> &'static str {
     match language {
         Language::Arabic => "arabic",
         Language::Danish => "danish",

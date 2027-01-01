@@ -26,6 +26,7 @@ import { readDocumentImage } from "./mock-document-images";
 import { REPORT_SURFACE_PREFIX, reportComments, reportComponents } from "./mock-report";
 import { DIAGRAM_COMPONENTS, DIAGRAM_SURFACE_PREFIX, diagramComments } from "./mock-diagrams";
 import { embeddingsInvoke } from "./mock-embeddings";
+import { ticketSearchInvoke } from "./mock-ticket-search";
 import { mcpInvoke } from "./mock-mcp";
 import { OPENAPI_NODE, OPENAPI_PATH, PETSTORE_OPENAPI_BODY, openApiInvoke } from "./mock-openapi";
 import {
@@ -9599,6 +9600,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // EMB-embeddings-index.md: the Indexing sections and the Semantic search mode.
   const embeddings = embeddingsInvoke(cmd, a);
   if (embeddings !== NOT_HANDLED) return embeddings;
+  const tickets = ticketSearchInvoke(cmd, a, NOT_HANDLED);
+  if (tickets !== NOT_HANDLED) return tickets;
   // PAB-protocol-agent-backends.md: the protocol backend commands live in
   // their own module.
   const protocol = protocolBackendsInvoke(cmd, a);

@@ -85,7 +85,7 @@ export function parseHostText(text: string): Pick<SshFields, "host" | "port" | "
     : isBareIpv6
       ? [rest, undefined]
       : [plain?.[1] ?? "", plain?.[2]];
-  if (!host || (isBareIpv6 && !/^[\da-f:.%a-z]+$/i.test(host))) return null;
+  if (!host || (host.includes(":") && !/^[\da-f:.]+(?:%[\w.-]+)?$/i.test(host))) return null;
   if (port === undefined) return { host, port: 22, user };
   const number = /^\d+$/.test(port) ? Number(port) : 0;
   return number >= 1 && number <= 65535 ? { host, port: number, user } : null;

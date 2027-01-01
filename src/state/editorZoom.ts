@@ -147,6 +147,14 @@ export function getEditorZoomPercent(): number {
   return displayZoom(level);
 }
 
+/**
+ * EZM-FR-OXBL: the pointer of the pinch in progress, for a surface that keeps
+ * its own reading position (PGV-FR-ZLDR). None for every other change.
+ */
+export function editorZoomAnchor(): ZoomAnchor | undefined {
+  return pinchAnchor;
+}
+
 /** Subscribe to changes of the level. Returns the function that unsubscribes. */
 export function subscribeEditorZoom(listener: () => void): () => void {
   listeners.add(listener);

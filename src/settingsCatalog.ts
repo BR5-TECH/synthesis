@@ -164,7 +164,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         {
           item: "margins",
           label: "Page margins",
-          note: "For every page of a DOCX export: smaller margins show pictures larger. A PDF export keeps its own margins.",
+          note: "For every page of a DOCX export, and for the pages in the editor: smaller margins show pictures larger. A PDF export keeps its own margins.",
           words: "top bottom left right docx millimetres",
         },
       ]),

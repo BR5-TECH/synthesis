@@ -283,6 +283,21 @@ export const SHOTS = {
       await page.waitForTimeout(1500);
     },
   },
+  "editor-pages": {
+    width: 1080,
+    height: 760,
+    async steps(page) {
+      await openProject(page);
+      await page.getByText("DLV-delivery-guide.md").first().dblclick();
+      await page.waitForTimeout(1500);
+      await press(page, "Hide the discussion");
+      await press(page, "Show pages");
+      await page.waitForTimeout(1500);
+      // The end of the first page and the start of the second one.
+      await page.locator(".pv-gap").first().evaluate((gap) => gap.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+    },
+  },
   export: {
     width: 1080,
     height: 760,

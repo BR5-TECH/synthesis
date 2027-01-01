@@ -319,6 +319,11 @@ export interface EditorProps {
    */
   toc?: boolean;
   /**
+   * PGV-FR-RMHU: whether the surface has a page view. An Editor tab alone
+   * passes `true`; it applies to a Markdown file alone.
+   */
+  pages?: boolean;
+  /**
    * EDT-FR-QBIE: where the file links of the surface resolve. Absent for an
    * Editor tab on a project file, which resolves against that file. `null`
    * resolves no file link.

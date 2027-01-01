@@ -132,8 +132,9 @@ describe("CMP-FR-11 / CMT-FR-36: the focus reaches only the artifact it names", 
 });
 
 describe("EDT-FR-LGQA: an Editor tab carries the table of contents control", () => {
-  it("EDT-FR-LGQA: the Editor of an Editor tab is asked for the control", () => {
+  it("EDT-FR-LGQA, PGV-FR-RMHU: the Editor of an Editor tab is asked for the control and for the page view", () => {
     renderViewport("specs/onboarding.md", null);
     expect(lastEditorProps().toc).toBe(true);
+    expect(lastEditorProps().pages).toBe(true);
   });
 });

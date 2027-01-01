@@ -11,8 +11,8 @@ use super::typography as ty;
 use super::Picture;
 
 /// The short and the long side of an A4 page, in twentieths of a point.
-const A4_SHORT_TWIPS: u32 = 11_906;
-const A4_LONG_TWIPS: u32 = 16_838;
+pub(super) const A4_SHORT_TWIPS: u32 = 11_906;
+pub(super) const A4_LONG_TWIPS: u32 = 16_838;
 /// The header and footer distances of the default `docx-rs` page.
 const HEADER_TWIPS: i32 = 851;
 const FOOTER_TWIPS: i32 = 992;

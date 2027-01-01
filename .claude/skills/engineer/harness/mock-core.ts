@@ -1,5 +1,6 @@
 /* Browser-side stand-in for the Tauri IPC bridge, for UI/visual auditing only. */
 
+import { MD_BODY_PAGES, PAGES_ID } from "./mock-pages";
 import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock-compute";
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
@@ -503,6 +504,15 @@ function seededTree(): any {
                 id: "specifications/ui/MKP-markup.md",
                 name: "MKP-markup.md",
                 path: "specifications/ui/MKP-markup.md",
+                nodeKind: "file",
+                artifactType: "spec",
+                typeSource: "inferred",
+              },
+              // PGV-page-view.md: a document of several pages.
+              {
+                id: PAGES_ID,
+                name: "DLV-delivery-guide.md",
+                path: PAGES_ID,
                 nodeKind: "file",
                 artifactType: "spec",
                 typeSource: "inferred",
@@ -2802,6 +2812,7 @@ function seededArtifactBody(id: string): string {
   if (id.endsWith("DIA-diagrams.md")) return MD_BODY_DIAGRAMS;
   if (id.endsWith("GHK-gherkin.md")) return MD_BODY_GHERKIN;
   if (id.endsWith("MKP-markup.md")) return MD_BODY_MARKUP;
+  if (id === PAGES_ID) return MD_BODY_PAGES;
   if (id.endsWith("FID-fidelity.md")) return MD_BODY_FIDELITY;
   if (id.endsWith("SKILL.md")) return MD_BODY_SKILL;
   if (harnessFlag("hunkBlocks") && id === HUNK_BLOCKS_DOC) return MD_BODY_STORAGE;

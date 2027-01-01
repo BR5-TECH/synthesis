@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { useBottomPanelSurface } from "./useBottomPanelSurface";
 import { diagramLegendHidden, resetDiagramLegendForTest } from "../../state/diagramLegend";
+import { pageViewChosen, resetPageViewsForTest } from "../../state/pageView";
 import { resetDiscussionColumns } from "../../state/discussionColumn";
 import * as layout from "../../state/layoutPreferences";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
@@ -32,6 +33,7 @@ beforeEach(() => {
   resetLayoutPreferencesCache();
   resetDiagramLegendForTest();
   resetDiscussionColumns();
+  resetPageViewsForTest();
   resetLogBufferForTest();
 });
 
@@ -41,17 +43,19 @@ afterEach(() => {
 });
 
 describe("the legend state when a project opens", () => {
-  it("EDT-FR-NGCW, SNV-FR-08: each project opens on its own stored legend state", async () => {
-    slots = { "/a": { diagramLegendHidden: true } };
+  it("EDT-FR-NGCW, PGV-FR-WQTB, SNV-FR-08: each project opens on its own stored legend state and page views", async () => {
+    slots = { "/a": { diagramLegendHidden: true, filePageView: { "a.md": true } } };
     current = "/a";
     const { rerender } = renderHook(
       ({ path }: { path: string }) => useBottomPanelSurface("ide", path),
       { initialProps: { path: "/a" } },
     );
     await waitFor(() => expect(diagramLegendHidden()).toBe(true));
+    await waitFor(() => expect(pageViewChosen("a.md")).toBe(true));
 
     current = "/b";
     rerender({ path: "/b" });
+    expect(pageViewChosen("a.md")).toBe(false);
     // A project with no stored value shows the legend.
     expect(diagramLegendHidden()).toBe(false);
     await waitFor(() =>

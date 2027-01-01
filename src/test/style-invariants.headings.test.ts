@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import pageValues from "../components/pageView/page.cases.json";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -103,7 +104,9 @@ describe("the heading scale of the Rich Markdown surfaces (EDT-FR-UXZH)", () => 
     // A rule of a surface that sizes a heading again would give that surface a
     // scale of its own. The scale itself, the UI-role modifier, and the `.t-h*`
     // helpers are the only rules that may size one.
-    const own = /^\.(doc|doc--ui) h[1-6]$|^\.t-h[1-6]$/;
+    // PGV-FR-TFGO: the page view has the sizes of an export, which are no scale
+    // of a surface.
+    const own = /^\.(doc|doc--ui) h[1-6]$|^\.t-h[1-6]$|^\[data-page-view="on"\] /;
     for (const css of [tokens, kit, components]) {
       for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!HEADING.test(m[1])) continue;
@@ -135,13 +138,29 @@ describe("the size of an H4 (EDT-FR-VPDK)", () => {
 
   it("EDT-FR-VPDK: no surface rule changes the weight of an H4", () => {
     // Bold body text has its one rule, `.doc strong` (checked above).
+    // PGV-FR-TFGO: the page view has the weight of an export.
     for (const css of [kit, components]) {
       for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const selectors = selectorsOf(m[1]);
         if (!selectors.some((x) => /(^|[\s>+~])h4$/.test(x))) continue;
+        if (selectors.every((x) => x.startsWith('[data-page-view="on"] '))) continue;
         expect(decl(m[2], "font-weight"), `\`${m[1].trim()}\` sets font-weight`).toBeNull();
       }
     }
+  });
+});
+
+describe("the fonts of the page view (PGV-FR-TFGO)", () => {
+  it("PGV-FR-TFGO, PGV-FR-BZEI: the pages are set in the fonts of the export", () => {
+    const family = (selector: string) =>
+      blocksFor(components, `[data-page-view="on"] ${selector}`)
+        .map((block) => decl(block, "font-family"))
+        .find((value) => value !== null)
+        ?.split(",")[0]
+        .replace(/"/g, "");
+    expect(family(".editor__prose")).toBe(pageValues.fonts.body);
+    expect(family(".editor__prose code")).toBe(pageValues.fonts.code);
+    expect(family(".editor__prose pre")).toBe(pageValues.fonts.code);
   });
 });
 

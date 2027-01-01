@@ -4,8 +4,11 @@
 
 use std::io::Read;
 
+use super::docx;
+use super::docx_page as page;
 use super::pdf::export_style;
 use super::tests::{document_xml, render_ok, run};
+use super::typography as ty;
 use super::Format;
 
 const SAMPLE: &str = "# Title
@@ -328,5 +331,64 @@ fn docx_tables_span_the_text_width() {
     for tbl in document.split("<w:tblBorders>").skip(1) {
         let borders = &tbl[..tbl.find("</w:tblBorders>").unwrap()];
         assert_eq!(borders.matches(r#"w:color="D0D0D0""#).count(), 6, "{borders}");
+    }
+}
+
+// PGV-FR-BZEI, DXP-FR-PGMR, DXP-FR-ODVI, DXP-FR-RBAQ, DXP-FR-OSRE: the page
+// view of the editor sets its pages from this file, so it holds the values of
+// the export.
+#[test]
+fn the_page_view_has_the_page_values_of_the_docx_export() {
+    let shared: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../src/components/pageView/page.cases.json"))
+            .unwrap();
+    let margins = crate::global_settings::DocxMarginsMm::default();
+    let headings: Vec<_> = ty::HEADINGS
+        .iter()
+        .map(|h| serde_json::json!({ "sizePt": h.size_pt, "beforePt": h.before_pt, "afterPt": h.after_pt }))
+        .collect();
+    let export = serde_json::json!({
+        "about": shared["about"],
+        "page": { "widthTwips": page::A4_SHORT_TWIPS, "heightTwips": page::A4_LONG_TWIPS },
+        "defaultMarginsMm": {
+            "top": margins.top, "bottom": margins.bottom, "left": margins.left, "right": margins.right,
+        },
+        "fonts": { "body": docx::BODY_FONT, "code": docx::MONO },
+        "bodyPt": ty::BODY_PT,
+        "bodyLineHeight": ty::BODY_LINE_HEIGHT,
+        "paragraphAfterPt": ty::PARAGRAPH_AFTER_PT,
+        "headings": headings,
+        "headingLineHeight": ty::HEADING_LINE_HEIGHT,
+        "listItemGapPt": ty::LIST_ITEM_GAP_PT,
+        "blockAfterPt": ty::BLOCK_AFTER_PT,
+        "ruleSpacePt": ty::RULE_SPACE_PT,
+        "codePt": ty::CODE_PT,
+        "codeLineHeight": ty::CODE_LINE_HEIGHT,
+        "indentTwips": docx::INDENT_TWIPS,
+    });
+    assert_same_numbers("", &shared, &export);
+}
+
+/// Compares two JSON values, where a number is equal at the precision of `f32`.
+fn assert_same_numbers(at: &str, shared: &serde_json::Value, export: &serde_json::Value) {
+    use serde_json::Value;
+    match (shared, export) {
+        (Value::Number(a), Value::Number(b)) => {
+            let near = (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-4;
+            assert!(near, "{at}: {a} in the page view, {b} in the export");
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>(), "{at}");
+            for (key, value) in a {
+                assert_same_numbers(&format!("{at}/{key}"), value, &b[key]);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            assert_eq!(a.len(), b.len(), "{at}");
+            for (index, value) in a.iter().enumerate() {
+                assert_same_numbers(&format!("{at}/{index}"), value, &b[index]);
+            }
+        }
+        _ => assert_eq!(shared, export, "{at}"),
     }
 }

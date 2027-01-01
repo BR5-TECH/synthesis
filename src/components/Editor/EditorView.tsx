@@ -28,6 +28,8 @@ import { GithubTokenPicker } from "../GithubTokenPicker";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { ReviewOverlay } from "./ReviewOverlay";
 import { SourceReview } from "./SourceReview";
+import { SourceTextarea } from "./SourceTextarea";
+import type { PageViewControls } from "./usePageView";
 import type { HunkOpening } from "../TaskDiscussion/OpenDiscussion";
 import { ActionControl } from "../ActionControl";
 import { PageWidthRuler } from "./PageWidthRuler";
@@ -39,7 +41,6 @@ import { sealBurst, type EditMode, type EditSurface } from "../../state/editHist
 import type { UseArtifactDocument } from "../../hooks/useArtifactDocument";
 import type { EditorImageHost } from "../hostImages";
 import type { Discussion, LiteralSearchMode } from "../../types";
-import { indentUnit } from "../../state/indentation";
 import { FRONTMATTER_TOP_THRESHOLD, joinFrontmatter } from "./frontmatter";
 import { matchesInWindow, renderSegments } from "./highlight";
 import {
@@ -147,6 +148,8 @@ export interface EditorViewProps {
   embedded?: EditorProps["embedded"];
   /** DSD-FR-UUQS: the edits that keep the text of an embedded Editor locked. */
   waitingEdits?: number;
+  /** PGV-page-view.md: the page view of an Editor tab, or null for another host. */
+  pageView?: PageViewControls | null;
 }
 
 export function EditorView(props: EditorViewProps) {
@@ -222,7 +225,6 @@ export function EditorView(props: EditorViewProps) {
     bodyRef,
     origFmRef,
     applyFm,
-    applySourceText,
     noteEdit,
     sourceText,
     sourceAnchors,
@@ -247,15 +249,14 @@ export function EditorView(props: EditorViewProps) {
     setPickerOpen,
     toggleMode,
     captureSelection,
-    captureSourceSelection,
     focusThreadFromBody,
     onHostComment,
-    onHostActivate,
     reader = false,
     hostSplit,
     hostLayout,
     embedded,
     waitingEdits = 0,
+    pageView,
   } = props;
 
   /** The name the chrome of a modal or a picker calls this artifact by. */
@@ -342,107 +343,6 @@ export function EditorView(props: EditorViewProps) {
     ) : null;
 
   /**
-   * EDT-FR-17 / ESH-FR-SSDV: the source surface itself — the whole file as one
-   * editable document, and the sole target of every event on this surface
-   * (ESH-FR-VNPW). What is drawn behind it decorates; this is what is edited.
-   */
-  const sourceTextarea = (
-    <textarea
-      ref={sourceRef}
-      className="editor__source"
-      // EZM-FR-OXBL: the reading position stays when the zoom changes.
-      data-zoom-scroller=""
-      /* ESH-FR-SSDV: what the surface is called follows the shape of the file on
-         it — a Markdown file's source is Markdown, and a source file's is
-         whatever language it is written in. */
-      aria-label={isMarkdown ? "Markdown source" : "Source"}
-      value={sourceText}
-      spellCheck={false}
-      // DTV-FR-THTI: a read-only surface can still be selected and copied. Only
-      // a file the tab cannot show takes no selection at all.
-      disabled={doc.conflict || doc.unreadable}
-      readOnly={blocked}
-      // Keep the highlight layer registered with the text it sits behind.
-      onScroll={(e) => {
-        const hl = sourceHlRef.current;
-        // EDT-FR-UERT: the tab keeps the offset for its next activation.
-        rememberScroll();
-        if (!hl) return;
-        hl.scrollTop = e.currentTarget.scrollTop;
-        hl.scrollLeft = e.currentTarget.scrollLeft;
-      }}
-      onMouseUp={captureSourceSelection}
-      onKeyUp={captureSourceSelection}
-      onSelect={captureSourceSelection}
-      // CMT-FR-28: the layer behind this surface takes no pointer event, so a
-      // click on a marked passage arrives here. Which passage it was is read
-      // from the caret rather than from the target, there being no element under
-      // the pointer to name a thread.
-      onClick={(e) => {
-        if (!railOnSource && !reader) return;
-        const at = e.currentTarget.selectionStart;
-        const hit = sourceAnchors.find(
-          (a) => a.marked && at >= a.start && at <= a.end,
-        );
-        if (!hit) return;
-        showColumn();
-        setFocusedThread(hit.threadId);
-        // DTV-FR-ELRU: the host's column selects the discussion.
-        onHostActivate?.(hit.threadId);
-      }}
-      // EDT-FR-38: Tab inserts the artifact's indentation convention
-      // (STB-FR-21/STB-FR-23) rather than moving focus out of the source
-      // surface. The insertion is an ordinary user edit — one step in the
-      // artifact's single history (EDT-FR-22), so one undo reverses exactly
-      // the inserted whitespace. Choosing the convention is not: it rewrites
-      // no line and occupies no position in the history (EDT-FR-23).
-      onKeyDown={(e) => {
-        // DTV-FR-THTI: a surface that takes no edit leaves Tab to move focus.
-        if (blocked) return;
-        if (e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey) return;
-        // Shift+Tab is left to the browser: it is a backwards focus move, and
-        // de-indentation is not something EDT-FR-38 asks for.
-        if (e.shiftKey) return;
-        e.preventDefault();
-        if (guarded && holdEdit()) return;
-        const el = e.currentTarget;
-        const unit = indentUnit(session.indentation);
-        const { selectionStart, selectionEnd, value } = el;
-        const next =
-          value.slice(0, selectionStart) + unit + value.slice(selectionEnd);
-        applySourceText(next);
-        noteEdit(next, "text", "source");
-        // React re-renders from `sourceText`, which resets the caret to the
-        // end; put it back just after the inserted unit so typing continues
-        // where the user was.
-        const caret = selectionStart + unit.length;
-        requestAnimationFrame(() => el.setSelectionRange(caret, caret));
-      }}
-      // EDT-FR-86 / NAW-FR-50: both surfaces accept a pasted or dropped image,
-      // the rich one and the raw one, on identical terms — the host is offered
-      // it first, and where the host takes it the reference is written at the
-      // caret, replacing the selection where there is one.
-      onPaste={(e) => {
-        if (blocked) return;
-        if (takeSourceImage(e.clipboardData, e.currentTarget)) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (blocked) return;
-        if (takeSourceImage(e.dataTransfer, e.currentTarget)) e.preventDefault();
-      }}
-      onChange={(e) => {
-        // DTV-FR-THTI: a read-only surface applies no change, from any source.
-        if (blocked) return;
-        // EDT-FR-QXEK: a held change is not applied; the value stays as it was.
-        if (guarded && holdEdit()) return;
-        applySourceText(e.target.value);
-        // EDT-FR-22: source edits share the artifact's single history.
-        noteEdit(e.target.value, "text", "source");
-      }}
-    />
-  );
-
-  /**
    * EDT-FR-18 / EDT-FR-17 / DCR-FR-11: what the document column holds — the
    * frontmatter region, the page in whichever surface is showing, and the
    * review bar at its foot.
@@ -451,7 +351,12 @@ export function EditorView(props: EditorViewProps) {
     // EZM-FR-QGOU: the document column is a zoom region. The toolbar above it
     // and the discussion column beside it are not. `display: contents`, so the
     // region adds no box to the layout.
-    <div className="editor-zoom editor-zoom--contents" data-testid="editor-zoom-region">
+    // PGV-FR-RMHU: with the page view on, the rich surface shows as pages.
+    <div
+      className="editor-zoom editor-zoom--contents"
+      data-testid="editor-zoom-region"
+      data-page-view={pageView?.shown ? "on" : undefined}
+    >
       {/* EDT-FR-18: in WYSIWYG the frontmatter is carved into a visually distinct,
           editable region above the rich body (never as body content). In text
           mode it is edited inline in the source surface, so no region here.
@@ -641,7 +546,15 @@ export function EditorView(props: EditorViewProps) {
           )}
           {/* DTV-FR-GAEL: a reader comments on its source view too. */}
           {(railOnSource || reader) && affordance}
-          {sourceTextarea}
+          <SourceTextarea
+            {...props}
+            sourceRef={sourceRef}
+            sourceHlRef={sourceHlRef}
+            takeSourceImage={takeSourceImage}
+            showColumn={showColumn}
+            reader={reader}
+            guarded={guarded}
+          />
         </div>
       )}
       </div>
@@ -666,7 +579,8 @@ export function EditorView(props: EditorViewProps) {
   ) : (
     <>
       {zoomRegion}
-      <PageWidthRuler />
+      {/* PGV-FR-OCTJ: a page has a width of its own. */}
+      {!pageView?.shown && <PageWidthRuler />}
     </>
   );
 
@@ -789,6 +703,8 @@ export function EditorView(props: EditorViewProps) {
               : undefined
           }
           modeLocked={modeLocked}
+          // PGV-FR-JYLC: directly after the mode toggle.
+          pageView={pageView}
           readerMode={reader}
           // EDT-FR-LGQA: a Markdown file's, directly before the mode toggle.
           outline={outline}

@@ -16,6 +16,7 @@ import { getMarkdown, markdownExtensions } from "../markdownFidelity";
 import { CommentHighlight } from "../commentHighlight";
 import { FindHighlight } from "../findHighlight";
 import { HunkDecorations } from "../TaskDiscussion";
+import { PageView } from "../pageView/plugin";
 import { MainBranchEditGate } from "./mainBranchEditGate";
 import type { LinkHost } from "../linkFollow";
 import { useHostImageDecorations } from "./useHostImageDecorations";
@@ -41,6 +42,8 @@ export interface EditorSurfaceDeps {
    * that the first one waits for the confirmation.
    */
   guarded: boolean;
+  /** PGV-FR-RMHU: whether the surface has a page view. */
+  pages: boolean;
   mode: EditMode;
   imageHost: EditorImageHost | undefined;
   imageHostRef: RefObject<EditorImageHost | undefined>;
@@ -66,6 +69,7 @@ export function useEditorSurface(deps: EditorSurfaceDeps) {
   const {
     session,
     guarded,
+    pages,
     mode,
     imageHost,
     imageHostRef,
@@ -197,6 +201,8 @@ export function useEditorSurface(deps: EditorSurfaceDeps) {
       // EDT-FR-QXEK: the first change on an unconfirmed main branch is held.
       // EDT-FR-UPNU: a store of the synthesis root holds none.
       ...(guarded ? [MainBranchEditGate] : []),
+      // PGV-FR-RMHU: an Editor tab can show the document as pages.
+      ...(pages ? [PageView] : []),
     ], {
       linkHost: () => linkHostRef.current,
       imagesHosted: () => Boolean(imageHostRef.current),

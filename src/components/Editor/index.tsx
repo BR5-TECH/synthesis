@@ -52,6 +52,7 @@ import { useEditorDiscussions } from "./useEditorDiscussions";
 import { useEditorFind } from "./useEditorFind";
 import { useEditorScrollMemory } from "./useEditorScrollMemory";
 import { useEditorSurface } from "./useEditorSurface";
+import { usePageView } from "./usePageView";
 import { useFragmentHost } from "./useFragmentHost";
 import { useSourceComments } from "./useSourceComments";
 import { useHldEditor } from "./hld/useHldEditor";
@@ -112,6 +113,7 @@ function LiveEditor({
   review,
   fragmentHost,
   toc = false,
+  pages = false,
   linkPlace,
   linkHost,
   reader = false,
@@ -296,6 +298,7 @@ function LiveEditor({
   const surfaceGroup = useEditorSurface({
     session,
     guarded: !sessions.transport.writesSynthesis,
+    pages: pages && isMarkdown,
     mode,
     imageHost,
     imageHostRef,
@@ -731,6 +734,7 @@ function LiveEditor({
     agents: embedded ? publishedAgents : comments.agents,
   });
   const activeReview = review ?? artifactReview;
+  const pageView = usePageView({ artifactId, offered: pages && isMarkdown, mode, reviewing: activeReview !== undefined, editor });
   /**
    * PCR-FR-WLTE / EDT-FR-RCHS: the review shows on the rich surface only, so a
    * Markdown file showing its raw surface switches to rich while a proposal is
@@ -959,6 +963,7 @@ function LiveEditor({
       hostLayout={hostLayout}
       onHostActivate={fragmentHost?.onActivate}
       hld={hld}
+      pageView={pageView}
       embedded={embedded}
       waitingEdits={heldByEdits ? undecidedCount(pendingProposal.counts) : 0}
     />

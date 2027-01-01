@@ -107,6 +107,10 @@ pub struct LayoutPreferences {
     /// keyed by the file's project-relative path. A file with no entry shows
     /// its column.
     pub file_discussion_hidden: std::collections::BTreeMap<String, bool>,
+    /// SNV-FR-08 / PGV-FR-WQTB: whether each file shows in the page view of
+    /// its Editor tab, keyed by the file's project-relative path. A file with
+    /// no entry shows as one continuous sheet.
+    pub file_page_view: std::collections::BTreeMap<String, bool>,
     /// SNV-FR-08 / EDT-FR-NGCW: whether the legend of the diagram overlays is
     /// hidden. One value serves the syntax hints of the diagram editor overlay
     /// and the CALM details panel (EDT-FR-MSCV). `false` (the default) shows
@@ -282,6 +286,10 @@ mod tests {
                 "src/main.rs".to_string(),
                 true,
             )]),
+            file_page_view: std::collections::BTreeMap::from([(
+                "docs/README.md".to_string(),
+                true,
+            )]),
             diagram_legend_hidden: true,
             document_discussion_ratios: std::collections::BTreeMap::from([(
                 "doc-1".to_string(),
@@ -347,6 +355,8 @@ mod tests {
         // every file opens with its discussion column shown at the default.
         assert!(p.file_discussion_ratios.is_empty());
         assert!(p.file_discussion_hidden.is_empty());
+        // SNV-FR-08 / PGV-FR-WQTB: and no file shows in the page view.
+        assert!(p.file_page_view.is_empty());
     }
 
     #[test]
@@ -373,6 +383,8 @@ mod tests {
             // SNV-FR-08 / CMT-FR-30: the two per-file maps, on the same terms.
             "fileDiscussionRatios",
             "fileDiscussionHidden",
+            // SNV-FR-08 / PGV-FR-WQTB: the page view of each file.
+            "filePageView",
             // SNV-FR-RKWD: the fields of the restored panels and views.
             "documentDiscussionRatios",
             "documentDiscussionHidden",

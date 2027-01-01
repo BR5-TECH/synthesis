@@ -21,6 +21,7 @@ import {
 import { nextPanelToggleState } from "../../state/panelToggle";
 import { restoreDiagramLegend } from "../../state/diagramLegend";
 import { restoreDiscussionColumns } from "../../state/discussionColumn";
+import { restorePageViews } from "../../state/pageView";
 import type { BottomSurface } from "../../types";
 
 export interface BottomPanelSurface {
@@ -65,6 +66,7 @@ export function useBottomPanelSurface(
     if (screen !== "ide" || !projectPath) {
       // EDT-FR-NGCW: with no project, the legend state stores and reads nothing.
       void restoreDiagramLegend("");
+      void restorePageViews("");
       return;
     }
     let cancelled = false;
@@ -75,6 +77,8 @@ export function useBottomPanelSurface(
     void restoreDiscussionColumns(projectPath);
     // EDT-FR-NGCW: the legend state of the diagram overlays, per project.
     void restoreDiagramLegend(projectPath);
+    // PGV-FR-WQTB: which files show in the page view.
+    void restorePageViews(projectPath);
     loadLayoutPreferences(projectPath)
       .then((prefs) => {
         if (cancelled) return;

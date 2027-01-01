@@ -5,7 +5,7 @@
 use crate::{Icon, IsMenuItem, MenuId, NativeIcon, Submenu};
 
 /// A builder type for [`Submenu`]
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct SubmenuBuilder<'a> {
     text: String,
     enabled: bool,
@@ -13,6 +13,19 @@ pub struct SubmenuBuilder<'a> {
     items: Vec<&'a dyn IsMenuItem>,
     icon: Option<Icon>,
     native_icon: Option<NativeIcon>,
+}
+
+impl Default for SubmenuBuilder<'_> {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            enabled: true,
+            id: None,
+            items: Vec::new(),
+            icon: None,
+            native_icon: None,
+        }
+    }
 }
 
 impl std::fmt::Debug for SubmenuBuilder<'_> {
@@ -62,18 +75,41 @@ impl<'a> SubmenuBuilder<'a> {
     }
 
     /// Set an icon for this submenu.
+    ///
+    /// (Note that setting an icon will override any existing [.native_icon()](Self::native_icon))
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self.native_icon = None;
         self
     }
 
     /// Set a native icon for this submenu.
+    ///
+    /// ## Platform-specific
+    ///
+    /// - **macOS**: Known variants map to AppKit image names. Use [`NativeIcon::Raw`] or
+    ///   `NativeIcon::from_name` to pass an AppKit [`NSImage.Name`] string.
+    /// - **Windows**: Known variants map to stock shell icons where an equivalent exists. Use
+    ///   [`NativeIcon::Raw`] or `NativeIcon::from_id` to pass a raw [`SHSTOCKICONID`] value.
+    /// - **GTK 3**: Known variants map to freedesktop-style icon theme names. Use
+    ///   [`NativeIcon::Raw`] or `NativeIcon::from_name` to pass an icon theme name resolved by
+    ///   [`GtkIconTheme`].
+    /// - **GTK 4**: Unsupported.
+    ///
+    /// [`NSImage.Name`]: https://developer.apple.com/documentation/appkit/nsimage/name-swift.typealias
+    /// [`SHSTOCKICONID`]: https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-shstockiconid
+    /// [`SHGetStockIconInfo`]: https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shgetstockiconinfo
+    /// [`GtkIconTheme`]: https://docs.gtk.org/gtk3/class.IconTheme.html
+    /// [Icon Naming Specification]: https://specifications.freedesktop.org/icon-naming-spec/latest/
+    ///
+    /// (Note that setting a native icon will override any existing [.icon()](Self::icon))
     pub fn native_icon(mut self, icon: NativeIcon) -> Self {
         self.native_icon = Some(icon);
+        self.icon = None;
         self
     }
 
-    /// Build this menu item.
+    /// Build this submenu.
     pub fn build(self) -> crate::Result<Submenu> {
         let submenu = if let Some(id) = self.id {
             Submenu::with_id_and_items(id, self.text, self.enabled, &self.items)?

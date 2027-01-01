@@ -118,7 +118,6 @@ impl WindowBuilder for WindowlessBuilder {
     fn visible(self, visible: bool) -> Self {
         self
     }
-    #[cfg(not(target_os = "macos"))]
     fn transparent(self, transparent: bool) -> Self {
         self
     }
@@ -152,6 +151,10 @@ impl WindowBuilder for WindowlessBuilder {
     }
 
     fn window_classname<S: Into<String>>(self, classname: S) -> Self {
+        self
+    }
+
+    fn no_redirection_bitmap(self, enable: bool) -> Self {
         self
     }
 
@@ -621,6 +624,10 @@ impl<T: UserEvent> WindowDispatch<T> for WindowlessWindow {
     }
 
     fn set_fullscreen(&self, fullscreen: bool) -> Result<()> {
+        Ok(())
+    }
+
+    fn set_fullscreen_on_monitor(&self, position: PhysicalPosition<f64>) -> Result<()> {
         Ok(())
     }
 

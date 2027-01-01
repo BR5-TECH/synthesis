@@ -12,3 +12,5 @@ hoistPattern:
   - '!type-fest'
 overrides:
   dompurify: ^3.5.1
+  js-yaml@4: ^4.3.3
+  minimatch@11: ^11.0.25

@@ -33,6 +33,8 @@ describe("the one field of another host", () => {
     ["IPv6 in brackets", "[2001:db8::7]", ["2001:db8::7", 22, ""]],
     ["IPv6 in brackets with each part", "me@[2001:db8::7]:2222", ["2001:db8::7", 2222, "me"]],
     ["IPv6 with no brackets", "2001:db8::7", ["2001:db8::7", 22, ""]],
+    ["IPv6 with a zone", "me@fe80::1%en0", ["fe80::1%en0", 22, "me"]],
+    ["words between colons", "foo:bar:baz", null],
     ["nothing", " ", null],
     ["a user with no host", "me@", null],
     ["a host with no user before the @", "@build", null],

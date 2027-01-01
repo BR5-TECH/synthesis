@@ -12,7 +12,8 @@ import { useState } from "react";
 import { groupHits } from "../searchGroups";
 import { useDefaultAgentName } from "../state/defaultAgentName";
 import { dayLabel } from "../text/dayLabel";
-import type { SearchHit } from "../types";
+import { ticketGapLine } from "../text/ticketIndex";
+import type { SearchHit, TicketIndexGap } from "../types";
 
 interface SearchResultListProps {
   hits: SearchHit[];
@@ -24,6 +25,8 @@ interface SearchResultListProps {
   error: string | null;
   /** Whether a query has been entered at all. */
   hasQuery: boolean;
+  /** SCH-FR-LJOM: the gap of the ticket index, or null. */
+  ticketIndex: TicketIndexGap | null;
   onActivate: (hit: SearchHit) => void;
   /**
    * Render a count beside each group header. The full results page does
@@ -41,6 +44,7 @@ export function SearchResultList({
   ended,
   error,
   hasQuery,
+  ticketIndex,
   onActivate,
   showCounts = false,
 }: SearchResultListProps) {
@@ -79,12 +83,22 @@ export function SearchResultList({
 
   const groups = groupHits(hits, agentName);
 
+  // SCH-FR-LJOM: one line, under the groups or under the empty state.
+  const notice = ticketIndex && (
+    <div className="search-notice" role="status">
+      {ticketGapLine(ticketIndex)}
+    </div>
+  );
+
   // SCH-FR-19: an empty state ONLY after the search has ended with no hits.
   // While it is still running and has produced nothing yet, saying "no results"
   // would be a claim the search has not yet earned.
   if (groups.length === 0) {
     return ended ? (
-      <div className="search-state search-state--empty">No results.</div>
+      <>
+        <div className="search-state search-state--empty">No results.</div>
+        {notice}
+      </>
     ) : (
       <div className="search-state search-state--running" aria-busy="true">
         Searching…
@@ -134,6 +148,7 @@ export function SearchResultList({
           </div>
         );
       })}
+      {notice}
     </div>
   );
 }

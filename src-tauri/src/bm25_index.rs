@@ -935,6 +935,9 @@ mod sources;
 mod tokenizer;
 mod units;
 
+pub(crate) use tokenizer::Words;
+
+pub(crate) use chunking::language_key;
 pub use chunking::{chunk_text, detect_file_language, Cut};
 pub use reconcile::reconcile;
 pub use retrieval::{search, search_snapshot};

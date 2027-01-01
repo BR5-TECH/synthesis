@@ -24,7 +24,7 @@ const CUT_LINE: &str = "\n[The result was cut at 12000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a
 /// sub-agent is attached.
-pub(super) const SUB_AGENT_TOOLS: [&str; 33] = [
+pub(super) const SUB_AGENT_TOOLS: [&str; 34] = [
     // MEM-FR-EZGH.
     crate::tools::memory_tools::RECALL,
     crate::tools::read_discussion::READ_DISCUSSION,
@@ -59,6 +59,8 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 33] = [
     crate::tools::factory_tools::READ_RUN_ACTIVITY,
     crate::tools::factory_tools::READ_DRIFT,
     crate::tools::factory_tools::READ_TASK_COVERAGE,
+    // CVL-FR-DZLE: attached while ticket search is on.
+    crate::tools::ticket_search::NAME,
 ];
 
 /// DLG-FR-BUIU, DLG-FR-LTNE: the tools of a delegating turn that a sub-agent

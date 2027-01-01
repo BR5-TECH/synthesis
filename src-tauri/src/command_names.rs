@@ -842,6 +842,9 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("save_project_embeddings_mode", ENVIRONMENT),
     ("get_embeddings_status", ENVIRONMENT),
     ("start_reindex", ENVIRONMENT),
+    ("get_ticket_search_state", ENVIRONMENT),
+    ("set_ticket_search_enabled", ENVIRONMENT),
+    ("open_indexed_ticket", ENVIRONMENT),
     // Model downgrade suppressions (GSS-global-settings-storage.md GSS-FR-PCPW, GSS-FR-UUET).
     ("load_model_downgrade_suppressions", ENVIRONMENT),
     ("save_model_downgrade_suppression", ENVIRONMENT),

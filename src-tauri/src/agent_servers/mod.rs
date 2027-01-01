@@ -44,6 +44,13 @@ pub fn from_arguments() -> Result<Option<options::Options>, String> {
     Ok(options)
 }
 
+/// APS-FR-DSDP: end a start that has a wrong option.
+#[cfg(feature = "desktop")]
+pub(crate) fn refuse_start(reason: &str) -> ! {
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{reason}\n").as_bytes());
+    std::process::exit(64);
+}
+
 /// Start the servers that `options` ask for. They run until the application ends.
 pub fn launch<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

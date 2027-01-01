@@ -6,6 +6,8 @@
  * of a model download stay in the Global Indexing section; this section only
  * shows the progress of a download (SET-FR-VGQB).
  *
+ * The section also holds the Ticket search card (`./ProjectTicketSearch`).
+ *
  * A choice persists at once through `"save project embeddings mode"`, outside
  * the section dirty state and the save-before-close sweep (SET-FR-DHIZ).
  */
@@ -23,6 +25,7 @@ import { logInfo, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
 import type { EmbeddingsProjectStatus, ProjectEmbeddingsMode } from "../types";
 import { DownloadProgress, JobProgress, STATE_LABELS } from "./IndexingParts";
+import { ProjectTicketSearch } from "./ProjectTicketSearch";
 import { ReindexDialog } from "./ReindexDialog";
 
 const MODE_CHOICES: [ProjectEmbeddingsMode, string][] = [
@@ -200,6 +203,8 @@ export function ProjectIndexingSettings() {
           </button>
         </SettingsRow>
       </SettingsCard>
+
+      <ProjectTicketSearch />
 
       {reindexOpen && project && (
         <ReindexDialog

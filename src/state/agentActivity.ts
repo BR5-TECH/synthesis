@@ -67,6 +67,7 @@ export const TOOL_ACTIVITY_STATUS: Readonly<Record<string, string>> = {
   read_task: READING_A_TASK,
   search_notes: "Searching notes…",
   search_documents: "Searching documents…",
+  search_tickets: "Searching tickets…",
   get_document: "Reading a document…",
   view_image: "Looking at an image…",
   search_skills: "Searching available skills…",

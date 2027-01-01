@@ -667,6 +667,18 @@ describe("routing a search result (SCH-FR-09)", () => {
     expect(invokeMock.mock.calls.find((c) => c[0] === "open_task")?.[1]).toEqual({ id: "d-1" });
   });
 
+  it("SCH-FR-09: a Ticket result opens the ticket on GitHub and no tab", () => {
+    const { result } = renderHook(() => useShellSession());
+    const before = result.current.tabs.length;
+
+    act(() => result.current.activateSearchHit(hitFor({ group: "ticket", id: "42" })));
+
+    expect(invokeMock.mock.calls.find((c) => c[0] === "open_indexed_ticket")?.[1]).toEqual({
+      number: 42,
+    });
+    expect(result.current.tabs).toHaveLength(before);
+  });
+
   it("a Run result opens the Runs bottom panel rather than a tab", () => {
     const { result } = renderHook(() => useShellSession());
     const before = result.current.tabs.length;

@@ -801,7 +801,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       p(
         "indexing",
         "Indexing",
-        "Whether embeddings improve search in this project, and how far its index is.",
+        "Embeddings and ticket search for this project, and how far its indexes are.",
         "",
         [
           {
@@ -811,6 +811,12 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
             words: "semantic vector search",
           },
           { item: "reindex", label: "Index", words: "reindex rebuild embeddings status" },
+          {
+            item: "ticket-search",
+            label: "Ticket search",
+            note: "Agents and the search bar find the GitHub issues of this project by meaning.",
+            words: "tickets issues github index",
+          },
         ],
       ),
     ],

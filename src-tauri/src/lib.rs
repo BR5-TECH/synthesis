@@ -130,6 +130,7 @@ pub mod task_watcher;
 pub mod tasks;
 pub mod terminals;
 pub mod text_hunks;
+pub mod ticket_search;
 pub mod tls;
 pub mod tools;
 pub mod voice_ai;
@@ -826,6 +827,9 @@ pub(crate) fn commands(
         embeddings::save_project_embeddings_mode,
         embeddings::get_embeddings_status,
         embeddings::start_reindex,
+        ticket_search::commands::get_ticket_search_state,
+        ticket_search::commands::set_ticket_search_enabled,
+        ticket_search::commands::open_indexed_ticket,
         model_downgrades::load_model_downgrade_suppressions,
         model_downgrades::save_model_downgrade_suppression,
         external_agents::commands::list_external_connections,
@@ -876,17 +880,11 @@ pub(crate) fn commands(
     ]
 }
 
-/// APS-FR-DSDP: end a start that has a wrong option.
-#[cfg(feature = "desktop")]
-fn refuse_start(reason: &str) -> ! {
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{reason}\n").as_bytes());
-    std::process::exit(64);
-}
-
 #[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let servers = agent_servers::from_arguments().unwrap_or_else(|reason| refuse_start(&reason));
+    let servers = agent_servers::from_arguments()
+        .unwrap_or_else(|reason| agent_servers::refuse_start(&reason));
     // EMB-FR-KUFM: before any other thread starts.
     embeddings::pin_model_cache_environment();
     let builder = tauri::Builder::default()
@@ -908,7 +906,7 @@ pub fn run() {
             ai_api::start_model_refresh(app.handle());
             environment::laptop::install(app.handle());
             if let Err(reason) = agent_servers::launch(app.handle(), servers, None) {
-                refuse_start(&reason);
+                agent_servers::refuse_start(&reason);
             }
             // PPK-FR-12: center the picker window on the active display BEFORE it
             // becomes interactive. The position is never persisted; this

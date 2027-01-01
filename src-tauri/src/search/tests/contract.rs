@@ -33,6 +33,7 @@ fn ts1_a_search_streams_documented_hits_and_a_terminal_event() {
     let payload = serde_json::to_value(&SearchEndedPayload {
         search_id: "s".into(),
         reason: EndReason::Capped,
+        ticket_index: None,
     })
     .unwrap();
     assert_eq!(payload.get("searchId").and_then(|v| v.as_str()), Some("s"));

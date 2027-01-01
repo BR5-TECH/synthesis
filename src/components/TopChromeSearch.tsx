@@ -226,6 +226,7 @@ export function TopChromeSearch({
           ended={search.ended}
           error={search.error}
           hasQuery={query.trim().length > 0}
+          ticketIndex={search.ticketIndex}
           onActivate={onActivateSearchHit}
           query={query}
           onAsk={ask}

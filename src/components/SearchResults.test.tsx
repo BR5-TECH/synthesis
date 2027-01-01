@@ -136,6 +136,32 @@ describe("Search results tab (SCH-FR-08 / SCH-FR-18)", () => {
   });
 });
 
+describe("the gap of the ticket index (SCH-FR-LJOM)", () => {
+  it("SCH-FR-LJOM, SCC-FR-WQTR: the page says why no ticket result proves nothing, also when resumed", async () => {
+    const sessions = new SearchSessionStore();
+    const page = () => (
+      <SearchResults tabId="search:1" target={TARGET} onActivate={vi.fn()} sessions={sessions} />
+    );
+    const first = render(page());
+    await waitFor(() => expect(searchIds).toHaveLength(1));
+    act(() =>
+      emitEnded(bus, lastSearchId(), "completed", {
+        complete: false,
+        failed: false,
+        lastSuccessAt: null,
+      }),
+    );
+
+    const line = "The ticket index is not complete. Last successful update: never.";
+    expect(await screen.findByRole("status")).toHaveTextContent(line);
+    expect(screen.getByText("No results.")).toBeInTheDocument();
+
+    first.unmount();
+    render(page());
+    expect(screen.getByRole("status")).toHaveTextContent(line);
+  });
+});
+
 describe("full results filters (SCH-FR-10)", () => {
   it("SCH-FR-10: the page filters the result set; the overlay offers no such control", async () => {
     render(

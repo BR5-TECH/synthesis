@@ -233,6 +233,15 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
       case "task":
         openTaskHit(hit);
         return;
+      case "ticket":
+        // SCH-FR-09: the id of a ticket hit is its number (SCC-FR-TOFX).
+        void api.openIndexedTicket(Number(hit.id)).catch((error: unknown) => {
+          logWarn(["frontend"], "the ticket did not open", {
+            number: Number(hit.id),
+            error: String(error),
+          });
+        });
+        return;
       default:
         openArtifact({
           id: hit.id,

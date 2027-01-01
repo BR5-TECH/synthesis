@@ -1003,7 +1003,7 @@ flowchart LR
 - **WS-2 Worktrees and branches.** One worktree of the repository is the content root at a time. The author changes the worktree or the branch from the top chrome.
 - **WS-3 Typed artifacts.** The Project panel shows the files of the project as a tree. Each file has a type: Skill, Agent, Prompt, Spec, Flow, Architecture, Instructions, Scenario, Scratchpad, or Document. The author can change the type.
 - **WS-4 Editor.** One editor for Markdown and source files, with a rich mode and a source mode, Mermaid and CALM diagrams, find and replace, and protection against a change on disk.
-- **WS-5 Universal search.** One search box on each screen. The Semantic mode ranks specifications, documents, and tasks by relevance. The literal modes match the text of each file.
+- **WS-5 Universal search.** One search box on each screen. The Semantic mode ranks specifications, documents, and tasks by relevance, and the GitHub tickets when the author turned ticket search on. The literal modes match the text of each file.
 - **WS-6 Dashboard.** The Dashboard is the first tab of a project, and it is always there. It is the conversation with the default agent, with the state of the project on top (FA-11, FA-14). For a new project with no HLD, the same page helps the author to write the first one. After a pause it shows what changed, what is still open, and the due reminders. Recent edits, tasks, runs, and Git work have their own panels.
 - **WS-7 Several projects open.** Each open project is one OS window, and a project opens in one window only. When the author selects another project, the application asks whether to use this window or a new one.
 - **WS-8 Background projects.** A project in a window that is not in front continues its agent turns, runs, file watching, and indexing. When it needs the author, it tells the author through its tab and an OS notification.
@@ -1065,7 +1065,7 @@ sequenceDiagram
 
 **Value:** agents answer from the decisions of the project and from current sources, not from what the model remembers.
 
-- **KN-1 Ranked search.** Agents rank the specifications, tasks, notes, skills, and documents of the project. BM25 indexes work offline. An optional vector index makes the ranking better.
+- **KN-1 Ranked search.** Agents rank the specifications, tasks, notes, skills, and documents of the project. With ticket search on, they also rank all GitHub tickets of the repository. BM25 indexes work offline. An optional vector index makes the ranking better.
 - **KN-2 Skills.** Agents find and load built-in skills, the skills of `.synthesis/skills/`, and the skills of the agent ecosystems in the project. The application loads the skill of the surface where the author works, and shows the agent a list of the others.
 - **KN-3 Reference documents.** The author selects PDF, Markdown, and text files from any place on the machine. Agents search and read them. The application never changes them.
 - **KN-4 Web search and fetch.** On OpenRouter, agents search the web and read pages through the tools of the provider.
@@ -1417,6 +1417,7 @@ sequenceDiagram
 - Tasks that are not shared yet, task history, proposals, conversation logs (also the Dashboard conversation, its topics, and the record of decisions), and statistics, in the repository store of the application data folder. Work in progress stays private until the author commits it.
 - The layout of the plan canvas and the overlay of a GitHub plan.
 - The embeddings, in a SQLite store.
+- The ticket index, in a SQLite store, when the author turned ticket search on for the project.
 - Global settings, Personal agents, and AI providers, in `synthesis.toml`.
 - The implementation store in `~/.synthesis/`: queues, runs, logs, and stream worktrees. Runs survive a restart of the application.
 - The Factory state: the link between each roadmap item and its task, run, and task branch, and the cost records. It lives next to the implementation store and survives a restart.

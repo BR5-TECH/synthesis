@@ -525,6 +525,9 @@ pub fn remount_content_root<R: tauri::Runtime>(
     // snapshot of this mount. Mounted before the pass is requested, so the
     // first publish of the new generation cannot come before it.
     crate::embeddings::on_content_root_mounted(app);
+    // TIX-FR-DZLE, TIX-FR-FMIK: the ticket index of the project, where the
+    // author turned it on.
+    crate::ticket_search::on_content_root_mounted(app);
     crate::bm25_index::request_pass(app, crate::bm25_index::PassScope::ALL);
     // DCL-FR-QGLH / DCL-FR-XHSJ: the Documents collection opens with the project
     // and, on a change of active worktree, keeps its sources and runs one

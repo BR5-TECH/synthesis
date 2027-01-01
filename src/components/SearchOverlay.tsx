@@ -5,7 +5,7 @@ import { SearchResultList } from "./SearchResultList";
 import { commandHint } from "../shortcutHint";
 import { useDefaultAgentName } from "../state/defaultAgentName";
 import { isImeComposing } from "../imeComposition";
-import type { SearchHit } from "../types";
+import type { SearchHit, TicketIndexGap } from "../types";
 
 /** SCH-FR-MWBM: the results the arrow keys move between, in the order shown. */
 function shownResults(overlay: HTMLElement): HTMLElement[] {
@@ -35,6 +35,8 @@ interface SearchOverlayProps {
   ended: boolean;
   error: string | null;
   hasQuery: boolean;
+  /** SCH-FR-LJOM: the gap of the ticket index, or null. */
+  ticketIndex: TicketIndexGap | null;
   /** SCH-FR-09: follow a result to its surface. Dismisses the overlay. */
   onActivate: (hit: SearchHit) => void;
   /** SCH-FR-XNFR: the text that the Ask row asks, as the author typed it. */
@@ -61,6 +63,7 @@ export function SearchOverlay({
   ended,
   error,
   hasQuery,
+  ticketIndex,
   onActivate,
   query,
   onAsk,
@@ -113,6 +116,7 @@ export function SearchOverlay({
           ended={ended}
           error={error}
           hasQuery={hasQuery}
+          ticketIndex={ticketIndex}
           // SCH-FR-07: selecting a result dismisses the overlay.
           onActivate={(hit) => {
             onActivate(hit);

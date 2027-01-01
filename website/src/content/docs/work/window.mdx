@@ -1,10 +1,10 @@
 ---
 title: The window
 description: What each part of the Synthesis window is for, how to search, and how to move between branches, worktrees, and projects.
-specs: [SNV, OVW, TAB, STB, SCH, WTS, WSS, PJT, PPK, LIB, GPR, SSC, SWN, PWN]
+specs: [SNV, OVW, TAB, STB, SCH, TIX, TKS, WTS, WSS, PJT, PPK, LIB, GPR, SSC, SWN, PWN]
 ---
 
-import { Aside } from "@astrojs/starlight/components";
+import { Aside, Steps } from "@astrojs/starlight/components";
 import Shot from "../../../components/Shot.astro";
 
 One project fills one window. The tabs in the middle hold what you read and write. The panels at the side and at the bottom hold lists. Select something in a list to open it in a tab.
@@ -91,7 +91,7 @@ The four buttons in the search field select how Synthesis reads your text:
 
 | Button | Mode | What it finds |
 | --- | --- | --- |
-| `≈` | **Semantic** | Specifications, documents, tasks, and messages of the project conversation that fit your words |
+| `≈` | **Semantic** | Specifications, documents, tasks, messages of the project conversation, and [tickets](#find-a-ticket) that fit your words |
 | `Aa` | **Case-insensitive** | The exact text in every file, in small or capital letters |
 | `aA` | **Smart case** | The same, but a capital letter in your text must match |
 | `.*` | **Regular expression** | A pattern in every file |
@@ -101,6 +101,37 @@ The four buttons in the search field select how Synthesis reads your text:
 </Aside>
 
 At the start, Semantic compares words. To find specifications and documents also by their meaning, open **Settings**, **Search index**, and turn on **Use embeddings**. Synthesis then downloads a model once, and the model runs on the processor of your computer. You can select another **Embeddings model** there. A larger model needs more time to build the index. Until the index is ready, Semantic compares words.
+
+## Find a ticket
+
+A ticket is an issue of the GitHub repository of your project. With **Ticket search** on, you and your agents find each ticket by its meaning, open or closed. It needs a [GitHub token](/synthesis/setup/github/).
+
+<Aside type="caution" title="Other people can write what your agents read">
+  Each person who can open an issue can put text in front of your agents, also in turns that start by themselves.
+</Aside>
+
+<Steps>
+
+1. Open **Settings**, **Search index**, **Indexing** for the project.
+2. Turn on **Ticket search**. Synthesis reads the issues in the background. The same place shows the number of tickets and the time of the last successful update.
+3. In the search field, select `≈` and enter what the ticket is about.
+4. Select a result below **Tickets**. The issue opens on GitHub in your browser.
+
+</Steps>
+
+The switch is for one project on this computer. It is off at the start.
+
+Synthesis keeps the title and the text of each ticket on your computer. It keeps no comment and no pull request. While the project is open, it updates them when you open it, each time it reads your [GitHub Project](/synthesis/plan/map/), and at least each 30 minutes.
+
+To remove the tickets from your computer, turn off **Ticket search**. Synthesis deletes them.
+
+### If a ticket is not in the results
+
+| You see | Do this |
+| --- | --- |
+| `The ticket index is not complete.` | Wait. The first update of a large repository takes some time. When GitHub limits the rate, it continues later |
+| `The last update of the ticket index failed.` | Open **Settings**, **Search index**, **Indexing**, and read the error below **Ticket search** |
+| A ticket that was deleted or moved to another repository | Wait. It leaves the results within 24 hours while the project is open |
 
 ## Change the branch or the worktree
 

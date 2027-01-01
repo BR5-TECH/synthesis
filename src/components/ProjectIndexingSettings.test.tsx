@@ -68,6 +68,9 @@ beforeEach(() => {
     if (cmd === "get_embeddings_status") return status;
     if (cmd === "start_reindex") return status;
     if (cmd === "open_settings_window") return undefined;
+    if (cmd === "get_ticket_search_state") {
+      return { enabled: false, ticketCount: 0, lastSuccessAt: null, complete: false, lastError: null, updating: false };
+    }
     if (cmd === "append_log_records") return undefined;
     throw new Error(`unexpected command ${cmd}`);
   });

@@ -153,6 +153,8 @@ pub enum SearchGroup {
     Document,
     /// SCC-FR-UDOH: a task (semantic mode).
     Task,
+    /// SCC-FR-TOFX: a GitHub ticket (semantic mode).
+    Ticket,
     Playbook,
     Workstream,
     Role,
@@ -251,6 +253,10 @@ impl EndReason {
 pub struct SearchEndedPayload {
     pub search_id: String,
     pub reason: EndReason,
+    /// SCC-FR-WQTR: why the Tickets group cannot show that a ticket does not
+    /// exist.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket_index: Option<crate::ticket_search::IndexGap>,
 }
 
 /// SCC-FR-06: the only typed error `start_search` returns.
@@ -758,7 +764,7 @@ pub fn run_search<S: SearchSink + ?Sized>(
     // names it, and an untouched stop means the enumeration was exhausted.
     let reason =
         if capped { EndReason::Capped } else { external_stop.unwrap_or(EndReason::Completed) };
-    sink.ended(&SearchEndedPayload { search_id: search_id.to_string(), reason });
+    sink.ended(&SearchEndedPayload { search_id: search_id.to_string(), reason, ticket_index: None });
     reason
 }
 
@@ -826,6 +832,7 @@ pub fn start_search<R: tauri::Runtime>(
                 app.ended(&SearchEndedPayload {
                     search_id: spawned_id.clone(),
                     reason: EndReason::Failed,
+                    ticket_index: None,
                 });
                 OperationState::Failed
             }
@@ -888,6 +895,7 @@ fn search_thread_body<R: tauri::Runtime>(
         sink.ended(&SearchEndedPayload {
             search_id: search_id.to_string(),
             reason: EndReason::Completed,
+            ticket_index: None,
         });
         return EndReason::Completed;
     };

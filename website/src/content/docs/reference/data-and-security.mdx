@@ -1,7 +1,7 @@
 ---
 title: Your data and security
 description: Where Synthesis keeps your work and your keys, what it commits and sends, and what an agent can do.
-specs: [SBS, SBY, RMS, FSA, GSS, ASV, MEM, OKF, ACI, LGC, GRS, EAC, CVL, RFT, CDT, MCT, GTC, RPR, RNV, TRS, AME]
+specs: [SBS, SBY, TIX, TKS, RMS, FSA, GSS, ASV, MEM, OKF, ACI, LGC, GRS, EAC, CVL, RFT, CDT, MCT, GTC, RPR, RNV, TRS, AME]
 ---
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -18,6 +18,7 @@ Synthesis works on your computer. It has no account and no server of its own. It
 | Discussions, attachments, versions that [wait for your decision](/synthesis/work/two-versions/), and the memory of Gerald about the project | The application data folder | No |
 | Settings for all projects, the list of projects, and the memory of Gerald about you | The application data folder | No |
 | The search model, and the session files of coding agents | The application data folder | No |
+| The title and the text of your GitHub issues, when [**Ticket search**](/synthesis/work/window/#find-a-ticket) is on | The application data folder | No |
 | Implementation runs, their logs, and the working copies of work streams | `~/.synthesis/` | The work is on the branch of the stream |
 | Keys and tokens | The keychain of your system | No |
 | The log of the application | The memory of the application. It is empty after you quit, close the last project, or go to another worktree | No |
@@ -69,7 +70,7 @@ Synthesis never forces a push to a branch of yours. For a run on another compute
 | --- | --- |
 | Your AI provider | The document with its pictures and the discussion where you ask an agent, its attachments, what the agent reads with its tools, and what Gerald remembers |
 | The service of a coding agent | The task that a run implements, and each file that the coding agent reads in the working copy. That includes source code |
-| GitHub | Pushes, pull requests, and the issues that you publish. Synthesis reads the status of pull requests, the issues of your GitHub Project, and an issue that you give to Gerald. When you ask Gerald for the open issues that are not in the plan, it reads their titles, types, and labels. A proposal that you accept can change that issue |
+| GitHub | Pushes, pull requests, and the issues that you publish. Synthesis reads the status of pull requests, the issues of your GitHub Project, and an issue that you give to Gerald. When you ask Gerald for the open issues that are not in the plan, it reads their titles, types, and labels. With [**Ticket search**](/synthesis/work/window/#find-a-ticket) on, it reads the title and the text of each issue of the repository. A proposal that you accept can change that issue |
 | Your voice provider | Your speech, and the text that an agent speaks. Synthesis writes no recording to disk |
 | OpenRouter or Anthropic, for web search | The search of the agent. Only an agent on one of these two providers can search the web. The provider runs the search |
 | An MCP server that you add | What an agent gives to its tools |
@@ -92,6 +93,7 @@ Gerald and your own agents have no shell and no access to your disk. They have o
 | --- | --- |
 | Read documents that have a type in the project, for example specifications, prompts, and skills | Read source code, or another file with no type |
 | Read your tasks, notes, and delivery plan, and the documents that you add in the **Documents** panel | Read another file outside the project |
+| Search your GitHub issues, when [**Ticket search**](/synthesis/work/window/#find-a-ticket) is on | Change an issue with this search |
 | Propose edits, new tasks, and new plan items | Change a document or the plan before you accept the edit |
 | Make a new document file, which you then commit or delete | Overwrite or delete a file |
 | Save what it learns in its memory, for Gerald only | Commit, push, merge, or give a Go |

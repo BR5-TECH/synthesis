@@ -8,12 +8,12 @@ The tab where the author follows the runs of the Factory and decides what happen
 
 ## Functional requirements
 1. **FRT-FR-RMCU** The tab opens for one run from its card and the side of the Dashboard (per `DCC-decision-cards.md`, `DSD-dashboard-side.md`), and from the work queue (per `WQU-work-queue.md`). A second open of the same run focuses the open tab.
-2. **FRT-FR-BJFY** The tab's label is `Run` and the task's HLD citation and id. Its label is `Run … · failed` while the run is `failed` or rests on a spent pass budget.
+2. **FRT-FR-BJFY** The tab's label is `Run` and the task's HLD mark and id. Its label is `Run … · failed` while the run is `failed` or rests on a spent pass budget.
 3. **FRT-FR-VPNQ** The **runs rail** at the leading edge lists the Factory runs of the selected run's milestone, from `"get factory state"`. Its header names the milestone and the slots in use of the concurrency limit, from `get_graduation_capacity`.
-4. **FRT-FR-RXBH** Each rail row shows a state badge, the task's HLD citation and id, its title, and one line with the pass, the phase, and the time in that phase. The badge reads `asks you`, `working`, `reviewing`, `proving`, `failed`, or `pull request`.
+4. **FRT-FR-RXBH** Each rail row shows a state badge, the task's HLD mark and id, its title, and one line with the pass, the phase, and the time in that phase. The badge reads `asks you`, `working`, `reviewing`, `proving`, `failed`, or `pull request`.
 5. **FRT-FR-TTJR** A **Waiting** group under the rows lists the items of the milestone that wait, each with its reason in words: `held`, `held by <agent>`, `starts after <task> merges`, `waits for <task>`, `waits for a slot`, or `paused`.
 6. **FRT-FR-MZIA** Selecting a rail row shows that run in the main column. The rail and the tab re-read on `"factory changed"`, `"graduation queue changed"`, and `"graduation run changed"`.
-7. **FRT-FR-GMSZ** The main column's header names the task's title, its HLD citation, its id, and its task branch, and holds **Pause**, **Restart**, and **Discard** for the run.
+7. **FRT-FR-GMSZ** The main column's header names the task's title, its HLD mark, its id, and its task branch, and holds **Pause**, **Restart**, and **Discard** for the run.
 8. **FRT-FR-AYNV** **Pause** invokes `pause_graduation_run`, and **Discard** invokes `discard_graduation_run` after the confirmation of `GRU-graduation-runs.md`. The confirmation of **Discard** also says that the task then waits until the author starts it again (per `../core/FOR-factory-orchestrator.md` FOR-FR-GCCA), or, for a send-back run, that it waits for its merge again.
 9. **FRT-FR-LVGG** **Restart** starts a new run of the same task on its task branch through `"restart factory item (item_id)"`, after a confirmation. The confirmation says that the branch with its work and the task stay, and that the current run is discarded where it is not `completed` and not `discarded`.
 9. **FRT-FR-WPNA** A restart that is refused after the discard says that the earlier run is discarded.
@@ -29,7 +29,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 18. **FRT-FR-XAWL** The review verdicts of a stopped run are those of the run timeline under the failure view: each pass with its verdict, its findings, and where each one stands (per `RTL-run-timeline.md`). The tab gives the timeline the review profile of the item (RTL-FR-MHOG), and the failure view repeats no verdict.
 19. **FRT-FR-JAYF** The failure view offers four actions, each with one line that says what it does: **Answer and continue**, **Restart the run**, **Re-plan the task**, and **Amend the HLD**.
 20. **FRT-FR-BAOS** **Answer and continue** opens the answering surface of the run where the run rests in `awaiting_author`. It is disabled with a reason for a run in `failed`.
-21. **FRT-FR-TEHT** **Restart the run** is the **Restart** of FRT-FR-LVGG. **Re-plan the task** opens the task in `CRA-task-approval.md` and says that an edit of its text resets its approval. **Amend the HLD** opens the cited HLD feature in `HLE-hld-editor.md`.
+21. **FRT-FR-TEHT** **Restart the run** is the **Restart** of FRT-FR-LVGG. **Re-plan the task** opens the task in `CRA-task-approval.md` and says that an edit of its text resets its approval. **Amend the HLD** opens the linked HLD part in `HLE-hld-editor.md`.
 22. **FRT-FR-HQHM** While the spend of the run's milestone or release reached its limit, a **cost-gate banner** stands at the top of the tab. It names the scope, the spend, the limit that was reached, and the count of runs in flight that continue.
 23. **FRT-FR-RITP** The cost-gate banner offers **Keep paused** and **Raise limit…**. **Keep paused** collapses the banner for this tab and changes nothing.
 24. **FRT-FR-LXBY** **Raise limit…** asks for a new money limit, a new token limit, or both, and invokes `"set factory limit (scope, limit)"`. After a raise that clears the gate, the banner offers **Resume new runs**, which invokes `"resume factory"`.
@@ -37,7 +37,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 26. **FRT-FR-VCUS** The tab hosts the docked Factory discussion of the surface `run`, or `failure` while the failure view shows, with the run as its subject (per `FFL-factory-floor.md`).
 27. **FRT-FR-WNWQ** The tab logs each restart, discard, limit change, and resume through `LOG-logs.md`, with the run id and the outcome, and with no agent text.
 27. **FRT-FR-IONJ** Where the default agent acted on the selected run alone (per `../core/MNT-maintainer.md`), a list under its nickname stands above the live output or the failure view, from `"list maintainer actions (run_id, since)"`. Each row shows the time and `message` or `restart`, and the text, escaped, on a line under them. A restart with the outcome `stopped_only` shows `stopped, not started again`. An action with the cause `external` also shows `by a remote agent`. It reads again on `"maintainer actions changed"`. With no action, nothing is shown.
-28. **FRT-FR-AHWO** A run of an ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) shows `AH-<n>` and the mark `off-HLD` in place of the HLD citation and id, in the tab label, the rail row, and the header.
+28. **FRT-FR-AHWO** A run of an ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) shows `AH-<n>` and the mark `off-HLD` in place of the HLD mark (per `CRA-task-approval.md` CRA-FR-VKDE) and id, in the tab label, the rail row, and the header.
 
 ## Wireframes
 ```

@@ -417,7 +417,9 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("load_hld_index", ENVIRONMENT),
     ("load_hld_trace", ENVIRONMENT),
     ("load_hld_gaps", ENVIRONMENT),
-    ("assign_hld_feature_id", ENVIRONMENT),
+    ("decide_hld_part", ENVIRONMENT),
+    ("preview_hld_conversion", ENVIRONMENT),
+    ("apply_hld_conversion", ENVIRONMENT),
     // The orchestrator (FOR-factory-orchestrator.md), the decision inbox
     // (DIB-decision-inbox.md), and spend and limits (SPL-spend-and-limits.md).
     ("get_factory_state", ENVIRONMENT),

@@ -110,7 +110,7 @@ A call with `updates` posts a comment of the same shape: the `rationale` as its 
 - **change named twice** — kind `InvalidArgs`, retryable: *"Two of your updates name the same change. Put what you want for it in one update."*
 - **change is inside a diagram** — kind `InvalidArgs`, retryable: *"This change touches a Mermaid or CALM diagram, or adds one. Give the diagram edit in `diagrams` of the same call, or with `propose_diagram_changes` where your proposal is already open, and keep this change to the text around the diagram."*
 - **architecture file** — kind `InvalidArgs`, retryable: *"`<path>` is an architecture file: one CALM diagram in whole. A text change can not reach it. Propose its changes with `propose_diagram_changes`, in a call of its own."*, with the path cut to 200 characters.
-- **not an HLD file** — kind `InvalidArgs`, retryable: *"This path is not an HLD file of the project. In a Factory discussion, propose changes to an HLD file only. Read `list_hld_features` for the paths."*
+- **not an HLD file** — kind `InvalidArgs`, retryable: *"This path is not an HLD file of the project. In a Factory discussion, propose changes to an HLD file only. Read `list_hld_parts` for the paths."*
 - **change is a diagram change** — kind `InvalidArgs`, retryable: *"The change you named is a diagram change, so this tool can not update it. Update it with `propose_diagram_changes`."*
 - **could not record** — kind `Other`, retryable: *"The proposed change could not be recorded."*
 

@@ -2,8 +2,8 @@
 //! (`PPT-propose-plan-changes-tool.md` PPT-FR-CKTB), and the fields that a
 //! Flow plan does not have (PPT-FR-DNJA). Every function here is pure.
 
-use std::collections::HashSet;
-
+use crate::factory::hld::links::{refs_of, PartRef, LINK_PREFIX};
+use crate::factory::hld::HldIndex;
 use serde_json::{json, Value};
 
 use super::rows::{echo, invalid, OP_CREATE_MILESTONE, OP_MODIFY_MILESTONE, OP_TASK};
@@ -30,13 +30,13 @@ pub fn bad_priority() -> PlanRefusal {
     invalid("bad_priority", BAD_PRIORITY)
 }
 
-/// PPT-FR-CKTB: the **unknown HLD feature** refusal.
-pub fn unknown_hld(at: usize, id: &str) -> PlanRefusal {
+/// PPT-FR-CKTB: the **unknown HLD part** refusal.
+pub fn unknown_hld(at: usize, name: &str) -> PlanRefusal {
     invalid(
-        "unknown_hld_feature",
+        "unknown_hld_part",
         format!(
-            "Row {at}: the HLD has no feature with the id {}. Use the ids of the HLD, or the next free id of a capability for a feature that you add to the HLD in this turn.",
-            echo(id)
+            "Row {at}: the HLD has no part with the name {}. Read `list_hld_parts` for the names.",
+            echo(name)
         ),
     )
 }
@@ -58,7 +58,7 @@ pub fn has_github_only_field(row: &PlanRowArg) -> bool {
 
 /// PPT-FR-CKTB, PPT-FR-DNJA: the checks of the plan fields that the arguments
 /// alone decide. `flow` is true for a `file` source. `needs_hld` is set where
-/// the row names an HLD feature.
+/// the row names an HLD part.
 pub fn check_shape(
     row: &PlanRowArg,
     at: usize,
@@ -112,47 +112,34 @@ pub fn priority_of(row: &PlanRowArg) -> Result<Option<Priority>, PlanRefusal> {
     }
 }
 
-/// PPT-FR-JUWZ: whether `id` can be the one of a feature that the same turn adds
-/// to the HLD: the next numbers of a capability, or the first one of a new one.
-fn is_new_id(id: &str, known: &HashSet<String>) -> bool {
-    let split = |id: &str| {
-        let (prefix, number) = id.rsplit_once('-')?;
-        Some((prefix.to_string(), number.parse::<u64>().ok()?))
-    };
-    let Some((prefix, number)) = split(id) else { return false };
-    let highest =
-        known.iter().filter_map(|k| split(k)).filter(|k| k.0 == prefix).map(|k| k.1).max();
-    // A capability of the HLD keeps its own form of an ID, for example `F-AUTH-3`.
-    if let Some(highest) = highest {
-        return number > highest;
-    }
-    number == 1
-        && prefix.starts_with(|c: char| c.is_ascii_uppercase())
-        && prefix.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-}
-
-/// PPT-FR-CKTB: the HLD ids that the row gives, trimmed and once each, each one
-/// a feature of the HLD. A new issue can cite a feature that the turn adds to
-/// the HLD. `Some(empty)` removes them.
+/// PPT-FR-CKTB: the link entries that the row gives, trimmed and once each.
+/// An entry of a changed issue names parts of the HLD, or parts that the issue
+/// links already (`current`). A new issue can link a part that the turn adds to
+/// the HLD (PPT-FR-JUWZ). `Some(empty)` removes the link.
 pub fn hld_of(
     row: &PlanRowArg,
     at: usize,
-    known: &HashSet<String>,
+    known: &HldIndex,
+    current: &[String],
 ) -> Result<Option<Vec<String>>, PlanRefusal> {
     let Some(given) = &row.hld else { return Ok(None) };
-    let mut ids: Vec<String> = Vec::new();
-    for id in given.as_deref().unwrap_or(&[]) {
-        let id = id.trim();
-        if id.is_empty() || ids.iter().any(|x| x == id) {
+    let linked: Vec<PartRef> = current.iter().flat_map(|e| refs_of(e)).collect();
+    let mut entries: Vec<String> = Vec::new();
+    for line in given.as_deref().unwrap_or(&[]).iter().flat_map(|e| e.lines()) {
+        let entry = line.trim();
+        let entry = entry.strip_prefix(LINK_PREFIX).unwrap_or(entry).trim();
+        if entry.is_empty() || entries.iter().any(|x| x == entry) {
             continue;
         }
-        let new = row.op == "create_issue" && is_new_id(id, known);
-        if !known.contains(id) && !new {
-            return Err(unknown_hld(at, id));
+        if row.op != "create_issue" {
+            let unknown = known.unknown_refs(&[entry.to_string()]);
+            if let Some(part) = unknown.iter().find(|r| !linked.contains(r)) {
+                return Err(unknown_hld(at, part.text()));
+            }
         }
-        ids.push(id.to_string());
+        entries.push(entry.to_string());
     }
-    Ok(Some(ids))
+    Ok(Some(entries))
 }
 
 fn change(field: &str, before: Value, after: Value) -> RowChange {

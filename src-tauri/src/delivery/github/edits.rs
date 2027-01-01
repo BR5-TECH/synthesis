@@ -214,7 +214,7 @@ pub enum GithubDeliveryEdit {
         state: MilestoneState,
         updated_at: String,
     },
-    /// GDP-FR-XLST: `hld` is the list of HLD feature ids.
+    /// GDP-FR-XLST: `hld` is the list of linked HLD parts.
     SetHld {
         item_id: String,
         #[serde(default)]

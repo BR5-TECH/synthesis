@@ -103,9 +103,9 @@ describe("waitsModel", () => {
     const hunk = (title: string) => inboxItem("h", "hld_hunk", { title });
     expect(hldFileOf(hunk("server/HLD.md"), hldIndex())).toBe("server/HLD.md");
     const index = hldIndex();
-    index.files[0] = { ...index.files[0], missing: true, features: [] };
+    index.files[0] = { ...index.files[0], missing: true, parts: [] };
     expect(hldFileOf(hunk("other.md"), index)).toBe("server/HLD.md");
-    expect(hldFileOf(hunk("other.md"), { files: [], duplicates: [] })).toBeNull();
+    expect(hldFileOf(hunk("other.md"), { files: [], duplicates: [], legacyIds: false })).toBeNull();
     // With no index at hand, the title is the path.
     expect(hldFileOf(hunk("docs/HLD.md"), null)).toBe("docs/HLD.md");
   });

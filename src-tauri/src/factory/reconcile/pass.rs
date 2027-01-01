@@ -8,6 +8,7 @@ use tauri::{AppHandle, Runtime};
 use crate::agent_conversations::AgentTurnState;
 use crate::comments::{self, DiscussionTarget, FactorySelection, FactorySurface, Participant};
 use crate::factory::discussions::sees::{self, Assembled, Reader};
+use crate::factory::hld::item_links::Linker;
 use crate::factory::orchestrator::effects::{FactoryEffects, LiveEffects};
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::snapshot::Snapshot;
@@ -30,20 +31,23 @@ pub(super) fn merged_items<R: Runtime>(
     pending: &[super::model::PendingMerge],
 ) -> Vec<MergedItem> {
     let index = crate::factory::hld::index::read_index(&snapshot.root, &snapshot.settings).0;
+    let linker = Linker::new(&index, &snapshot.plan.document, &snapshot.plan.states);
     pending
         .iter()
         .map(|p| {
-            // FDL-FR-LKBF: the citation of the delivery state, as the Factory
-            // item shows it.
-            let cites = snapshot.plan.state(&p.item_id).map(|s| s.hld.clone()).unwrap_or_default();
-            // RCN-FR-MUTP: the hash at the approval, against the hash now.
+            // A name that the HLD does not hold is a link all the same, so the
+            // item is not off the HLD.
+            let link = linker.of(&p.item_id);
+            let mut cites = link.linked;
+            cites.extend(link.unknown);
+            // RCN-FR-MUTP: the hash at the approval, against the text now.
             let approval = snapshot.store.approval(&p.item_id);
             let changed = cites
                 .iter()
-                .filter(|f| {
-                    let now = index.feature(f).map(|(_, feature)| feature.text_hash.clone());
-                    let then = approval.and_then(|a| a.hld_hashes.get(*f).cloned());
-                    matches!((now, then), (Some(now), Some(then)) if now != then)
+                .filter(|name| {
+                    let then = approval.and_then(|a| a.hld_hashes.get(*name));
+                    let now = index.resolve(name);
+                    matches!((now, then), (Some((_, part)), Some(then)) if !part.same_text(then))
                 })
                 .cloned()
                 .collect();
@@ -80,7 +84,7 @@ fn request_body(items: &[MergedItem], names: &dyn Fn(&str) -> String) -> String 
     let named: Vec<String> =
         items.iter().map(|i| format!("{} ({})", i.item_id, names(&i.item_id))).collect();
     format!(
-        "Reconcile these merged items with the HLD: {}. Compare the delivered work with the HLD features that each one cites, and propose a change to the HLD where it no longer states what was built.",
+        "Reconcile these merged items with the HLD: {}. Compare the delivered work with the HLD parts that each one links, and propose a change to the HLD where it no longer states what was built.",
         named.join(", ")
     )
 }
@@ -368,7 +372,7 @@ pub fn note_hld_proposal<R: Runtime>(app: &AppHandle<R>, proposal_id: &str, path
     }
 }
 
-/// RCN-FR-RXQO: the one feature whose text each hunk of the proposal changes.
+/// RCN-FR-RXQO: the one HLD part whose text each hunk of the proposal changes.
 fn feature_of_proposal<R: Runtime>(
     app: &AppHandle<R>,
     proposal_id: &str,
@@ -378,26 +382,29 @@ fn feature_of_proposal<R: Runtime>(
     let store = super::proposal_store(app)?;
     let proposal =
         crate::prompt_proposals::read_prompt_proposal_changes(&root, &store, proposal_id)?;
+    let record = crate::factory::settings::read_record(&root).ok()?;
+    let (index, _) = crate::factory::hld::index::read_index(&root, &record);
+    let parts = &index.files.iter().find(|f| f.path == path)?.parts;
     let text = root.read_text(path).ok()?;
-    let features = crate::factory::hld::parse::parse_features(&text);
-    let lines: Vec<&str> = text.split('\n').collect();
-    let mut found: Option<String> = None;
+    let mut found: Option<&str> = None;
     for change in &proposal.changes {
-        let before = &change.before;
-        if before.trim().is_empty() {
+        let before = change.before.trim();
+        if before.is_empty() {
             return None;
         }
-        let holder = features.iter().find(|f| {
-            let start = f.line.saturating_sub(1);
-            let end = f.end_line.saturating_sub(1).min(lines.len());
-            lines.get(start..end).is_some_and(|l| l.join("\n").contains(before.trim()))
-        })?;
-        match &found {
-            Some(id) if *id != holder.id => return None,
-            _ => found = Some(holder.id.clone()),
+        // The innermost part that holds the changed lines.
+        let holder = parts
+            .iter()
+            .filter(|p| {
+                crate::factory::hld::parse::lines_text(&text, p.line, p.end_line).contains(before)
+            })
+            .min_by_key(|p| p.end_line - p.line)?;
+        match found {
+            Some(name) if name != holder.key => return None,
+            _ => found = Some(&holder.key),
         }
     }
-    found
+    found.map(str::to_string)
 }
 
 /// FDS-FR-SOHD, RCN-FR-TQFI: the Sees entries of Reconcile: the merged items
@@ -424,7 +431,7 @@ pub fn sees_entries<R: Runtime>(
     for f in &findings {
         let mut text = format!("Kind {}. Items: {}.\n", f.kind.as_str(), f.item_ids.join(", "));
         if let Some(feature) = &f.feature_id {
-            text.push_str(&format!("HLD feature: {feature}.\n"));
+            text.push_str(&format!("HLD part: {feature}.\n"));
             if !cited.contains(feature) {
                 cited.push(feature.clone());
             }

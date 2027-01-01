@@ -8,23 +8,29 @@
 import { useEffect } from "react";
 
 import { useRailSelection, type ColumnKey } from "../../state/discussionColumn";
+import { hldIndexLoaded } from "../../state/hldIndex";
 import type { FactoryDiscussionTarget, FactorySelection } from "../../types";
+import { NO_CHECK_NOTE } from "../Editor/hld/gapsModel";
 import { FactoryFloorColumn } from "../Factory/floor/FactoryFloorColumn";
-import { coverageRows, type FeatureCard } from "./roadmapModel";
+import { coverageRows, hasHldFile, type FeatureCard } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
 
 function Coverage({ roadmap, onShowCard }: { roadmap: Roadmap; onShowCard: (card: FeatureCard) => void }) {
   const rows = coverageRows(roadmap.index, roadmap.gaps.data, roadmap.cards);
-  if (roadmap.gaps.error && !roadmap.gaps.data) return <p className="rmp-coverage__note">{roadmap.gaps.error}</p>;
-  if (rows.length === 0) return <p className="rmp-coverage__note">Each HLD feature has a plan item.</p>;
+  const note = (text: string) => <p className="rmp-coverage__note">{text}</p>;
+  if (roadmap.gaps.error && !roadmap.gaps.data) return note(roadmap.gaps.error);
+  // Nothing is said about the coverage before the gaps and the index are read.
+  if (!roadmap.gaps.data || (!hasHldFile(roadmap.index) && !hldIndexLoaded())) return null;
+  if (!hasHldFile(roadmap.index)) return note("The project has no HLD file.");
+  if (rows.length === 0) return note(roadmap.gaps.data.checkedAt === null ? NO_CHECK_NOTE : "The HLD has no gap.");
   return (
-    <ul className="rmp-coverage" aria-label="HLD features with no plan item" data-testid="rmp-coverage">
+    <ul className="rmp-coverage" aria-label="Gaps in the HLD" data-testid="rmp-coverage">
       {rows.map((row) => (
         <li key={row.featureId} className="rmp-coverage__row" data-uncovered={row.cards.length === 0 ? "true" : undefined}>
           <div className="rmp-coverage__feature">
             <span className="rmp-coverage__id">{row.featureId}</span>
-            <span className="rmp-coverage__title">{row.title}</span>
-            {row.cards.length === 0 && <span className="badge badge--warn">no card cites it</span>}
+            {row.title !== row.featureId && <span className="rmp-coverage__title">{row.title}</span>}
+            {row.cards.length === 0 && <span className="badge badge--warn">no card links it</span>}
           </div>
           {row.cards.length > 0 && (
             <div className="rmp-coverage__cards">

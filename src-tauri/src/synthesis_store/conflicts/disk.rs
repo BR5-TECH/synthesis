@@ -10,7 +10,7 @@ use super::ledger::Conflict;
 use super::pieces::{Piece, PieceKind, Place};
 use super::task::{folder_of, FOLDER_KEY, TEXT_KEY};
 use super::tree::{rule_of, Join, UnitKind};
-use super::{plan, table, text};
+use super::{hld, plan, table, text};
 use crate::fs::RootFs;
 use crate::tasks::{self, RECORD_FILE};
 
@@ -107,6 +107,7 @@ impl Disk<'_> {
                     self.file_now(path.into())
                 }
                 (_, Join::Plan) => self.text(path).and_then(|text| plan::get(&text, &piece.key)),
+                (_, Join::Hld) => self.text(path).and_then(|text| hld::get(&text, &piece.key)),
                 _ => self.text(path).and_then(|text| table::get(&text, &piece.key)),
             }
         };
@@ -177,6 +178,7 @@ impl Disk<'_> {
                 plan::take_out(&now, &piece.key, conflict.waiting.value.as_ref())
             }
             (Join::Plan, _, value) => plan::put(&now, &piece.key, value.cloned()),
+            (Join::Hld, _, value) => hld::put(&now, &piece.key, value),
             _ => table::put(&now, &piece.key, value),
         };
         self.put(path, &text.ok_or(ERR_INVALID)?)?;

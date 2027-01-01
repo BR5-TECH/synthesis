@@ -14,6 +14,8 @@ import { rowTitle } from "../../state/mapPlan/derive";
 import { orderedTaskRows } from "../../state/mapPlan/packages";
 import type { DeliverySource, FactoryState, HldGaps, HldIndex, MapPlanProposal, MapPlanRow, OrderRef } from "../../types";
 import { parseFeatureBody, type FeatureDoc } from "./featureBody";
+import { linkedNames, linksPart } from "../../state/hldLinks";
+import { findPart } from "../Editor/hld/hldModel";
 
 /** RMP-FR-YETW: the decision state of a card. */
 export type CardState = "to decide" | "accepted" | "rejected" | "failed";
@@ -274,12 +276,15 @@ export function roadmapLabel(cards: readonly FeatureCard[]): string {
   return titles.size === 1 && only ? `Roadmap proposal · ${only}` : "Roadmap proposal";
 }
 
-/** RMP-FR-ZKNO: `N of M HLD features planned or specified`. */
+/** RMP-FR-ZKNO: whether the index holds an HLD file that exists. */
+export const hasHldFile = (index: HldIndex | null): boolean => index?.files.some((f) => !f.missing) ?? false;
+
+/** RMP-FR-ZKNO: `N gaps in the HLD`, from `load_hld_gaps`, where the project has an HLD file. */
 export function coverageLine(index: HldIndex | null, gaps: HldGaps | null): string | null {
-  if (!index || !gaps) return null;
-  const total = index.files.reduce((n, f) => n + f.features.length, 0);
-  if (total === 0) return null;
-  return `${total - gaps.unplanned.length} of ${total} HLD features planned or specified`;
+  if (!gaps || !hasHldFile(index)) return null;
+  const count = gaps.unplanned.length;
+  if (count === 0 && gaps.checkedAt === null) return "No HLD check yet";
+  return `${count} ${count === 1 ? "gap" : "gaps"} in the HLD`;
 }
 
 /** RMP-FR-ZKNO: `N of M decided`. */
@@ -287,22 +292,26 @@ export function decidedLine(cards: readonly FeatureCard[]): string {
   return `${cards.filter((c) => c.state !== "to decide").length} of ${cards.length} decided`;
 }
 
-/** RMP-FR-WVPE: one unplanned HLD feature with the cards that cite it. */
+/** RMP-FR-WVPE: one gap of the HLD with the cards that link it. `featureId` is the name of the part. */
 export interface CoverageRow {
   featureId: string;
   title: string;
   cards: FeatureCard[];
 }
 
-/** RMP-FR-WVPE: the HLD features with no plan item, each with the cards that cite it. */
+/** RMP-FR-WVPE: the gaps of the HLD, each with the cards that link it. */
 export function coverageRows(index: HldIndex | null, gaps: HldGaps | null, cards: readonly FeatureCard[]): CoverageRow[] {
   if (!gaps) return [];
   const titles = new Map<string, string>();
-  for (const file of index?.files ?? []) for (const f of file.features) titles.set(f.id, f.title);
+  for (const file of index?.files ?? []) for (const part of file.parts) titles.set(part.key, part.title);
+  // HLI-FR-DNWK: a card can name a part by its title, or with its section.
+  const links = (card: FeatureCard, featureId: string) =>
+    linksPart(card.cites, featureId) ||
+    (index !== null && linkedNames(card.cites).some((name) => findPart(index, name)?.part.key === featureId));
   return gaps.unplanned.map((featureId) => ({
     featureId,
     title: titles.get(featureId) ?? "",
-    cards: cards.filter((c) => c.cites.includes(featureId) && c.state !== "rejected"),
+    cards: cards.filter((c) => c.state !== "rejected" && links(c, featureId)),
   }));
 }
 

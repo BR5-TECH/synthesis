@@ -535,7 +535,7 @@ export function Dashboard({
 
   // ---- the component filter, and what waits ----
   const components = useMemo(() => featureComponents(data.index.state.data), [data.index.state.data]);
-  const keepItem = useCallback((item: FactoryItem) => inComponent(item.hld, view.component, components), [view.component, components]);
+  const keepItem = useCallback((item: FactoryItem) => inComponent(item.linked, view.component, components), [view.component, components]);
   const keepInbox = useCallback((item: InboxItem) => inComponent(item.featureIds, view.component, components), [view.component, components]);
 
   // ---- the parts at rest ----
@@ -701,7 +701,7 @@ export function Dashboard({
   const openFeature = ({ feature, milestoneId }: FeatureRow) => {
     if (feature.kind === "feature") return openSide({ kind: "feature", itemId: feature.id });
     if (milestoneId) return openSide({ kind: "milestone", itemId: milestoneId });
-    const file = data.index.state.data?.files.find((f) => f.features.some((h) => h.id === feature.id))?.path;
+    const file = data.index.state.data?.files.find((f) => f.parts.some((part) => part.key === feature.id))?.path;
     if (!file) return;
     recordHldRequest(file, { gapFilter: true });
     openSide({ kind: "document", path: file });

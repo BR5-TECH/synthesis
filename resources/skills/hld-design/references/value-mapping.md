@@ -1,6 +1,6 @@
 # From a business need to a value
 
-A business request often names a wish, not a need: "make refunds better", "we need AI in the support tool", "customers complain about checkout". Work that starts from a wish is hard to check, because nobody can say when it is done. Find the value first. Then the HLD features follow from it.
+A business request often names a wish, not a need: "make refunds better", "we need AI in the support tool", "customers complain about checkout". Work that starts from a wish is hard to check, because nobody can say when it is done. Find the value first. Then the business features follow from it.
 
 ## The questions
 
@@ -23,13 +23,13 @@ Example:
 
 > **Value:** a customer can get their money back for a small order without a call to support, so that support spends its time on hard cases. We know it works when most refunds below the limit complete in less than one minute.
 
-## From the value to features
+## From the value to business features
 
-- One value can need several HLD features. Each feature is one decision that gives part of the value.
+- One value can need several business features. Each one is one decision that gives part of the value.
 - Ask, for each feature: if we remove it, does the user still get the outcome? A feature whose removal changes nothing gives no value. Remove it or move it to another value.
-- A quality is often a feature: "a refund never pays out twice" is a design decision with its own ID.
-- When the author names a solution ("add a chat bot"), keep it as one option and ask which problem it solves. Write the HLD feature for the problem, and put the solution in its architecture note when the author chose it.
+- A quality is a requirement: "a refund never pays out twice".
+- When the author names a solution ("add a chat bot"), keep it as one option and ask which problem it solves. Write the business feature for the problem, and put the solution in its architecture note when the author chose it.
 
 ## When the author cannot answer
 
-Some answers are not known yet. Do not invent them. Write the feature with what is known, and put each open question in the open decisions of the HLD with the feature ID that it blocks.
+Some answers are not known yet. Do not invent them. Write the feature with what is known, and put each open question in the open decisions of the HLD with the name of the part that it blocks.

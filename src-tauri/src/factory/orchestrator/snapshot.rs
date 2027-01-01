@@ -6,6 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use tauri::{AppHandle, Runtime};
 
+use crate::factory::hld::index::{hld_paths, read_index};
+use crate::factory::hld::item_links::Linker;
 use crate::factory::settings::{project_root, read_record};
 use crate::factory::spend::ledger::{read_ledger, Ledger};
 use crate::factory::spend::model::{gated_items, SpendScope};
@@ -16,7 +18,9 @@ use crate::project_settings::factory_settings::FactorySettingsRecord;
 
 use super::effects::FactoryEffects;
 use super::fingerprint::fingerprints;
-use super::model::{AutonomyView, FactoryState, MergeRuleView, ResolvedRoles, UnpublishedView};
+use super::model::{
+    AutonomyView, FactoryItemKind, FactoryState, MergeRuleView, ResolvedRoles, UnpublishedView,
+};
 use super::plan::{read_plan, Plan};
 use super::roles::{resolve_stored, roster};
 use super::status::{compute, RunFact, StatusInputs, StatusView};
@@ -143,7 +147,20 @@ impl Snapshot {
         let reached = ledger.reached_scopes(&settings.limits);
         let gated = gated_items(&plan.document, &reached);
         let view = view_of(&root, &plan, &store, &settings, &runs, &fingerprints, &gated);
-        Snapshot { root, home, plan, store, settings, runs, fingerprints, reached, gated, view }
+        let mut snapshot = Snapshot {
+            root,
+            home,
+            plan,
+            store,
+            settings,
+            runs,
+            fingerprints,
+            reached,
+            gated,
+            view,
+        };
+        snapshot.add_hld_links();
+        snapshot
     }
 
     /// Compute the statuses again after a change of the Factory state.
@@ -159,7 +176,26 @@ impl Snapshot {
             &self.fingerprints,
             &self.gated,
         );
+        self.add_hld_links();
         self
+    }
+
+    /// HLI-FR-RIGY: each plan item takes the names of the parts that it links.
+    /// An item that the HLD names, or whose feature it names, is not off the
+    /// HLD (HLI-FR-EKPW).
+    fn add_hld_links(&mut self) {
+        if self.view.items.is_empty() || hld_paths(&self.root, &self.settings).is_empty() {
+            return;
+        }
+        let index = read_index(&self.root, &self.settings).0;
+        let linker = Linker::new(&index, &self.plan.document, &self.plan.states);
+        // An ad-hoc item is no plan item, so it links nothing (FOR-FR-VSBY).
+        let plan_items = self.view.items.iter_mut().filter(|i| i.kind != FactoryItemKind::Adhoc);
+        for item in plan_items {
+            let links = linker.of(&item.item_id);
+            item.off_hld &= !links.has_link;
+            item.linked = links.linked;
+        }
     }
 
     /// FOR contract surface `FactoryState`.

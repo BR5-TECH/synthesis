@@ -12,7 +12,7 @@ export function factoryBrief(extra: Partial<FactoryBrief> = {}): FactoryBrief {
     stuck: [],
     next: [],
     outside: [],
-    reminders: { unplanned: 0, changedSincePlanned: 0, offHldSpecifications: 0, changeSets: [], notes: [], shelfDue: [] },
+    reminders: { unplanned: 0, changedSincePlanned: 0, changeSets: [], notes: [], shelfDue: [] },
     setup: [],
     ...extra,
   };

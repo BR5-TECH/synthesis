@@ -117,7 +117,7 @@ fn entry(
     if !out.item_ids.contains(&id) {
         out.item_ids.insert(0, id.clone());
     }
-    out.feature_ids = subject.hld.clone();
+    out.feature_ids = subject.linked.clone();
     out.go = Some(GoEntry {
         scope: match feature {
             Some(_) => GoScope::Feature { item_id: id.clone() },

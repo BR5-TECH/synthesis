@@ -1,0 +1,12 @@
+{
+  "entries": [
+    { "entry": "TF-6.2", "ids": ["TF-6.2"], "name": null },
+    { "entry": "TF-6.2, `TF-6.10`.", "ids": ["TF-6.2", "TF-6.10"], "name": null },
+    { "entry": "Causal debugging above waveforms: TF-6.2, TF-6.10", "ids": ["TF-6.2", "TF-6.10"], "name": "Causal debugging above waveforms" },
+    { "entry": "Export: the view", "ids": [], "name": "Export: the view" },
+    { "entry": "Self-service refunds", "ids": [], "name": "Self-service refunds" },
+    { "entry": "HLI-FR-WPTD, FR-12a", "ids": ["HLI-FR-WPTD", "FR-12a"], "name": null },
+    { "entry": "UTF-8", "ids": [], "name": "UTF-8" },
+    { "entry": "  ", "ids": [], "name": null }
+  ]
+}

@@ -69,7 +69,11 @@ beforeEach(() => {
   resetToasts();
   logInfo.mockClear();
   state = factoryState({
-    items: [item("t1", "task", { hld: ["FA-16"], status: "merged" }), item("t2", "task", { hld: ["FA-16"], status: "waiting" })],
+    // HLI-FR-EKPW: the HLD alone names t2, so it has no link line.
+    items: [
+      item("t1", "task", { hld: ["FA-16"], status: "merged" }),
+      item("t2", "task", { hld: [], linked: ["FA-16"], status: "waiting" }),
+    ],
     order: ["t1", "t2"],
     roles: { planning: null, floor: null, reconcile: "a9", architecture: null },
   });
@@ -116,8 +120,9 @@ beforeEach(() => {
         return Promise.resolve({ body: args.id === "docs/HLD.md" ? HLD : JSON.stringify(PLAN_DOC), checksum: "c" });
       case "load_hld_index":
         return Promise.resolve({
-          files: [{ path: "docs/HLD.md", component: null, missing: false, features: [{ id: "FA-16", title: "State", capability: "Factory", line: 5, textHash: "h" }] }],
+          files: [{ path: "docs/HLD.md", component: null, missing: false, parts: [{ key: "FA-16", kind: "requirement", requirementId: "FA-16", title: "State", section: "Factory", line: 5, level: null, textHash: "h", tickets: [] }] }],
           duplicates: [],
+          legacyIds: false,
         });
       case "list_prompt_change_proposals":
         return Promise.resolve([structuredClone(proposal)]);
@@ -250,7 +255,7 @@ describe("an HLD hunk", () => {
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "merge", itemId: "t1" }, "Merge");
     await userEvent.click(within(evidence).getByRole("button", { name: /^Run/ }));
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r-t1" }, "Run");
-    await waitFor(() => expect(screen.getByTestId("rct-effect")).toHaveTextContent("T1, T2 cite this feature. An accept changes no approval and no scope."));
+    await waitFor(() => expect(screen.getByTestId("rct-effect")).toHaveTextContent("T1, T2 link this part. An accept changes no approval and no scope."));
   });
 });
 
@@ -335,12 +340,12 @@ describe("the other findings", () => {
     renderTab();
     await userEvent.click(await row("o1"));
     const detail = screen.getByTestId("rct-detail");
-    expect(detail).toHaveTextContent("was built with no HLD feature");
+    expect(detail).toHaveTextContent("was built with no HLD part");
     invokeMock.mockClear();
     await userEvent.click(within(detail).getByRole("button", { name: "Add to HLD…" }));
     await waitFor(() => expect(calls("open_discussion").length + calls("add_comment").length).toBeGreaterThan(0));
     const posted = [...calls("open_discussion"), ...calls("add_comment")][0];
-    expect(String(posted.body)).toMatch(/built with no HLD feature\. Propose an HLD feature/);
+    expect(String(posted.body)).toMatch(/built with no HLD part\. Propose a change to the HLD file/);
     expect(posted.selection).toEqual({ findingId: "o1" });
     expect(calls("accept_prompt_change_hunk")).toEqual([]);
   });

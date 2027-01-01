@@ -47,8 +47,8 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 34] = [
     crate::tools::plan_issue_read::SEARCH_NAME,
     crate::tools::plan_issue_read::READ_NAME,
     crate::tools::plan_issue_read::milestones::NAME,
-    crate::tools::factory_tools::READ_HLD_FEATURE,
-    crate::tools::factory_tools::LIST_HLD_FEATURES,
+    crate::tools::factory_tools::READ_HLD_PART,
+    crate::tools::factory_tools::LIST_HLD_PARTS,
     crate::tools::factory_tools::LIST_SPECIFICATIONS,
     crate::tools::factory_tools::READ_FACTORY_BRIEF,
     crate::tools::factory_tools::READ_FACTORY_STATE,
@@ -67,7 +67,10 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 34] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 39] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 41] = [
+    // FTL-FR-RMNT, FTL-FR-GDXL: they write the HLD store.
+    crate::tools::factory_tools::REPORT_HLD_CHECK,
+    crate::tools::factory_tools::NEW_REQUIREMENT_IDS,
     // RTK-FR-ZHGS, LUI-FR-HZNE: no person asks a sub-agent for a ticket.
     crate::tools::read_ticket::NAME,
     crate::tools::list_unplanned_issues::NAME,

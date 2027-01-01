@@ -72,7 +72,7 @@ pub fn plan_body(check: &StoredCheck, ids: &[String]) -> String {
             lines.push(format!("  - Plan items: {}", items.join(", ")));
         }
         if !found.feature_ids.is_empty() {
-            lines.push(format!("  - HLD: {}", found.feature_ids.join(", ")));
+            lines.push(format!("  - HLD parts: {}", found.feature_ids.join(", ")));
         }
         if !places.is_empty() {
             lines.push(format!("  - Files: {}", places.join(", ")));

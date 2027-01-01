@@ -1,13 +1,13 @@
 ---
 name: feature-decomposition
-description: Decompose the HLD into plan features - slice HLD features into releases, milestones, and features that each give value on their own, and write each feature with its user stories, Gherkin scenarios, high-level acceptance criteria, qualities, and out of scope, so that the author can approve it. Use it whenever the author asks to decompose or break down the HLD, to propose a roadmap of features, to write or refine the stories of a feature, or to plan what an unplanned HLD feature needs, also when the author says "user stories" in place of "feature".
+description: Decompose the HLD into plan features - slice HLD parts into releases, milestones, and features that each give value on their own, and write each feature with its user stories, Gherkin scenarios, high-level acceptance criteria, qualities, and out of scope, so that the author can approve it. Use it whenever the author asks to decompose or break down the HLD, to propose a roadmap of features, to write or refine the stories of a feature, or to plan what an unplanned HLD part needs, also when the author says "user stories" in place of "feature".
 ---
 
 # Feature decomposition
 
 A plan feature is the unit that the author approves before any run starts (the Decompose stage of the Factory). The author approves what the feature body says, so the body must say exactly what the feature delivers and how anybody can check it. A feature that is vague gets vague tasks, and the runs then build the wrong thing.
 
-This skill tells you how to go from HLD features to plan features with stories and scenarios.
+This skill tells you how to go from HLD parts to plan features with stories and scenarios.
 
 ## The main rule
 
@@ -20,34 +20,34 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 ## Procedure
 
 1. **Settle what is open.** For new work that the HLD does not hold yet, follow the `grill-me` skill. For a decomposition of the HLD, ask one round about what decides the slices: the value that comes first, the first release, and what stays out.
-2. **Read the HLD and the plan.** Find the HLD features that are unplanned or changed since planned (`list_hld_features`, or the coverage in the Factory context). A feature that is `specified` has a specification and no plan item: read that specification, which states what is built, and plan only the part that it does not state. Read the plan items that already cite them. Do not propose a feature that the plan already holds: propose an edit of it.
-3. **Slice.** Divide the HLD features into plan features. Read `references/slicing.md`. Each plan feature gives value that the author can approve and check alone, and cites each HLD feature that it delivers in the `hld` field.
+2. **Read the HLD and the plan.** Find the HLD parts that are gaps or changed since planned (`list_hld_parts`, or the coverage in the Factory context). A part with no ticket can be built already: read the specifications that reference it, which state what is built, and plan only what they do not state. Read the plan items that link the parts already. Do not propose a feature that the plan already holds: propose an edit of it.
+3. **Slice.** Divide the HLD parts into plan features. Read `references/slicing.md`. Each plan feature gives value that the author can approve and check alone, and links each HLD part that it delivers in the `hld` field.
 4. **Place.** Put each feature in a milestone, and each milestone in a release (the `release` field of a milestone row), by the order of the value and the dependencies. Plan a new milestone in the same proposal, as its first row.
-5. **Write the body.** Write the body in the form of `references/feature-body.md`: the summary, the `Value:` line, one `### S<n>` story for each user goal, Gherkin scenarios for each story, and the sections Qualities, Out of scope, and Open questions. Read `references/stories-and-scenarios.md` for the rules of a good story and a good scenario.
+5. **Write the body.** Write the body in the form of `references/feature-body.md`: the summary, the `Value:` line, one `### S<n>` story for each user goal, Gherkin scenarios for each story, and the sections Requirements, Qualities, Out of scope, and Open questions. Read `references/stories-and-scenarios.md` for the rules of a good story and a good scenario.
 6. **Name the dependencies.** Put the feature that must come first in the `After:` line. After the author accepts the features, propose the dependency edges with `propose_queue_change`.
 7. **Name what stays open.** A question that the HLD must answer goes to the `Open HLD decision:` line. A question that the author can answer goes to the author before you write the feature. Open questions holds only what the author chose to leave open.
-8. **Propose.** Put the whole step in one call: up to 20 rows, milestones first. Give a short rationale that names the HLD features that the step covers and the ones that it leaves for later.
+8. **Propose.** Put the whole step in one call: up to 20 rows, milestones first. Give a short rationale that names the HLD parts that the step covers and the ones that it leaves for later.
 
 ## Reference files
 
 | File | Read it when |
 | --- | --- |
-| `references/slicing.md` | You divide HLD features into plan features, milestones, and releases, or you decide the order. |
+| `references/slicing.md` | You divide HLD parts into plan features, milestones, and releases, or you decide the order. |
 | `references/feature-body.md` | You write or change the body of a feature. |
 | `references/stories-and-scenarios.md` | You write a user story, a Gherkin scenario, or an acceptance criterion. |
 
 ## After the author decides
 
 - A feature with no tasks goes to its next stage, tasks: use the `task-planning` skill, in the discussion of that feature or here.
-- A change of the name, the description, the stories, or the HLD citation of an approved feature resets its approval, and its tasks cannot start until the author approves it again. Say so before you propose such an edit. A change of the order, the milestone, or the priority keeps the approval.
+- A change of the name, the description, the stories, or the HLD links of an approved feature resets its approval, and its tasks cannot start until the author approves it again. Say so before you propose such an edit. A change of the order, the milestone, or the priority keeps the approval.
 - The author can edit the stories of a card before the accept. You do not see that edit. Read the feature again before you propose a change to it.
 
 ## Common mistakes
 
 - A feature that is a technical layer ("the database part", "the API part") and gives no value alone. Slice by user value.
 - A feature that you propose before the author answered a question about it.
-- A feature with no HLD citation. Cite the HLD feature, or say that the feature is off-HLD and ask the author.
+- A feature with no HLD link. Link the HLD part, or say that the feature is off-HLD and ask the author.
 - A story with no scenario, or a scenario whose `Then` line nobody can observe.
 - Scenarios that describe clicks and screens in place of behavior.
 - Tasks inside the feature body. Each task is a row of its own.
-- One feature for a whole HLD capability, or ten features for one small HLD feature.
+- One feature for a whole section of the HLD, or ten features for one small part.

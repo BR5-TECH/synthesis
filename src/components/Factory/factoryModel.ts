@@ -6,6 +6,7 @@
  */
 import { readDefaultAgentName } from "../../state/defaultAgentName";
 import type { FactoryLevel, FactoryPauseReason, HldIndex, Spend } from "../../types";
+import { linkedNames, normalizedName } from "../../state/hldLinks";
 
 /** PRL-FR-UJCR: the three autonomy levels, in the order of the control. */
 export const LEVELS: readonly { level: FactoryLevel; label: string }[] = [
@@ -17,29 +18,30 @@ export const LEVELS: readonly { level: FactoryLevel; label: string }[] = [
 export const levelLabel = (level: FactoryLevel): string =>
   LEVELS.find((l) => l.level === level)?.label ?? level;
 
-/** PRL-FR-YHJH: the component of each HLD feature id. */
+/** PRL-FR-YHJH: the component of each HLD part name. */
 export function featureComponents(index: HldIndex | null): Map<string, string | null> {
   const map = new Map<string, string | null>();
   for (const file of index?.files ?? []) {
-    for (const feature of file.features) {
-      if (!map.has(feature.id)) map.set(feature.id, file.component);
+    for (const part of file.parts) {
+      const name = normalizedName(part.key);
+      if (!map.has(name)) map.set(name, file.component);
     }
   }
   return map;
 }
 
 /**
- * PRL-FR-YHJH: whether an item that cites `featureIds` shows under
- * `component`. Program (null) shows each item. An item that cites no HLD
- * feature shows under Program alone.
+ * PRL-FR-YHJH: whether an item with the link entries `entries` shows under
+ * `component`. Program (null) shows each item. An item that links no HLD part
+ * shows under Program alone.
  */
 export function inComponent(
-  featureIds: readonly string[],
+  entries: readonly string[],
   component: string | null,
   components: Map<string, string | null>,
 ): boolean {
   if (component === null) return true;
-  return featureIds.some((id) => components.get(id) === component);
+  return linkedNames(entries).some((name) => components.get(normalizedName(name)) === component);
 }
 
 /** PRL-FR-SYJN: who paused new runs, in words. */

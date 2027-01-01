@@ -115,6 +115,9 @@ function limitWords(ms: number): string {
   return plural(ms / 1000, "second");
 }
 
+/** CFR-FR-RHDC: the two decisions of the author for a part of the HLD. */
+const HLD_DECISION_WORDS: Record<string, string> = { no_ticket: "No ticket", gap: "A gap" };
+
 /** A value in words. */
 export function valueWords(conflict: Conflict, value: unknown, plan: readonly ConflictPlanEntry[] = []): string {
   const key = conflict.piece.key[conflict.piece.key.length - 1] ?? "";
@@ -122,6 +125,7 @@ export function valueWords(conflict: Conflict, value: unknown, plan: readonly Co
   if (value === "") return conflict.piece.kind === "place" ? "Outside each folder" : "Empty";
   if (key === "parentId") return nameIn(plan, value) ?? String(value);
   if (conflict.unit.kind === "file_type" && key === "type") return TYPE_WORDS[String(value)] ?? String(value);
+  if (conflict.unit.kind === "hld") return HLD_DECISION_WORDS[String(value)] ?? String(value);
   if (conflict.unit.kind === "task" && key === "status") return value === "graduated" ? "Implemented" : capital(String(value));
   if (isDate(value)) return dayWords(value);
   if (typeof value === "boolean") return value ? "On" : "Off";
@@ -194,6 +198,8 @@ export function questionOf(conflict: Conflict, plan: readonly ConflictPlanEntry[
       return `Which ${AGENT_FIELDS[key] ?? key} does ${name} have?`;
     case "file_type":
       return `What is ${fileName(typedFile(conflict))}?`;
+    case "hld":
+      return `Does “${key}” need a ticket?`;
     default:
       return `Which ${key} is right?`;
   }
@@ -231,6 +237,8 @@ export function placeOf({ unit, piece }: Pick<Conflict, "unit" | "piece">, item:
       return { chip: "NTE", tone: null, text: unit.name ? `Note “${unit.name}”` : "Note" };
     case "file_type":
       return { chip: "DOC", tone: "doc", text: `File ${piece.key[1] ?? unit.path}` };
+    case "hld":
+      return { chip: "HLD", tone: "doc", text: piece.key[1] ? `HLD part ${piece.key[1]}` : "HLD decisions" };
     default:
       return { chip: "FILE", tone: null, text: unit.path };
   }

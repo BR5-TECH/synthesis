@@ -1,29 +1,29 @@
 # Reviewing the HLD against the plan
 
-The Factory keeps a gap analysis of the HLD, the plan, and the specifications. It is a reminder for the author, not a gate: a gap stops no run and resets no approval. Use it to tell the author what to do next.
+Synthesis keeps a gap analysis of the HLD and the tickets. It is a reminder for the author, not a gate: a gap stops no run and resets no approval. Use it to tell the author what to do next.
 
-## The kinds of gap
+## What `list_hld_parts` tells
 
-- **Unplanned.** An HLD feature that no plan item cites, except dropped items, and that no specification cites. A feature with a specification and no plan item is **specified**: its requirements state what is built, so read them before you plan the feature. The next step is to decompose it into plan features (the `feature-decomposition` skill).
-- **Changed since planned.** An HLD feature whose text changed after a plan item that cites it was approved or reviewed. The next step is to compare the new text with the plan item, and to propose an edit of the plan item where they no longer agree.
-- **Off-HLD.** A feature, task, or defect that cites no HLD feature. Either the HLD is missing a decision, or the item is extra work. Ask the author which one.
-- **Unknown citation.** A plan item that cites an ID that no HLD file holds. Often the ID has a typing error, or the feature was removed. Propose the correct citation, or ask the author.
-- **Specification with no HLD line.** A specification that names no HLD feature (`list_specifications` with `off_hld`). Either the HLD is missing a decision, or the specification only lacks its line.
+- **Gap.** A requirement with an ID that no ticket links, or a part that the author marked. Read the specifications before you plan it: their requirements state what is built. The next step is to decompose it into plan features (the `feature-decomposition` skill).
+- **Changed since planned.** A linked part whose text changed. Compare the new text with the ticket, and propose an edit of the ticket where they no longer agree.
+- **Off-HLD** (`offHld`). A ticket that links no part. Either the HLD is missing a decision, or the item is extra work. Ask the author which one.
+- **Unknown citation** (`unknownCitations`). A link names a part that the HLD does not hold. Find the new place and propose the new link. Never drop or change a link without the author.
+- **Findings** (`findings`). What the last check found: intent with no ticket, a requirement that the tickets deliver only in part, a ticket that disagrees with the HLD.
+- **Changed sections** (`changedSections`). Sections that changed after the last check. Offer a new check. Run it only when the author asks.
 
-## How to read them
+HLD text with no requirement IDs has no gap of its own. Its gaps come from a check, which the skill `gap-analysis` describes.
 
-- In a Factory discussion, `read_hld_feature` returns one feature with its trace (the plan items, tasks, runs, and commits) and whether it is unplanned, specified, or changed since planned. The Factory context of the surface also shows the coverage.
-- Where you have no Factory tool, compare the IDs of the HLD files with the HLD citations of the plan items yourself.
+The author can say that a part needs no ticket, or put it on the shelf. Synthesis then reports it no more. The author does this in the application: do not decide it.
 
 ## What to tell the author
 
 After each HLD change, say in one or two sentences:
 
-1. Which features are new, and that they have no plan item yet.
-2. Which features changed, and which plan items cite them.
+1. Which parts are new, and that no ticket links them yet.
+2. Which parts changed, and which tickets link them.
 3. Which open decisions block which features.
 
-Then offer the next step, for example "Shall I decompose PAY-3 and PAY-4 into features?". Do not start the next stage before the author decides.
+Then offer the next step, for example "Shall I decompose Self-service refunds into features?". Do not start the next stage before the author decides.
 
 ## Reconcile
 

@@ -68,9 +68,8 @@ import { ConflictPanel } from "./ConflictPanel";
 import { ConflictsHere } from "./ConflictsHere";
 
 beforeEach(() => {
-  // The fixtures have dates of 2027, and the words leave out the year of today. Only the date is fixed.
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 5, 1));
+  // A date in words has its year only when it is not the year of today, so today is fixed.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1) });
   resetLogBufferForTest();
   resetConflictsForTest();
   setMessageSubject(null);

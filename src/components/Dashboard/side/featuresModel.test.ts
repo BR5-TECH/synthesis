@@ -29,7 +29,7 @@ const milestone = (name: string, current: boolean, features: LineFeature[]): Lin
 
 const model: ProjectLineModel = {
   empty: false,
-  hld: { files: [], features: 0, unplanned: 0, changed: 0 },
+  hld: { files: [], unplanned: 0, changed: 0 },
   done: [milestone("Alpha", false, [feature("Sign in", "merged")])],
   milestones: [
     milestone("Beta", true, [feature("Card capture", "you"), feature("Refunds", "agent"), feature("Ledger", "merged"), feature("Payouts", "failed")]),

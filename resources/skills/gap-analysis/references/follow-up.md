@@ -6,12 +6,12 @@ Use only the tools of your turn. Where the turn has no tool for a step, for exam
 
 | Gap | Next step | Skill |
 | --- | --- | --- |
-| `missing`, unplanned | Decompose the HLD feature into plan features. | `feature-decomposition` |
+| `missing`, unplanned | Decompose the HLD part into plan features. | `feature-decomposition` |
 | `missing`, planned | Nothing to plan. Say which plan item holds it, and whether it has tasks. | `task-planning` where the feature has none |
 | `partial` | Plan the missing parts: a new feature, or a new task of an existing feature. | `feature-decomposition` or `task-planning` |
-| `partial` or `covered`, specified and not planned | Nothing to plan for the covered part: it is built. Plan the missing part alone. | `feature-decomposition` |
+| `partial` or `covered`, with no ticket | Nothing to plan for the covered part: it is built. Plan the missing part alone. | `feature-decomposition` |
 | `conflict` | Ask the author which side is true. Then propose an HLD edit, or a defect for the work. | `hld-design` for the HLD edit |
-| `off-HLD`, a missing decision | Propose an HLD feature that states it. | `hld-design` |
+| `off-HLD`, a missing decision | Propose an HLD part that states it. | `hld-design` |
 | `off-HLD`, unwanted work | Tell the author. The removal of a specification is not a Factory proposal. | none |
 | `changed since planned` | Compare the new HLD text with the plan item, and propose an edit of the plan item. | `feature-decomposition` |
 | An open plan item that is built | Propose to close the item. In a Flow plan, tell the author. | `roadmap` |
@@ -20,7 +20,7 @@ Use only the tools of your turn. Where the turn has no tool for a step, for exam
 
 ## Order
 
-Offer first the gaps that block the most value: a capability whose first feature is missing, then conflicts, then partial features, then off-HLD findings. A gap of detail can wait.
+Offer first the gaps that block the most value: a section whose first business feature is missing, then conflicts, then partial parts, then off-HLD findings. A gap of detail can wait.
 
 ## What you cannot do
 

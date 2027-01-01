@@ -12,6 +12,7 @@ use super::disk::{same, Disk};
 use super::ledger::{is_in, kinds_of, Book, Conflict, Decided, Ledger, Notice, Use};
 use super::pieces::PieceKind;
 use super::tree::{Join, UnitKind};
+use crate::factory::hld::store::HldStore;
 use crate::log_fields;
 use crate::logging::{self, Domain};
 use crate::notes::timestamps::now_rfc3339;
@@ -343,8 +344,9 @@ fn check_file(disk: &Disk<'_>, conflict: &Conflict, value: Option<&Value>) -> Re
     let is_valid = match (super::tree::rule_of(&conflict.unit.path).1, String::from_utf8(bytes)) {
         (Join::Plan, Ok(text)) => crate::flow_validation::model::parse_valid(&text).is_ok(),
         (Join::Record, Ok(text)) => text.parse::<toml_edit::DocumentMut>().is_ok(),
+        (Join::Hld, Ok(text)) => serde_json::from_str::<HldStore>(&text).is_ok(),
         (_, Ok(text)) if is_record => text.parse::<toml_edit::DocumentMut>().is_ok(),
-        (Join::Plan | Join::Record, Err(_)) => false,
+        (Join::Plan | Join::Record | Join::Hld, Err(_)) => false,
         _ => !is_record,
     };
     is_valid.then_some(()).ok_or(super::disk::ERR_INVALID.to_string())

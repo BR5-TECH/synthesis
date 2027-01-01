@@ -480,7 +480,9 @@ pub(crate) fn commands(
         factory::commands::load_hld_index,
         factory::commands::load_hld_trace,
         factory::commands::load_hld_gaps,
-        factory::commands::assign_hld_feature_id,
+        factory::commands::decide_hld_part,
+        factory::commands::preview_hld_conversion,
+        factory::commands::apply_hld_conversion,
         factory::commands_orchestrator::get_factory_state,
         factory::commands_orchestrator::get_factory_brief,
         factory::commands_orchestrator::mark_factory_brief_seen,
@@ -990,9 +992,7 @@ mod tests;
 
 #[cfg(test)]
 mod dev_profile_tests;
-
 #[cfg(test)]
 mod native_linkage_tests;
-
 #[cfg(test)]
 mod stored_names;

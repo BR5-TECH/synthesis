@@ -174,8 +174,8 @@ describe("the focus of the folded line", () => {
     backend.answers.load_hld_gaps = { unplanned: ["FA-3"], changedSincePlanned: [] };
     // A page at rest, so the line is in its full form.
     renderPage();
-    const count = () => screen.getByRole("button", { name: "1 feature of the HLD with no plan" });
-    await screen.findByRole("button", { name: "1 feature of the HLD with no plan" });
+    const count = () => screen.getByRole("button", { name: "1 part of the HLD with no plan" });
+    await screen.findByRole("button", { name: "1 part of the HLD with no plan" });
     await screen.findByRole("button", { name: /^Beta/ });
     count().focus();
     await userEvent.keyboard("{Enter}");
@@ -219,12 +219,12 @@ describe("all features", () => {
     await waitFor(() => expect(side()).toHaveTextContent(/5 in 2 milestones/));
     await userEvent.click(within(side()).getByRole("radio", { name: /^All/ }));
     const find = () => within(side()).getByRole("searchbox", { name: "Find a feature" });
-    await userEvent.type(find(), "Alerts");
-    await press(/^Alerts/);
+    await userEvent.type(find(), "FA-3");
+    await press(/^FA-3/);
     expect(side()).toHaveAccessibleName("HLD.md");
     await press("Back");
     await screen.findByTestId("all-features");
-    expect(find()).toHaveValue("Alerts");
+    expect(find()).toHaveValue("FA-3");
     expect(within(side()).getByRole("radio", { name: /^All/ })).toBeChecked();
     await userEvent.type(find(), "{Escape}");
     expect(find()).toHaveValue("");

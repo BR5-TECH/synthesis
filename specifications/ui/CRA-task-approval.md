@@ -8,11 +8,12 @@ The tab where the author approves the tasks of one feature (per `docs/HLD.md` FA
 
 ## Functional requirements
 1. **CRA-FR-TSGD** The tab opens for one feature of the plan from the decision inbox (per `INB-decision-inbox.md`), from the work queue (per `WQU-work-queue.md`), from the feature tab (per `RMP-roadmap-proposal.md` RMP-FR-NTCR and RMP-FR-YVXU), and from the failure view of `FRT-factory-run-tab.md`. A second open of the same feature focuses the open tab and selects the task the open names.
-2. **CRA-FR-QZWS** The tab's label is the feature's HLD citation and name. Its header chip is `TSK`.
+2. **CRA-FR-QZWS** The tab's label is the feature's HLD mark and name. Its header chip is `TSK`.
+2. **CRA-FR-VKDE** An **HLD mark** is the requirement IDs of the link of an item (per `../core/HLI-hld-index.md` HLI-FR-BTMZ), and nothing where the link has none. Each surface of the Factory that names an item by its HLD link shows its HLD mark.
 3. **CRA-FR-MNRU** The tab reads `"get factory state"` when it opens and on each `"factory changed"`. It renders the tasks of the feature that are in the plan, in the order of the work queue.
 4. **CRA-FR-OHWR** The **task list** shows one row for each of these tasks: a state badge, the id of its plan item, and its title. The badge reads `approved`, `to approve`, `scope changed`, or `no text` from the item's `approval` and `task_text`.
 4. **CRA-FR-RCBB** After these rows, the list shows one row for each unpublished task of the feature (per `../core/FOR-factory-orchestrator.md` FOR-FR-KZHC): the badge `not in the plan` in the `--warn` tone, the name of the task, and the line `after <names>` where it has an order.
-5. **CRA-FR-DICC** The list header shows the feature's HLD citation, its name, and the count line `N tasks in the plan · N approved`, then `· N not in the plan` where the feature has an unpublished task.
+5. **CRA-FR-DICC** The list header shows the feature's HLD mark, its name, and the count line `N tasks in the plan · N approved`, then `· N not in the plan` where the feature has an unpublished task.
 5. **CRA-FR-GXCS** After the rows and the plan button, the list column shows the coverage card of the feature (per `TCC-task-coverage-card.md`).
 6. **CRA-FR-MNJU** A row whose task overlaps another task with no edge between them carries an `overlap` mark that names the other task. The overlaps are the `overlaps` of `"preview queue change (change)"` invoked with an empty change.
 7. **CRA-FR-VPAG** Under the list, an **edge diagram** draws each task as a node and each `blocks` edge as an arrow, in queue order. An overlap with no edge is drawn as a dashed line between the two nodes, and a legend line names the dashed line.
@@ -20,7 +21,7 @@ The tab where the author approves the tasks of one feature (per `docs/HLD.md` FA
 9. **CRA-FR-NZCT** **Accept edges** accepts every proposed edge of the feature by one `"apply queue change (change, plan_revision)"` call.
 10. **CRA-FR-TENW** **Add edge…** asks for a `from` task and a `to` task of the feature, invokes `"preview queue change (change)"`, and shows the new order and the overlaps that remain before the author confirms. Confirm invokes `"apply queue change (change, plan_revision)"`.
 11. **CRA-FR-XXEZ** A refusal with `stale_plan` reads the state again and says in words that the plan changed since the author read it. It applies nothing.
-12. **CRA-FR-BMKK** Selecting a row shows the task in the **document column**: its path, its kind (`task` or `OpenSpec change`), its HLD citations, and its title. The text is read-only in this tab.
+12. **CRA-FR-BMKK** Selecting a row shows the task in the **document column**: its path, its kind (`task` or `OpenSpec change`), its link entries, and its title. The text is read-only in this tab.
 13. **CRA-FR-KRXA** The document column renders the text of a task as its prompt on the page of `DDS-task-discussion.md` DDS-FR-TGBX, and an OpenSpec change as the reading pane of `OCW-openspec-change-workspace.md`.
 13. **CRA-FR-ZKUH** On each `"tasks changed"` and `"task prompt changed"`, the tab reads the text of the selected task and the names of the unpublished tasks again. The text and the names shown stay until the new ones arrive.
 14. **CRA-FR-HVEH** **Edit** opens the text of the task where it is written: the prompt in its New Artifact tab, or the OpenSpec change in its change workspace tab.

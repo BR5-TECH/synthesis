@@ -129,7 +129,7 @@ describe("what changed", () => {
       { id: "a1", kind: "hold", itemId: "t1", until: ["t2"] },
       { id: "a2", kind: "pause", itemId: null, until: [] },
     ],
-    outside: [{ commit: "abc123", title: "Fix the form", featureIds: ["FA-1"] }],
+    outside: [{ commit: "abc123", title: "Fix the form", at: "2026-12-25T19:00:00Z", pullRequest: null }],
   } as unknown as FactoryBrief;
   const all = {
     brief,
@@ -159,8 +159,8 @@ describe("what changed", () => {
     expect(changeRows({ ...all, brief: null, inbox: null, reminders: null })).toEqual([]);
   });
 
-  it("DSH-FR-RNZW: the request names the commits and their HLD features", () => {
-    expect(planUpdateRequest(brief)).toContain("- abc123 Fix the form (FA-1)");
+  it("DSH-FR-RNZW: the request names the commits", () => {
+    expect(planUpdateRequest(brief)).toContain("- abc123 Fix the form\n");
   });
 });
 

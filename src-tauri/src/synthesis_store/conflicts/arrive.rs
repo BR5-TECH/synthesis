@@ -70,6 +70,7 @@ pub fn piece_in(repo: &Repository, tree: &Tree<'_>, unit: &Unit, piece: &Piece) 
     match (piece.key.is_empty(), rule_of(&unit.path).1) {
         (false, Join::Plan) => plan::get(&text_of(repo, id)?, &piece.key),
         (false, Join::Record) => table::get(&text_of(repo, id)?, &piece.key),
+        (false, Join::Hld) => super::hld::get(&text_of(repo, id)?, &piece.key),
         _ => Some(Value::from(id.to_string())),
     }
 }

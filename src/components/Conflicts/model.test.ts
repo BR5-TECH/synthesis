@@ -16,14 +16,9 @@ import {
   viewOf,
 } from "./model";
 
-// The fixtures have dates of 2027, and the words leave out the year of today.
-beforeAll(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 5, 1));
-});
-afterAll(() => {
-  vi.useRealTimers();
-});
+// A date in words has its year only when it is not the year of today, so today is fixed.
+beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1) }));
+afterAll(() => void vi.useRealTimers());
 
 describe("the words of each kind of conflict", () => {
   it.each([
@@ -40,6 +35,7 @@ describe("the words of each kind of conflict", () => {
     ["agent", "value", "Which title does Helga have?", "Agent Helga", ["Use Designer", "Use Engineer"]],
     ["note", "text", "You and Anna changed the same text", "Note “Ask”", ["Use Anna’s", "Use mine"]],
     ["fileType", "value", "What is rules.md?", "File docs/rules.md", ["Use Specification", "Use Document"]],
+    ["hld", "value", "Does “Export” need a ticket?", "HLD part Export", ["Use No ticket", "Use A gap"]],
     ["other", "fallback", "Which version of labels.toml is right?", ".synthesis/labels.toml", ["Use Anna’s", "Use mine"]],
   ])("CFP-FR-FNXT, CFP-FR-STJB, CFP-FR-SQKZ, CFP-FR-YKPU: %s", (kind, view, question, place, buttons) => {
     const conflict = EACH_KIND[kind];

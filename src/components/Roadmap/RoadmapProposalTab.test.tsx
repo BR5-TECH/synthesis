@@ -25,7 +25,7 @@ import { configureFactoryShell, resetFactoryTabsForTest, type FactoryShellRoutes
 import { resetHldIndexForTest } from "../../state/hldIndex";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { factoryState, gaps, hldIndex, PLAN_DOC } from "../../test/factoryFixtures";
-import type { FactoryDiscussionTarget, FactoryState, FactoryTabTarget, MapPlanProposal, MapPlanRow } from "../../types";
+import type { FactoryDiscussionTarget, FactoryState, FactoryTabTarget, HldGaps, HldIndex, MapPlanProposal, MapPlanRow } from "../../types";
 import { FactoryTabView } from "../Factory/tabs/FactoryTabView";
 import { InPlaceReviewScope, MapPlanEntry, resetMapPlanFallbackForTest } from "../MapPlanProposal";
 import { resetFirstBodiesForTest } from "./RowFeatureView";
@@ -65,6 +65,8 @@ const issue = (key: string, fields: Record<string, unknown>, over: Partial<MapPl
 let proposals: MapPlanProposal[];
 let state: FactoryState;
 let approveFails: boolean;
+let hldGaps: HldGaps;
+let hld: HldIndex;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
@@ -84,6 +86,8 @@ beforeEach(() => {
   resetFirstBodiesForTest();
   for (const k in listeners) delete listeners[k];
   approveFails = false;
+  hldGaps = gaps();
+  hld = hldIndex();
   state = factoryState({ roles: { planning: null, floor: null, reconcile: null, architecture: null } });
   proposals = [
     {
@@ -124,9 +128,9 @@ beforeEach(() => {
       case "revoke_factory_approval":
         return Promise.resolve({});
       case "load_hld_gaps":
-        return Promise.resolve(gaps());
+        return Promise.resolve(hldGaps);
       case "load_hld_index":
-        return Promise.resolve(hldIndex());
+        return Promise.resolve(hld);
       case "get_delivery_source":
         return Promise.resolve({ kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" });
       case "load_artifact_contents_by_id":
@@ -177,7 +181,7 @@ describe("roadmap proposal tab", () => {
     const tab = screen.getByTestId("roadmap-proposal-tab");
     expect(within(tab).getByRole("heading", { name: "Roadmap proposal" })).toBeInTheDocument();
     expect(tab).toHaveTextContent("read HLD, specs, plan · no source code");
-    expect(await within(tab).findByText("3 of 4 HLD features planned or specified")).toBeInTheDocument();
+    expect(await within(tab).findByText("1 gap in the HLD")).toBeInTheDocument();
     expect(within(tab).getByText("2 of 4 decided")).toBeInTheDocument();
   });
 
@@ -318,7 +322,7 @@ describe("roadmap proposal tab", () => {
     expect(await screen.findByTestId("rmp-feature-view")).toBeInTheDocument();
   });
 
-  it("RMP-FR-WVPE, RMP-FR-OHTM, RMP-FR-ISEC: the column is the discussion of the surface roadmap, a selected card that is not accepted sends its first cited HLD feature, and Coverage shows the uncovered features", async () => {
+  it("RMP-FR-WVPE, RMP-FR-OHTM, RMP-FR-ISEC: the column is the discussion of the surface roadmap, a selected card that is not accepted sends its first linked HLD part, and Coverage shows the gaps", async () => {
     renderTab();
     await card("F-1");
     await waitFor(() => expect(calls("open_factory_discussion")[0]).toEqual({ target: ROADMAP }));
@@ -330,6 +334,19 @@ describe("roadmap proposal tab", () => {
     const coverage = await screen.findByTestId("rmp-coverage");
     expect(coverage).toHaveTextContent("FA-3Alerts");
     expect(within(coverage).getByRole("button", { name: "F-1 Alerts" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["after a check", "2026-12-20T09:00:00Z", false, "The HLD has no gap."],
+    ["before a check", null, false, "No check ran yet. Text with no requirement ID needs a check to show its gaps."],
+    ["with no HLD file", null, true, "The project has no HLD file."],
+  ])("RMP-FR-WVPE: Coverage with no gap %s", async (_case, checkedAt, noFile, sentence) => {
+    hldGaps = { ...gaps(), unplanned: [], checkedAt };
+    if (noFile) hld = { ...hld, files: [] };
+    renderTab();
+    await card("F-1");
+    await userEvent.click(screen.getByRole("tab", { name: "Coverage" }));
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
   });
 });
 
@@ -357,6 +374,7 @@ describe("full feature view", () => {
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Summary and value",
       "S1 Alert2",
+      "Requirements",
       "Qualities",
       "Out of scope",
       "Open questions1",

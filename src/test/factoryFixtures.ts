@@ -62,6 +62,7 @@ export function item(itemId: string, kind: FactoryItem["kind"], extra: Partial<F
     blockedOnTracker: false,
     heldFor: [],
     hld: [],
+    linked: extra.hld ?? [],
     offHld: false,
     deliveredOutside: false,
     level: "step",
@@ -104,20 +105,21 @@ export const hldIndex = (): HldIndex => ({
       path: "docs/HLD.md",
       component: "desktop",
       missing: false,
-      features: [
-        { id: "FA-1", title: "Capture", capability: null, line: 3, textHash: "h1" },
-        { id: "FA-2", title: "Payouts", capability: null, line: 9, textHash: "h2" },
-        { id: "FA-3", title: "Alerts", capability: null, line: 12, textHash: "h3" },
+      parts: [
+        { key: "FA-1", kind: "requirement", requirementId: "FA-1", title: "Capture", section: null, line: 3, level: null, textHash: "h1", tickets: [] },
+        { key: "FA-2", kind: "requirement", requirementId: "FA-2", title: "Payouts", section: null, line: 9, level: null, textHash: "h2", tickets: [] },
+        { key: "FA-3", kind: "requirement", requirementId: "FA-3", title: "Alerts", section: null, line: 12, level: null, textHash: "h3", tickets: [] },
       ],
     },
     {
       path: "server/HLD.md",
       component: "server",
       missing: false,
-      features: [{ id: "SV-1", title: "Refund API", capability: null, line: 2, textHash: "h4" }],
+      parts: [{ key: "SV-1", kind: "requirement", requirementId: "SV-1", title: "Refund API", section: null, line: 2, level: null, textHash: "h4", tickets: [] }],
     },
   ],
   duplicates: [],
+  legacyIds: false,
 });
 
 /** The coverage result of `f1`: one covered requirement and three gaps. */
@@ -147,13 +149,15 @@ export function coverageResult(extra: Partial<TaskCoverage> = {}): TaskCoverage 
 
 export const gaps = (): HldGaps => ({
   unplanned: ["FA-3"],
-  specified: [],
   changedSincePlanned: [{ featureId: "SV-1", itemIds: ["f2"] }],
   offHld: ["x1", "x2"],
   unknownCitations: [],
-  specifications: [],
-  offHldSpecifications: [],
-  unknownSpecificationCitations: [],
+  linked: [],
+  decisions: [],
+  missingDecisions: [],
+  findings: [],
+  checkedAt: null,
+  changedSections: [],
 });
 
 export function inboxItem(id: string, kind: InboxItem["kind"], extra: Partial<InboxItem> = {}): InboxItem {

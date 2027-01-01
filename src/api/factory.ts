@@ -28,7 +28,11 @@ import type {
   FactoryState,
   FeatureStories,
   FeatureTasksAnswer,
+  HldConversion,
+  HldConversionResult,
   HldGaps,
+  HldIdChoice,
+  HldPartDecision,
   MergeReason,
   MergeRule,
   ShelfTarget,
@@ -64,9 +68,17 @@ export const setFactoryFocus = (focus: FactoryFocus | null) =>
 export const decideFocusProposal = (proposalId: string, answer: "accept" | "reject", at?: DecisionContext) =>
   invoke<FactoryBrief>("decide_focus_proposal", { proposalId, decision: answer, ...decidedOn(at) });
 
-/** HLI-FR-EFVS: `"assign hld feature id (path, line, title)"`. */
-export const assignHldFeatureId = (path: string, line: number, title: string) =>
-  invoke<{ id: string }>("assign_hld_feature_id", { path, line, title });
+/** HLI-FR-LWSD: `"decide hld part (part, decision)"`. A null decision removes it. */
+export const decideHldPart = (part: string, decision: HldPartDecision | null) =>
+  invoke<void>("decide_hld_part", { part, decision });
+
+/** HLC-FR-RKXV: `"preview hld conversion (choices)"`. It writes nothing. */
+export const previewHldConversion = (choices: HldIdChoice[]) =>
+  invoke<HldConversion>("preview_hld_conversion", { choices });
+
+/** HLC-FR-YSNH: `"apply hld conversion (choices, rejected, basis)"`. */
+export const applyHldConversion = (choices: HldIdChoice[], rejected: string[], basis: string) =>
+  invoke<HldConversionResult>("apply_hld_conversion", { choices, rejected, basis });
 
 /** FOR-FR-QIHM: `"approve factory item (item_id, plan_revision)"`. */
 export const approveFactoryItem = (itemId: string, planRevision: string) =>

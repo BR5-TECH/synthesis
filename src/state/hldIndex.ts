@@ -15,7 +15,7 @@ import { logDebug, logWarn } from "../logging";
 import { factoryErrorCode } from "./factoryErrors";
 import type { HldIndex } from "../types";
 
-const EMPTY: HldIndex = { files: [], duplicates: [] };
+const EMPTY: HldIndex = { files: [], duplicates: [], legacyIds: false };
 
 let index: HldIndex = EMPTY;
 let loaded = false;
@@ -38,7 +38,9 @@ export function refreshHldIndex(): void {
       (next) => {
         if (asked !== sequence) return;
         // An answer of another shape lists no file.
-        index = Array.isArray(next?.files) ? { files: next.files, duplicates: next.duplicates ?? [] } : EMPTY;
+        index = Array.isArray(next?.files)
+          ? { files: next.files, duplicates: next.duplicates ?? [], legacyIds: next.legacyIds === true }
+          : EMPTY;
         loaded = true;
         logDebug(["frontend"], "hld index read", { files: index.files.length });
         emit();

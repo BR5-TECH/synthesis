@@ -18,14 +18,14 @@ There are two comparisons, and one wish can need both.
 | If the design is still true, with no side named, or for a check of everything | Both: your own comparison first, and then `check_drift` in the same turn |
 | What was checked, or what changed since the last check | `read_drift` with `changed`, and "Since the last check" below |
 | What one document says about a subject | Read it. No check. |
-| How far the project is from its HLD, or a report of the coverage | The skill `gap-analysis`. It gives a status for each feature, for planning. A drift check gives only what is wrong or forgotten, for a decision of the author. |
+| How far the project is from its HLD, or a report of the coverage | The skill `gap-analysis`. It gives a status for each HLD part, for planning. A drift check gives only what is wrong or forgotten, for a decision of the author. |
 
 Start at once: a check changes nothing and needs no yes of the author. The request of the author also says what to look for. "Only what is really wrong" leaves out missing tests and unfinished work. "Are the tests complete?" makes the tests the only subject, and "what is still open?" makes unfinished work the subject.
 
 ## Compare the documents yourself
 
-1. **See what there is.** In one step, call `read_drift`, `list_hld_features`, `list_specifications`, and `list_plan_issues`. The `known` list of `read_drift` holds the differences that the author did not settle yet. Do not find them a second time.
-2. **Make groups.** One group is one subject: its HLD features, its plan features, and at most 8 specifications. Put first what can do the most harm: money, data, access, promises to users, and closed features.
+1. **See what there is.** In one step, call `read_drift`, `list_hld_parts`, `list_specifications`, and `list_plan_issues`. The `known` list of `read_drift` holds the differences that the author did not settle yet. Do not find them a second time.
+2. **Make groups.** One group is one subject: its HLD parts, its plan features, and at most 8 specifications. Put first what can do the most harm: money, data, access, promises to users, and closed features.
 3. **Compare.** The promises stand in two places: in the HLD, and in the plan features. The list shows only the names of the features, so read each one with `read_plan_issue`. Up to 8 specifications in all, read everything yourself, several files in one step. With more, give each group to a copy of yourself with `delegate_tasks`: at most 3 groups in one call, without `agent`, and one call after the other. "The brief" below says what each one needs.
 4. **Check.** A result of a sub-agent is a claim. Before you report a difference, read both quotes in their files or plan items yourself, with the text around them.
 5. **Report after each round** with `report_drift`, so that nothing is lost: each part with its state, and each difference. Correct what comes back as refused, and send only that again. The first call makes the check, and each later one names its `check_id`.
@@ -45,7 +45,7 @@ Write the question, the statement, and the answers in plain, short sentences wit
 
 A sub-agent sees only its brief, takes at most 12 steps, and its result is cut at 12000 characters. Put in:
 
-- the ids of the HLD features for `read_hld_feature`, the plan items for `read_plan_issue`, and the paths for `read_file`, with the advice to read several in one step;
+- the names of the HLD parts for `read_hld_part`, the plan items for `read_plan_issue`, and the paths for `read_file`, with the advice to read several in one step;
 - the request of the author, with what to leave out;
 - what a promise and a difference are, in the words above, and that it must not report detail;
 - the open tasks of these features, and the questions of the known differences that touch them;
@@ -55,7 +55,7 @@ A sub-agent sees only its brief, takes at most 12 steps, and its result is cut a
 
 Write one request for `check_drift` in plain words. The coding agent sees this text and the project, and nothing of your conversation.
 
-- Say **what to compare**, with the words of the author. Add an HLD id or a path only where you know it from this turn. The agent finds the parts itself.
+- Say **what to compare**, with the words of the author. Add the name of an HLD part or a path only where you know it from this turn. The agent finds the parts itself.
 - Say **what to leave out**. An exclusion that is not in the request is checked, against the wish of the author. Read the message of the author again before the call: each "leave out", "not", "only", and "never mind" of it is a sentence of the request, in the form "Leave out …".
 - Say **what the author suspects** only where the author said it. A question is no suspicion, so invent none: it would lead the agent to an answer.
 - Do not make it larger or smaller than the wish. "Everything" is the whole HLD, all the specifications, and the code and the tests behind them.

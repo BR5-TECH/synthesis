@@ -254,7 +254,7 @@ export function FeatureView({
         </button>
       ))}
       <p className="rmp-fv__group">More</p>
-      {(["Qualities", "Out of scope", "Open questions"] as const).map((name) => (
+      {(["Requirements", "Qualities", "Out of scope", "Open questions"] as const).map((name) => (
         <button key={name} type="button" className="rmp-fv__entry" onClick={() => scrollTo(anchor(prefix, name))}>
           {name}
           {name === "Open questions" && questions && <span className="rmp-fv__count">{questions.items}</span>}

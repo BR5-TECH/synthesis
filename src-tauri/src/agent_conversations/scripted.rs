@@ -601,15 +601,17 @@ impl CompletionSeam for ScriptedCompletion {
                 [set, with_plan]
             })
             // CVL-FR-HDQY: and the rest of the plan-work set, on every target,
-            // after the plan tools: the two HLD read tools and
+            // after the plan tools: the HLD tools and
             // `propose_new_task` (`read_file` is among the common set). A
             // change turn has `propose_new_openspec_change` instead of it.
             .map(|mut set| {
                 let change_turn = set.contains(&crate::tools::propose_new_change::NAME);
                 set.extend([
-                    crate::tools::factory_tools::READ_HLD_FEATURE,
-                    crate::tools::factory_tools::LIST_HLD_FEATURES,
+                    crate::tools::factory_tools::READ_HLD_PART,
+                    crate::tools::factory_tools::LIST_HLD_PARTS,
                     crate::tools::factory_tools::LIST_SPECIFICATIONS,
+                    crate::tools::factory_tools::REPORT_HLD_CHECK,
+                    crate::tools::factory_tools::NEW_REQUIREMENT_IDS,
                     crate::tools::create_document::NAME,
                 ]);
                 if !change_turn {
@@ -702,13 +704,15 @@ impl CompletionSeam for ScriptedCompletion {
                 crate::tools::plan_issue_read::milestones::NAME,
                 crate::tools::propose_plan_changes::NAME,
             ]);
-            // CVL-FR-HDQY: `read_file`, the two HLD read tools, and
+            // CVL-FR-HDQY: `read_file`, the HLD tools, and
             // `propose_new_task` come last.
             let tail = [
                 crate::tools::file_read::NAME,
-                crate::tools::factory_tools::READ_HLD_FEATURE,
-                crate::tools::factory_tools::LIST_HLD_FEATURES,
+                crate::tools::factory_tools::READ_HLD_PART,
+                crate::tools::factory_tools::LIST_HLD_PARTS,
                 crate::tools::factory_tools::LIST_SPECIFICATIONS,
+                crate::tools::factory_tools::REPORT_HLD_CHECK,
+                crate::tools::factory_tools::NEW_REQUIREMENT_IDS,
                 crate::tools::create_document::NAME,
                 crate::tools::propose_new_task::NAME,
                 crate::tools::read_ticket::NAME,

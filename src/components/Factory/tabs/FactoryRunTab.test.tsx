@@ -160,7 +160,7 @@ beforeEach(() => {
       case "discard_graduation_run":
         return Promise.resolve(runs[1]);
       case "load_hld_index":
-        return Promise.resolve({ ...hldIndex(), files: [{ path: "docs/HLD.md", component: null, missing: false, features: [{ id: "FA-16", title: "State", capability: null, line: 4, textHash: "h" }] }] });
+        return Promise.resolve({ ...hldIndex(), files: [{ path: "docs/HLD.md", component: null, missing: false, parts: [{ key: "FA-16", kind: "requirement", requirementId: "FA-16", title: "State", section: null, line: 4, level: null, textHash: "h", tickets: [] }] }] });
       case "list_discussions":
         return Promise.resolve(structuredClone(discussions));
       case "list_project_agents":

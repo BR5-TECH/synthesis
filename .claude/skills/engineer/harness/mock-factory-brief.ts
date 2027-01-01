@@ -40,7 +40,7 @@ function brief(since: string | null, inbox: Item[]): Item {
     next: [] as Item[],
     outside: [] as Item[],
     maintainer: [] as Item[],
-    reminders: { unplanned: 0, changedSincePlanned: 0, offHldSpecifications: 0, changeSets: [], notes: [], shelfDue: [] } as Item | null,
+    reminders: { unplanned: 0, changedSincePlanned: 0, changeSets: [], notes: [], shelfDue: [] } as Item | null,
     setup: [] as Item[],
   };
   if (flag("briefQuiet")) return base;
@@ -74,15 +74,14 @@ function brief(since: string | null, inbox: Item[]): Item {
     ],
     maintainer: MAINTAINER_ACTIONS,
     outside: [
-      { commit: "9d97783", title: "Group settings by topic and add a search (#244)", at: daysAgo(1), pullRequest: 244, featureIds: [] },
-      { commit: "795dac6", title: "Tokenize saved cards (#243)", at: daysAgo(1), pullRequest: 243, featureIds: ["PAY-1", "PAY-3"] },
+      { commit: "9d97783", title: "Group settings by topic and add a search (#244)", at: daysAgo(1), pullRequest: 244 },
+      { commit: "795dac6", title: "Tokenize saved cards (#243)", at: daysAgo(1), pullRequest: 243 },
     ],
     reminders: flag("briefPartial")
       ? null
       : {
           unplanned: 1,
           changedSincePlanned: 1,
-          offHldSpecifications: 2,
           changeSets: [{ itemId: "f1", count: 2 }],
           notes: [{ runId: "run-t7", noteId: "n1", itemId: "t7" }],
           shelfDue: [],

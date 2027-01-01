@@ -153,10 +153,12 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     // FDS-FR-OLLE: a turn on a request from outside causes no write.
     let intake = target.origin.factory_target().is_some_and(|(s, _)| s == FactorySurface::Intake);
     let task_tool = "propose_new_task";
-    for name in ["read_file", "read_hld_feature", "list_hld_features", "list_specifications"] {
+    for name in ["read_file", "read_hld_part", "list_hld_parts", "list_specifications"] {
         assert!(names.iter().any(|n| n == name), "{what}: {name} is missing from {names:?}");
     }
-    assert_eq!(names.iter().any(|n| n == "create_document"), !intake, "{what}: {names:?}");
+    for name in ["create_document", "report_hld_check", "new_requirement_ids"] {
+        assert_eq!(names.iter().any(|n| n == name), !intake, "{what}: {name}: {names:?}");
+    }
     assert_eq!(
         names.iter().any(|n| n == task_tool),
         !change && !intake,
@@ -184,9 +186,9 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if target.factory {
         tail.push("read_file");
     }
-    tail.extend(["read_hld_feature", "list_hld_features", "list_specifications"]);
+    tail.extend(["read_hld_part", "list_hld_parts", "list_specifications"]);
     if !intake {
-        tail.push("create_document");
+        tail.extend(["report_hld_check", "new_requirement_ids", "create_document"]);
     }
     if !change && !intake {
         tail.push(task_tool);
@@ -205,7 +207,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
 // CVL-FR-HDQY, CVL-FR-JQUM, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
 // every target (a file, a task, a note, an OpenSpec change, the Map, a
 // document, and every Factory surface) is offered `read_file`,
-// `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_task`, last and
+// the HLD tools, and `propose_new_task`, last and
 // in order, and none of them twice. A turn on an OpenSpec change is offered
 // `propose_new_openspec_change` and not `propose_new_task`. No plan tool is offered where the delivery
 // source does not allow them, apart from a turn of the Dashboard conversation

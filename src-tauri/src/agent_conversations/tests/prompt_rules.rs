@@ -365,9 +365,9 @@ fn the_plan_work_skill_describes_the_tools_and_both_ways() {
     let text = builtin_skill_body("plan-work").expect("the skill");
     for tool in [
         "read_file",
-        "list_hld_features",
+        "list_hld_parts",
         "list_specifications",
-        "read_hld_feature",
+        "read_hld_part",
         "list_plan_issues",
         "search_plan_issues",
         "read_plan_issue",
@@ -394,7 +394,7 @@ fn the_plan_work_skill_describes_the_tools_and_both_ways() {
         "only where something is unclear",
         "## From the HLD to a new plan",
         "start as `new_task` rows, usually one or two",
-        "Plan only the part that they do not state",
+        "Plan only what they do not state",
         "## From an existing plan to the HLD",
         "Compare each open issue with the specifications",
         "a `modify_issue` row that closes it",

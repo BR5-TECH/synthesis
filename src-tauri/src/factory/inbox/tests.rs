@@ -70,6 +70,7 @@ pub(crate) fn item(
         start_accepted: false,
         waits_after_discard: false,
         hld: vec!["A-1".into()],
+        linked: vec!["A-1".into()],
         off_hld: false,
         delivered_outside: false,
         level: AutonomyLevel::Step,

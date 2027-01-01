@@ -1,6 +1,6 @@
 /**
- * **Plan this** from an HLD file (`HLE-hld-editor.md`): what it saves, which ID
- * it asks for, and which discussion takes the request.
+ * **Plan this** from an HLD file (`HLE-hld-editor.md`): what it saves, what the
+ * request says, and which discussion takes it.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,49 +12,29 @@ import { resetLogBufferForTest } from "../../../logging";
 import type { EditSessionStore } from "../../../state/editSessions";
 import { resetFactoryPostsForTest, takeFactoryPost } from "../../../state/factoryPosts";
 import { configureFactoryShell, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
-import { visibleToasts, resetToasts } from "../../../state/toasts";
+import { resetToasts } from "../../../state/toasts";
 import { factoryState, item, plan } from "../../../test/factoryFixtures";
 import type { FactoryState } from "../../../types";
-import { planHld, type HldPlanText } from "./planHld";
+import { planHld } from "./planHld";
 
 const PATH = "docs/HLD.md";
-const SOURCE = "- **FA-1 Capture.** The card.\n- **Refunds.** The money.\n\nLoose text.";
-
-let assign: () => Promise<unknown>;
-let saved: { ok: boolean; blocked?: string };
-let dirtyAfter: boolean;
-const reload = vi.fn(async () => {});
-const sessions = {
-  flush: vi.fn(async () => saved),
-  get: () => ({ buffer: SOURCE, dirty: dirtyAfter }),
-  reload,
-} as unknown as EditSessionStore;
-const calls = (name: string) => invokeMock.mock.calls.filter((c) => c[0] === name);
 const ROADMAP = { kind: "factory", surface: "roadmap", subject: null } as const;
 
-const run = (about: Partial<HldPlanText>, state: FactoryState = factoryState({ items: [] })) =>
-  planHld({
-    path: PATH,
-    about: { featureId: null, text: "The money.", offsetIn: (s) => s.indexOf("The money"), ...about },
-    ids: new Set(["FA-1"]),
-    sessions,
-    plan: plan(),
-    state,
-  });
+let saved: { ok: boolean; blocked?: string };
+const sessions = { flush: vi.fn(async () => saved) } as unknown as EditSessionStore;
+
+const run = (part: string | null, text: string, linked: string[] = [], state: FactoryState = factoryState({ items: [] })) =>
+  planHld({ path: PATH, part, text, linked, sessions, plan: plan(), state });
 
 beforeEach(() => {
   resetLogBufferForTest();
   resetFactoryPostsForTest();
   resetFactoryTabsForTest();
   resetToasts();
-  reload.mockClear();
   saved = { ok: true };
-  dirtyAfter = false;
-  assign = () => Promise.resolve({ id: "FA-2" });
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "append_log_records") return Promise.resolve();
-    if (cmd === "assign_hld_feature_id") return assign();
     if (cmd === "open_factory_discussion") return Promise.resolve({ id: "disc-r" });
     return Promise.reject(new Error(`unexpected ${cmd}`));
   });
@@ -62,40 +42,20 @@ beforeEach(() => {
 });
 
 describe("planHld", () => {
-  it("HLE-FR-KWVJ, HLE-FR-VAGT: a titled item with no ID gets one first, the tab takes it, and the request names it", async () => {
-    await run({});
-    expect(calls("assign_hld_feature_id")).toEqual([["assign_hld_feature_id", { path: PATH, line: 2, title: "Refunds" }]]);
-    expect(reload).toHaveBeenCalledWith(PATH);
+  it.each([
+    ["a part and a selection", "FA-1", "The money.", ['Plan the HLD part "FA-1" of docs/HLD.md.\n\n> The money.\n\n']],
+    ["a part with no selection", "FA-1", "", ['Plan the HLD part "FA-1" of docs/HLD.md.\n\nAnswer with one package']],
+    ["text in no part", null, "The money.", ["Plan this text of docs/HLD.md:\n\n> The money."]],
+  ])("HLE-FR-VAGT: %s", async (_name, part, text, expected) => {
+    await run(part, text);
     const post = takeFactoryPost(ROADMAP);
-    expect(post).toContain("the HLD feature FA-2 (docs/HLD.md)");
-    expect(post).toContain("> The money.");
-  });
-
-  it("HLE-FR-KWVJ: text typed during the ID write is not replaced", async () => {
-    dirtyAfter = true;
-    await run({});
-    expect(reload).not.toHaveBeenCalled();
-    expect(takeFactoryPost(ROADMAP)).toContain("FA-2");
-  });
-
-  it("HLE-FR-KWVJ: a refusal of the ID posts nothing and shows its reason", async () => {
-    assign = () => Promise.reject({ code: "hld_changed", message: "The HLD changed since you read it. Try again." });
-    expect(await run({})).toBe(false);
-    expect(takeFactoryPost(ROADMAP)).toBeNull();
-    expect(visibleToasts().map((t) => t.level)).toEqual(["Error"]);
+    for (const line of expected) expect(post).toContain(line);
   });
 
   it("HLE-FR-HBNC: a save that is refused posts nothing", async () => {
     saved = { ok: false, blocked: "conflict" };
-    expect(await run({ featureId: "FA-1" })).toBe(false);
+    expect(await run("FA-1", "")).toBe(false);
     expect(takeFactoryPost(ROADMAP)).toBeNull();
-    expect(calls("assign_hld_feature_id")).toHaveLength(0);
-  });
-
-  it("HLE-FR-VAGT: text with no title of its own asks where it belongs in the HLD", async () => {
-    await run({ text: "Loose text.", offsetIn: (s) => s.indexOf("Loose") });
-    expect(calls("assign_hld_feature_id")).toHaveLength(0);
-    expect(takeFactoryPost(ROADMAP)).toContain("say where it belongs in the HLD");
   });
 
   it.each([
@@ -104,10 +64,12 @@ describe("planHld", () => {
     ["two open features", ["ready", "ready"], "roadmap"],
     ["only a merged feature", ["merged"], "roadmap"],
   ] as const)("HLE-FR-HQYT: with %s the request goes to the right discussion", async (_name, statuses, surface) => {
-    const items = statuses.map((status, i) => item(`f${i + 1}`, "feature", { hld: ["FA-1"], status }));
+    const items = statuses.map((status, i) => item(`f${i + 1}`, "feature", { status }));
     const open = `f${statuses.findIndex((s) => s !== "merged") + 1}`;
-    await run({ featureId: "FA-1" }, factoryState({ items }));
+    await run("FA-1", "", items.map((i) => i.itemId), factoryState({ items }));
     const target = surface === "feature" ? { kind: "factory" as const, surface, subject: open } : ROADMAP;
-    expect(takeFactoryPost(target)).not.toBeNull();
+    const post = takeFactoryPost(target);
+    expect(post).not.toBeNull();
+    expect(post).toContain("FA-1");
   });
 });

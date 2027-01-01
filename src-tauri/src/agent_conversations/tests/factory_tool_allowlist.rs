@@ -43,7 +43,7 @@ const FACTORY: [&str; 8] = [
 
 /// CVL-FR-HDQY, FTL-FR-VMCA: the tools of the plan-work set that no other rule
 /// attaches. Every turn on every target has them.
-const PLAN_WORK: [&str; 10] = [
+const PLAN_WORK: [&str; 12] = [
     // CVL-FR-JQUM.
     "read_ticket",
     "list_unplanned_issues",
@@ -52,9 +52,11 @@ const PLAN_WORK: [&str; 10] = [
     // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
     "read_discussion",
     "read_file",
-    "read_hld_feature",
-    "list_hld_features",
+    "read_hld_part",
+    "list_hld_parts",
     "list_specifications",
+    "report_hld_check",
+    "new_requirement_ids",
     "create_document",
     "propose_new_task",
 ];
@@ -85,7 +87,7 @@ const CARDS: [&str; 8] = [
 ];
 
 /// FDS-FR-OLLE: what a turn on a request from outside does not get.
-const WITHHELD_FROM_INTAKE: [&str; 8] = [
+const WITHHELD_FROM_INTAKE: [&str; 10] = [
     "read_ticket",
     "list_unplanned_issues",
     "ask_user_comment",
@@ -94,6 +96,8 @@ const WITHHELD_FROM_INTAKE: [&str; 8] = [
     "report_task_coverage",
     "create_document",
     "propose_diagram_changes",
+    "report_hld_check",
+    "new_requirement_ids",
 ];
 
 /// CVL-FR-PWEK: the document edits of each surface.

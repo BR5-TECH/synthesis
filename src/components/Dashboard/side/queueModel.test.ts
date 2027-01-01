@@ -79,11 +79,14 @@ describe("the queue", () => {
     expect(workQueue(input(items, { unpublished }, "server")).waits).toEqual(["2 to approve"]);
   });
 
-  it("IMQ-FR-CZAF: a component filters the rows", () => {
-    const queue = workQueue(
-      input([item("t1", "task", { hld: ["FA-1"] }), item("t3", "task", { hld: ["SV-1"] })], {}, "server"),
-    );
-    expect(queue.next.map((r) => r.itemId)).toEqual(["t3"]);
+  it("IMQ-FR-CZAF, HLI-FR-RIGY: a component filters the rows by the linked parts, also where the HLD alone names the task", () => {
+    const items = [
+      item("t1", "task", { hld: ["FA-1"] }),
+      item("t3", "task", { hld: ["SV-1"] }),
+      item("t4", "task", { hld: [], linked: ["SV-1"] }),
+    ];
+    const queue = workQueue(input(items, {}, "server"));
+    expect(queue.next.map((r) => r.itemId).sort()).toEqual(["t3", "t4"]);
   });
 
   it("IMQ-FR-XEJP: merged today holds each item that the brief reports as merged one time", () => {

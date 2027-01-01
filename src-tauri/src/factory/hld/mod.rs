@@ -1,8 +1,8 @@
 //! `HLI-hld-index.md`: the HLD index. It reads the HLD files of a project,
-//! finds the features in them, traces each feature to the plan items that
-//! cite it, and keeps the gap analysis. The index is derived on each call, so
-//! it never disagrees with the files on disk. A gap changes nothing in the plan
-//! or in the Factory state (HLI-FR-VICT).
+//! finds the parts in them, resolves the link of each ticket, traces each part
+//! to the plan items that link it, and keeps the gap analysis. The index is
+//! derived on each call, so it never disagrees with the files on disk. A gap
+//! changes nothing in the plan or in the Factory state (HLI-FR-VICT).
 //!
 //! The approvals, the recorded HLD hashes, the statuses, and the task records
 //! are the orchestrator's (`FOR-factory-orchestrator.md`). The trace and the
@@ -10,11 +10,16 @@
 //! state exists, [`PlanFacts`] answers from the plan alone.
 
 pub mod analysis;
-pub mod assign;
+pub mod convert;
+pub mod convert_apply;
 pub mod index;
+pub mod item_links;
+pub mod links;
 pub mod ops;
 pub mod parse;
+pub mod report;
 pub mod specs;
+pub mod store;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
@@ -28,59 +33,7 @@ pub const HLD_INDEX_CHANGED: &str = "hld-index-changed";
 /// HLI-FR-MNWL: the HLD file where the setting is unset.
 pub const DEFAULT_HLD_PATH: &str = "docs/HLD.md";
 
-/// HLI contract surface: one feature of an HLD file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HldFeature {
-    pub id: String,
-    pub title: String,
-    pub capability: Option<String>,
-    pub line: usize,
-    pub text_hash: String,
-}
-
-/// HLI contract surface: one HLD file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HldFile {
-    pub path: String,
-    pub component: Option<String>,
-    pub missing: bool,
-    pub features: Vec<HldFeature>,
-}
-
-/// HLI-FR-KXUJ: a later occurrence of a feature ID.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HldDuplicate {
-    pub id: String,
-    pub path: String,
-    pub line: usize,
-}
-
-/// HLI contract surface `HldIndex`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HldIndex {
-    pub files: Vec<HldFile>,
-    pub duplicates: Vec<HldDuplicate>,
-}
-
-impl HldIndex {
-    /// The feature `id` with the path of its file, or `None`.
-    pub fn feature(&self, id: &str) -> Option<(&HldFile, &HldFeature)> {
-        self.files.iter().find_map(|f| f.features.iter().find(|x| x.id == id).map(|x| (f, x)))
-    }
-
-    /// Every feature in the order of the files, then in line order.
-    pub fn features(&self) -> impl Iterator<Item = &HldFeature> {
-        self.files.iter().flat_map(|f| f.features.iter())
-    }
-
-    pub fn feature_count(&self) -> usize {
-        self.files.iter().map(|f| f.features.len()).sum()
-    }
-}
+pub use index::{HldDuplicate, HldFile, HldIndex, HldPart};
 
 /// FOR-FR-VZGN: the text of a task or a defect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,9 +68,9 @@ pub trait FactoryFacts {
     /// FOR-FR-BIPY: the merge commit of a merged task.
     fn merge_commit(&self, item_id: &str) -> Option<String>;
 
-    /// FOR-FR-NYEM, FOR-FR-ZNDW: the latest text hash recorded for the
-    /// feature `feature_id` by the approval or the review of the item.
-    fn recorded_hash(&self, item_id: &str, feature_id: &str) -> Option<String>;
+    /// FOR-FR-NYEM, FOR-FR-ZNDW: the latest text hash recorded for the part
+    /// `part` by the approval or the review of the item.
+    fn recorded_hash(&self, item_id: &str, part: &str) -> Option<String>;
 }
 
 /// The facts of a project with no Factory state: the text is the
@@ -142,16 +95,18 @@ impl FactoryFacts for PlanFacts {
         None
     }
 
-    fn recorded_hash(&self, _item_id: &str, _feature_id: &str) -> Option<String> {
+    fn recorded_hash(&self, _item_id: &str, _part: &str) -> Option<String> {
         None
     }
 }
 
 #[cfg(test)]
+mod tests;
+#[cfg(test)]
 mod tests_analysis;
+#[cfg(test)]
+mod tests_convert;
 #[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
 mod tests_parse;
-#[cfg(test)]
-mod tests_specs;

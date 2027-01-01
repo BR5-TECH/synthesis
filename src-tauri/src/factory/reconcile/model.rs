@@ -151,9 +151,9 @@ pub struct ReconcileFile {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MergedItem {
     pub item_id: String,
-    /// The HLD features that the item cites.
+    /// The HLD parts that the item links, by name.
     pub cites: Vec<String>,
-    /// RCN-FR-MUTP: the cited features whose text changed after the approval.
+    /// RCN-FR-MUTP: the linked parts whose text changed after the approval.
     pub changed: Vec<String>,
     pub commits: Vec<String>,
     pub run_id: Option<String>,
@@ -182,7 +182,7 @@ fn finding(kind: FindingKind, item: &MergedItem) -> StoredFinding {
 }
 
 /// RCN-FR-UJVB, RCN-FR-MUTP: the deterministic findings of the merged items.
-/// An item that cites no HLD feature gets one `off_hld` finding. Each changed
+/// An item that links no HLD part gets one `off_hld` finding. Each changed
 /// feature gets one `changed_since_planned` finding with the items that cite
 /// it. Pure, apart from the new ids.
 pub fn deterministic_findings(items: &[MergedItem]) -> Vec<StoredFinding> {

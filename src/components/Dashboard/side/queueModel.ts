@@ -44,7 +44,7 @@ function leavesOf({ state, index, component }: WorkQueueInput): FactoryItem[] {
   const position = new Map((state?.order ?? []).map((id, at) => [id, at]));
   const at = (item: FactoryItem) => position.get(item.itemId) ?? Number.MAX_SAFE_INTEGER;
   return (state?.items ?? [])
-    .filter((i) => LEAVES.has(i.kind) && i.status !== "dropped" && inComponent(i.hld, component, components))
+    .filter((i) => LEAVES.has(i.kind) && i.status !== "dropped" && inComponent(i.linked, component, components))
     .sort((a, b) => at(a) - at(b));
 }
 
@@ -90,8 +90,8 @@ export function workQueue(input: WorkQueueInput): WorkQueueModel {
   }
   const components = featureComponents(input.index);
   const kept = (featureId: string) => {
-    const hld = input.state?.items.find((i) => i.itemId === featureId)?.hld ?? [];
-    return inComponent(hld, input.component, components);
+    const linked = input.state?.items.find((i) => i.itemId === featureId)?.linked ?? [];
+    return inComponent(linked, input.component, components);
   };
   // A task that is not in the plan waits for its approval too.
   counts.approve += (input.state?.unpublished ?? []).filter((u) => u.itemId === null && kept(u.featureId ?? "")).length;

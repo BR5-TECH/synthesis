@@ -59,6 +59,7 @@ import { useRunTabData } from "./useRunTabData";
 import { isDoneState } from "../../../types/graduation";
 import { holdsOpenPullRequest } from "../../../state/graduation/assist";
 import { useDefaultAgentName } from "../../../state/defaultAgentName";
+import { normalizedName } from "../../../state/hldLinks";
 
 type RunTarget = Extract<FactoryTabTarget, { kind: "run" }>;
 
@@ -240,15 +241,16 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     logInfo(["frontend"], "factory run discarded", { runId: selectedRunId, outcome: ok ? "discarded" : "refused" });
   };
 
-  // FRT-FR-TEHT: Amend the HLD opens the cited feature in the HLD editor.
+  // FRT-FR-TEHT: Amend the HLD opens the linked part in the HLD editor.
   const amend = async () => {
-    const featureId = item?.hld[0];
+    const featureId = item?.linked[0];
     if (!featureId) return;
     try {
       const index = await api.loadHldIndex();
-      const file = index.files.find((f) => f.features.some((x) => x.id === featureId));
+      const wanted = normalizedName(featureId);
+      const file = index.files.find((f) => f.parts.some((x) => normalizedName(x.key) === wanted));
       if (file) openHldFile(file.path, { featureId });
-      else showFactoryRefusal("HLD not opened", { code: "unknown_feature", message: "The feature is in no HLD file." });
+      else showFactoryRefusal("HLD not opened", { code: "unknown_feature", message: "The part is in no HLD file." });
     } catch (e) {
       showFactoryRefusal("HLD not opened", e);
     }
@@ -341,7 +343,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 {failure && <span className="badge badge--danger">failed</span>}
                 <h2 className="fac-run__title">{item ? titleOf(item.itemId) : run.input?.draftName}</h2>
                 <span className="fac-run__meta">{[cite, item?.taskBranch].filter(Boolean).join(" · ")}</span>
-                {/* FRT-FR-AHWO: an ad-hoc item cites no HLD feature. */}
+                {/* FRT-FR-AHWO: an ad-hoc item links no HLD part. */}
                 {isAdhoc(item) && <span className="badge badge--warn">off-HLD</span>}
                 <span className="fac-tasks__spacer" />
                 <button type="button" className="btn btn--sm" disabled={busy || !canPause(run)} onClick={() => void act("Paused the run.", () => api.pauseGraduationRun(selectedRunId))}>
@@ -385,7 +387,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                     answerReason: run.state === "failed" ? "A failed run cannot continue. Restart it, or re-plan the task." : null,
                     onRestart: () => setConfirming("restart"),
                     onReplan: () => item && void openFeatureTasksTab(item.itemId),
-                    onAmend: item?.hld[0] ? () => void amend() : null,
+                    onAmend: item && item.linked.length > 0 ? () => void amend() : null,
                   }}
                 />
               )}

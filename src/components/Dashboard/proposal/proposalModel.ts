@@ -119,7 +119,7 @@ export function textOf(row: MapPlanRow): string {
 export const capital = <T extends string | null>(text: T): T => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : text) as T;
 
 /** The names of the fields that do not read as they are stored. */
-const FIELD_WORDS: Partial<Record<RowChange["field"], string>> = { body: "the text", title: "the title", name: "the name", description: "the description", after: "the order", milestone: "the milestone", parent: "the parent", labels: "the labels", type: "the type", status: "the status", priority: "the priority", release: "the release", hld: "the HLD features", due: "the due date", state: "the state", close: "the state" };
+const FIELD_WORDS: Partial<Record<RowChange["field"], string>> = { body: "the text", title: "the title", name: "the name", description: "the description", after: "the order", milestone: "the milestone", parent: "the parent", labels: "the labels", type: "the type", status: "the status", priority: "the priority", release: "the release", hld: "the HLD links", due: "the due date", state: "the state", close: "the state" };
 
 const sentenceOf = (words: readonly string[]): string =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;

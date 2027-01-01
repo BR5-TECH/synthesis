@@ -804,7 +804,7 @@ function LiveEditor({
   );
 
   // HLE-hld-editor.md: the HLD parts of an HLD file, in the Editor tab alone.
-  const hld = useHldEditor({ artifactId, enabled: toc && isMarkdown && !reader, editor, mode, source: session.buffer, sourceRef, review: activeReview, agents: comments.agents, sessions });
+  const hld = useHldEditor({ artifactId, enabled: toc && isMarkdown && !reader, editor, mode, source: session.buffer, sourceRef, headings: outline, review: activeReview, agents: comments.agents, sessions });
   const askName = (embedded ?? hunkHost)?.agentName;
   const shownReview = useMemo(() => activeReview && { ...activeReview, askName, ...(hld ? { chipNote: hld.chipNote } : {}) }, [hld, activeReview, askName]);
 

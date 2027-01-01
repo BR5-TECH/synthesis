@@ -58,7 +58,7 @@ export function sliceToMarkdown(slice: Slice, storage: unknown): string {
   if (single) {
     const { block } = single;
     // Words inside a block are not the block, so no marker of its alignment and
-    // no ID of an HLD feature is written (HLI-FR-PRNP).
+    // no ID of an HLD feature is written (HLI-FR-UXHN).
     const marked = block.attrs.align || block.attrs.idMarker;
     const plain = {
       ...block.attrs,

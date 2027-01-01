@@ -85,7 +85,6 @@ pub struct OutsideMerge {
     pub title: String,
     pub at: String,
     pub pull_request: Option<u64>,
-    pub feature_ids: Vec<String>,
 }
 
 /// FBR-FR-HWAJ: a feature with tasks that are not in the plan.
@@ -111,7 +110,6 @@ pub struct NoteRef {
 pub struct Reminders {
     pub unplanned: usize,
     pub changed_since_planned: usize,
-    pub off_hld_specifications: usize,
     pub change_sets: Vec<ChangeSet>,
     pub notes: Vec<NoteRef>,
     pub shelf_due: Vec<ShelfEntry>,

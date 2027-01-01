@@ -169,6 +169,8 @@ pub struct FactoryItem {
     /// starts it again.
     pub waits_after_discard: bool,
     pub hld: Vec<String>,
+    /// HLI-FR-RIGY: the names of the HLD parts that the item links.
+    pub linked: Vec<String>,
     pub off_hld: bool,
     /// FOR-FR-DQWM: the item is delivered outside the Factory.
     pub delivered_outside: bool,

@@ -281,10 +281,7 @@ export function changeRows({ brief, inbox, plan, state, reminders, agent }: Chan
 
 /** DSH-FR-RNZW: the message of the author that asks for the corrections of the plan. */
 export function planUpdateRequest(brief: FactoryBrief): string {
-  const lines = (brief.outside ?? []).slice(0, 20).map((o) => {
-    const features = o.featureIds.length > 0 ? ` (${o.featureIds.join(", ")})` : "";
-    return `- ${o.commit} ${o.title}${features}`;
-  });
+  const lines = (brief.outside ?? []).slice(0, 20).map((o) => `- ${o.commit} ${o.title}`);
   return `These commits merged with no task of the plan:\n\n${lines.join("\n")}\n\nCompare them with the plan, and propose its corrections.`;
 }
 

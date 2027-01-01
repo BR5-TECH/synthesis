@@ -11,6 +11,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 use crate::comments::{FactorySelection, FactorySurface};
+use crate::factory::hld::index::read_index;
+use crate::factory::hld::item_links::Linker;
 use crate::factory::hld::{FactoryFacts, TaskText};
 use crate::factory::orchestrator::effects::FactoryEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
@@ -416,12 +418,14 @@ fn item_entry<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<Assem
         text.push_str(&format!("{d}\n"));
     }
     if let Some(f) = s.view.items.iter().find(|i| i.item_id == item_id) {
+        // HLI-FR-EKPW: an item that the HLD alone names has a link too.
+        let links = if f.hld.is_empty() { cited(reader, item_id) } else { f.hld.clone() };
         text.push_str(&format!(
-            "Status {}, approval {}. Waits on: {}. HLD features: {}.\n",
+            "Status {}, approval {}. Waits on: {}. HLD links: {}.\n",
             f.status.as_str(),
             word(&f.approval),
             if f.waits_on.is_empty() { "nothing".to_string() } else { f.waits_on.join(", ") },
-            if f.hld.is_empty() { "none".to_string() } else { f.hld.join(", ") },
+            if links.is_empty() { "none".to_string() } else { links.join("; ") },
         ));
     }
     let kind = if item.kind == Kind::Feature { "feature" } else { "item" };
@@ -436,21 +440,18 @@ fn stories_entry<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<As
     Some(entry("feature", "Stories".to_string(), Some(item_id.to_string()), stories.text))
 }
 
-/// The HLD features that an item cites.
+/// The HLD parts that an item links, by name.
 fn cited<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Vec<String> {
     let Some(s) = reader.snapshot.as_ref() else { return Vec::new() };
-    s.view
-        .items
-        .iter()
-        .find(|i| i.item_id == item_id)
-        .map(|i| i.hld.clone())
-        .unwrap_or_else(|| s.plan.item(item_id).and_then(|i| i.hld.clone()).unwrap_or_default())
+    let index = read_index(&s.root, &s.settings).0;
+    Linker::new(&index, &s.plan.document, &s.plan.states).of(item_id).linked
 }
 
-/// One HLD feature with its text.
-pub fn hld_entry<R: Runtime>(reader: &Reader<'_, R>, feature_id: &str) -> Option<Assembled> {
-    let (title, text) = super::super::hld_text::feature_text(reader.app, feature_id)?;
-    Some(entry("hld", format!("{feature_id} {title}"), Some(feature_id.to_string()), text))
+/// One HLD part with its text.
+pub fn hld_entry<R: Runtime>(reader: &Reader<'_, R>, name: &str) -> Option<Assembled> {
+    let (title, text) = super::super::hld_text::part_text(reader.app, name)?;
+    let label = if title == name { title } else { format!("{name} {title}") };
+    Some(entry("hld", label, Some(name.to_string()), text))
 }
 
 /// FDS-FR-ORXA: the HLD coverage.
@@ -461,25 +462,30 @@ fn coverage_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
     let changed: Vec<String> =
         gaps.changed_since_planned.iter().map(|g| g.feature_id.clone()).collect();
     let unknown: Vec<String> =
-        gaps.unknown_specification_citations.iter().map(|u| u.feature_id.clone()).collect();
-    // HLI-FR-OQWN: the list is empty where no specification has a link.
-    let no_line = if gaps.specifications.is_empty() {
-        "not known, because no specification names an HLD feature".to_string()
-    } else {
-        gaps.off_hld_specifications.len().to_string()
-    };
-    let text = format!(
-        "Unplanned HLD features (no plan item and no specification): {}.\nSpecified HLD features (a specification and no plan item): {}.\nChanged since planned: {}.\nOff-HLD items: {}.\nSpecifications with no HLD line: {}.\nHLD ids that a specification cites and the HLD does not hold: {}.\n",
+        gaps.unknown_citations.iter().map(|u| u.feature_id.clone()).collect();
+    let mut text = format!(
+        "HLD parts with no ticket: {}.\nChanged since planned: {}.\nItems that link no HLD part: {}.\nNames in tickets that the HLD does not hold: {}.\n",
         list(&gaps.unplanned),
-        list(&gaps.specified),
         list(&changed),
         list(&gaps.off_hld),
-        no_line,
         list(&unknown)
     );
+    match &gaps.checked_at {
+        Some(at) => {
+            text.push_str(&format!(
+                "Last check: {at}. Sections that changed since it: {}.\n",
+                list(&gaps.changed_sections)
+            ));
+            for f in &gaps.findings {
+                let ticket = f.ticket.as_ref().map(|t| format!(" ({t})")).unwrap_or_default();
+                text.push_str(&format!("- {} {}{ticket}: {}\n", word(&f.kind), f.part, f.text));
+            }
+        }
+        None => text.push_str("No check of the HLD against the tickets ran.\n"),
+    }
     Some(entry(
         "coverage",
-        format!("HLD coverage ({} unplanned)", gaps.unplanned.len()),
+        format!("HLD coverage ({} with no ticket)", gaps.unplanned.len()),
         None,
         text,
     ))
@@ -508,7 +514,7 @@ fn is_feature<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> bool {
 /// FDS-FR-YUXW: the tasks of a feature as the planning agent sees
 /// them: the feature with its stories, the selected task, each other
 /// one with no task and then with a task, the edges, the overlaps, and the HLD
-/// features that the feature cites.
+/// parts that the feature links.
 fn change_set_entries<R: Runtime>(
     reader: &Reader<'_, R>,
     feature_id: &str,
@@ -713,7 +719,7 @@ pub fn triage_facts<R: Runtime>(reader: &Reader<'_, R>, run_id: Option<&str>) ->
 }
 
 /// RCN-FR-TQFI: the material of one merged item of a reconcile pass: the
-/// item, the facts of its last run, and the HLD features that it cites. No
+/// item, the facts of its last run, and the HLD parts that it links. No
 /// part holds the proof of delivery, which is for the author alone
 /// (POD-FR-DEGH).
 pub fn merged_item_entries<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Vec<Assembled> {

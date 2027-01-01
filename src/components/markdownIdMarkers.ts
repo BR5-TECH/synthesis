@@ -1,7 +1,7 @@
 /**
  * The hidden ID of an HLD feature on the WYSIWYG surface (EDT-FR-CJCF,
  * EDT-FR-EDQB): the comment `<!-- id: <ID> -->` after the bold text that starts
- * a list item, or at the end of a heading (`HLI-hld-index.md` HLI-FR-PRNP).
+ * a list item, or at the end of a heading (`HLI-hld-index.md` HLI-FR-UXHN).
  *
  * The marker is an attribute of its paragraph or heading, not text. So the
  * surface shows nothing for it, the caret passes it, and an edit beside it
@@ -20,7 +20,7 @@ const ATTRIBUTE = "data-id-marker";
 
 type NodeSerializer = (state: unknown, node: PMNode, parent: PMNode, index: number) => void;
 
-/** HLI-FR-PRNP: the feature ID that a block of the document hides, or null. */
+/** HLI-FR-UXHN: the feature ID that a block of the document hides, or null. */
 export function hiddenIdOfNode(node: PMNode): string | null {
   const raw = node.attrs.idMarker as string | null | undefined;
   return raw ? idOfMarker(raw.trim()) : null;

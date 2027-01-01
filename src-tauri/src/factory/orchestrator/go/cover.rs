@@ -635,6 +635,7 @@ fn state_of(id: &str, name: &str) -> ItemDeliveryState {
         priority: Default::default(),
         hld: Vec::new(),
         hld_inherited: false,
+        issue: None,
     }
 }
 

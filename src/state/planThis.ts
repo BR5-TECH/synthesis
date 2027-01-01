@@ -22,17 +22,19 @@ const quote = (text: string) =>
     .join("\n");
 
 /** HLE-FR-HQYT: a feature that is in the plan is planned in its own discussion. */
-export function planFeature(itemId: string, name: string, about?: string): void {
+export function planFeature(itemId: string, name: string, about?: string, source?: string): void {
   logInfo(["frontend"], "plan this requested", { from: "feature" });
   const target: FactoryDiscussionTarget = { kind: "factory", surface: "feature", subject: itemId };
-  const text = [`Plan the feature ${name}.`, about ? quote(about) : null, ASK_FEATURE].filter(Boolean).join("\n\n");
+  const text = [`Plan the feature ${name}.`, source, about?.trim() ? quote(about) : null, ASK_FEATURE]
+    .filter(Boolean)
+    .join("\n\n");
   requestFactoryPost(target, text);
   openFactoryTab({ kind: "plan_feature", itemId });
 }
 
 /** What **Plan this** starts from, outside a feature of the plan. */
 export type PlanSource =
-  | { kind: "hld"; path: string; featureId: string | null; text: string }
+  | { kind: "hld"; path: string; part: string | null; text: string }
   | { kind: "note"; text: string }
   | { kind: "task"; taskId: string; name: string };
 
@@ -40,10 +42,11 @@ export type PlanSource =
 export function planRequest(source: PlanSource): string {
   switch (source.kind) {
     case "hld": {
-      const about = source.featureId
-        ? `Plan this part of the HLD feature ${source.featureId} (${source.path}):`
-        : `Plan this new text of ${source.path}. It is in no HLD feature yet, so say where it belongs in the HLD:`;
-      return [about, quote(source.text), ASK_NEW].join("\n\n");
+      // HLE-FR-VAGT: the file, the part by its name, and the selected text.
+      const about = source.part
+        ? `Plan the HLD part "${source.part}" of ${source.path}.`
+        : `Plan this text of ${source.path}:`;
+      return [about, source.text.trim() ? quote(source.text) : null, ASK_NEW].filter(Boolean).join("\n\n");
     }
     case "note":
       return ["Plan this note:", quote(source.text), ASK_NEW].join("\n\n");

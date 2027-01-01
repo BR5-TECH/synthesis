@@ -2,7 +2,7 @@
  * The detail of the selected Reconcile finding (`RCT-reconcile-tab.md`
  * RCT-FR-HZEN through RCT-FR-IMHM): the HLD hunk with its evidence and the
  * effect of an accept, an off-HLD item, the stale plan items, or an in sync
- * feature. Agent text and HLD text render as escaped text.
+ * part. Agent text and HLD text render as escaped text.
  */
 import type { FactoryItem, ReconcileFinding } from "../../../types";
 import { routeFactoryFromTab } from "../../../state/factoryTabs";
@@ -16,8 +16,8 @@ export interface ReconcileDetailProps {
   hunk: HldHunk;
   items: readonly FactoryItem[];
   label: (id: string) => string;
-  /** The capability of the feature in the HLD index, where known. */
-  capability: string | null;
+  /** The section of the part in the HLD index, where known. */
+  section: string | null;
   busy: boolean;
   /** RCT-FR-RWLK: a request of Add to HLD… is being posted. */
   posting: boolean;
@@ -82,7 +82,7 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
         )}
         <div className="diff fac-rct__hunk" data-testid="rct-hunk">
           <p className="fac-rct__where">
-            {[finding.proposalRef?.path, props.capability, finding.featureId].filter(Boolean).join(" › ")}
+            {[finding.proposalRef?.path, props.section, finding.featureId].filter(Boolean).join(" › ")}
           </p>
           {lines.map((line, i) => (
             <div key={i} className="diff-line fac-rct__line" data-sign={line.sign}>
@@ -135,7 +135,7 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
       </h2>
       {finding.kind === "off_hld" && (
         <>
-          <p className="fac-rct__why">{finding.itemIds.map(label).join(", ")} was built with no HLD feature.</p>
+          <p className="fac-rct__why">{finding.itemIds.map(label).join(", ")} was built with no HLD part.</p>
           <div className="fac-rct__actions">
             <button type="button" className="btn btn--sm" disabled={busy || props.posting} onClick={props.onAddToHld}>
               Add to HLD…
@@ -150,7 +150,7 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
       {finding.kind === "changed_since_planned" && (
         <>
           <p className="fac-rct__why">
-            The HLD text of {finding.featureId ?? "the feature"} changed after these items were planned.
+            The HLD text of {finding.featureId ?? "the part"} changed after these items were planned.
           </p>
           <ul className="fac-rct__items">
             {finding.itemIds.map((id) => (

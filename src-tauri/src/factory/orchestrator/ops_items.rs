@@ -12,6 +12,7 @@ use crate::factory::error::{
     ERR_UNKNOWN_CHANGE, ERR_UNKNOWN_TASK,
 };
 use crate::factory::hld::index::read_index;
+use crate::factory::hld::item_links::Linker;
 use crate::factory::hld::{HldIndex, TaskText};
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
@@ -41,16 +42,17 @@ fn index_of(snapshot: &Snapshot) -> HldIndex {
     read_index(&snapshot.root, &snapshot.settings).0
 }
 
-/// FOR-FR-NYEM, FOR-FR-ZNDW: the current text hash of each HLD feature the
-/// item cites, own or of its feature (per `HLI-hld-index.md`).
+/// FOR-FR-NYEM, FOR-FR-ZNDW: the current text hash of each HLD part that the
+/// item links, own or of its feature (per `HLI-hld-index.md`).
 fn hld_hashes(snapshot: &Snapshot, index: &HldIndex, item_id: &str) -> BTreeMap<String, String> {
-    snapshot
-        .plan
-        .state(item_id)
-        .map(|s| s.hld.clone())
-        .unwrap_or_default()
+    Linker::new(index, &snapshot.plan.document, &snapshot.plan.states)
+        .of(item_id)
+        .linked
         .into_iter()
-        .filter_map(|id| index.feature(&id).map(|(_, f)| (id, f.text_hash.clone())))
+        .filter_map(|name| {
+            let hash = index.resolve(&name)?.1.text_hash.clone();
+            Some((name, hash))
+        })
         .collect()
 }
 
@@ -70,7 +72,7 @@ pub(super) fn after_change<R: Runtime>(
 
 /// FOR-FR-NYEM, FOR-FR-QIHM: the approval that the item takes now, or why it
 /// takes none. It writes nothing.
-pub(super) fn approval_of(snapshot: &Snapshot, item_id: &str) -> Result<Approval, FactoryError> {
+pub(crate) fn approval_of(snapshot: &Snapshot, item_id: &str) -> Result<Approval, FactoryError> {
     let (fingerprint, hld_hashes) = match snapshot.store.adhoc_item(item_id) {
         // FOR-FR-HYDQ: an ad-hoc item has a task, no feature, and no HLD
         // citation. A deleted task is `unknown_task`.
@@ -362,7 +364,7 @@ pub fn load_stories_impl<R: Runtime>(
 }
 
 /// FOR-FR-ZNDW: in-process `record_hld_review(item_ids)`. It stores the
-/// current text hash of each HLD feature each item cites, and keeps each
+/// current text hash of each HLD part that each item links, and keeps each
 /// approval and each fingerprint. An id that the plan does not hold is
 /// skipped.
 pub fn record_hld_review<R: Runtime>(

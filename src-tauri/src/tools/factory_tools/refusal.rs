@@ -36,12 +36,31 @@ impl FactoryToolRefusal {
         }
     }
 
-    /// FTL-FR-PXOO: **unknown feature**.
-    pub fn unknown_feature() -> Self {
+    /// FTL-FR-PXOO: **unknown part**.
+    pub fn unknown_part() -> Self {
         Self::invalid(
-            "unknown_feature",
-            "No HLD file holds a feature with this id. Read the Factory state or the HLD for the ids.",
+            "unknown_part",
+            "No HLD file holds a part with this name. Read `list_hld_parts` for the names.",
         )
+    }
+
+    /// FTL-FR-RMNT: **unknown part** of a finding, with the name at fault.
+    pub fn unknown_finding_part(part: &str) -> Self {
+        let part = crate::tools::bounded_argument(part, 120);
+        Self::invalid(
+            "unknown_part",
+            format!("No HLD file holds the part {part} of a finding, so the check is not recorded. Read `list_hld_parts` for the names and send the whole check again."),
+        )
+    }
+
+    /// FTL-FR-RMNT: **bad findings**.
+    pub fn bad_findings() -> Self {
+        Self::invalid("bad_findings", "Each finding needs the name of a part and a text.")
+    }
+
+    /// FTL-FR-GDXL: **bad count**.
+    pub fn bad_count() -> Self {
+        Self::invalid("bad_count", "Give a count of 1 to 50.")
     }
 
     /// FTL-FR-LIFX: **unknown run**.

@@ -217,7 +217,7 @@ export function FeatureTaskDocument({
       <header className="fac-tasks__head">
         <span className="fac-tasks__path">{taskPath(ref)}</span>
         <span className="badge">{taskKind(ref)}</span>
-        {item.hld.length > 0 && <span className="badge">cites {item.hld.join(", ")}</span>}
+        {item.hld.length > 0 && <span className="badge">cites {item.hld.join("; ")}</span>}
         <span className="fac-tasks__spacer" />
         <button type="button" className="btn btn--sm" onClick={() => editTaskText(ref)}>
           Edit

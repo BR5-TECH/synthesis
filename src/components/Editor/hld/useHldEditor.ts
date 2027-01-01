@@ -1,14 +1,14 @@
 /**
  * The HLD parts of the Editor tab of an HLD file (`HLE-hld-editor.md`): the
- * outline, the trace band, the gap marks, the hunk badges and the hunk note,
- * the Sees line, the addressee of a new discussion, and Decompose.
+ * outline, the Gaps view, the trace band, the selection that follows the caret,
+ * the hunk note, the addressee of a new discussion, and the requests of
+ * Decompose, Analyze gaps, and Plan this.
  *
  * The hook reads the HLD index from the shared store, and the gaps, the
- * Factory state, the plan, and the trace of the selected feature with loaders
- * of their own. It writes nothing to the file (HLE non-functional
- * requirements).
+ * Factory state, the plan, and the trace of the selected part with loaders of
+ * their own. It writes nothing to the file (HLE non-functional requirements).
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 
 import * as api from "../../../api";
@@ -20,9 +20,19 @@ import { isHldPath, useHldIndex } from "../../../state/hldIndex";
 import type { FactoryState, HldFile, HldGaps, HldIndex, HldTrace, ProjectAgent } from "../../../types";
 import { useFactoryLoad, type FactoryLoad } from "../../Factory/useFactoryLoad";
 import type { EditorReview } from "../props";
-import { analyzeDraft, citedNote, decomposeDraft, featureRanges, hunksByFeature } from "./hldModel";
-import { revealFeature, richFeatureAtCaret, sourceFeatureAtCaret, titledBlockFinder } from "./hldSurface";
-import { planHld, type HldPlanText } from "./planHld";
+import type { DocumentOutline } from "../useDocumentOutline";
+import {
+  analyzeDraft,
+  decomposeDraft,
+  linkedItems,
+  linkNote,
+  partRanges,
+  partsAt,
+  sourceCandidates,
+  type PartRange,
+} from "./hldModel";
+import { caretOf, revealRange, selectedText, surfaceRanges, type Surface } from "./hldSurface";
+import { planHld } from "./planHld";
 
 /** HLE-FR-WLMF: the hidden state of the outline, per file, for the session. */
 const hiddenOutlines = new Set<string>();
@@ -52,6 +62,9 @@ export function resetHldOutlinesForTest(): void {
   outlineVersion = 0;
 }
 
+/** HLE-FR-ESMW: the two views of the outline pane. */
+export type HldView = "outline" | "gaps";
+
 /** Everything the Editor view needs of an HLD file. */
 export interface HldEditor {
   path: string;
@@ -61,29 +74,29 @@ export interface HldEditor {
   state: FactoryLoad<FactoryState>;
   plan: FactoryLoad<FactoryPlan | null>;
   trace: FactoryLoad<HldTrace>;
+  /** HLE-FR-WXMB: the headings of the buffer, as the table of contents reads them. */
+  headings: DocumentOutline;
+  /** Where each part of the file stands on the editing surface. */
+  ranges: () => PartRange[];
+  /** The name of the selected part. */
   selected: string | null;
-  select: (featureId: string | null) => void;
-  /** HLE-FR-PNUW: activate a feature of the outline. */
-  activate: (path: string, featureId: string) => void;
-  gapsOnly: boolean;
-  setGapsOnly: (on: boolean) => void;
+  select: (part: string | null) => void;
+  /** HLE-FR-HCWD, HLE-FR-MKCV: go to a part, in this file or in another one. */
+  activate: (path: string, part: string) => void;
+  view: HldView;
+  setView: (view: HldView) => void;
   outlineHidden: boolean;
   toggleOutline: () => void;
-  /** HLE-FR-NYCS: the pending hunks of each feature. */
-  hunks: Map<string, string[]>;
-  revealHunk: (hunkId: string) => void;
   /** HLE-FR-MJHZ: the nickname of the agent of a slot, or null. */
   planner: string | null;
   architect: string | null;
   decompose: () => void;
-  /** HLE-FR-TVLF: plan one feature of an HLD file. */
-  planFeature: (file: HldFile, featureId: string) => void;
+  /** HLE-FR-TVLF: plan a part of an HLD file, or the text of no part. */
+  planPart: (path: string, part: string | null, text?: string) => void;
   /** HLE-FR-TVLF: what plans the selected text, or null where nothing is selected. */
   selectionPlan: () => { text: string; plan: () => void } | null;
   /** HLE-FR-UDGS: ask the planner for a gap analysis. */
   analyzeGaps: () => void;
-  /** HLE-FR-BNYR: open a specification of the group **Not in the HLD**. */
-  openSpecification: (path: string) => void;
   /** HLE-FR-BUSC: the line of the action chip of one hunk. */
   chipNote: (hunkId: string) => string | null;
 }
@@ -106,45 +119,65 @@ export function useHldEditor(input: {
   mode: "wysiwyg" | "text";
   source: string;
   sourceRef: React.RefObject<HTMLTextAreaElement | null>;
+  headings: DocumentOutline;
   review: EditorReview | undefined;
   agents: readonly ProjectAgent[];
   sessions: EditSessionStore;
 }): HldEditor | null {
-  const { artifactId, enabled, editor, mode, source, sourceRef, review, agents, sessions } = input;
+  const { artifactId, enabled, editor, mode, source, sourceRef, headings, review, agents, sessions } = input;
   const index = useHldIndex(enabled);
   const file = enabled && isHldPath(index, artifactId)
     ? (index.files.find((f) => f.path === artifactId) ?? null)
     : null;
   const on = file !== null;
+  const parts = file?.parts;
   const gaps = useFactoryLoad("hld_gaps", api.loadHldGaps, { enabled: on, events: ["hld", "factory"] });
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: on, events: ["factory"] });
   const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled: on, events: ["factory"] });
   const [selected, setSelected] = useState<string | null>(null);
-  const [gapsOnly, setGapsOnly] = useState(false);
+  const [view, setView] = useState<HldView>("outline");
+  const selectedPart = parts?.find((p) => p.key === selected) ?? null;
+  // HLE-FR-ZQZR: the band shows for a requirement and for a part that a ticket links.
+  const traced = selectedPart !== null &&
+    (selectedPart.kind === "requirement" || linkedItems(gaps.data, selectedPart.key).length > 0);
   const loadTrace = useCallback(() => api.loadHldTrace(selected ?? ""), [selected]);
   const trace = useFactoryLoad("hld_trace", loadTrace, {
-    enabled: on && selected !== null,
+    enabled: on && traced,
     key: selected ?? "",
     events: ["hld", "factory"],
   });
   useOutlineVersion();
   const outlineHidden = hiddenOutlines.has(artifactId);
 
-  const ids = useMemo(() => new Set(file?.features.map((f) => f.id) ?? []), [file]);
+  // `live` reads the textarea, which is ahead of the buffer during an event. A
+  // render reads the buffer, because the textarea takes it only at the commit.
+  const surface = useCallback(
+    (live: boolean): Surface => ({
+      editor,
+      textarea: sourceRef.current,
+      mode,
+      source: live && mode === "text" ? (sourceRef.current?.value ?? source) : source,
+    }),
+    [editor, mode, source, sourceRef],
+  );
+  const ranges = useCallback(() => (parts ? surfaceRanges(surface(false), parts) : []), [surface, parts]);
+  const liveRanges = useCallback(() => (parts ? surfaceRanges(surface(true), parts) : []), [surface, parts]);
+  const partAt = useCallback((offset: number) => partsAt(liveRanges(), offset)[0]?.key ?? null, [liveRanges]);
 
-  // HLE-FR-FJSB: a selected feature that no longer exists clears the selection.
+  useEffect(() => setSelected(null), [artifactId]);
+  // HLE-FR-FJSB: a selected part that no longer exists clears the selection.
   useEffect(() => {
-    if (selected !== null && on && !ids.has(selected)) setSelected(null);
-  }, [ids, selected, on]);
+    if (selected !== null && parts && !parts.some((p) => p.key === selected)) setSelected(null);
+  }, [parts, selected]);
 
-  // HLE-FR-PNUW: the caret selects the feature that holds it.
+  // HLE-FR-PNUW: the caret selects the innermost part that holds it.
   useEffect(() => {
     if (!on) return;
+    const follow = () => {
+      const caret = caretOf(surface(true));
+      if (caret !== null) setSelected(partAt(caret));
+    };
     if (mode === "wysiwyg" && editor) {
-      const follow = () => {
-        const at = richFeatureAtCaret(editor, ids);
-        if (at) setSelected(at);
-      };
       editor.on("selectionUpdate", follow);
       return () => {
         editor.off("selectionUpdate", follow);
@@ -152,119 +185,89 @@ export function useHldEditor(input: {
     }
     const el = sourceRef.current;
     if (mode !== "text" || !el) return;
-    const follow = () => {
-      const at = sourceFeatureAtCaret(el, ids);
-      if (at) setSelected(at);
-    };
     el.addEventListener("click", follow);
     el.addEventListener("keyup", follow);
     return () => {
       el.removeEventListener("click", follow);
       el.removeEventListener("keyup", follow);
     };
-  }, [on, mode, editor, ids, sourceRef]);
+  }, [on, mode, editor, sourceRef, surface, partAt]);
 
   const reveal = useCallback(
-    (featureId: string) => {
-      setSelected(featureId);
-      const moved = revealFeature(editor, sourceRef.current, mode, featureId);
-      logDebug(["frontend"], "hld feature selected", { moved });
+    (part: string) => {
+      const range = liveRanges().find((r) => r.key === part);
+      const moved = range ? revealRange(surface(true), range) : false;
+      // After the move, which selects by the caret.
+      setSelected(part);
+      logDebug(["frontend"], "hld part selected", { moved });
     },
-    [editor, sourceRef, mode],
+    [liveRanges, surface],
   );
 
-  // HLE-FR-ESMW / HLE-FR-MKCV: the request that opened this file.
+  // HLE-FR-ESMW / HLE-FR-MKCV: the request that opened this file. It waits for
+  // the text of the file.
   const requests = useHldRequestVersion();
-  const loaded = mode === "text" ? sourceRef.current !== null : editor !== null;
+  const loaded = source !== "" && (mode === "text" ? sourceRef.current !== null : editor !== null);
   useEffect(() => {
     if (!on || !loaded) return;
     const request = takeHldRequest(artifactId);
     if (!request) return;
-    if (request.gapFilter) setGapsOnly(true);
+    if (request.gapFilter) {
+      setView("gaps");
+      setOutlineHidden(artifactId, false);
+    }
     if (request.featureId) reveal(request.featureId);
   }, [on, loaded, requests, artifactId, reveal]);
 
   const activate = useCallback(
-    (path: string, featureId: string) => {
-      // HLE-FR-MKCV: a feature of another file opens that file and selects it there.
-      if (path !== artifactId) openHldFile(path, { featureId });
-      else reveal(featureId);
+    (path: string, part: string) => {
+      if (path !== artifactId) openHldFile(path, { featureId: part });
+      else reveal(part);
     },
     [artifactId, reveal],
   );
 
-  const hunkList = review?.hunks;
-  const hunks = useMemo(
-    () => (on && hunkList ? hunksByFeature(source, featureRanges(source, ids), hunkList) : new Map<string, string[]>()),
-    [on, hunkList, source, ids],
-  );
-  const featureOfHunk = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const [featureId, list] of hunks) for (const id of list) out.set(id, featureId);
-    return out;
-  }, [hunks]);
-  const factoryState = state.data;
+  const hunks = review?.hunks;
+  const gapData = gaps.data;
   const chipNote = useCallback(
-    (hunkId: string) => citedNote(factoryState, featureOfHunk.get(hunkId) ?? null),
-    [factoryState, featureOfHunk],
+    (hunkId: string) => {
+      const hunk = hunks?.find((h) => h.id === hunkId);
+      // A hunk applies to the text of the file, in both modes.
+      return hunk && parts ? linkNote(source, partRanges(sourceCandidates(source), parts), gapData, hunk) : null;
+    },
+    [hunks, parts, source, gapData],
   );
-  const onReveal = review?.onReveal;
-  const revealHunk = useCallback((hunkId: string) => onReveal?.(hunkId), [onReveal]);
 
+  const factoryState = state.data;
+  const factoryPlan = plan.data;
   const roles = factoryState?.roles ?? null;
   const planner = nicknameOf(agents, roles?.planning ?? null);
   const architect = nicknameOf(agents, roles?.architecture ?? null);
 
   const decompose = useCallback(() => {
-    const named = selected ? [selected] : (file?.features ?? []).map((f) => f.id).filter((id) => gaps.data?.unplanned.includes(id));
-    logInfo(["frontend"], "decompose asked from the hld editor", { features: named.length });
-    void openRoadmapProposal(null, decomposeDraft(named, artifactId));
-  }, [selected, file, gaps.data, artifactId]);
-
-  const factoryPlan = plan.data;
-  const planText = useCallback(
-    (path: string, about: HldPlanText) => {
-      void planHld({ path, about, ids, sessions, plan: factoryPlan, state: factoryState });
-    },
-    [ids, sessions, factoryPlan, factoryState],
-  );
-
-  const planFeatureOf = useCallback(
-    (at: HldFile, featureId: string) => {
-      const feature = at.features.find((f) => f.id === featureId);
-      if (feature) planText(at.path, { featureId, text: feature.title, offsetIn: () => null });
-    },
-    [planText],
-  );
-
-  const selectionPlan = useCallback(() => {
-    if (mode === "text") {
-      const el = sourceRef.current;
-      if (!el || el.selectionStart === el.selectionEnd) return null;
-      const text = el.value.slice(el.selectionStart, el.selectionEnd);
-      const offset = el.selectionStart;
-      const featureId = sourceFeatureAtCaret(el, ids);
-      if (text.trim() === "") return null;
-      return { text, plan: () => planText(artifactId, { featureId, text, offsetIn: () => offset }) };
-    }
-    if (!editor || editor.state.selection.empty) return null;
-    const { from, to } = editor.state.selection;
-    const text = editor.state.doc.textBetween(from, to, "\n");
-    if (text.trim() === "") return null;
-    const featureId = richFeatureAtCaret(editor, ids);
-    const offsetIn = titledBlockFinder(editor);
-    return { text, plan: () => planText(artifactId, { featureId, text, offsetIn }) };
-  }, [mode, sourceRef, editor, ids, planText, artifactId]);
+    logInfo(["frontend"], "decompose asked from the hld editor", { selected: selected !== null });
+    void openRoadmapProposal(null, decomposeDraft(selected, artifactId));
+  }, [selected, artifactId]);
 
   const analyzeGaps = useCallback(() => {
-    logInfo(["frontend"], "gap analysis asked from the hld editor", { feature: selected ?? "" });
+    logInfo(["frontend"], "gap analysis asked from the hld editor", { selected: selected !== null });
     void openRoadmapProposal(null, analyzeDraft(selected, artifactId));
   }, [selected, artifactId]);
 
-  const openSpecification = useCallback((path: string) => {
-    logDebug(["frontend"], "specification opened from the hld outline", { path });
-    openHldFile(path);
-  }, []);
+  const planText = useCallback(
+    (path: string, part: string | null, text = "") => {
+      const linked = part === null ? [] : linkedItems(gapData, part);
+      void planHld({ path, part, text, linked, sessions, plan: factoryPlan, state: factoryState });
+    },
+    [gapData, sessions, factoryPlan, factoryState],
+  );
+
+  const selectionPlan = useCallback(() => {
+    const picked = selectedText(surface(true));
+    if (!picked) return null;
+    const part = partAt(picked.offset);
+    return { text: picked.text, plan: () => planText(artifactId, part, picked.text) };
+  }, [surface, partAt, planText, artifactId]);
 
   if (!file) return null;
   return {
@@ -275,22 +278,21 @@ export function useHldEditor(input: {
     state,
     plan,
     trace,
+    headings,
+    ranges,
     selected,
     select: setSelected,
     activate,
-    gapsOnly,
-    setGapsOnly,
+    view,
+    setView,
     outlineHidden,
     toggleOutline: () => setOutlineHidden(artifactId, !outlineHidden),
-    hunks,
-    revealHunk,
     planner,
     architect,
     decompose,
-    planFeature: planFeatureOf,
+    planPart: planText,
     selectionPlan,
     analyzeGaps,
-    openSpecification,
     chipNote,
   };
 }

@@ -203,7 +203,7 @@ mod tests {
     // MEM-FR-ZSLS.
     #[test]
     fn a_credential_is_found_and_an_ordinary_sentence_is_not() {
-        for secret in [
+        for sample in [
             "The key is sk-or-v1-0123456789abcdef0123",
             "Use ghp_abcdefghijklmnop0123456789 for the push.",
             "-----BEGIN OPENSSH PRIVATE KEY-----",
@@ -214,7 +214,7 @@ mod tests {
             "wJalrXUtnFEMI/K7MDENG/bPxRfiCY1234567890KEY",
             "The token is abc123def.",
         ] {
-            assert!(looks_like_credential(secret), "{secret}");
+            assert!(looks_like_credential(sample), "{sample}");
         }
         for text in [
             "The author wants short answers with one recommendation.",

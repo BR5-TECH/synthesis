@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import pageValues from "../components/pageView/page.cases.json";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -146,6 +147,20 @@ describe("the size of an H4 (EDT-FR-VPDK)", () => {
         expect(decl(m[2], "font-weight"), `\`${m[1].trim()}\` sets font-weight`).toBeNull();
       }
     }
+  });
+});
+
+describe("the fonts of the page view (PGV-FR-TFGO)", () => {
+  it("PGV-FR-TFGO, PGV-FR-BZEI: the pages are set in the fonts of the export", () => {
+    const family = (selector: string) =>
+      blocksFor(components, `[data-page-view="on"] ${selector}`)
+        .map((block) => decl(block, "font-family"))
+        .find((value) => value !== null)
+        ?.split(",")[0]
+        .replace(/"/g, "");
+    expect(family(".editor__prose")).toBe(pageValues.fonts.body);
+    expect(family(".editor__prose code")).toBe(pageValues.fonts.code);
+    expect(family(".editor__prose pre")).toBe(pageValues.fonts.code);
   });
 });
 

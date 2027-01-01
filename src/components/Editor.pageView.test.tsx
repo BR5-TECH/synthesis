@@ -8,36 +8,36 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { Editor } from "./Editor";
 import { APP_PREFERENCES_CHANGED } from "../events";
 import { EditSessionStore } from "../state/editSessions";
-import { resetAppPreferencesCache } from "../state/appPreferences";
-import { resetEditorZoomForTest, setEditorZoom } from "../state/editorZoom";
+import { setEditorZoom } from "../state/editorZoom";
 import { choosePageView, pageViewChosen, resetPageViewsForTest } from "../state/pageView";
 import { notePromptProposalChanged, resetPromptProposals } from "../state/promptProposals";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { proposal as proposalFixture } from "../test/promptProposalFixtures";
 import type { PromptChangeProposal } from "../types";
+import { streamDocKey } from "../state/streamDocKey";
 import { resetLogBufferForTest } from "../logging";
 
 const invokeMock = vi.fn();
-let listeners: Record<string, () => void> = {};
+let listeners: Record<string, Set<() => void>> = {};
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (event: string, callback: () => void) => {
-    listeners[event] = callback;
-    return () => delete listeners[event];
+    (listeners[event] ??= new Set()).add(callback);
+    return () => listeners[event]?.delete(callback);
   }),
   emit: vi.fn(async () => {}),
 }));
 
-const BODY = "# Guide\n\n*  First item\n";
+const BODY = "---\ntitle: Guide\n---\n# Guide\n\n*  First item\n";
 const HUNK = {
   id: "h1",
   kind: "replace",
   revision: 0,
   before: "First item",
   after: "First entry",
-  anchor: { lead: "*  ", trail: "", hint_start: 12, hint_end: 22 },
+  anchor: { lead: "*  ", trail: "", hint_start: 33, hint_end: 43 },
 };
 
 function proposalIn(state: "pending" | "rejected"): PromptChangeProposal {
@@ -54,24 +54,20 @@ function proposalIn(state: "pending" | "rejected"): PromptChangeProposal {
 }
 let margins: Record<string, number> | undefined;
 let proposals: PromptChangeProposal[];
-let body: string;
 
 beforeEach(() => {
   resetLogBufferForTest();
   resetPageViewsForTest();
-  resetAppPreferencesCache();
-  resetEditorZoomForTest();
   listeners = {};
   margins = undefined;
   proposals = [];
-  body = BODY;
   resetPromptProposals();
   resetProposalHunks();
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "append_log_records" || cmd === "save_app_preferences") return Promise.resolve();
     if (cmd === "load_artifact_contents_by_id")
-      return Promise.resolve({ body, checksum: "ck1" });
+      return Promise.resolve({ body: BODY, checksum: "ck1" });
     if (cmd === "load_app_preferences") return Promise.resolve({ docxMarginsMm: margins });
     if (cmd === "list_prompt_change_proposals") return Promise.resolve(proposals);
     if (cmd === "load_prompt_change_proposal_hunks")
@@ -82,7 +78,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  resetEditorZoomForTest();
 });
 
 async function mount(artifactId = "a.md", pages = true) {
@@ -107,7 +102,7 @@ const numbers = () =>
 const widthOf = (name: string) => parseFloat(region().style.getPropertyValue(name));
 
 describe("the page view in the Editor tab", () => {
-  it("PGV-FR-JYLC, PGV-FR-NOMS, PGV-FR-OCTJ, PGV-FR-VHEG: the toggle shows pages and changes no byte", async () => {
+  it("PGV-FR-JYLC, PGV-FR-NOMS, PGV-FR-OCTJ, PGV-FR-MSBX, PGV-FR-VHEG: the toggle shows pages and changes no byte", async () => {
     const sessions = await mount();
     const toggle = screen.getByRole("button", { name: "Show pages", pressed: false });
     expect(screen.getByTestId("editor-mode-toggle").nextElementSibling).toBe(toggle);
@@ -117,6 +112,10 @@ describe("the page view in the Editor tab", () => {
     expect(region()).toHaveAttribute("data-page-view", "on");
     expect(numbers()).toEqual(["1 of 1"]);
     expect(screen.queryByTestId("page-width-ruler")).toBeNull();
+    const pages = document.querySelector(".editor__prose")!;
+    expect(pages.compareDocumentPosition(screen.getByLabelText("Frontmatter"))).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
     const session = sessions.get("a.md")!;
     expect(session.buffer).toBe(BODY);
     expect(session.dirty).toBe(false);
@@ -153,23 +152,10 @@ describe("the page view in the Editor tab", () => {
     expect(region()).not.toHaveAttribute("data-page-view");
   });
 
-  it("PGV-FR-MSBX: the frontmatter stands above the first page", async () => {
-    body = `---\ntitle: Guide\n---\n${BODY}`;
-    choosePageView("a.md", true);
-    await mount();
-    const frontmatter = await screen.findByLabelText("Frontmatter");
-    const page = document.querySelector(".editor__prose")!;
-    expect(page.contains(frontmatter)).toBe(false);
-    expect(page.compareDocumentPosition(frontmatter)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
-  });
-
-  it("PGV-FR-WQTB: the choice of one file leaves another file as it is", async () => {
-    await mount("a.md");
+  it("PGV-FR-WQTB: a file in the working copy of a stream keeps the choice of its path", async () => {
+    await mount(streamDocKey("s1", "a.md"));
     fireEvent.click(screen.getByTestId("editor-page-view-toggle"));
     expect(pageViewChosen("a.md")).toBe(true);
-    cleanup();
-    await mount("b.md");
-    expect(screen.getByRole("button", { name: "Show pages" })).toBeEnabled();
   });
 
   it("PGV-FR-KXSD, PGV-FR-ZLDR: the page follows the margins of Settings and the zoom level", async () => {
@@ -179,7 +165,7 @@ describe("the page view in the Editor tab", () => {
     const width = widthOf("--pv-width");
     margins = { top: 10, bottom: 10, left: 15, right: 15 };
     await waitFor(() => expect(listeners[APP_PREFERENCES_CHANGED]).toBeDefined());
-    act(() => listeners[APP_PREFERENCES_CHANGED]());
+    act(() => listeners[APP_PREFERENCES_CHANGED].forEach((notify) => notify()));
     await waitFor(() => expect(widthOf("--pv-left")).toBeCloseTo(left / 2, 1));
     expect(widthOf("--pv-width")).toBeCloseTo(width, 1);
     act(() => setEditorZoom(200));

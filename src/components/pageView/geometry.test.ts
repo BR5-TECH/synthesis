@@ -33,8 +33,13 @@ describe("the size of a page", () => {
     expect(at(1, "--pv-body")).toBeCloseTo(14.667, 2);
     expect(at(1, "--pv-h1-size")).toBeCloseTo(27.333, 2);
     expect(at(2, "--pv-body")).toBeCloseTo(29.333, 2);
+    expect(at(1, "--pv-h2-before")).toBeCloseTo(24, 2);
+    expect(at(1, "--pv-h2-after")).toBeCloseTo(12, 2);
+    // 1.5 lines of Arial, whose line is 1.149 times its size.
+    expect(at(1, "--pv-body-leading")).toBeCloseTo(1.72, 2);
+    // `PageSetup::page_box` of the export gives 12643 twips.
+    expect(at(1, "--pv-picture-height")).toBeCloseTo((12643 / 1440) * 96, 0);
     // `zoom` scales the picture, so its largest height does not change.
-    expect(at(1, "--pv-picture-height")).toBeLessThan(textHeight(pageGeometry(DEFAULT_MARGINS, 1)));
     expect(at(2, "--pv-picture-height")).toBeCloseTo(at(1, "--pv-picture-height"), 2);
   });
 });

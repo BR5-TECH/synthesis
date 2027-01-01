@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/react";
 
 import { markdownExtensions } from "../markdownFidelity";
-import { moveOverBreak } from "./caret";
+import { DEFAULT_MARGINS, pageGeometry } from "./geometry";
+import { PageView, pageViewKey } from "./plugin";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
 
@@ -20,9 +21,15 @@ beforeEach(() => {
   document.body.appendChild(host);
   editor = new Editor({
     element: host,
-    extensions: markdownExtensions([]),
+    extensions: markdownExtensions([PageView]),
     content: `\`\`\`\n${CODE}\n\`\`\``,
   });
+  const gap = { pos: BREAK, height: 300, band: 100, left: 0, columns: 0, page: 1 };
+  const { view } = editor;
+  view.dispatch(
+    view.state.tr.setMeta(pageViewKey, { type: "page", page: pageGeometry(DEFAULT_MARGINS, 1) }),
+  );
+  view.dispatch(view.state.tr.setMeta(pageViewKey, { type: "layout", gaps: [gap], pages: 2 }));
   // jsdom lays nothing out: each character is 10 pixels wide, and page 2 is far below.
   vi.spyOn(editor.view, "coordsAtPos").mockImplementation((pos) => {
     const line = Math.floor((pos - START) / LINE);
@@ -46,7 +53,9 @@ describe("Up and Down across a page break in a code block", () => {
     ["another key is left to the browser", BREAK + 3, "ArrowLeft", {}, null],
   ] as const)("PGV-FR-YKUE: %s", (_name, caret, key, modifiers, expected) => {
     editor.commands.setTextSelection(caret);
-    const moved = moveOverBreak(editor.view, new KeyboardEvent("keydown", { key, ...modifiers }), [BREAK]);
+    const event = new KeyboardEvent("keydown", { key, ...modifiers });
+    const plugin = pageViewKey.get(editor.state)!;
+    const moved = plugin.props.handleKeyDown!.call(plugin, editor.view, event);
     expect(moved).toBe(expected !== null);
     const { anchor, head } = editor.state.selection;
     expect([anchor, head]).toEqual(expected ?? [caret, caret]);

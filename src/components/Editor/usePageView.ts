@@ -90,6 +90,10 @@ export function usePageView({
   const shown = offered && on && mode === "wysiwyg" && !reviewing;
   /** The place to return to after the switch that the author just made. */
   const placeRef = useRef<ReadingPlace | null>(null);
+  const marginsRef = useRef(margins);
+  marginsRef.current = margins;
+  /** Sets the pages again at their present size, while they show. */
+  const followRef = useRef<(() => void) | null>(null);
 
   useLayoutEffect(() => {
     if (!editor || !shown) return;
@@ -101,7 +105,7 @@ export function usePageView({
     const names = new Set<string>();
     const apply = (place: ReadingPlace | null) => {
       const scale = pageScale(getEditorZoom() / 100, scroller.clientWidth);
-      const page = pageGeometry(margins, scale);
+      const page = pageGeometry(marginsRef.current, scale);
       const properties = pageProperties(page);
       const next = JSON.stringify(properties);
       if (next === applied) return;
@@ -116,16 +120,21 @@ export function usePageView({
     apply(placeRef.current);
     placeRef.current = null;
     const follow = () => apply(readingPlace(view));
+    followRef.current = follow;
     const stopZoom = subscribeEditorZoom(follow);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(follow);
     observer?.observe(scroller);
     return () => {
+      followRef.current = null;
       stopZoom();
       observer?.disconnect();
       names.forEach((name) => region.style.removeProperty(name));
       if (!view.isDestroyed) setPageGeometry(view, null);
     };
-  }, [editor, shown, margins]);
+  }, [editor, shown]);
+
+  // PGV-FR-KXSD: new margins change the pages in place, so the place stays.
+  useLayoutEffect(() => followRef.current?.(), [margins]);
 
   // The switch to the one sheet: the attribute and the gaps are gone by now.
   useLayoutEffect(() => {

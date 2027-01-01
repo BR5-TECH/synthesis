@@ -170,7 +170,9 @@ function dispatch(view: EditorView, meta: PageViewMeta): void {
 export function layOutPages(view: EditorView): void {
   const state = pageViewKey.getState(view.state);
   const host = view.dom.parentElement;
-  if (!state?.page || !host) return;
+  // A layout during a composition would end it. `compositionend` schedules the
+  // layout that this one leaves out.
+  if (!state?.page || !host || view.composing) return;
   const scroller = host.closest<HTMLElement>(".editor");
   const scrolled = scroller?.scrollTop ?? 0;
   let next = { gaps: [] as PageGap[], pages: 1 };
@@ -248,9 +250,7 @@ export const PageView = Extension.create({
             if (frame !== null || !pageViewKey.getState(view.state)?.page) return;
             frame = requestAnimationFrame(() => {
               frame = null;
-              // A layout during a composition would end it. `compositionend`
-              // schedules the layout that this one leaves out.
-              if (!view.isDestroyed && !view.composing) layOutPages(view);
+              if (!view.isDestroyed) layOutPages(view);
             });
           };
           const afterComposition = () => setTimeout(() => !view.isDestroyed && schedule(), 0);
@@ -260,6 +260,9 @@ export const PageView = Extension.create({
           const fonts = typeof document === "undefined" ? undefined : document.fonts;
           fonts?.addEventListener?.("loadingdone", schedule);
           view.dom.addEventListener(DIAGRAM_LAYOUT_EVENT, schedule);
+          // A picture that loads can take the free space of the last page, and
+          // then the surface keeps its height. `load` does not bubble.
+          view.dom.addEventListener("load", schedule, true);
           view.dom.addEventListener("compositionend", afterComposition);
           return {
             update(updated, previous) {
@@ -270,6 +273,7 @@ export const PageView = Extension.create({
               resized?.disconnect();
               fonts?.removeEventListener?.("loadingdone", schedule);
               view.dom.removeEventListener(DIAGRAM_LAYOUT_EVENT, schedule);
+              view.dom.removeEventListener("load", schedule, true);
               view.dom.removeEventListener("compositionend", afterComposition);
             },
           };

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Runtime};
 
-use super::github::{HttpSource, TicketSource, TicketSourceSeam};
+use super::github::{HttpSource, Repository, TicketSource, TicketSourceSeam};
 use super::index::Corpus;
 use super::store::{self, meta, Store};
 use super::sync::{self, Stop, TicketWriter, Update};
@@ -20,6 +20,7 @@ use crate::embeddings::EmbeddingsService;
 use crate::fs::RootFs;
 use crate::log_fields;
 use crate::logging::{self, Domain, BUFFER};
+use crate::project::OpenProject;
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 
@@ -28,6 +29,20 @@ pub const TICKET_SEARCH_CHANGED: &str = "ticket-search-changed";
 
 /// TIX-FR-XZOH: the longest time with no update.
 const IDLE_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+/// The time until the next update that no event asks for: after a rate limit,
+/// the time that GitHub permits (TIX-FR-GGWV), else [`IDLE_INTERVAL`] after the
+/// last start (TIX-FR-XZOH). Zero means now.
+pub(super) fn timed_wait(
+    resume_at: Option<i64>,
+    since_start: Option<Duration>,
+    now: i64,
+) -> Duration {
+    match resume_at {
+        Some(at) => Duration::from_secs(at.saturating_sub(now).max(0) as u64),
+        None => since_start.map_or(Duration::ZERO, |since| IDLE_INTERVAL.saturating_sub(since)),
+    }
+}
 
 /// The passages of one embedding batch.
 const EMBED_BATCH: usize = 16;
@@ -89,6 +104,18 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub(super) fn unix_now() -> i64 {
     chrono::Utc::now().timestamp()
+}
+
+/// Ask for the timed update when its time has come. The result is the time
+/// until then.
+fn take_timed(slot: &mut Slot) -> Duration {
+    let since_start = slot.last_started.map(|at| at.elapsed());
+    let wait = timed_wait(slot.resume_at, since_start, unix_now());
+    if wait.is_zero() {
+        slot.sync_wanted = true;
+        slot.resume_at = None;
+    }
+    wait
 }
 
 struct Writer<'a> {
@@ -243,17 +270,8 @@ impl TicketSearch {
                     if slot.sync_wanted || slot.embed_wanted {
                         break;
                     }
-                    // TIX-FR-GGWV: after a rate limit, the time that GitHub
-                    // permits; else TIX-FR-XZOH.
-                    let wait = match slot.resume_at {
-                        Some(at) => Duration::from_secs((at - unix_now()).max(0) as u64),
-                        None => slot
-                            .last_started
-                            .map_or(Duration::ZERO, |at| IDLE_INTERVAL.saturating_sub(at.elapsed())),
-                    };
+                    let wait = take_timed(&mut slot);
                     if wait.is_zero() {
-                        slot.sync_wanted = true;
-                        slot.resume_at = None;
                         break;
                     }
                     slot = self
@@ -289,6 +307,9 @@ impl TicketSearch {
         self.emit(app);
         let writer = Writer { shared: &self.shared, dir: &project.dir, epoch };
         let mut changed = false;
+        // The corpus of the stored tickets is ready before the sync, so the
+        // first search after a project open does not build it.
+        let _ = self.corpus(&project.dir, epoch);
         if sync {
             let ended = self.sync(app, &project, &writer, now, &mut changed);
             if let Err(Stop::RateLimited(until)) = &ended {
@@ -320,13 +341,18 @@ impl TicketSearch {
         now: i64,
         changed: &mut bool,
     ) -> Result<(), Stop> {
-        let (secret, repository) =
-            match crate::github_polling::repository_access(app, &project.key) {
-                Ok(access) => access,
-                Err(code) => {
-                    return sync::record(writer, now, Err(sync::lookup_stop(code, now)));
-                }
-            };
+        // TIX-FR-ANBL: before GitHub is asked, so a new repository that does
+        // not resolve also removes the tickets of the previous one.
+        if let Some(remotes) = remote_repositories(app) {
+            *changed |= sync::forget_unnamed(writer, &remotes)?;
+        }
+        let (secret, repository) = match crate::github_polling::repository_access(app, &project.key)
+        {
+            Ok(access) => access,
+            Err(code) => {
+                return sync::record(writer, now, Err(sync::lookup_stop(code, now)));
+            }
+        };
         let source: Arc<dyn TicketSource> = match app.try_state::<TicketSourceSeam>() {
             Some(seam) => seam.0.clone(),
             None => Arc::new(HttpSource::for_host(&repository.host)),
@@ -335,7 +361,7 @@ impl TicketSearch {
         let mut page_stored = |changed: &mut bool| {
             // A page that changed no ticket needs no new corpus.
             if *changed {
-                if pages % RELOAD_EVERY_PAGES == 0 {
+                if pages.is_multiple_of(RELOAD_EVERY_PAGES) {
                     self.reload(writer);
                     *changed = false;
                 }
@@ -485,7 +511,12 @@ impl TicketSearch {
         let Ok(missing) = missing else {
             return;
         };
-        for batch in missing.chunks(EMBED_BATCH) {
+        for (index, batch) in missing.chunks(EMBED_BATCH).enumerate() {
+            // One batch at least, so the vectors move on also under many
+            // requests.
+            if index > 0 && self.gives_way(writer.epoch) {
+                return;
+            }
             let texts: Vec<String> =
                 batch.iter().filter_map(|hash| corpus.indexed_text(hash)).collect();
             let Ok(vectors) = service.embed_batch(&texts) else {
@@ -502,10 +533,60 @@ impl TicketSearch {
         }
     }
 
+    /// TIX-FR-FUGB: whether a sync is due, which runs on the thread of this
+    /// job. The vectors that are still missing then stay wanted.
+    fn gives_way(&self, epoch: u64) -> bool {
+        let mut slot = lock(&self.shared.slot);
+        if self.shared.epoch.load(Ordering::SeqCst) != epoch {
+            return true;
+        }
+        if !slot.sync_wanted && !take_timed(&mut slot).is_zero() {
+            return false;
+        }
+        slot.embed_wanted = true;
+        true
+    }
+
+    /// Store tickets and ask for their vectors with no sync, for a test of the
+    /// vectors.
+    #[cfg(test)]
+    pub(crate) fn seed(&self, tickets: &[(u64, &str, &str)]) {
+        let (project, _) = self.current().expect("ticket search is on");
+        let store = Store::open(&project.dir).unwrap();
+        for (number, title, body) in tickets {
+            let ticket = store::StoredTicket {
+                number: *number,
+                title: title.to_string(),
+                body: body.to_string(),
+                state: "open".to_string(),
+                ..store::StoredTicket::default()
+            };
+            store.upsert(&ticket, 0).unwrap();
+        }
+        *lock(&self.shared.corpus) = None;
+        let mut slot = lock(&self.shared.slot);
+        slot.sync_wanted = false;
+        slot.embed_wanted = true;
+    }
+
     /// TIX-FR-OQNE: tell the windows of the project that the state changed.
     pub fn emit<R: Runtime>(&self, app: &AppHandle<R>) {
         let _ = app.emit_project(TICKET_SEARCH_CHANGED, ());
     }
+}
+
+/// The repositories that the configured remotes of the open project name, or
+/// `None` where the remotes cannot be read.
+fn remote_repositories<R: Runtime>(app: &AppHandle<R>) -> Option<Vec<String>> {
+    use crate::github_publication::{configured_remotes, remotes::parse_remote_repository};
+    let root = app.open_project_state()?.require_root().ok()?;
+    crate::changes::open_repo(&root).ok()?;
+    let keys = configured_remotes(&root)
+        .iter()
+        .filter_map(|remote| parse_remote_repository(&remote.url))
+        .map(|named| Repository { host: named.host, owner: named.owner, name: named.repo }.key())
+        .collect();
+    Some(keys)
 }
 
 fn warn<R: Runtime>(app: &AppHandle<R>, message: &str, fields: logging::Fields) {

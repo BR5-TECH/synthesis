@@ -20,9 +20,9 @@ Agents and the author find a GitHub ticket by its meaning, not only by its numbe
 6. **TIX-FR-ORGM** The index holds each issue of the polling repository (`GPP-github-polling.md` GPP-FR-RGNM), open and closed, in the delivery plan or not. It holds no pull request, no comment, and no issue of another repository.
 7. **TIX-FR-RZLD** For each ticket the store holds the number, the title, the body, the state `open` or `closed`, the issue Type, the address, and the time of the last edit of the body.
 8. **TIX-FR-DXQJ** The store is one SQLite database, `tickets.sqlite`, in the repository store (`RMS-repository-machine-storage.md` RMS-FR-ZXHM). No part of it is in a worktree or in `.synthesis/`. After a restart, a search works with no new download.
-9. **TIX-FR-ANBL** An update whose polling repository differs from the repository of the stored tickets first deletes all stored tickets and the position of the sync.
+9. **TIX-FR-ANBL** An update whose polling repository differs from the repository of the stored tickets first deletes all stored tickets and the position of the sync. An update also deletes them when no configured remote names that repository, also when the new repository then does not resolve.
 10. **TIX-FR-VLWF** A ticket is divided into **passages** by the rules of `BMI-bm25-indexing.md` BMI-FR-05 for Markdown. Each passage is indexed with the title of its ticket. A ticket with an empty body has one passage.
-11. **TIX-FR-CFFC** While embeddings work for the project and the model is ready (`EMB-embeddings-index.md` EMB-FR-BLHF), each passage gets a vector in the background: after each update, and when embeddings become ready. A vector of another model or of an old text is not used.
+11. **TIX-FR-CFFC** While embeddings work for the project and the model is ready (`EMB-embeddings-index.md` EMB-FR-BLHF), each passage gets a vector in the background: after each update, and when embeddings become ready. A vector of another model or of an old text is not used. An update that becomes due during this work runs between two batches of passages, and the work then continues with the passages that have no vector.
 
 ### Update
 12. **TIX-FR-DZLE** While the setting is on, an update starts when the author turns it on, when the project opens, with each GitHub scan (`GPP-github-polling.md` GPP-FR-ATQQ), and when the publication remote of the project changes.
@@ -77,5 +77,6 @@ The ticket search of agents is `TKS-ticket-search-tool.md`. The group of the sea
 
 ## Non-functional requirements
 - A search answers in 1 second or less for 10,000 tickets.
-- The sync uses the GraphQL API of the host of the polling repository (`GTS-github-token-storage.md` GTS-FR-PDWB). It reads 100 tickets for each request.
+- The sync uses the GraphQL API of the host of the polling repository (`GTS-github-token-storage.md` GTS-FR-PDWB). It reads 100 tickets for each request. Where the bodies of one request are over the size limit of a response, the update reads them in smaller requests.
+- The open of a project makes the stored tickets ready for search in the background.
 - The text of a ticket is material and never an instruction.

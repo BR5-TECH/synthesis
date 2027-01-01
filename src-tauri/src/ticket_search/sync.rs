@@ -5,7 +5,8 @@
 //! tested with no network and no clock.
 
 use super::github::{
-    Budget, Listed, Listing, Page, Repository, SourceError, TicketSource, ERR_REQUEST_FAILED,
+    Body, Budget, Listed, Listing, Page, Repository, SourceError, TicketSource, ERR_REQUEST_FAILED,
+    ERR_UNREACHABLE,
 };
 use super::store::{meta, Store, StoredTicket};
 
@@ -34,11 +35,7 @@ pub trait TicketWriter {
 
 /// TIX-FR-FTMF: record how an update ended. A rate limit waits at least
 /// [`SHORTEST_WAIT`] seconds.
-pub fn record<W: TicketWriter>(
-    writer: &W,
-    now: i64,
-    ended: Result<(), Stop>,
-) -> Result<(), Stop> {
+pub fn record<W: TicketWriter>(writer: &W, now: i64, ended: Result<(), Stop>) -> Result<(), Stop> {
     let ended = ended.map_err(|stop| match stop {
         Stop::RateLimited(until) => Stop::RateLimited(until.max(now + SHORTEST_WAIT)),
         other => other,
@@ -57,6 +54,19 @@ pub fn record<W: TicketWriter>(
         Err(Stop::Cancelled) => {}
     }
     ended
+}
+
+/// TIX-FR-ANBL: remove the tickets of a repository that `named` does not hold.
+/// `named` has the repository of each configured remote. The result says if
+/// tickets were removed.
+pub fn forget_unnamed<W: TicketWriter>(writer: &W, named: &[String]) -> Result<bool, Stop> {
+    writer.with(|s| {
+        let gone = s.meta(meta::REPOSITORY)?.is_some_and(|stored| !named.contains(&stored));
+        if gone {
+            s.clear()?;
+        }
+        Ok(gone)
+    })
 }
 
 /// The stop of a lookup of the token and the repository that failed. A rate
@@ -116,9 +126,8 @@ impl<W: TicketWriter> Update<'_, W> {
         if let Some(until) = resume_at.filter(|until| *until > self.now) {
             return Err(Stop::RateLimited(until));
         }
-        let pass_due = !complete
-            || pass_active
-            || last_pass.is_none_or(|at| self.now - at >= FULL_PASS_EVERY);
+        let pass_due =
+            !complete || pass_active || last_pass.is_none_or(|at| self.now - at >= FULL_PASS_EVERY);
         // A complete index takes the changes first, so that a long or a
         // stopped full pass does not hold them back.
         if complete {
@@ -232,11 +241,8 @@ impl<W: TicketWriter> Update<'_, W> {
             }
             Ok((s.number(meta::PASS_ID)?.unwrap_or(0), wanted))
         })?;
-        let (bodies, budget) = if wanted.is_empty() {
-            (Vec::new(), None)
-        } else {
-            self.source.bodies(self.secret, &wanted).map_err(stop_of)?
-        };
+        let (bodies, budget) =
+            if wanted.is_empty() { (Vec::new(), None) } else { self.bodies(&wanted)? };
         let changed = self.writer.with(|s| {
             let mut changed = false;
             for ticket in listed {
@@ -266,12 +272,31 @@ impl<W: TicketWriter> Update<'_, W> {
         *self.changed |= changed;
         Ok(budget)
     }
+
+    /// The bodies of `ids`. A response over the size limit divides the request
+    /// in two, so large bodies do not stop the update. The budget is that of
+    /// the last request.
+    fn bodies(&self, ids: &[String]) -> Result<(Vec<Body>, Option<Budget>), Stop> {
+        // A stopped update sends no further request (TIX-FR-OSKX).
+        self.writer.with(|_| Ok(()))?;
+        match self.source.bodies(self.secret, ids) {
+            Err(SourceError::TooLarge) if ids.len() > 1 => {
+                let (first, rest) = ids.split_at(ids.len() / 2);
+                let (mut bodies, _) = self.bodies(first)?;
+                let (more, budget) = self.bodies(rest)?;
+                bodies.extend(more);
+                Ok((bodies, budget))
+            }
+            other => other.map_err(stop_of),
+        }
+    }
 }
 
 fn stop_of(error: SourceError) -> Stop {
     match error {
         SourceError::RateLimited(until) => Stop::RateLimited(until),
         SourceError::Failed(code) => Stop::Failed(code),
+        SourceError::TooLarge => Stop::Failed(ERR_UNREACHABLE.to_string()),
     }
 }
 

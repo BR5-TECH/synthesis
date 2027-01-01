@@ -1,11 +1,11 @@
 /**
  * TIX-ticket-index.md: the ticket search of a project. Off at the start, as in
- * the application. `?ticketgap` gives an index that is not complete and whose
- * last update failed.
+ * the application. `?tickets` starts with it on, and `&ticketgap` gives an index
+ * that is not complete and whose last update failed.
  */
 const gap = () => new URLSearchParams(window.location.search).has("ticketgap");
 
-let enabled = false;
+let enabled = new URLSearchParams(window.location.search).has("tickets");
 
 const state = () => ({
   enabled,

@@ -764,7 +764,11 @@ pub fn run_search<S: SearchSink + ?Sized>(
     // names it, and an untouched stop means the enumeration was exhausted.
     let reason =
         if capped { EndReason::Capped } else { external_stop.unwrap_or(EndReason::Completed) };
-    sink.ended(&SearchEndedPayload { search_id: search_id.to_string(), reason, ticket_index: None });
+    sink.ended(&SearchEndedPayload {
+        search_id: search_id.to_string(),
+        reason,
+        ticket_index: None,
+    });
     reason
 }
 

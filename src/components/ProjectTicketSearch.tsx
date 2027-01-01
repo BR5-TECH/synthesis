@@ -101,8 +101,11 @@ export function ProjectTicketSearch() {
           type="checkbox"
           role="switch"
           checked={state?.enabled ?? false}
-          disabled={state === null || saving}
-          onChange={(event) => choose(event.target.checked)}
+          disabled={state === null}
+          // A disabled switch loses the keyboard focus, so a write that runs
+          // refuses the next change in place of that.
+          aria-busy={saving}
+          onChange={(event) => !saving && choose(event.target.checked)}
         />
       </SettingsRow>
     </SettingsCard>

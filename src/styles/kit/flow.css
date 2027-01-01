@@ -959,12 +959,9 @@ button.flow-task:hover { border-color: var(--border-3); color: var(--fg-1); }
 .search-state { padding: 14px; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .search-state--error { color: var(--danger, #d24); }
 
-/* SCH-FR-LJOM: the gap of the ticket index, under the groups. */
-.search-notice {
-  padding: 6px 14px 8px;
-  border-top: 1px solid var(--border-1);
-  font-size: var(--fs-ui-xs); color: var(--fg-3);
-}
+/* SCH-FR-LJOM: the gap of the ticket index, under the groups. The group above
+   it draws the line between them. */
+.search-notice { padding: 6px 14px 8px; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 
 /* ---------- Search results tab (SCH-FR-08) ---------- */
 .search-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }

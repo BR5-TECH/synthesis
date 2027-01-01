@@ -114,6 +114,19 @@ fn after_the_first_pass_only_changes_are_read() {
     assert_eq!(titles[3], (4, "Ticket 4".into(), "Body 4".into()));
 }
 
+// TIX-FR-YWCB: a response over the size limit divides the request, so the
+// update reads each body.
+#[test]
+fn a_too_large_response_of_bodies_is_read_in_parts() {
+    let run = Run::new(5);
+    *run.source.bodies_limit.lock().unwrap() = 2;
+
+    assert_eq!(run.at(NOW).0, Ok(()));
+
+    assert_eq!(run.source.bodies_read(), ["I1", "I2", "I3", "I4", "I5"]);
+    assert_eq!(run.numbers(), [1, 2, 3, 4, 5]);
+}
+
 // TIX-FR-GGWV, TIX-FR-QZAT: a rate limit keeps what is stored, sends nothing
 // before its time, and the pass then continues from its position.
 #[test]
@@ -149,8 +162,7 @@ fn an_update_stops_at_half_of_the_points() {
     assert_eq!(run.at(NOW).0, Err(Stop::RateLimited(NOW + 900)));
     assert_eq!(run.numbers(), [1, 2]);
     // A reset time that is past on this clock still gives a wait.
-    *run.source.budget.lock().unwrap() =
-        Some(Budget { limit: 5000, remaining: 0, reset_at: 0 });
+    *run.source.budget.lock().unwrap() = Some(Budget { limit: 5000, remaining: 0, reset_at: 0 });
     *run.source.page_size.lock().unwrap() = 1;
     assert_eq!(run.at(NOW + 900).0, Err(Stop::RateLimited(NOW + 960)));
 }
@@ -204,12 +216,35 @@ fn another_repository_replaces_the_tickets() {
     assert_eq!(run.numbers(), [2]);
 }
 
-// TIX-FR-PLXI, TIX-FR-OSKX: a stopped update sends no request.
+// TIX-FR-UOPK, TIX-FR-QZAT: a full pass that stops removes nothing. When it
+// continues, only the ticket that GitHub did not list leaves.
 #[test]
-fn a_stopped_update_sends_no_request() {
-    let run = Run::new(1);
-    run.writer.stopped.set(true);
+fn a_full_pass_that_stops_removes_nothing_until_it_ends() {
+    let run = Run::new(4);
+    *run.source.page_size.lock().unwrap() = 2;
+    run.at(NOW).0.unwrap();
+    run.source.remove(3);
 
-    assert_eq!(run.at(NOW).0, Err(Stop::Cancelled));
-    assert!(run.source.listings().is_empty());
+    // The list of changes, then the first page of the pass, then the fault.
+    *run.source.failures.lock().unwrap() = vec![None, None, reply("github_unreachable")];
+    assert!(run.at(NOW + FULL_PASS_EVERY).0.is_err());
+    assert_eq!(run.numbers(), [1, 2, 3, 4]);
+
+    run.source.change(1, |t| t.title = "Renamed".into());
+    run.at(NOW + FULL_PASS_EVERY + 1).0.unwrap();
+    assert_eq!(run.numbers(), [1, 2, 4]);
+    assert_eq!(run.titles()[0].1, "Renamed");
+}
+
+// TIX-FR-GGWV, TIX-FR-YQRB: a limit while the repository is looked up keeps the
+// time of GitHub and the typed code.
+#[test]
+fn a_limit_of_the_lookup_waits_for_the_time_of_github() {
+    let until = crate::github_apps::unix_seconds("2026-01-01T00:00:00Z").unwrap();
+    let wire = crate::github_gate::limited_wire(until as u64);
+
+    assert_eq!(lookup_stop(wire, NOW), Stop::RateLimited(until));
+    assert_eq!(lookup_stop(ERR_RATE_LIMITED.into(), NOW), Stop::RateLimited(NOW));
+    let refused = "github_no_remote".to_string();
+    assert_eq!(lookup_stop(refused.clone(), NOW), Stop::Failed(refused));
 }

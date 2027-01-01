@@ -38,11 +38,7 @@ pub(super) fn run<R: tauri::Runtime>(
     stop: &Stop,
 ) -> EndReason {
     let ended = |reason: EndReason, ticket_index: Option<IndexGap>| {
-        sink.ended(&SearchEndedPayload {
-            search_id: search_id.to_string(),
-            reason,
-            ticket_index,
-        });
+        sink.ended(&SearchEndedPayload { search_id: search_id.to_string(), reason, ticket_index });
         reason
     };
     let end = |reason: EndReason| ended(reason, None);

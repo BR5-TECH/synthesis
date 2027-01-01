@@ -28,6 +28,8 @@ pub enum SourceError {
     /// The time, in seconds since the Unix epoch, at which GitHub permits the
     /// next request.
     RateLimited(i64),
+    /// The response is over the size limit of a response body.
+    TooLarge,
     /// A typed error code.
     Failed(String),
 }
@@ -144,10 +146,9 @@ impl HttpSource {
             }
             // A server fault says nothing about the request, so the position of
             // a full pass stays (TIX-FR-QZAT).
-            Err(HttpError::Status(status)) if status >= 500 => {
-                return Err(failed(ERR_UNREACHABLE))
-            }
+            Err(HttpError::Status(status)) if status >= 500 => return Err(failed(ERR_UNREACHABLE)),
             Err(HttpError::Status(_)) => return Err(failed(ERR_REQUEST_FAILED)),
+            Err(HttpError::TooLarge) => return Err(SourceError::TooLarge),
             Err(e) => {
                 return Err(SourceError::Failed(
                     e.tls_wire().unwrap_or_else(|| ERR_UNREACHABLE.to_string()),
@@ -306,6 +307,19 @@ impl TicketSource for HttpSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::tests::{reply, Loopback};
+
+    // TIX-FR-YWCB: a response over the size limit has its own error, which
+    // makes the sync divide the request.
+    #[test]
+    fn a_response_over_the_size_limit_is_named() {
+        let body = vec![b' '; crate::http::MAX_BODY_BYTES + 1];
+        let server = Loopback::serve(vec![reply(200, &[], &body)]);
+        let source = HttpSource { url: server.url("/graphql") };
+
+        assert_eq!(source.bodies("secret", &["I_1".into()]), Err(SourceError::TooLarge));
+        server.requests();
+    }
 
     // TIX-FR-ORGM, TIX-FR-RZLD, TIX-FR-QCON: a listing and a body response
     // give the stored fields and the budget. A response with an error is a

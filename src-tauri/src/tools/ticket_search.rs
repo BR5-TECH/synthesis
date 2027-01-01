@@ -119,12 +119,7 @@ impl<R: tauri::Runtime> TicketSearchTool<R> {
                     )
                 })?;
         let Some(Answer { hits, gap }) = found else {
-            return Err(PlanRefusal::new(
-                ToolErrorKind::NotFound,
-                "ticket_search_off",
-                false,
-                OFF,
-            ));
+            return Err(PlanRefusal::new(ToolErrorKind::NotFound, "ticket_search_off", false, OFF));
         };
         Ok(TicketSearchOutput {
             notice: NOTICE,

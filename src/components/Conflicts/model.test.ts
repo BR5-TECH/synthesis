@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
 
@@ -15,6 +15,15 @@ import {
   takeWords,
   viewOf,
 } from "./model";
+
+// The fixtures have dates of 2027, and the words leave out the year of today.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 5, 1));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe("the words of each kind of conflict", () => {
   it.each([

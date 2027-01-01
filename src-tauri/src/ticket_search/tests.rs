@@ -1,11 +1,12 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tauri::test::MockRuntime;
 use tauri::Manager;
 
 use super::*;
-use crate::global_settings::GlobalSettingsStore;
 use crate::github_polling::tests::Harness;
+use crate::global_settings::GlobalSettingsStore;
 
 /// One issue of [`FakeTickets`].
 #[derive(Clone)]
@@ -32,7 +33,12 @@ pub(crate) struct FakeTickets {
     pub page_size: Mutex<usize>,
     /// The answers of the next listings: `Some` fails one.
     pub failures: Mutex<Vec<Option<SourceError>>>,
+    /// Runs once, inside the next listing: what a person does while an update
+    /// runs, with no sleep.
+    pub on_list: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub budget: Mutex<Option<Budget>>,
+    /// The most bodies of one response, 0 for no limit.
+    pub bodies_limit: Mutex<usize>,
     /// Each listing as `full:<cursor>` or `since:<time>:<cursor>`.
     pub listings: Mutex<Vec<String>>,
     pub bodies_read: Mutex<Vec<String>>,
@@ -92,6 +98,10 @@ impl TicketSource for FakeTickets {
             Listing::Full => format!("full:{at}"),
             Listing::Since(since) => format!("since:{}:{at}", since.as_deref().unwrap_or("-")),
         });
+        let hook = self.on_list.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
         let failure = {
             let mut failures = self.failures.lock().unwrap();
             (!failures.is_empty()).then(|| failures.remove(0)).flatten()
@@ -147,6 +157,10 @@ impl TicketSource for FakeTickets {
         _secret: &str,
         ids: &[String],
     ) -> Result<(Vec<Body>, Option<Budget>), SourceError> {
+        let limit = *self.bodies_limit.lock().unwrap();
+        if limit > 0 && ids.len() > limit {
+            return Err(SourceError::TooLarge);
+        }
         self.bodies_read.lock().unwrap().extend(ids.iter().cloned());
         let tickets = self.tickets.lock().unwrap();
         let bodies = ids
@@ -185,6 +199,10 @@ impl Fixture {
         app.manage(GlobalSettingsStore::with_path(harness.store.path().join("synthesis.toml")));
         app.manage(TicketSearch::new(false));
         app.manage(TicketSourceSeam(source.clone()));
+        // TLC-FR-13: a tool answers `no open project` from the mount of the
+        // search index, so the fixture mounts the project there too.
+        app.manage(crate::bm25_index::Bm25Indexer::default());
+        app.state::<crate::bm25_index::Bm25Indexer>().mount(&harness.root());
         on_content_root_mounted(app.handle());
         Fixture { harness, source }
     }
@@ -269,33 +287,93 @@ fn turning_it_on_indexes_the_tickets_and_off_deletes_them() {
     assert_eq!(search(&fixture.handle(), "export", 5).unwrap(), None);
 }
 
-// TIX-FR-PLXI: an update that was stopped writes nothing.
+// TIX-FR-PLXI, TIX-FR-OSKX: off during an update sends no further request and
+// leaves no store.
 #[test]
-fn an_update_that_the_author_stops_leaves_no_store() {
+fn off_during_an_update_leaves_no_store() {
     let fixture = Fixture::new();
     commands::set_enabled(&fixture.handle(), true).unwrap();
-    let stale = fixture.service();
-    commands::set_enabled(&fixture.handle(), false).unwrap();
+    let handle = fixture.handle();
+    *fixture.source.on_list.lock().unwrap() = Some(Box::new(move || {
+        commands::set_enabled(&handle, false).unwrap();
+    }));
 
-    stale.run_update(&fixture.handle(), 0);
+    fixture.update();
 
+    assert_eq!(fixture.source.listings(), ["full:0"]);
+    assert!(fixture.source.bodies_read().is_empty());
     assert!(!fixture.store_exists());
 }
 
-// TIX-FR-FMIK: an open with the setting off deletes a store that is left.
+// TIX-FR-FUGB: a request during an update makes one more update after it.
 #[test]
-fn an_open_with_the_setting_off_deletes_a_store_that_is_left() {
+fn a_request_during_an_update_makes_one_more() {
+    let fixture = Fixture::new();
+    commands::set_enabled(&fixture.handle(), true).unwrap();
+    let handle = fixture.handle();
+    *fixture.source.on_list.lock().unwrap() = Some(Box::new(move || {
+        request_update(&handle);
+        request_update(&handle);
+    }));
+    fixture.update();
+    fixture.source.listings();
+
+    fixture.update();
+    assert_eq!(fixture.source.listings().len(), 1);
+    fixture.update();
+    assert!(fixture.source.listings().is_empty());
+}
+
+// TIX-FR-DXQJ, TIX-FR-FMIK: the store stays over a close and an open, and an
+// open with the setting off deletes a store that is left.
+#[test]
+fn the_store_stays_over_an_open_only_while_the_setting_is_on() {
     let fixture = Fixture::new();
     fixture.enable();
-    on_project_closed(&fixture.handle());
     let handle = fixture.handle();
+    fixture.source.listings();
+
+    on_project_closed(&handle);
+    assert!(fixture.store_exists());
+    on_content_root_mounted(&handle);
+    assert_eq!(fixture.numbers("sidebar"), vec![2]);
+    assert!(fixture.source.listings().is_empty(), "no new download");
+
+    on_project_closed(&handle);
     let settings = handle.state::<GlobalSettingsStore>();
     let key = handle.state::<crate::project::ProjectState>().slot_key();
     settings.save_ticket_search(&key, false).unwrap();
-
     on_content_root_mounted(&handle);
-
     assert!(!fixture.store_exists());
+}
+
+// TIX-FR-DXQJ: the stored tickets are ready for search before the update of a
+// project open asks GitHub, so the first search does not build them.
+#[test]
+fn the_stored_tickets_are_ready_before_github_is_asked() {
+    let fixture = Fixture::new();
+    fixture.enable();
+    let (handle, service) = (fixture.handle(), fixture.service());
+    on_project_closed(&handle);
+    on_content_root_mounted(&handle);
+    let found = Arc::new(Mutex::new(None));
+    let held = found.clone();
+    *fixture.source.on_list.lock().unwrap() = Some(Box::new(move || {
+        // A ticket that is stored now is not in a corpus that is ready.
+        let late = store::StoredTicket {
+            number: 9,
+            title: "Printing loses the margins".into(),
+            state: "open".into(),
+            ..store::StoredTicket::default()
+        };
+        service.read_current(|s| s.upsert(&late, 0)).unwrap();
+        *held.lock().unwrap() = search(&handle, "printing margins", 5).unwrap();
+    }));
+
+    fixture.update();
+
+    let during = found.lock().unwrap().take().expect("the update asked GitHub");
+    assert_eq!(during.hits, []);
 }
 
 // GPP-FR-ATQQ, TIX-FR-DZLE, TIX-FR-CYZI: a scan asks for an update and does
@@ -327,10 +405,7 @@ fn an_incomplete_index_reports_its_gap() {
     assert!(!on.complete);
     assert_eq!(on.last_error.unwrap().code, "github_rate_limited");
     let answer = search(&fixture.handle(), "export", 5).unwrap().unwrap();
-    assert_eq!(
-        answer.gap,
-        Some(IndexGap { complete: false, failed: true, last_success_at: None })
-    );
+    assert_eq!(answer.gap, Some(IndexGap { complete: false, failed: true, last_success_at: None }));
 }
 
 // TIX-FR-YQRB: a project with no GitHub remote records the refusal.
@@ -342,8 +417,78 @@ fn an_update_without_a_repository_records_the_refusal() {
 
     let on = fixture.enable();
 
-    assert!(on.last_error.is_some(), "{on:?}");
+    assert_eq!(on.last_error.unwrap().code, "no_remote_configured");
     assert!(fixture.source.listings().is_empty());
+}
+
+// TIX-FR-ANBL: the tickets of a repository that no remote names leave the
+// index, also when the new repository does not resolve. The same repository in
+// another form keeps them when the update fails.
+#[test]
+fn a_remote_of_another_repository_removes_the_tickets() {
+    let cases = [
+        ("https://gitlab.example.com/acme/widgets.git", 0, "no_github_remote"),
+        ("git@github.com:Acme/Widgets.git", 2, "github_unreachable"),
+    ];
+    for (remote, kept, code) in cases {
+        let fixture = Fixture::new();
+        fixture.enable();
+        let repo = git2::Repository::open(fixture.harness.dir.path()).unwrap();
+        repo.remote_set_url("origin", remote).unwrap();
+        *fixture.source.failures.lock().unwrap() =
+            vec![Some(SourceError::Failed("github_unreachable".into()))];
+
+        request_update(&fixture.handle());
+        fixture.update();
+
+        let after = state(&fixture.handle()).unwrap();
+        assert_eq!(after.last_error.unwrap().code, code, "{remote}");
+        assert_eq!(after.ticket_count, kept, "{remote}");
+        assert_eq!(fixture.numbers("export sidebar").len() as u64, kept, "{remote}");
+    }
+}
+
+// TIX-FR-YQRB: each typed error has a text of its own.
+#[test]
+fn each_typed_error_has_its_own_text() {
+    let codes = [
+        ERR_NO_TOKEN,
+        records::ERR_NO_REMOTE,
+        records::ERR_NO_GITHUB_REMOTE,
+        records::ERR_TOKEN_UNAVAILABLE,
+        records::ERR_ISSUES_INACCESSIBLE,
+        records::ERR_ISSUES_CREATE_FORBIDDEN,
+        records::ERR_ISSUES_DISABLED,
+        ERR_HOST_MISMATCH,
+        github::ERR_UNREACHABLE,
+        github::ERR_REQUEST_FAILED,
+        sync::ERR_RATE_LIMITED,
+        store::ERR_STORE_UNAVAILABLE,
+        "tls_untrusted:expired:github.com",
+    ];
+    for code in codes {
+        assert_ne!(message_of(code), GENERAL_MESSAGE, "{code}");
+    }
+}
+
+// TIX-FR-XZOH, TIX-FR-GGWV: the time until the next update that no event asks
+// for.
+#[test]
+fn the_timed_update_waits_for_the_interval_or_the_time_of_github() {
+    let minutes = |m: u64| Some(Duration::from_secs(m * 60));
+    let cases = [
+        ("no earlier update", None, None, 0),
+        ("less than 30 minutes", None, minutes(10), 20 * 60),
+        ("30 minutes", None, minutes(30), 0),
+        ("more than 30 minutes", None, minutes(45), 0),
+        ("a resume time to come", Some(1_500), minutes(45), 500),
+        ("a resume time after the interval", Some(8_200), None, 7_200),
+        ("a resume time that is past", Some(999), minutes(1), 0),
+    ];
+    for (case, resume_at, since_start, seconds) in cases {
+        let wait = service::timed_wait(resume_at, since_start, 1_000);
+        assert_eq!(wait, Duration::from_secs(seconds), "{case}");
+    }
 }
 
 // TIX-FR-ZYEO: only a number that the index holds gives an address.
@@ -356,21 +501,28 @@ fn only_an_indexed_ticket_has_an_address() {
         commands::indexed_address(&fixture.handle(), 1).unwrap(),
         "https://github.com/acme/widgets/issues/1"
     );
-    assert_eq!(
-        commands::indexed_address(&fixture.handle(), 99),
-        Err(ERR_NOT_INDEXED.to_string())
-    );
+    assert_eq!(commands::indexed_address(&fixture.handle(), 99), Err(ERR_NOT_INDEXED.to_string()));
 }
 
-// TIX-FR-CFFC, TIX-FR-OZTH: with no embeddings the search is BM25 alone, and
-// the store holds no vector.
+// TIX-FR-VWIE: no record of the module holds the token, a title, or a body,
+// after a good update and a failed one.
 #[test]
-fn without_embeddings_the_index_holds_no_vector() {
+fn the_records_of_the_module_hold_no_ticket_text_and_no_token() {
     let fixture = Fixture::new();
     fixture.enable();
+    *fixture.source.failures.lock().unwrap() =
+        vec![Some(SourceError::Failed("github_unreachable".into()))];
+    request_update(&fixture.handle());
+    fixture.update();
 
-    let model = fixture.service().read_current(|s| s.meta(store::meta::VECTOR_MODEL)).unwrap();
-
-    assert_eq!(model, Some(None));
-    assert_eq!(fixture.numbers("sidebar"), vec![2]);
+    let filter = crate::logging::LogFilter {
+        min_level: crate::logging::LogLevel::Debug,
+        ..crate::logging::LogFilter::default()
+    };
+    let records = crate::logging::BUFFER.query(&filter, None, 200).unwrap().records;
+    let text = serde_json::to_string(&records).unwrap();
+    assert!(text.contains("ticket index updated") && text.contains("ticket index update failed"));
+    for secret in ["ghp_secret_token_value", "Export fails", "Dark theme", "above 2 GB"] {
+        assert!(!text.contains(secret), "{secret}");
+    }
 }

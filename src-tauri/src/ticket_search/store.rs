@@ -167,10 +167,8 @@ impl Store {
     }
 
     pub fn count(&self) -> Result<u64, String> {
-        let count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM tickets", [], |r| r.get(0))
-            .map_err(sql)?;
+        let count: i64 =
+            self.conn.query_row("SELECT COUNT(*) FROM tickets", [], |r| r.get(0)).map_err(sql)?;
         Ok(count.max(0) as u64)
     }
 
@@ -259,8 +257,7 @@ impl Store {
                   ORDER BY vec_distance_cosine(embedding, ?1), hash LIMIT ?2",
             )
             .map_err(sql)?;
-        let rows =
-            stmt.query_map(params![blob(query), limit as i64], |r| r.get(0)).map_err(sql)?;
+        let rows = stmt.query_map(params![blob(query), limit as i64], |r| r.get(0)).map_err(sql)?;
         rows.collect::<Result<_, _>>().map_err(sql)
     }
 }

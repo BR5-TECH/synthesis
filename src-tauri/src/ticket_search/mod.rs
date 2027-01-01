@@ -14,6 +14,8 @@ mod sync;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::github_publication::records;
+use crate::github_tokens::host::ERR_HOST_MISMATCH;
 use crate::global_settings::GlobalSettingsStore;
 use crate::project::{OpenProject, ProjectState};
 use crate::project_scope::ProjectStores;
@@ -91,21 +93,58 @@ pub struct TicketSearchState {
     pub updating: bool,
 }
 
-/// The text of a typed error (TIX-FR-YQRB).
-fn message_of(code: &str) -> &'static str {
+/// The text of a code that has no text of its own.
+const GENERAL_MESSAGE: &str = "The update of the tickets failed.";
+
+/// The text of a typed error (TIX-FR-YQRB), with what the author can do.
+fn message_of(code: &str) -> String {
+    // AAP-FR-LRTC: a refused certificate names its host and its cause.
+    if let Some(failure) = crate::tls::TlsFailure::parse_wire(code) {
+        return failure.describe();
+    }
     match code {
-        ERR_NO_TOKEN => "The project has no GitHub token. Choose one in Settings → Project basics → Project.",
+        ERR_NO_TOKEN => {
+            "The project has no GitHub token. Choose one in Settings → Project basics → Project."
+        }
+        records::ERR_TOKEN_UNAVAILABLE => {
+            "No GitHub token is available for this project. Add or choose one in \
+             Settings → Project basics → Project."
+        }
+        ERR_HOST_MISMATCH => {
+            "The GitHub token is for another host than the repository. Choose a token of this \
+             host in \
+             Settings → Project basics → Project."
+        }
+        records::ERR_NO_REMOTE => "This repository has no remote. Add a remote on GitHub.",
+        records::ERR_NO_GITHUB_REMOTE => {
+            "No remote of this repository is on a GitHub host. Add a remote on GitHub."
+        }
+        records::ERR_ISSUES_INACCESSIBLE => {
+            "The GitHub token cannot read the issues of this repository. Use a token with \
+             access to the issues."
+        }
+        records::ERR_ISSUES_CREATE_FORBIDDEN => {
+            "The GitHub token cannot change issues in this repository. Use a token with write \
+             access to the issues."
+        }
+        records::ERR_ISSUES_DISABLED => {
+            "Issues are disabled in this GitHub repository. Turn them on in the settings of the \
+             repository."
+        }
         sync::ERR_RATE_LIMITED => {
             "GitHub limits the rate. The update continues when GitHub permits it."
         }
-        github::ERR_UNREACHABLE => "GitHub cannot be reached.",
-        store::ERR_STORE_UNAVAILABLE => "The local ticket store cannot be used.",
-        "github_host_mismatch" => "The GitHub token is for another host than the repository.",
-        "github_request_failed" => {
+        github::ERR_UNREACHABLE => "GitHub cannot be reached. Check the network.",
+        github::ERR_REQUEST_FAILED => {
             "GitHub refused the request. Check that the token can read the issues."
         }
-        _ => "The update of the tickets failed.",
+        store::ERR_STORE_UNAVAILABLE => {
+            "The local ticket store cannot be used. Turn ticket search off and on to make it \
+             again."
+        }
+        _ => GENERAL_MESSAGE,
     }
+    .to_string()
 }
 
 fn time_of(seconds: Option<i64>) -> Option<String> {
@@ -237,8 +276,7 @@ fn state<R: Runtime>(app: &AppHandle<R>) -> Result<TicketSearchState, String> {
         state.ticket_count = count;
         state.last_success_at = time_of(last_success);
         state.complete = complete;
-        state.last_error =
-            error.map(|code| TicketError { message: message_of(&code).to_string(), code });
+        state.last_error = error.map(|code| TicketError { message: message_of(&code), code });
     }
     Ok(state)
 }

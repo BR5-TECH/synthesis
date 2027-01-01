@@ -46,9 +46,8 @@ impl Corpus {
                 chunks.push(String::new());
             }
             let language = detect_file_language(&format!("{}\n{}", stored.title, stored.body));
-            let shard = shards
-                .entry(language_key(&language))
-                .or_insert_with(|| (language, Vec::new()));
+            let shard =
+                shards.entry(language_key(&language)).or_insert_with(|| (language, Vec::new()));
             for chunk in chunks {
                 let id = corpus.passages.len() as u32;
                 let indexed = format!("{}\n\n{chunk}", stored.title);
@@ -138,5 +137,43 @@ impl Corpus {
             .filter(|p| seen.insert(p.hash.as_str()))
             .map(|p| p.hash.clone())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ticket(number: u64, title: &str, body: &str) -> StoredTicket {
+        StoredTicket { number, title: title.into(), body: body.into(), ..StoredTicket::default() }
+    }
+
+    fn numbers(hits: &[TicketHit]) -> Vec<u64> {
+        hits.iter().map(|hit| hit.number).collect()
+    }
+
+    // TIX-FR-VLWF, TIX-FR-KCRW, TIX-FR-OZTH: one hit for each ticket with its
+    // best passage, a ticket with no body is found by its title, the limit
+    // holds, and the vector ranks join the BM25 ranks.
+    #[test]
+    fn a_ticket_is_ranked_once_with_its_best_passage() {
+        let long = format!("# Start\n\n{}\n\n# End\n\nmargins margins", "filler ".repeat(600));
+        let corpus = Corpus::build(vec![
+            ticket(1, "Printing", &long),
+            ticket(2, "Margins are lost", ""),
+            ticket(3, "Dark theme", "The sidebar stays bright."),
+        ]);
+        assert!(corpus.passage_hashes().len() > 3, "the long body has more than one passage");
+
+        let found = corpus.search("margins", &[], 5);
+        assert_eq!(found.len(), 2);
+        let long_hit = found.iter().find(|hit| hit.number == 1).unwrap();
+        assert!(long_hit.passage.contains("margins"), "{}", long_hit.passage);
+        assert_eq!(corpus.search("margins", &[], 1).len(), 1);
+
+        // Ticket 3 shares no word with the query; only its vector is near.
+        let near = crate::fs::sha256_bytes(b"Dark theme\n\nThe sidebar stays bright.");
+        let fused = corpus.search("margins", &[near, "unknown".into()], 5);
+        assert!(numbers(&fused).contains(&3), "{fused:?}");
     }
 }

@@ -20,8 +20,8 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 
 import { logDebug, logWarn } from "../../logging";
 import { DIAGRAM_LAYOUT_EVENT } from "../markdownMermaid";
-import { moveOverBreak } from "./caret";
-import { textHeight, type PageGeometry } from "./geometry";
+import { moveOverBreak, selectBesideBreak } from "./caret";
+import { PAGE_BAND_PX, textHeight, type PageGeometry } from "./geometry";
 import { measureBlocks } from "./measure";
 import { paginate } from "./paginate";
 
@@ -57,6 +57,9 @@ export const pageViewKey = new PluginKey<PageViewState>("synthesisPageView");
 const MEASURING_CLASS = "pv-measuring";
 /** The height of all pages, for the last page (PGV-FR-IQWV). */
 const TOTAL_PROPERTY = "--pv-total";
+
+/** The space that stays between the caret and the edge of the view. */
+const CARET_ROOM_PX = 24;
 
 const pageText = (page: number, pages: number) => `${page} of ${pages}`;
 
@@ -166,6 +169,27 @@ function dispatch(view: EditorView, meta: PageViewMeta): void {
   view.dispatch(tr.setMeta("addToHistory", false));
 }
 
+/** How far the caret is outside the view, in pixels: below is positive. */
+function caretOutside(view: EditorView, scroller: HTMLElement): number {
+  const box = scroller.getBoundingClientRect();
+  const caret = view.coordsAtPos(view.state.selection.head);
+  if (caret.bottom > box.bottom) return caret.bottom - box.bottom;
+  return caret.top < box.top ? caret.top - box.top : 0;
+}
+
+/**
+ * PGV-FR-YKUE: run `layout`, and keep the caret in view when it was in view.
+ * The editor scrolled to the caret of an edit before the breaks moved.
+ */
+function keepCaretInView(view: EditorView, layout: () => void): void {
+  const scroller = view.dom.closest<HTMLElement>(".editor");
+  const inView = scroller !== null && view.hasFocus() && caretOutside(view, scroller) === 0;
+  layout();
+  if (!inView) return;
+  const outside = caretOutside(view, scroller);
+  if (outside !== 0) scroller.scrollTop += outside + Math.sign(outside) * CARET_ROOM_PX;
+}
+
 /** Lay out the pages now. Does nothing while the page view is off. */
 export function layOutPages(view: EditorView): void {
   const state = pageViewKey.getState(view.state);
@@ -238,6 +262,21 @@ export const PageView = Extension.create({
             const value = pageViewKey.getState(state);
             return value ? decorations(state.doc, value) : null;
           },
+          handleDOMEvents: {
+            mousedown(view, event) {
+              const target = event.target instanceof Element ? event.target : null;
+              const element = target?.closest<HTMLElement>(".pv-gap");
+              if (!element || event.button !== 0) return false;
+              const index = [...view.dom.querySelectorAll(".pv-gap")].indexOf(element);
+              const gap = pageViewKey.getState(view.state)?.gaps[index];
+              if (!gap) return false;
+              event.preventDefault();
+              const middle = gap.band + PAGE_BAND_PX / 2;
+              const above = event.clientY - element.getBoundingClientRect().top <= middle;
+              selectBesideBreak(view, gap.pos, above, event.clientX, event.shiftKey);
+              return true;
+            },
+          },
           handleKeyDown(view, event) {
             const gaps = pageViewKey.getState(view.state)?.gaps ?? [];
             return gaps.length > 0 && moveOverBreak(view, event, gaps.map((gap) => gap.pos));
@@ -245,12 +284,18 @@ export const PageView = Extension.create({
         },
         view(view) {
           let frame: number | null = null;
+          /** The next layout follows an edit, and not a picture or a resize. */
+          let edited = false;
           // PGV-FR-GAHP: at most one layout for each frame.
           const schedule = () => {
             if (frame !== null || !pageViewKey.getState(view.state)?.page) return;
             frame = requestAnimationFrame(() => {
               frame = null;
-              if (!view.isDestroyed) layOutPages(view);
+              const follow = edited;
+              edited = false;
+              if (view.isDestroyed) return;
+              if (follow) keepCaretInView(view, () => layOutPages(view));
+              else layOutPages(view);
             });
           };
           const afterComposition = () => setTimeout(() => !view.isDestroyed && schedule(), 0);
@@ -266,7 +311,9 @@ export const PageView = Extension.create({
           view.dom.addEventListener("compositionend", afterComposition);
           return {
             update(updated, previous) {
-              if (updated.state.doc !== previous.doc) schedule();
+              if (updated.state.doc === previous.doc) return;
+              edited = true;
+              schedule();
             },
             destroy() {
               if (frame !== null) cancelAnimationFrame(frame);

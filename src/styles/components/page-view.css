@@ -183,7 +183,7 @@
   height: 0.9em;
   margin: 0;
   font-size: inherit;
-  vertical-align: -0.08em;
+  vertical-align: 0.04em;
 }
 [data-page-view="on"] .editor__prose ul[data-type="taskList"] li > div > p:first-child { text-indent: 1.2em; }
 
@@ -201,7 +201,10 @@
   font-size: 1em;
   border-radius: 0;
 }
+/* A code block and a table have the width of the text, as in the export. So an
+   alignment marker does not move them. */
 [data-page-view="on"] .editor__prose pre {
+  width: auto;
   margin: 0 0 var(--pv-block-after);
   padding: calc(3pt * var(--pv-scale)) calc(6pt * var(--pv-scale));
   border-radius: 0;
@@ -217,6 +220,7 @@
 
 [data-page-view="on"] .editor__prose .tableWrapper { overflow: visible; margin: 0; }
 [data-page-view="on"] .editor__prose table {
+  width: 100%;
   table-layout: fixed;
   margin: 0 0 var(--pv-block-after);
   font-size: var(--pv-body);
@@ -288,4 +292,6 @@
   right: auto;
   left: calc(100% + 4px);
   flex-direction: column;
+  /* The column can be taller than the diagram, and then it stands over a gap. */
+  z-index: 2;
 }

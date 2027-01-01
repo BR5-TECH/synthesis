@@ -122,12 +122,21 @@ export function usePageView({
     const follow = () => apply(readingPlace(view));
     followRef.current = follow;
     const stopZoom = subscribeEditorZoom(follow);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(follow);
+    // In the next frame: a change of the size inside the observer starts it again.
+    let frame: number | null = null;
+    const resized = () => {
+      frame ??= requestAnimationFrame(() => {
+        frame = null;
+        follow();
+      });
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
     observer?.observe(scroller);
     return () => {
       followRef.current = null;
       stopZoom();
       observer?.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
       names.forEach((name) => region.style.removeProperty(name));
       if (!view.isDestroyed) setPageGeometry(view, null);
     };

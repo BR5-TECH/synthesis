@@ -1,12 +1,16 @@
 /**
- * PGV-FR-YKUE: Up and Down across a page break in a code block.
+ * PGV-FR-YKUE: the caret at a page break: Up and Down across a break in a code
+ * block, and a click between two pages.
  *
  * Both browser engines move the caret over a break in a paragraph by
  * themselves. In preformatted text they do not: one goes to the start of the
  * block and the other stays. So the page view finds the position itself.
  */
-import { TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
+import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+
+import { isDiagramFence } from "../markdownMermaid";
 
 /** Two positions are on one line when their middles are this near, in pixels. */
 const SAME_LINE = 3;
@@ -65,4 +69,44 @@ export function moveOverBreak(
     return true;
   }
   return false;
+}
+
+/**
+ * The text position nearest to the break at `gap`, above or below it. A node
+ * that holds no text is passed, because the next key would replace it, and so
+ * is a diagram, because its source can be hidden.
+ */
+function textBesideBreak(doc: PMNode, gap: number, above: boolean): ResolvedPos | null {
+  const dir = above ? -1 : 1;
+  const $gap = doc.resolve(gap);
+  if ($gap.parent.isTextblock) return doc.resolve(above ? gap - 1 : gap);
+  let found = Selection.findFrom($gap, dir, true);
+  while (found && isDiagramFence(found.$head.parent)) {
+    const { $head } = found;
+    found = Selection.findFrom(doc.resolve(above ? $head.before() : $head.after()), dir, true);
+  }
+  return found?.$head ?? null;
+}
+
+/**
+ * A click between two pages puts the caret on the nearest line of text: of the
+ * page above the band of field, or of the page below it.
+ */
+export function selectBesideBreak(
+  view: EditorView,
+  gap: number,
+  above: boolean,
+  left: number,
+  extend: boolean,
+): void {
+  const { doc, selection } = view.state;
+  const $text = textBesideBreak(doc, gap, above);
+  if ($text) {
+    const pos = above
+      ? nearestOnLine(view, $text.pos, $text.start(), -1, left)
+      : nearestOnLine(view, $text.pos, $text.end(), 1, left);
+    const anchor = extend ? selection.anchor : pos;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, anchor, pos)));
+  }
+  view.focus();
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/react";
 
 import { markdownExtensions } from "../markdownFidelity";
+import { selectBesideBreak } from "./caret";
 import { DEFAULT_MARGINS, pageGeometry } from "./geometry";
 import { PageView, pageViewKey } from "./plugin";
 
@@ -59,5 +60,29 @@ describe("Up and Down across a page break in a code block", () => {
     expect(moved).toBe(expected !== null);
     const { anchor, head } = editor.state.selection;
     expect([anchor, head]).toEqual(expected ?? [caret, caret]);
+  });
+});
+
+describe("a click between two pages", () => {
+  // The band of field is 100 to 124 pixels below the top of the gap.
+  it.each([
+    ["above the band goes to the last line of the page above", 90, false, [BREAK - LINE + 3, BREAK - LINE + 3]],
+    ["below the band goes to the first line of the page below", 130, false, [BREAK + 3, BREAK + 3]],
+    ["Shift keeps the start of the selection", 130, true, [START, BREAK + 3]],
+  ])("PGV-FR-YKUE: %s", (_name, clientY, shiftKey, expected) => {
+    editor.commands.setTextSelection(START);
+    const gap = editor.view.dom.querySelector(".pv-gap__page")!;
+    gap.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: 31, clientY, shiftKey }),
+    );
+    const { anchor, head } = editor.state.selection;
+    expect([anchor, head]).toEqual(expected);
+  });
+
+  it("PGV-FR-YKUE: it passes a rule, which the next key would replace", () => {
+    editor.commands.setContent("Text\n\n---\n\nAfter");
+    const after = editor.state.doc.content.size - 7;
+    selectBesideBreak(editor.view, after, true, 0, false);
+    expect(editor.state.selection.$head.parent.textContent).toBe("Text");
   });
 });

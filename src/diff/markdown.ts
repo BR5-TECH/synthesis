@@ -435,7 +435,7 @@ const INLINE =
   /(<!--[\s\S]*?--!?>)|(`[^`]+`)|(\*\*(?:[^\s*][^*]*[^\s*]|[^\s*])\*\*)|(__(?:[^\s_][^_]*[^\s_]|[^\s_])__)|(\*(?:[^\s*][^*]*[^\s*]|[^\s*])\*)|(_(?:[^\s_][^_]*[^\s_]|[^\s_])_)|(\[[^\]]*\]\([^)\s]*\))/;
 
 /**
- * EDT-FR-CJCF, HLI-FR-TWFI: whether the comment `raw` is an ID marker: after
+ * EDT-FR-CJCF, HLI-FR-UXHN: whether the comment `raw` is an ID marker: after
  * the bold text that starts the line, or at the end of a heading. With a
  * visible ID in that text, the marker is an ordinary comment.
  */

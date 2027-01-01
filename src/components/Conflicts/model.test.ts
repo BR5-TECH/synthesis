@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
 
@@ -16,6 +16,10 @@ import {
   viewOf,
 } from "./model";
 
+// A date in words has its year only when it is not the year of today, so today is fixed.
+beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1) }));
+afterAll(() => void vi.useRealTimers());
+
 describe("the words of each kind of conflict", () => {
   it.each([
     ["date", "date", "When is Beta due?", "Map, milestone Beta", ["Use 15 March 2027", "Use 28 February 2027"]],
@@ -31,6 +35,7 @@ describe("the words of each kind of conflict", () => {
     ["agent", "value", "Which title does Helga have?", "Agent Helga", ["Use Designer", "Use Engineer"]],
     ["note", "text", "You and Anna changed the same text", "Note “Ask”", ["Use Anna’s", "Use mine"]],
     ["fileType", "value", "What is rules.md?", "File docs/rules.md", ["Use Specification", "Use Document"]],
+    ["hld", "value", "Does “Export” need a ticket?", "HLD part Export", ["Use No ticket", "Use A gap"]],
     ["other", "fallback", "Which version of labels.toml is right?", ".synthesis/labels.toml", ["Use Anna’s", "Use mine"]],
   ])("CFP-FR-FNXT, CFP-FR-STJB, CFP-FR-SQKZ, CFP-FR-YKPU: %s", (kind, view, question, place, buttons) => {
     const conflict = EACH_KIND[kind];

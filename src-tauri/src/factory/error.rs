@@ -11,14 +11,8 @@ pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 pub use crate::project_settings::factory_settings::ERR_FACTORY_SETTINGS_INVALID;
 /// HLI-FR-YBBI.
 pub const ERR_UNKNOWN_FEATURE: &str = "unknown_feature";
-/// HLI-FR-SHXJ.
-pub const ERR_UNKNOWN_HLD_FILE: &str = "unknown_hld_file";
-/// HLI-FR-SHXJ.
-pub const ERR_NOT_A_FEATURE_LINE: &str = "not_a_feature_line";
-/// The HLD file refused the write of an ID marker.
+/// The HLD file or the store of the HLD decisions cannot be written or read.
 pub const ERR_HLD_NOT_WRITTEN: &str = "hld_not_written";
-/// HLI-FR-SHXJ.
-pub const ERR_HLD_CHANGED: &str = "hld_changed";
 /// The project settings store could not be read or written (PSS-FR-10).
 pub const ERR_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 /// FOR-FR-UTFO.
@@ -171,6 +165,12 @@ impl FactoryError {
     /// HLI-FR-YBBI.
     pub fn unknown_feature() -> Self {
         Self::new(ERR_UNKNOWN_FEATURE, "No HLD file holds this feature.")
+    }
+
+    /// FTL-FR-RMNT: a finding of a check names a part that no HLD file holds.
+    /// `key` is that name.
+    pub fn unknown_finding_part(part: &str) -> Self {
+        FactoryError { key: Some(part.to_string()), ..Self::unknown_feature() }
     }
 
     /// The item is not in the plan.

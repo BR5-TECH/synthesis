@@ -23,6 +23,7 @@ import { RowFeatureView } from "./RowFeatureView";
 import { coverageLine, decidedLine, groupCards, roadmapLabel, type FeatureCard as Card } from "./roadmapModel";
 import { useRoadmap } from "./useRoadmap";
 import { useProjectAgents } from "../../state/agentRegistry";
+import { linkedNames } from "../../state/hldLinks";
 
 type RoadmapTarget = Extract<FactoryTabTarget, { kind: "roadmap" }>;
 
@@ -169,7 +170,7 @@ export function RoadmapProposalTab({ target }: { target: RoadmapTarget }) {
             roadmap={roadmap}
             selection={{
               ...(selected?.itemId ? { itemId: selected.itemId } : {}),
-              ...(selected?.cites[0] ? { featureId: selected.cites[0] } : {}),
+              ...(linkedNames(selected?.cites ?? [])[0] ? { featureId: linkedNames(selected?.cites ?? [])[0] } : {}),
             }}
             about={selected ? selected.label : null}
             hidden={split.view.hidden}

@@ -11,7 +11,7 @@ The application reads the body of a feature in one form. In that form, the featu
    - `Open HLD decision: <the question>`. Only when the HLD must answer a question before the work can start.
 3. **Stories.** One level 3 heading `### S<n> <title>` for each story, numbered from `S1`. Under the heading: the story sentence, then a fenced block with the language `gherkin` that holds its scenarios. The fence can be three backticks or three tildes. The example below uses tildes, because it is itself in a fence.
 4. **Scenarios.** Each scenario starts with a line `Scenario: <title>`. Only lines that start with `Scenario:` count. A `Scenario Outline:` does not count as a scenario, so write each case as its own `Scenario:`.
-5. **Sections.** After the stories, the headings `## Qualities`, `## Out of scope`, and `## Open questions`, each with a list. Each item of Open questions counts as one open question. Leave out a section that has no item.
+5. **Sections.** After the stories, the headings `## Requirements`, `## Qualities`, `## Out of scope`, and `## Open questions`, each with a list. Each item of Open questions counts as one open question. Leave out a section that has no item.
 
 ## Example
 
@@ -59,6 +59,11 @@ Scenario: support rejects a waiting refund
   And the customer sees the reason
 ~~~
 
+## Requirements
+
+- The HLD states PAY-3 and PAY-4.
+- RQ-12 While a refund waits for a decision, the system shall refuse a second refund of the order.
+
 ## Qualities
 
 - A payment is never refunded twice, also when the customer asks twice.
@@ -73,6 +78,14 @@ Scenario: support rejects a waiting refund
 
 - Does support get a notice for each waiting refund, or a daily list?
 ```
+
+## Requirements of a feature
+
+Offer requirements in EARS form in a feature, for example "When <trigger>, the <system> shall <response>.". A specification can then point to them.
+
+- Where the HLD holds the requirements, name their IDs. Do not copy their text.
+- Add a requirement only for detail that the HLD does not state. Get its ID from `new_requirement_ids`. Do not invent an ID, and never use one again.
+- The form is never mandatory. A feature in another form works, and the author can approve and build it.
 
 ## Where the body lives
 

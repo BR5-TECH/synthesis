@@ -132,7 +132,7 @@ fn create_issue(
         labels: Vec::new(),
         release: release_of(row, at, kind == Kind::Defect)?.flatten(),
         priority: priority_of(row)?,
-        hld: hld_of(row, at, &basis.hld_ids)?.filter(|h| !h.is_empty()),
+        hld: hld_of(row, at, &basis.hld, &[])?.filter(|h| !h.is_empty()),
         ticket: None,
     };
     Ok(match ticket {
@@ -210,7 +210,7 @@ fn modify_issue(
     changes.extend(field_changes(
         release,
         priority_of(row)?,
-        hld_of(row, at, &basis.hld_ids)?,
+        hld_of(row, at, &basis.hld, current.hld.as_deref().unwrap_or(&[]))?,
         before,
     ));
     if changes.is_empty() {

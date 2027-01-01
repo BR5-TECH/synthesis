@@ -4,9 +4,9 @@
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{ERR_FOCUS_TOO_LONG, ERR_UNKNOWN_PROPOSAL};
-use crate::factory::hld::analysis::{gaps, HldGaps, PlanView};
+use crate::factory::hld::analysis::{HldGaps, PlanView};
 use crate::factory::hld::index::read_index;
-use crate::factory::hld::specs::list_specification_links;
+use crate::factory::hld::ops::gaps_with_store;
 use crate::factory::inbox::{adapters, reads};
 use crate::factory::orchestrator::effects::FactoryEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
@@ -17,7 +17,7 @@ use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::store::{home, update};
 use crate::factory::settings::{change_record, project_root};
 use crate::factory::FactoryError;
-use crate::logging::LogBuffer;
+use crate::logging::{LogBuffer, BUFFER};
 use crate::project_scope::events::EmitToProject as _;
 use crate::project_settings::factory_settings::{focus_ok, Focus};
 
@@ -38,7 +38,7 @@ fn days_ago(days: i64) -> String {
     crate::notes::format_rfc3339_utc(now - days * 86_400)
 }
 
-/// FBR-FR-HWAJ, HLI-FR-AZCB: the gap analysis, less the shelf. An HLD file that
+/// FBR-FR-HWAJ, HLI-FR-AZCB: the gap analysis, which leaves out the shelf. An HLD file that
 /// is there and does not read is a fault.
 fn hld_gaps<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Result<HldGaps, &'static str> {
     let (index, unreadable) = read_index(&snapshot.root, &snapshot.settings);
@@ -47,8 +47,9 @@ fn hld_gaps<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Result<HldGa
     }
     let plan = PlanView { document: &snapshot.plan.document, states: &snapshot.plan.states };
     let facts = OrchestratorFacts::of(snapshot);
-    let links = list_specification_links(app, &snapshot.root);
-    Ok(gaps(&index, &plan, &facts, &links).without_shelf(&snapshot.settings.shelf))
+    let storage = snapshot.root.synthesis_root();
+    let shelf = &snapshot.settings.shelf;
+    gaps_with_store(app, &BUFFER, &storage, &index, &plan, &facts, shelf).map_err(|_| "unreadable")
 }
 
 /// FBR-FR-HWAJ: the reminders, or the error kind of the source that did not
@@ -70,7 +71,6 @@ fn reminders<R: Runtime>(
     Ok(Reminders {
         unplanned: gaps.unplanned.len(),
         changed_since_planned: gaps.changed_since_planned.len(),
-        off_hld_specifications: gaps.off_hld_specifications.len(),
         change_sets,
         notes: adapters::unread_warnings(snapshot, &entries)
             .into_iter()
@@ -141,12 +141,7 @@ pub fn brief_of<R: Runtime>(
             None
         }
     };
-    let merges = outside::outside_merges(
-        snapshot.root.path(),
-        &since,
-        &snapshot.store,
-        &list_specification_links(app, &snapshot.root),
-    );
+    let merges = outside::outside_merges(snapshot.root.path(), &since, &snapshot.store);
     if merges.is_none() {
         fault("outside", "no_default_branch");
     }

@@ -8,11 +8,9 @@
 //! these fields use the same rules.
 
 use super::tickets::TicketReference;
-use crate::flow_validation::field_rules::hld_entry_ok;
+use crate::factory::hld::links::{entries_of_line, split_links, with_links};
 use crate::flow_validation::model::Priority;
 
-/// GDP-FR-YFYS: the prefix of an HLD line.
-const HLD_PREFIX: &str = "HLD:";
 /// GDP-FR-PHUU: the prefix of a release line.
 const RELEASE_PREFIX: &str = "Release:";
 /// GDP-FR-PHUU, GDP-FR-LXYJ: the prefix of a release label.
@@ -64,29 +62,22 @@ fn line_value<'a>(text: &'a str, index: usize, prefix: &str) -> &'a str {
 }
 
 /// GDP-FR-YFYS, GDP-FR-NFWA: an issue body split into its description, which
-/// is the body less the HLD line, and its `hld`. The IDs are the text after
-/// `HLD:`, split at commas and trimmed. An entry that FGV-FR-PHDV refuses
-/// (empty, with a space, or a repeat) is left out, so the plan stays a valid
-/// Flow document. A body with no HLD line, or with no ID on it, has no `hld`.
+/// is the body less its link lines, and its `hld`: the link entries
+/// (`HLI-hld-index.md` HLI-FR-BTMZ, HLI-FR-HVRC). A body with no link has no
+/// `hld`.
 pub fn split_hld(body: &str) -> (String, Option<Vec<String>>) {
-    let Some(index) = line_index(body, HLD_PREFIX, true) else {
-        return (body.to_string(), None);
-    };
-    let mut ids: Vec<String> = Vec::new();
-    for entry in line_value(body, index, HLD_PREFIX).split(',').map(str::trim) {
-        if hld_entry_ok(entry) && !ids.iter().any(|i| i == entry) {
-            ids.push(entry.to_string());
-        }
-    }
-    (without_line(body, index), (!ids.is_empty()).then_some(ids))
+    let (description, entries) = split_links(body);
+    (description, (!entries.is_empty()).then_some(entries))
 }
 
-/// GDP-FR-XLST: `body` with its HLD line set to `ids`. It replaces an HLD line
-/// that exists, adds one as the last line otherwise, and removes it for an
-/// empty list.
-pub fn with_hld(body: &str, ids: &[String]) -> String {
-    let line = (!ids.is_empty()).then(|| format!("{HLD_PREFIX} {}", ids.join(", ")));
-    with_line(body, line_index(body, HLD_PREFIX, true), line)
+/// GDP-FR-XLST: `body` with its link set to `entries`, one line for each, and
+/// no link line for an empty list. A body that already links exactly these is
+/// returned as it is, so an old line keeps its form.
+pub fn with_hld(body: &str, entries: &[String]) -> String {
+    if split_links(body).1 == entries {
+        return body.to_string();
+    }
+    with_links(body, entries)
 }
 
 /// The address on a ticket line, or `None` for each other line. A line that names
@@ -116,15 +107,21 @@ pub fn ticket_url(description: &str) -> Option<&str> {
     description.split('\n').filter_map(ticket_of_line).next_back()
 }
 
-/// GDP-FR-XLST: the new body of a `set_description` edit. It keeps the HLD
-/// line of the current body.
+/// GDP-FR-XLST: the new body of a `set_description` edit. It keeps the link
+/// lines of the current body.
 pub fn description_keeping_hld(current_body: &str, description: &str) -> String {
-    match line_index(current_body, HLD_PREFIX, true) {
-        Some(i) => {
-            let line = current_body.split('\n').nth(i).unwrap_or_default().to_string();
-            with_line(description, None, Some(line))
-        }
-        None => description.to_string(),
+    let lines: Vec<&str> = current_body
+        .split('\n')
+        .map(|l| l.trim_end_matches('\r'))
+        .filter(|l| entries_of_line(l).is_some())
+        .collect();
+    if lines.is_empty() {
+        return description.to_string();
+    }
+    let own = split_links(description).0;
+    match own.trim().is_empty() {
+        true => lines.join("\n"),
+        false => format!("{}\n\n{}", own.trim_end(), lines.join("\n")),
     }
 }
 
@@ -202,28 +199,17 @@ mod tests {
         v.iter().map(|s| s.to_string()).collect()
     }
 
-    /// GDP-FR-YFYS, GDP-FR-NFWA: the last `HLD:` line is the citation, and the
-    /// description is the body less that line.
+    /// GDP-FR-YFYS, GDP-FR-XLST: the link lines leave the description, are
+    /// written one for each entry, and a new description keeps them.
     #[test]
-    fn hld_line_is_the_last_one_and_leaves_the_description() {
-        let body = "Text.\nHLD: X-1\nMore.\n\nHLD: PAY-3, PAY-4 ,PAY-3, , bad id";
+    fn link_lines_leave_the_description_and_are_kept() {
+        let body = "Text.\nHLD: X-1\nMore.\n\nFrom the HLD: Export";
         let (description, hld) = split_hld(body);
-        assert_eq!(hld, Some(ids(&["PAY-3", "PAY-4"])));
-        assert_eq!(description, "Text.\nHLD: X-1\nMore.");
+        assert_eq!(description, "Text.\nMore.");
+        assert_eq!(hld, Some(ids(&["X-1", "Export"])));
         assert_eq!(split_hld("No line."), ("No line.".to_string(), None));
-        assert_eq!(split_hld("Text\nHLD:  ").1, None, "an empty line cites nothing");
-        assert_eq!(split_hld(" HLD: A-1").1, None, "the line starts with HLD:");
-    }
-
-    /// GDP-FR-XLST: replace, add, and remove the HLD line; set_description
-    /// keeps it.
-    #[test]
-    fn hld_line_is_written_replaced_and_removed() {
-        assert_eq!(with_hld("Text", &ids(&["A-1", "B-2"])), "Text\n\nHLD: A-1, B-2");
-        assert_eq!(with_hld("", &ids(&["A-1"])), "HLD: A-1");
-        assert_eq!(with_hld("Text\nHLD: A-1\nTail", &ids(&["C-3"])), "Text\nHLD: C-3\nTail");
-        assert_eq!(with_hld("Text\n\nHLD: A-1", &[]), "Text");
-        assert_eq!(with_hld("Text", &[]), "Text");
+        assert_eq!(with_hld("Text\nHLD: A-1", &ids(&["A-1"])), "Text\nHLD: A-1", "the form stays");
+        assert_eq!(with_hld("Text\nHLD: A-1", &ids(&["Export"])), "Text\n\nFrom the HLD: Export");
         assert_eq!(description_keeping_hld("Old\n\nHLD: A-1", "New"), "New\n\nHLD: A-1");
         assert_eq!(description_keeping_hld("Old", "New"), "New");
     }

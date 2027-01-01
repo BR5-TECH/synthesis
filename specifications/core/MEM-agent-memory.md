@@ -77,7 +77,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 25. **MEM-FR-OJAL** An entry that the author retires is also kept as **taken back**. An undo of that retirement ends this. An entry that the agent retires is not taken back.
 
 ### Sources
-25. **MEM-FR-NSWJ** A source is a specification or another project file by its path, an HLD feature by its id, a plan item by its id, a discussion by its id, or a web page by its absolute `http` or `https` address. The store keeps the fingerprint that the source had when the entry was written or last confirmed.
+25. **MEM-FR-NSWJ** A source is a specification or another project file by its path, an HLD part by its name, a plan item by its id, a discussion by its id, or a web page by its absolute `http` or `https` address. The store keeps the fingerprint that the source had when the entry was written or last confirmed.
 26. **MEM-FR-JVIH** A recall compares the fingerprint of each source of an entry with its present one. An entry with a source that changed or is gone is recalled with the mark `needs_check`, and the mark names that source. An entry about the author keeps no source, because each project reads it and a source is of one project.
 26. **MEM-FR-ZHQI** The address of a web page has at most 2,000 characters and holds no user name and no password. The module makes no request to it. So its state is not known, and it causes no mark.
 27. **MEM-FR-PIPK** `confirm(id, check_date?)` adds a check to an active entry, takes the present fingerprint of its sources, and sets the check date to the given one or removes it. So the mark goes. A source that is gone is removed from the entry.

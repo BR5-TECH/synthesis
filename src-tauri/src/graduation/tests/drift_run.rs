@@ -203,8 +203,8 @@ fn a_check_scopes_compares_and_confirms_in_one_checkout() {
     assert!(checkout_paths::is_nonced_checkout_of(&fx.app, &run.id, "dr", &seen[0].directory));
     let context = |at: usize| seen[at].input["drift"].clone();
     assert_eq!(context(0)["request"], "Is the end\n of a run true?");
-    assert_eq!(context(0)["features"].as_array().unwrap().len(), 3);
-    assert_eq!(context(0)["specifications"][0]["feature_ids"], json!(["RUN-1"]));
+    assert_eq!(context(0)["features"].as_array().unwrap().len(), 4);
+    assert_eq!(context(0)["specifications"][0]["path"], "specifications/run.md");
     assert_eq!(context(1)["part"]["number"], 1);
     assert_eq!(context(1)["differences_left"], 100);
     assert_eq!(context(2)["differences"][0]["id"], "1");

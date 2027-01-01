@@ -428,6 +428,11 @@ fn the_open_tasks_of_the_plan_are_the_choices() {
     assert_eq!(last.destination, EditDestination::Active);
     assert_eq!(found.selected.as_ref(), Some(last), "no repository, so no main branch");
 
+    // HLI-FR-RIGY, HLI-FR-EKPW: a task that the HLD alone links fits too.
+    h.write("docs/HLD.md", "# HLD\n\n- **A-1 Login.** The user signs in with a token.\n  `d1`\n");
+    let found = edit_destination::destinations_of(&app, &root, &store, Some(&record));
+    assert!(found.options.iter().any(|o| o.name == "D1" && o.fits));
+
     let tracker = ContentTracker::default();
     for (item, state) in [("t1", HunkState::Accepted), ("zz", HunkState::Pending)] {
         let record = read_proposal(&store, &id).unwrap();

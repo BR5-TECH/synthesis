@@ -74,17 +74,17 @@ fn a_visit_moves_forward_only() {
 }
 
 /// FBR-FR-RGAH, FBR-FR-GZBG: a commit of the default branch that no task made
-/// shows with the HLD features of the specifications that it changed. The pull
-/// request of a task, and a commit before the last visit, do not.
+/// shows. The pull request of a task, and a commit before the last visit, do
+/// not.
 #[test]
-fn work_outside_the_factory_shows_with_its_hld_features() {
+fn work_outside_the_factory_shows_in_the_brief() {
     let h = flow_harness();
     let app = h.handle();
     let fx = FakeEffects::default();
     let day = 86_400;
     h.write("src/a.rs", "a");
     commit(&h, "Before the visit (#1)", day);
-    h.write("specifications/core/ABC-x.md", "# X\n\n**HLD:** A-1, A-2\n\n## Intent\n");
+    h.write("specifications/core/ABC-x.md", "# X\n\n## Intent\n");
     let outside = commit(&h, "Add X (#2)", 3 * day);
     h.write("src/a.rs", "b");
     commit(&h, "Factory work (#3)", 4 * day);
@@ -107,7 +107,6 @@ fn work_outside_the_factory_shows_with_its_hld_features() {
     assert_eq!(merges.len(), 1, "{merges:?}");
     assert_eq!((merges[0].title.as_str(), merges[0].pull_request), ("Add X (#2)", Some(2)));
     assert_eq!(merges[0].commit, outside[..7]);
-    assert_eq!(merges[0].feature_ids, ["A-1", "A-2"]);
 }
 
 /// FBR-FR-UENR: a part that has no source is `null`, and the others answer.
@@ -125,15 +124,17 @@ fn a_part_that_cannot_be_read_leaves_the_others() {
 }
 
 /// FBR-FR-HWAJ, HLI-FR-AZCB: the gaps of the HLD are counts of the brief. A
-/// specification closes a gap, and a feature on the shelf is not one. An HLD
-/// file that does not read leaves the part out.
+/// link closes a gap, and a part on the shelf is not one. An HLD file that does
+/// not read leaves the part out.
 #[test]
 fn the_gaps_of_the_hld_are_reminders() {
     let h = flow_harness();
     let app = h.handle();
-    h.write("docs/HLD.md", "- **A-1 Cited.** x\n- **A-8 Shelf.** z\n- **A-9 Free.** y\n");
-    h.write("specifications/core/A-a.md", "# Alpha\n**HLD:** A-1\n");
-    h.write("specifications/core/B-b.md", "# Beta\n");
+    let hld = |first: &str| {
+        let rest = "- A-8 The app shall shelve.\n- A-9 The app shall be free.\n";
+        h.write("docs/HLD.md", &format!("- A-1 The app shall {first}.\n{rest}"));
+    };
+    hld("cite");
     let mut record = read_record(&h.root()).unwrap();
     record.shelf = vec![ShelfEntry {
         target: ShelfTarget::HldFeature { feature_id: "A-8".into() },
@@ -144,11 +145,11 @@ fn the_gaps_of_the_hld_are_reminders() {
     save_factory_settings_to(&h.root(), &record).unwrap();
     let counts = || {
         let brief = get_brief_impl(&app, &BUFFER, &FakeEffects::default(), None).unwrap();
-        brief.reminders.map(|r| (r.unplanned, r.off_hld_specifications))
+        brief.reminders.map(|r| (r.unplanned, r.changed_since_planned))
     };
+    assert_eq!(counts(), Some((1, 0)));
+    hld("name");
     assert_eq!(counts(), Some((1, 1)));
-    h.write("specifications/core/B-b.md", "# Beta\n**HLD:** A-9\n");
-    assert_eq!(counts(), Some((0, 0)));
     h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();
     assert_eq!(counts(), None);
 }

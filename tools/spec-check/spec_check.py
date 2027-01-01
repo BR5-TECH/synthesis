@@ -29,8 +29,7 @@ SKIP_DIRS = frozenset({"node_modules", "dist", "target"})
 
 # SPC-FR-MPSM: exactly one such line per spec, three capital letters.
 CODE_RE = re.compile(r"^\*\*Spec code:\*\*\s*`([A-Z]{3})`\s*$", re.M)
-# SPC-FR-XDSR: the HLD line of a spec, and the features of the HLD. The rules
-# are those of HLI-FR-WWII and HLI-FR-MJIS.
+# SPC-FR-XDSR: the HLD line of a spec, and the features of the HLD.
 HLD_FILE = os.path.join("docs", "HLD.md")
 HLD_LINE_RE = re.compile(r"^\*\*HLD:\*\*(.*)$", re.M)
 HLD_FEATURE_RE = re.compile(

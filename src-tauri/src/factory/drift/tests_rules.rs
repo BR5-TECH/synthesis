@@ -20,7 +20,7 @@ const HLD: &str = "\
 Text.
 ";
 
-// DRF-FR-ZHQV, DRF-FR-OOVH, HLI-FR-PRNP: a quote stands in its file with white
+// DRF-FR-ZHQV, DRF-FR-OOVH, HLI-FR-UXHN: a quote stands in its file with white
 // space normalized and without an ID marker. The application finds its line.
 #[test]
 fn a_quote_is_found_with_its_line_and_nothing_else_is() {

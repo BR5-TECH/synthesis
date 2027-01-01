@@ -9,7 +9,7 @@ Name the result in a few words, starting with a verb: `Refund a card payment bel
 Write the prompt in Markdown, with these parts in this order:
 
 1. **Deliverable.** One or two sentences: the one result that exists when the task is done. Name the thing that changes in the words of the author, for example "An updated Dockerfile of the Claude Code image" or "The order page shows the state of a refund". Give one result, and no choice between two.
-2. **Context.** Two or three sentences: the feature, the user, and why this task exists. Cite the feature, the HLD IDs, and the story, for example `Feature F-14, HLD PAY-3, story S1`.
+2. **Context.** Two or three sentences: the feature, the user, and why this task exists. Name the feature, the HLD parts, and the story, for example `Feature F-14, HLD "Self-service refunds" PAY-3, story S1`.
 3. **What the system must do.** A list of behaviors, each one a sentence that is true when the work is done. Use the domain words of the HLD and the specifications.
 4. **Qualities.** The quality attributes that apply: security, privacy, performance, durability, accessibility, logging. Give a number where one exists.
 5. **Acceptance checks.** The Gherkin scenarios of the feature that this task delivers, copied in full in a fenced block with the language `gherkin`. The fence can be three backticks or three tildes, as in the example below. Where the ticket has another form, state its checks in the form that is clear, for example a list, and do not ask the author for scenarios. Add a scenario only for a case that the feature does not show and that this task must handle, and say that it is new.
@@ -25,7 +25,7 @@ A refund of a card payment below the refund limit, which a customer starts on th
 
 ## Context
 
-Feature F-14 (HLD PAY-3, story S1) lets a customer ask for a refund of a card payment. This task delivers the refund of a payment below the refund limit. A later task sends a refund above the limit to support.
+Feature F-14 (HLD "Self-service refunds", story S1) lets a customer ask for a refund of a card payment. This task delivers the refund of a payment below the refund limit. A later task sends a refund above the limit to support.
 
 ## What the system must do
 
@@ -64,7 +64,7 @@ Scenario: a second request does not refund again (new)
 
 ## References
 
-- docs/HLD.md, PAY-3 Self-service refunds
+- docs/HLD.md, Self-service refunds (PAY-3)
 ```
 
 ## Checks before you propose

@@ -11,6 +11,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { withQuote } from "../../../state/messageSubject";
 import { SubjectChip } from "../../discussion/SubjectChip";
 import { PointMenu } from "../../PointMenu";
+import { partLabel } from "./hldModel";
 import { HldOutline } from "./HldOutline";
 import { OutlineSplitter, useOutlineWidth } from "./HldOutlineSplitter";
 import { HldTraceBand } from "./HldTraceBand";
@@ -74,18 +75,18 @@ export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children:
   );
 }
 
-/** HLE-FR-BABV: the selected feature is the subject of the next message. */
+/** HLE-FR-BABV: the selected part is the subject of the next message. */
 export function useHldSubject(hld: HldEditor | null | undefined): {
   chip: ReactNode;
-  /** The text of a message with the feature that it is about. */
+  /** The text of a message with the part that it is about. */
   about: (body: string) => string;
 } {
   const [dropped, setDropped] = useState<string | null>(null);
   const selected = hld?.selected ?? null;
-  // The chip that the author removed comes back when another feature is selected.
+  // The chip that the author removed comes back when another part is selected.
   useEffect(() => setDropped((held) => (held === selected ? held : null)), [selected]);
-  const feature = selected && dropped !== selected ? hld?.file.features.find((f) => f.id === selected) : undefined;
-  const label = feature ? `${feature.id} ${feature.title}` : null;
+  const part = selected && dropped !== selected ? hld?.file.parts.find((p) => p.key === selected) : undefined;
+  const label = part ? partLabel(part) : null;
   return {
     chip: label ? <SubjectChip label={label} onRemove={() => setDropped(selected)} /> : null,
     about: (body) => (label ? withQuote(body, { label, quote: { text: "", from: `About ${label}` } }) : body),

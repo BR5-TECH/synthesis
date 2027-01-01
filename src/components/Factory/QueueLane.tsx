@@ -17,6 +17,7 @@ import { takeOffShelf } from "./ItemDialogs";
 import { useItemMenu } from "./itemMenu";
 import { chipRoute, laneCanGo, needsStart, type QueueChip, type QueueLane } from "./queueModel";
 import { ReleaseHold } from "./ReleaseHold";
+import { hldMark } from "../../state/hldLinks";
 
 interface LaneProps {
   lane: QueueLane;
@@ -121,7 +122,7 @@ export function Lane({ lane, milestoneId, milestoneName, state, isGithub, moved,
       onKeyDown={(e) => onMoveKey(e, lane.itemId)}
       {...dragProps(lane.itemId)}
     >
-      <span className="fac-lane__ids">{lane.hld.join(", ")}</span>
+      <span className="fac-lane__ids">{hldMark(lane.hld)}</span>
       {isFeature ? (
         // WQU-FR-MSPQ / RMP-FR-VHAE: a feature in the plan opens in the full feature view.
         <button

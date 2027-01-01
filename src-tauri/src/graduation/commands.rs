@@ -58,13 +58,7 @@ pub fn start_graduation<R: tauri::Runtime>(
             ERR_TASK_NOT_FOUND.to_string()
         }
     })?;
-    let input = CapturedGraduationInput {
-        task_id: task_id.clone(),
-        task_name: record.task.name.clone(),
-        prompt: record.content.clone(),
-        prompt_checksum: crate::fs::sha256_bytes(record.content.as_bytes()),
-        captured_at: crate::notes::now_rfc3339(),
-    };
+    let input = captured_input(&app, &task_id, &record);
 
     // GSU-FR-MLEJ: the author's choice travels with the run, and the run
     // applies it when its turn comes. The start reads no working copy: what
@@ -85,6 +79,27 @@ pub fn start_graduation<R: tauri::Runtime>(
     crate::synthesis_store::state::share_task(&app, &task_id);
     dispatch_pending(&app);
     Ok(run)
+}
+
+/// GSU-FR-RWYQ, GSU-FR-MVCA: the input that a new run of a task captures. Its
+/// prompt ends with the text of the HLD parts that the plan item of the task
+/// links.
+pub(super) fn captured_input<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    task_id: &str,
+    record: &crate::tasks::TaskPrompt,
+) -> CapturedGraduationInput {
+    let mut prompt = record.content.clone();
+    if let Some(section) = crate::factory::hld_text::task_section(app, task_id) {
+        prompt = format!("{}\n\n{section}", prompt.trim_end());
+    }
+    CapturedGraduationInput {
+        task_id: task_id.to_string(),
+        task_name: record.task.name.clone(),
+        prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
+        prompt,
+        captured_at: crate::notes::now_rfc3339(),
+    }
 }
 
 /// GRD-FR-LGDV: every run the project has made, in the project's run order.

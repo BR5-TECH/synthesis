@@ -8,7 +8,7 @@ The tab where the author reads the proof of delivery of a task and follows its p
 
 ## Functional requirements
 1. **MGD-FR-WNWC** The tab opens for one task from the card of a merge (per `DCC-decision-cards.md`), from the side of the Dashboard (per `DSD-dashboard-side.md`), from the work queue (per `WQU-work-queue.md`), and from the **Merge** step of `FRT-factory-run-tab.md`. A second open of the same task focuses the open tab.
-2. **MGD-FR-CPMO** The tab's label is `Proof ·` and the task's HLD citation and id, or the `AH-<n>` id of an ad-hoc item. Its header chip is `DOC`.
+2. **MGD-FR-CPMO** The tab's label is `Proof ·` and the task's HLD mark and id, or the `AH-<n>` id of an ad-hoc item. Its header chip is `DOC`.
 3. **MGD-FR-JLTK** The tab reads `"read proof (run_id)"` for the latest run of the task, which answers the stored proof that the run made. The header names the size of the proof.
 4. **MGD-FR-FCUO** The proof renders in a **restricted viewer**: a frame that runs no script, loads no remote resource, and submits no form. A line above the frame says that the page is agent output and that scripts are off.
 5. **MGD-FR-VNKF** A link in the proof page does not navigate the frame. Activating a link to the web opens it in the system browser after a confirmation that names the address.

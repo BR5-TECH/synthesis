@@ -79,7 +79,7 @@ export interface CreateIssueFields {
   release?: string | null;
   /** MPR-FR-ZSCK: the plan priority. */
   priority?: "high" | "normal" | "low" | null;
-  /** MPR-FR-ZSCK: the HLD feature ids that the item cites. */
+  /** MPR-FR-ZSCK: the HLD parts that the item links. */
   hld?: string[];
   /** MPR-FR-XTPU: the existing issue that the row takes into the plan, in place of a new one. */
   ticket?: TicketRef;

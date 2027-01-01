@@ -1,7 +1,7 @@
 ---
 title: From the design to a roadmap
-description: Write a high-level design with Gerald, turn its features into milestones, and see what the plan does not cover yet.
-specs: [PCR, HLE, HLI, RMP, RCT, RCN, EDN, LUI]
+description: Write a high-level design with Gerald, turn it into milestones, link it to your tickets, and see what the plan does not cover.
+specs: [PCR, HLE, HLI, HLC, HCD, RMP, RCT, RCN, EDN, LUI, DSL, GSU]
 ---
 
 import { Steps } from "@astrojs/starlight/components";
@@ -11,7 +11,9 @@ import Shot from "../../../components/Shot.astro";
 
 ## Write the design
 
-The high-level design (HLD) is one or more Markdown files in your repository. It says what the product must be when it is done, feature by feature.
+The high-level design (HLD) is one or more Markdown files in your repository. It says what the product must be when it is done. Write it in your own form. Synthesis asks for no ID, heading form, or list form.
+
+A design needs requirements: statements of what the product must do or be. When your design has none, Gerald reminds you and offers to write them. You can say no, and the work goes on.
 
 <Steps>
 
@@ -47,14 +49,19 @@ The file that you have open does not change when the edit goes to another place.
 
 This applies to each document of the project that an agent changes, and the open edits show in each worktree of the project.
 
-### Give each feature an ID
+### Name the parts of the design
 
-The plan refers to a feature of the design by its ID. A feature is one of these, with an ID that you select:
+The plan refers to parts of the design by their names. A part is one of these:
 
-- A list item that starts with bold text: `- **PAY-3 Refunds.** A shop can refund a payment in parts.`
-- A heading of level 3 to 6: `#### PAY-3 Refunds`
+| Part | What it is | Its name |
+| --- | --- | --- |
+| Section | A heading with the text below it | The heading |
+| Business feature | A list item that starts with bold text: `- **Self-service refunds.** A shop can refund a payment.` | The bold text |
+| Requirement with an ID | A line that starts with an ID that you write: `PAY-3 The shop shall refund a payment in parts.` | The ID |
 
-An ID has a hyphen, a number, and no space. Use each ID one time in all HLD files. A feature with no ID can get one from Synthesis when you plan it: the ID then stands in an HTML comment that readers do not see.
+A requirement ID is optional. It starts with a capital letter, has a hyphen, and ends in a number. Use each ID for one requirement only. Synthesis never adds an ID to your design.
+
+A part keeps its links when you move it. When you change its text, it shows as changed. When you change a title or remove an ID, its links name a part that is not there, and Synthesis shows this.
 
 ### Use more than one file
 
@@ -64,50 +71,101 @@ For a product with several parts, add each part at **Components** with its name 
 
 ## Use a design that you have
 
-A project can have a document that describes the product, and issues on GitHub, before you use the Factory. The **HLD outline** then lists no feature, because the document has no features with an ID.
+A project can have a document that describes the product, and issues on GitHub, before you use the Factory. You do not need to change the document.
 
 <Steps>
 
 1. Add the document at **HLD files**, as [Use more than one file](#use-more-than-one-file) says.
 
-2. On the **Dashboard**, tell Gerald to use the document as the design. You can also ask him why the outline is empty.
+2. On the **Dashboard**, tell Gerald to use the document as the design.
 
-3. Select how much Gerald can change. He asks this for each document.
-
-4. Select **Accept** or **Reject** on each edit. The outline then lists the accepted features.
-
-5. When Gerald offers to check your issues, answer yes. He reads the issues of the plan, and names the open issues that are not in it.
-
-6. Decide each link that he proposes between an issue and a feature. An issue that is not in the plan goes into the plan itself, so there is no second issue.
+3. When Gerald offers to link your issues to the design, answer yes, or ask him later.
 
 </Steps>
 
-| Your answer in step 3 | What Gerald changes |
+Gerald changes the document only when you ask for a change.
+
+For an issue with the Type of a task, Gerald asks if it goes into the plan with no text for an agent. A part with no issue can be built already. Before you plan it, ask on the Dashboard for a [drift check](/synthesis/plan/drift-check/) of the code.
+
+## Link your tickets to the design
+
+A link is a line in the text of a ticket that names the parts that the ticket delivers:
+
+```text
+From the HLD: Self-service refunds: PAY-3, PAY-4
+```
+
+A line names a part, a list of requirement IDs, or a part and then IDs. A task or a defect with no line of its own has the links of its feature. The links need a [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan).
+
+The agent that builds a task with a link gets the text of the linked parts.
+
+Gerald writes the line in each feature that he proposes. For tickets that you have already:
+
+<Steps>
+
+1. Tell Gerald what to map, for example "Map the Refunds section" or "Map the next milestone". Name a release, a milestone, a feature, or a part of the design.
+
+2. Gerald shows all the links that he proposes as one proposal.
+
+3. Read each link. Change it, leave it out, or ask about it, as for each [proposal](/synthesis/plan/factory/#decide-a-proposal).
+
+4. Select **Accept**. The tickets hold the lines. Gerald writes no link before you do this.
+
+</Steps>
+
+You can write a link line in a ticket yourself. You can also write a ticket in the design, as `#12` or as the address of its issue page, in the part that the ticket delivers. Each of them is a link, with no confirmation. The address of an issue of another repository is no link.
+
+## Read the outline and the gaps
+
+Select **HLD** on the project line, then **Open in a tab**. The **HLD outline** beside the text lists the headings of the file, like the table of contents. Select a heading to go to it. With more than one HLD file, the outline has one node for each file.
+
+When the cursor is in a part that a ticket links, or in a requirement, a band above the text counts its roadmap items, tasks, runs, and merged work. Select a count to see its items.
+
+A gap is a part that no ticket delivers. A gap is a fact and blocks nothing. Intent that the last check reports with no ticket also counts as a gap. At the top of the outline, select **Gaps** to see the list for the whole project:
+
+| Group | Meaning |
 | --- | --- |
-| Structure and IDs only | He adds headings, titles, list marks, and IDs. Your sentences stay. He names each part that cannot be a feature without new text |
-| Rewrite into the full HLD form | He writes the text again, as features with their value |
+| **No ticket** | A requirement with an ID that no ticket links, or a part that you marked as a gap |
+| **Changed** | The text of a linked part changed after the work was planned |
+| **Not in the HLD** | A link or a decision names a part that the design does not have |
+| **From the last check** | What Gerald found: intent with no ticket, a requirement delivered only in part, or a ticket that disagrees |
+| **Sections changed since the check** | Sections that changed after Gerald checked them |
+| **Duplicate IDs** | One ID on two requirements |
+| **Decided** | Parts that need no ticket or are on the shelf. They are not gaps |
 
-An ID that the document has does not change. A new ID stands in an HTML comment that readers do not see.
+Select a row to open the file at its part.
 
-For an issue with the Type of a task, Gerald asks if it goes into the plan with no text for an agent.
+### Decide that a part needs no ticket
 
-The links need a [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan). At the end, Gerald names the features with no issue and the issues with no feature. A feature with no issue can be built already. Before you plan it, ask on the Dashboard for a [drift check](/synthesis/plan/drift-check/) of the code.
+In the **Gaps** view, select **No ticket needed** or **Put on the shelf…** on a row of **No ticket** or **From the last check**. The **…** menu of a heading in the outline has the same actions, for one part or a whole section. Synthesis does not show the part as a gap again.
 
-## See what is planned
+To take back a choice, select **Remove decision** or **Take off the shelf** on a row of **Decided**. For a heading, its menu has the same actions.
 
-Select **HLD** on the project line, then **Open in a tab**. The **HLD outline** beside the text lists each feature.
+### Check the design
 
-| In the outline | Meaning |
-| --- | --- |
-| A dot | The feature is in the plan, or runs work on it |
-| `no plan` | No item of the plan refers to the feature |
-| `specified` | No item of the plan refers to it, but a specification in the project does |
-| `changed` | The text changed after the feature was planned |
-| `on the shelf` | You set it aside |
+For design text with no requirement IDs, the gaps come from a check. Select **Analyze gaps with @Gerald…**, and send the request that is ready. You can also ask Gerald to check a release, a milestone, or a section. A check runs only when you ask for it. Before the first check, a **Gaps** view with nothing to show says that no check ran yet, and so does **Coverage** on the **Roadmap proposal** tab.
 
-**Gaps** shows only the features with `no plan` or `changed`. A gap is a fact and blocks nothing.
+## Convert a design that has feature IDs
 
-For a deeper check, select **Analyze gaps with @Gerald…**. A request is then ready in the discussion, and you send it.
+When a title or a heading of your design has an ID, for example `**PAY-3 Refunds.**`, the outline shows **Convert HLD IDs…**. A conversion puts the titles in place of the feature IDs, so you do not map your tickets again. Requirement IDs stay.
+
+<Steps>
+
+1. Select **Convert HLD IDs…**.
+
+2. For each ID, select **Feature** or **Requirement**.
+
+3. Read the changes: the tickets with their lines before and after, the specifications, and the files of the design.
+
+4. Below **Need no ticket**, clear each part that you want to keep as a gap.
+
+5. Select **Convert**. Synthesis changes nothing before this step.
+
+</Steps>
+
+The conversion also removes the hidden ID markers of the design, such as `<!-- id: PAY-3 -->`. For an ID that you mark as **Requirement**, the ID of a hidden marker becomes visible text.
+
+After the conversion, the dialog shows what it wrote and each change that failed. IDs that it cannot convert stay, and the dialog names them with the reason. This includes an ID whose ticket or specification it could not write.
 
 ## Make a roadmap
 
@@ -121,13 +179,13 @@ For a deeper check, select **Analyze gaps with @Gerald…**. A request is then r
 
 4. Decide each feature: **Accept feature**, **Reject**, **Discuss**, or **Move to…** another milestone.
 
-5. Select **Coverage**, the tab beside **Discussion**. It lists each feature of the design that is not in the plan. The mark `no card cites it` shows a feature that the proposal leaves out.
+5. Select **Coverage**, the tab beside **Discussion**. It lists the gaps of the design. The mark `no card links it` shows a gap that the proposal leaves out.
 
 </Steps>
 
 **Accept feature** adds the feature to the plan and approves it. No run starts: the feature has no tasks yet. A feature that you do not accept gets no tasks and no runs.
 
-To plan one feature alone, open the **…** menu of its row in the outline, and select **Plan this with @Gerald**. Gerald proposes the feature together with its [tasks](/synthesis/plan/tasks/).
+To plan one part alone, open the **…** menu of its heading in the outline, and select **Plan this with @Gerald**. You can also select text in the document, open the context menu, and select the same action. Gerald proposes the feature together with its [tasks](/synthesis/plan/tasks/).
 
 <Shot name="factory-feature" alt="A feature of the plan, open beside the conversation of the Dashboard" />
 
@@ -137,9 +195,13 @@ To plan one feature alone, open the **…** menu of its row in the outline, and 
 | --- | --- |
 | Release | A group of milestones that you ship together. It is a name on each milestone |
 | Milestone | A step of the product, with features and an optional due date |
-| Feature | What a user gets, with stories and scenarios. It refers to the features of the design that it delivers |
+| Feature | What a user gets, with stories and scenarios. It links the parts of the design that it delivers |
 
 When you change the text of an approved feature, the approval ends, and you approve the feature again. A new order, milestone, or priority keeps the approval.
+
+### Requirements of a feature
+
+A feature can list its requirements under **Requirements**. Gerald offers to write them in the form "When …, the system shall …". Where your design states a requirement, the feature names its ID and does not copy the text. A specification can then name the ID too. A feature in any other form works, and you can approve and build it.
 
 ### Set a feature aside
 
@@ -162,7 +224,7 @@ After each merge of a Factory pull request, Gerald compares the work with the de
 | Finding | What it means | What you can do |
 | --- | --- | --- |
 | `HLD edit` | Gerald proposes an edit of the design | **Accept edit**, **Reject**, or **Discuss** |
-| `off-HLD` | Work was built that no feature of the design describes | **Add to HLD…** or **Keep off-HLD** |
+| `off-HLD` | Work was built that no part of the design describes | **Add to HLD…** or **Keep off-HLD** |
 | `stale` | The design changed after the work was planned | **Open** the task, or **Dismiss** |
 
 An `HLD edit` has the same line that says [where it goes](#select-where-an-edit-goes). A finding stops no run and no merge. If a comparison failed, **Reconcile now** starts it again.

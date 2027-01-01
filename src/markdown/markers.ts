@@ -110,7 +110,7 @@ export function findCommentClose(text: string, from: number): { at: number; end:
   return { at: bang, end: bang + 4 };
 }
 
-/** HLI-FR-MJIS: one token with no space that holds a `-` and a digit. */
+/** HLI-FR-UXHN: one token with no space that holds a `-` and a digit. */
 export function isFeatureId(token: string): boolean {
   return /^\S+$/.test(token) && token.includes("-") && /[0-9]/.test(token);
 }
@@ -120,14 +120,14 @@ export function firstWord(text: string): string {
   return text.trimStart().split(/\s+/, 1)[0] ?? "";
 }
 
-/** HLI-FR-PRNP / EDT-FR-CJCF: the ID that an ID marker holds, or null. */
+/** HLI-FR-UXHN / EDT-FR-CJCF: the ID that an ID marker holds, or null. */
 export function idOfMarker(raw: string): string | null {
   const id = /^<!--\s*id:\s*(\S+)\s*-->$/.exec(raw)?.[1] ?? null;
   return id !== null && isFeatureId(id) ? id : null;
 }
 
 /**
- * HLI-FR-PRNP, HLI-FR-TWFI: the feature ID that a line of Markdown hides. A
+ * HLI-FR-UXHN: the feature ID that a line of Markdown hides. A
  * line whose title starts with a visible ID hides none.
  */
 export function hiddenIdOf(line: string, title: string): string | null {

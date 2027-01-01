@@ -184,8 +184,6 @@ export function goInvoke(cmd: string, a: Item, hooks: GoHooks): unknown {
       hooks.changed();
       return done;
     }
-    case "assign_hld_feature_id":
-      return { id: "PAY-7" };
     case "reject_inbox_item":
       // The wrapper of `mock-core.ts` records the decision and takes the row away.
       return null;

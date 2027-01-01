@@ -17,7 +17,7 @@ use super::rows::{
     self, bad_rows, invalid, Earlier, Needs, Refused, OPS, OP_CREATE, OP_CREATE_MILESTONE,
     OP_DROP_TASK, OP_MODIFY, OP_MODIFY_MILESTONE, OP_MODIFY_TASK, OP_TASK,
 };
-use super::{PlanRowArg, MAX_ROWS};
+use super::{PlanRowArg, MAX_LINK_ROWS, MAX_ROWS};
 use crate::map_plan::{MapPlanError, MapPlanProposal, MapPlanUpdate, RowFields, RowState};
 use crate::tools::plan_refusals::PlanRefusal;
 
@@ -199,7 +199,7 @@ pub fn check_updates(
     open: &MapPlanProposal,
 ) -> Result<(Vec<CheckedUpdate>, Needs, Refused), PlanRefusal> {
     let of = updates.len();
-    if of == 0 || of > MAX_ROWS {
+    if of == 0 || of > MAX_LINK_ROWS {
         return Err(bad_rows());
     }
     let mut checked = Vec::with_capacity(of);
@@ -252,7 +252,9 @@ fn check_rows_left(
     if left.is_empty() {
         return Err(no_row_left());
     }
-    if left.len() > MAX_ROWS {
+    // PPT-FR-RKWB: a proposal grows past the limit of a call only where it
+    // held more rows already.
+    if left.len() > MAX_ROWS.max(open.rows.len()) {
         return Err(bad_rows());
     }
     // PPT-FR-GEYG: a change that two rows left name.

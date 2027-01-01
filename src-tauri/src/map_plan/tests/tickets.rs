@@ -80,7 +80,7 @@ fn an_accept_takes_the_ticket_and_a_retry_ends_it() {
         assert_eq!(in_project(&fake), 1, "{fails_after:?}");
         let now = fake.issues.iter().find(|i| i.number == 50).unwrap();
         assert_eq!(now.title, "The export must end", "{fails_after:?}");
-        assert_eq!(now.body, "It must end.\n\nHLD: FA-1", "{fails_after:?}");
+        assert_eq!(now.body, "It must end.\n\nFrom the HLD: FA-1", "{fails_after:?}");
         assert_eq!(now.issue_type.as_deref(), Some("Bug"));
         assert_eq!(now.parent.as_ref().map(|p| p.number), Some(2));
         assert_eq!(fake.issue_labels[&50], ["docs"]);

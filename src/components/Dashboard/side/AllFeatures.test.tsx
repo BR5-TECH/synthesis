@@ -23,7 +23,7 @@ const feature = (name: string, tone: MarkKind): LineFeature => ({
 const open = Array.from({ length: 23 }, (_, n) => feature(`Open ${n + 1}`, "agent"));
 const model: ProjectLineModel = {
   empty: false,
-  hld: { files: [], features: 0, unplanned: 0, changed: 0 },
+  hld: { files: [], unplanned: 0, changed: 0 },
   done: [],
   milestones: [
     { id: "m1", name: "Beta", due: "2027-03-31", release: null, current: true, merged: 1, total: 24, features: [...open, feature("Ledger", "merged")] },

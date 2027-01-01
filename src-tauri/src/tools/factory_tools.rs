@@ -2,7 +2,8 @@
 //! discussion. They are the Factory operations that the desktop uses, seen
 //! from an agent, and they hold no Factory logic of their own.
 //!
-//! The nine read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
+//! The nine read tools change nothing (FTL-FR-NCWT). `report_hld_check` and
+//! `new_requirement_ids` write the HLD store alone (FTL-FR-RMNT, FTL-FR-GDXL). `propose_queue_change`
 //! records one queue proposal and appends one comment, and ends the turn
 //! (FTL-FR-MLYJ, FTL-FR-JQRI). `propose_run_start` appends one comment that names
 //! ready items for the author to start, and ends the turn (FTL-FR-ESQL).
@@ -19,6 +20,7 @@ mod drift;
 mod drift_report;
 mod focus;
 mod follow_up;
+mod hld;
 mod maintainer;
 mod queue;
 mod reads;
@@ -50,11 +52,15 @@ pub use drift::{
 pub use drift_report::{ReportDriftTool, REPORT_DRIFT};
 pub use focus::{ProposeFocusTool, ReadFactoryBriefTool};
 pub use follow_up::ReviseFollowUpTool;
+pub use hld::{
+    ListHldPartsArgs, ListHldPartsTool, ListSpecificationsArgs, ListSpecificationsTool,
+    NewRequirementIdsArgs, NewRequirementIdsTool, ReadHldPartArgs, ReadHldPartTool,
+    ReportHldCheckArgs, ReportHldCheckTool,
+};
 pub use maintainer::{HoldItemTool, MessageRunTool, ReadRunActivityTool, RestartRunTurnTool};
 pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
 pub use reads::{
-    ListHldFeaturesTool, ListSpecificationsTool, ReadFactoryInboxTool, ReadFactorySpendTool,
-    ReadFactoryStateTool, ReadHldFeatureTool, ReadRunFactsTool,
+    ReadFactoryInboxTool, ReadFactorySpendTool, ReadFactoryStateTool, ReadRunFactsTool,
 };
 pub use refusal::FactoryToolRefusal;
 pub use run_start::ProposeRunStartTool;
@@ -65,9 +71,11 @@ pub use show_work_queue::ShowWorkQueueTool;
 pub const READ_FACTORY_BRIEF: &str = "read_factory_brief";
 pub const READ_FACTORY_STATE: &str = "read_factory_state";
 pub const READ_FACTORY_INBOX: &str = "read_factory_inbox";
-pub const READ_HLD_FEATURE: &str = "read_hld_feature";
-pub const LIST_HLD_FEATURES: &str = "list_hld_features";
+pub const READ_HLD_PART: &str = "read_hld_part";
+pub const LIST_HLD_PARTS: &str = "list_hld_parts";
 pub const LIST_SPECIFICATIONS: &str = "list_specifications";
+pub const REPORT_HLD_CHECK: &str = "report_hld_check";
+pub const NEW_REQUIREMENT_IDS: &str = "new_requirement_ids";
 pub const READ_FACTORY_SPEND: &str = "read_factory_spend";
 pub const READ_RUN_FACTS: &str = "read_run_facts";
 pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
@@ -88,13 +96,15 @@ pub const READ_TASK_COVERAGE: &str = "read_task_coverage";
 pub const REPORT_TASK_COVERAGE: &str = "report_task_coverage";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 19] = [
+pub const NAMES: [&str; 21] = [
     READ_FACTORY_BRIEF,
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
-    READ_HLD_FEATURE,
-    LIST_HLD_FEATURES,
+    READ_HLD_PART,
+    LIST_HLD_PARTS,
     LIST_SPECIFICATIONS,
+    REPORT_HLD_CHECK,
+    NEW_REQUIREMENT_IDS,
     READ_FACTORY_SPEND,
     READ_RUN_FACTS,
     PROPOSE_QUEUE_CHANGE,
@@ -120,9 +130,11 @@ pub const READ_FACTORY_BRIEF_DESCRIPTION: &str = "Read where the project stands:
 pub const READ_FACTORY_STATE_DESCRIPTION: &str = "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, the id of its task, its runs, and what it waits for. You can limit the answer to one milestone.";
 pub const READ_FACTORY_INBOX_DESCRIPTION: &str =
     "Read the decision inbox: what waits for the author, in the order that the author sees it.";
-pub const READ_HLD_FEATURE_DESCRIPTION: &str = "Read one feature of the HLD by its id: its text, the plan items that deliver it, the specifications that cite it, and whether it has a plan item.";
-pub const LIST_HLD_FEATURES_DESCRIPTION: &str = "List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature, and the HLD files of the project with the count of features in each one. Use it to compare the HLD with the plan and with the specifications, and to see why an HLD outline is empty.";
-pub const LIST_SPECIFICATIONS_DESCRIPTION: &str = "List every specification of the project with its path, its title, and the HLD features that it states. A specification with no HLD line names no feature yet. Use it to find what is specified and is not in the HLD. It gives no text: read a specification with `read_file`.";
+pub const READ_HLD_PART_DESCRIPTION: &str = "Read one part of the HLD by its name: its text, the plan items that link it, their tasks and runs, and whether it is a gap, changed, or decided.";
+pub const LIST_HLD_PARTS_DESCRIPTION: &str = "List the parts of the HLD: sections, business features, and requirements, each with its name, kind, file, the tickets that link it, and whether it is a gap or changed. It also gives the plan items that link no part, the names in links that match no part, and the findings of the last check. Give `scope`, the name of a part, to read one part of a large HLD.";
+pub const LIST_SPECIFICATIONS_DESCRIPTION: &str = "List every specification of the project with its path and its title. It gives no text: read a specification with `read_file`.";
+pub const REPORT_HLD_CHECK_DESCRIPTION: &str = "Record the result of a check that the author asked for: the intent that has no ticket, the requirements that the tickets deliver only in part, and the tickets that disagree with the HLD. Give `scope` where you checked one part of the HLD. Call it after you read the HLD parts and their tickets. It changes no document and no ticket.";
+pub const NEW_REQUIREMENT_IDS_DESCRIPTION: &str = "Get new requirement IDs for requirements that you add to a feature ticket. An ID is unique in the project and is never used again. Do not invent an ID.";
 pub const READ_FACTORY_SPEND_DESCRIPTION: &str = "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.";
 pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, the changed paths with their line counts, and the follow-ups that it proposed. It gives no source code and no diff.";
 pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";

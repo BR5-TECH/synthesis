@@ -30,6 +30,7 @@ import { editTaskText, useCrText } from "./tabs/FeatureTaskDocument";
 import { changedIds, goFeatures, goRows, goStarts, leftOutLines, seenOf, summaryLine, toggleRow, type GoRow } from "./tabs/goModel";
 import { itemName, overlapsAmong, profileOf } from "./tabs/tabModel";
 import { useFactoryLoad } from "./useFactoryLoad";
+import { hldMark } from "../../state/hldLinks";
 
 const RULE_WORDS: Readonly<Record<MergeRule, string>> = { ask: "Ask me", when_green: "Merge when green" };
 /** BTD-FR-PFYA: `project` takes the rule of the project. */
@@ -404,7 +405,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
         <span className={when === "now" ? "fac-go__when fac-go__when--now" : "fac-go__when"}>{when}</span>
         <span className="fac-go__facts">
           {/* BTD-FR-LYVK. */}
-          {item && item.hld.length > 0 && <span className="fac-go__cites">{item.hld.join(", ")}</span>}
+          {item && hldMark(item.hld) !== "" && <span className="fac-go__cites">{hldMark(item.hld)}</span>}
           {item && (
             <>
               {profileOf(item, "implementation", integrations.data).words}, review {profileOf(item, "review", integrations.data).words}

@@ -39,7 +39,7 @@ export interface ItemDeliveryState {
   release?: string | null;
   /** FDL-FR-SWOI: the item's own priority, `normal` where it has none. */
   priority?: "high" | "normal" | "low";
-  /** FDL-FR-LKBF: the HLD feature IDs the item cites. */
+  /** FDL-FR-LKBF: the HLD parts the item links. */
   hld?: string[];
   /** FDL-FR-LKBF: true where `hld` comes from a feature ancestor. */
   hldInherited?: boolean;

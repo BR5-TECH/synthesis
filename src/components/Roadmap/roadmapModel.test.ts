@@ -134,18 +134,30 @@ describe("groups and lines", () => {
     expect(roadmapLabel(none)).toBe("Roadmap proposal");
   });
 
-  it("RMP-FR-ZKNO: the coverage and the decision count", () => {
-    expect(coverageLine(hldIndex(), gaps())).toBe("3 of 4 HLD features planned or specified");
-    expect(coverageLine(null, gaps())).toBeNull();
+  const none = { ...gaps(), unplanned: [] };
+  const missing = { ...hldIndex(), files: hldIndex().files.map((f) => ({ ...f, missing: true })) };
+  it.each([
+    ["a gap", hldIndex(), gaps(), "1 gap in the HLD"],
+    ["no gap after a check", hldIndex(), { ...none, checkedAt: "2026-12-20T09:00:00Z" }, "0 gaps in the HLD"],
+    ["no gap and no check", hldIndex(), none, "No HLD check yet"],
+    ["no HLD file", missing, gaps(), null],
+    ["no gap analysis", hldIndex(), null, null],
+  ])("RMP-FR-ZKNO: the coverage line with %s", (_case, index, data, line) => {
+    expect(coverageLine(index, data)).toBe(line);
+  });
+
+  it("RMP-FR-ZKNO: the decision count", () => {
     const cards = featureCards([proposal([issue("a", {}), issue("b", {}, { state: "rejected" })])]);
     expect(decidedLine(cards)).toBe("1 of 2 decided");
   });
 
-  it("RMP-FR-WVPE: each unplanned HLD feature with the cards that cite it, and none for an uncited one", () => {
+  it("RMP-FR-WVPE: each unplanned HLD part with the cards that link it, and none for a part with no link", () => {
     const cards = featureCards([proposal([issue("a", { hld: ["FA-3"] }), issue("b", { hld: ["FA-3"] }, { state: "rejected" })])]);
     const rows = coverageRows(hldIndex(), gaps(), cards);
     expect(rows.map((r) => [r.featureId, r.title, r.cards.map((c) => c.label)])).toEqual([["FA-3", "Alerts", ["a"]]]);
     expect(coverageRows(hldIndex(), { ...gaps(), unplanned: ["FA-2"] }, cards)[0].cards).toEqual([]);
+    const titled = featureCards([proposal([issue("c", { hld: ["Alerts"] })])]);
+    expect(coverageRows(hldIndex(), gaps(), titled)[0].cards).toHaveLength(1);
   });
 });
 

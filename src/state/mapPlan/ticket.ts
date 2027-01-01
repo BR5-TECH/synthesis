@@ -39,7 +39,7 @@ export function ticketChanges(row: MapPlanRow): RowChange[] {
   ].filter((c): c is RowChange => c !== null);
 }
 
-/** What changes in the ticket on GitHub, in the words of the line. The HLD features are a line of its text. */
+/** What changes in the ticket on GitHub, in the words of the line. The HLD links are a line of its text. */
 const WORDS: Partial<Record<RowChange["field"], string>> = {
   title: "the title",
   body: "the text",

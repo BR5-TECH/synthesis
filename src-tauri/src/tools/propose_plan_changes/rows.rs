@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use super::basis::{Basis, Plan};
 use super::{changes, milestones, plan_fields, tickets};
-use super::{PlanRowArg, MAX_ROWS};
+use super::{PlanRowArg, MAX_LINK_ROWS, MAX_ROWS};
 use crate::delivery::github::plan_fields::{issue_priority, label_release, split_hld};
 use crate::delivery::github::plan_reads::{PlanFacts, PlanIssueDetail};
 use crate::delivery::settings::{IssueKind, TypeMapping};
@@ -167,7 +167,7 @@ pub struct Needs {
     pub numbers: Vec<u64>,
     /// A milestone row needs every milestone of the repository (PPT-NFR).
     pub milestones: bool,
-    /// PPT-FR-CKTB: a row names an HLD feature, so the HLD is read.
+    /// PPT-FR-CKTB: a row names an HLD part, so the HLD is read.
     pub hld: bool,
     /// PPT-FR-JCPZ, PPT-FR-IOEE to PPT-FR-WSPA: a row names an item of the
     /// Factory state, so that state is read.
@@ -271,7 +271,12 @@ pub fn check_shape(rows: &[PlanRowArg]) -> Result<(Needs, Refused), PlanRefusal>
 
 /// The same, for a Flow source where `flow` is true (PPT-FR-DNJA).
 pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refused), PlanRefusal> {
-    if rows.is_empty() || rows.len() > MAX_ROWS {
+    // PPT-FR-RKWB: a batch of links alone can cover a whole scope.
+    let limit = match rows.iter().all(PlanRowArg::sets_link_only) {
+        true => MAX_LINK_ROWS,
+        false => MAX_ROWS,
+    };
+    if rows.is_empty() || rows.len() > limit {
         return Err(bad_rows());
     }
     let mut keys = HashSet::new();
@@ -604,7 +609,7 @@ fn create_fields(
     let defect = is_defect(basis, issue_type.as_deref());
     let release = plan_fields::release_of(row, at, defect)?.flatten();
     let priority = plan_fields::priority_of(row)?;
-    let hld = plan_fields::hld_of(row, at, &basis.hld_ids)?.filter(|h| !h.is_empty());
+    let hld = plan_fields::hld_of(row, at, &basis.hld, &[])?.filter(|h| !h.is_empty());
     let milestone = match &row.milestone {
         Some(Some(title)) => Some(milestone_of(facts, title)?),
         _ => None,
@@ -699,7 +704,8 @@ fn modify_fields(
         .or_else(|| issue.issue_type.clone());
     let release = plan_fields::release_of(row, at, is_defect(basis, type_after.as_deref()))?;
     let priority = plan_fields::priority_of(row)?;
-    let hld = plan_fields::hld_of(row, at, &basis.hld_ids)?;
+    let linked = split_hld(&issue.body).1.unwrap_or_default();
+    let hld = plan_fields::hld_of(row, at, &basis.hld, &linked)?;
     changes.extend(plan_fields::field_changes(release, priority, hld, |field| match field {
         "release" => json!(label_release(&issue.labels)),
         "priority" => json!(issue_priority(false, None, &issue.labels).map(|p| p.as_str())),

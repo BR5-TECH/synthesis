@@ -21,6 +21,8 @@ import type { HldEditor } from "./useHldEditor";
 
 const load = <T,>(data: T | null) => ({ data, error: null, refresh: vi.fn() });
 
+const NO_HEADINGS: never[] = [];
+
 function hldEditor(over: Partial<HldEditor> = {}): HldEditor {
   const index = hldIndex();
   return {
@@ -31,22 +33,21 @@ function hldEditor(over: Partial<HldEditor> = {}): HldEditor {
     state: load(factoryState()),
     plan: load(plan()),
     trace: load(null),
+    headings: { subscribe: () => () => {}, getSnapshot: () => NO_HEADINGS, reveal: vi.fn() },
+    ranges: () => [],
     selected: null,
     select: vi.fn(),
     activate: vi.fn(),
-    gapsOnly: false,
-    setGapsOnly: vi.fn(),
+    view: "outline",
+    setView: vi.fn(),
     outlineHidden: false,
     toggleOutline: vi.fn(),
-    hunks: new Map(),
-    revealHunk: vi.fn(),
     planner: "planner",
     architect: "architect",
     decompose: vi.fn(),
-    planFeature: vi.fn(),
+    planPart: vi.fn(),
     selectionPlan: vi.fn(() => null),
     analyzeGaps: vi.fn(),
-    openSpecification: vi.fn(),
     chipNote: () => null,
     ...over,
   };

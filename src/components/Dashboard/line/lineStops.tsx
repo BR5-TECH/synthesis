@@ -99,18 +99,18 @@ const featureSpoken = (f: LineFeature): string =>
 function hldStop(model: ProjectLineModel, agent: string): Stop {
   const files = model.hld.files;
   const gaps = gapWords(model.hld);
-  const featuresWord = `${model.hld.features} ${model.hld.features === 1 ? "feature" : "features"}`;
+  const filesWord = `${files.length} ${files.length === 1 ? "file" : "files"}`;
   const nameOfFile = (path: string) => path.split("/").pop() ?? path;
   return {
     key: "hld",
     label: "HLD",
-    word: files.length === 0 ? `write it with ${agent}` : featuresWord,
-    spoken: files.length === 0 ? `HLD, not written yet` : `HLD, ${featuresWord}${gaps ? `, ${gaps}` : ""}`,
+    word: files.length === 0 ? `write it with ${agent}` : filesWord,
+    spoken: files.length === 0 ? `HLD, not written yet` : `HLD, ${filesWord}${gaps ? `, ${gaps}` : ""}`,
     details: (
       <>
         <div className="dash-tip__title">HLD</div>
         <div className="dash-tip__fact">
-          {files.length === 0 ? "The high-level design is not written yet" : `${featuresWord} in ${files.map(nameOfFile).join(", ")}`}
+          {files.length === 0 ? "The high-level design is not written yet" : `${filesWord}: ${files.map(nameOfFile).join(", ")}`}
         </div>
         {gaps && <div className="dash-tip__fact">{gaps}</div>}
       </>
@@ -349,7 +349,7 @@ export function foldedStopsOf(
   }
   const unplanned = model.loose.length;
   if (unplanned > 0 && (full || !current)) {
-    stops.push(foldStop("unplanned", `+ ${unplanned} not planned`, null, `${plural(unplanned, "feature", "features")} of the HLD with no plan`));
+    stops.push(foldStop("unplanned", `+ ${unplanned} not planned`, null, `${plural(unplanned, "part", "parts")} of the HLD with no plan`));
   }
   return stops;
 }

@@ -317,3 +317,22 @@
 .proof-overlay__body .proof-viewer__frame { flex: 1; min-height: 0; height: auto; }
 .proof-overlay__body .proof-viewer__frame:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .proof-overlay__size { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+/* HCD-FR-PWNX: the conversion of HLD IDs. */
+.modal.hld-convert { width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
+.hld-convert > .modal__head, .hld-convert > .modal__actions { flex: none; }
+.hld-convert__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.hld-convert__body p { margin: 0; }
+.hld-convert__ids, .hld-convert__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.hld-convert__row { display: grid; grid-template-columns: minmax(64px, max-content) 1fr max-content; gap: var(--sp-3); align-items: center; }
+.hld-convert__id { color: var(--fg-3); }
+.hld-convert__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hld-convert__counts { color: var(--fg-2); }
+.hld-convert__head { margin: 0; font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-2); }
+.hld-convert__ticket { display: flex; flex-wrap: wrap; gap: var(--sp-2); font-size: var(--fs-ui-sm); overflow-wrap: anywhere; }
+.hld-convert__ticket-name { flex-basis: 100%; }
+.hld-convert__before { color: var(--fg-3); }
+.hld-convert__kind { justify-self: end; }
+.hld-convert__after { color: var(--fg-1); }
+.hld-convert__no-ticket { border: 0; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.hld-convert__check { display: flex; gap: var(--sp-2); align-items: center; }
+.hld-convert__check code { color: var(--fg-3); }

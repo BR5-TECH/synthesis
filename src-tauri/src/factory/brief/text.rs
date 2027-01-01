@@ -108,13 +108,7 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
     if let Some(outside) = &brief.outside {
         part(
             "Merged outside the Factory, so the plan may not know it:".into(),
-            outside
-                .iter()
-                .map(|m| match m.feature_ids.is_empty() {
-                    true => format!("{} {}", m.commit, m.title),
-                    false => format!("{} {} [{}]", m.commit, m.title, m.feature_ids.join(", ")),
-                })
-                .collect(),
+            outside.iter().map(|m| format!("{} {}", m.commit, m.title)).collect(),
         );
     } else {
         part("Merged outside the Factory:".into(), vec![UNREAD.into()]);
@@ -122,9 +116,8 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
     if let Some(r) = &brief.reminders {
         let mut rows = Vec::new();
         for (count, what) in [
-            (r.unplanned, "HLD features have no plan item"),
-            (r.changed_since_planned, "HLD features changed after they were planned"),
-            (r.off_hld_specifications, "specifications name no HLD feature"),
+            (r.unplanned, "HLD parts have no ticket"),
+            (r.changed_since_planned, "linked HLD parts changed"),
             (r.notes.len(), "warnings of run agents are not read"),
         ] {
             if count > 0 {

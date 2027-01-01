@@ -142,8 +142,8 @@ pub(super) fn openspec_read_tools<R: tauri::Runtime>(
 }
 
 /// CVL-FR-HDQY: the tools of the plan-work set that no other rule attaches: the
-/// HLD read tools `read_hld_feature`, `list_hld_features`, and
-/// `list_specifications`, then `create_document`, and
+/// HLD tools `read_hld_part`, `list_hld_parts`, `list_specifications`,
+/// `report_hld_check`, and `new_requirement_ids`, then `create_document`, and
 /// `propose_new_task`. Every turn is attached them, in this order, after the
 /// plan tools. `propose_new_task` is bound to this conversation, and refuses
 /// a call on a conversation that is not about a task (PND-FR-YFES). A turn on
@@ -161,9 +161,11 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
 ) -> Vec<rig::tool::DynamicTool> {
     use crate::tools::factory_tools as ftl;
     let mut tools = vec![
-        erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
-        erase_tool(ftl::ListHldFeaturesTool::new(app.clone())),
+        erase_tool(ftl::ReadHldPartTool::new(app.clone())),
+        erase_tool(ftl::ListHldPartsTool::new(app.clone())),
         erase_tool(ftl::ListSpecificationsTool::new(app.clone())),
+        erase_tool(ftl::ReportHldCheckTool::new(app.clone())),
+        erase_tool(ftl::NewRequirementIdsTool::new(app.clone())),
         erase_tool(crate::tools::create_document::CreateDocumentTool::new(
             app.clone(),
             roots.owned(),
@@ -440,7 +442,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
 /// FDS-FR-OLLE: the tools that a turn on a request from outside does not get. A
 /// source outside the application must cause no write, and it sees a question
 /// only in a question set.
-pub(crate) const WITHHELD_FROM_INTAKE: [&str; 8] = [
+pub(crate) const WITHHELD_FROM_INTAKE: [&str; 10] = [
     // CVL-FR-JQUM.
     crate::tools::read_ticket::NAME,
     crate::tools::list_unplanned_issues::NAME,
@@ -450,6 +452,8 @@ pub(crate) const WITHHELD_FROM_INTAKE: [&str; 8] = [
     crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     crate::tools::create_document::NAME,
     crate::tools::propose_diagram_changes::NAME,
+    crate::tools::factory_tools::REPORT_HLD_CHECK,
+    crate::tools::factory_tools::NEW_REQUIREMENT_IDS,
 ];
 
 /// Erase a `PortableTool` into the form the loop can dispatch by name.

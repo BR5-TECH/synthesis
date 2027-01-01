@@ -1,170 +1,181 @@
 /**
- * The pure model of the HLD editor (`HLE-hld-editor.md`): where each feature of
- * an HLD file stands in the text of the tab, which feature holds the caret,
- * which pending hunk changes which feature, and what the outline shows.
+ * The pure model of the HLD editor (`HLE-hld-editor.md`): where each HLD part of
+ * the index stands in the text of the tab, which part holds the caret, and the
+ * texts that the editor makes.
  *
- * The feature rule is the one of `HLI-hld-index.md` HLI-FR-MJIS and
- * HLI-FR-JZTS. The index names the features and their IDs. This module finds
- * them again in the buffer, so the outline follows each edit before a save.
+ * The index names the parts (`HLI-hld-index.md`). This module finds them again
+ * in the buffer, so the selection follows each edit before a save. A part is
+ * found by its requirement ID, else by its title, in file order.
  */
-import { firstWord, hiddenIdOf, withoutComments } from "../../../markdown/markers";
-import type { FactoryState, HldFeature, HldFile, HldGaps, HldIndex } from "../../../types";
+import { isRequirementId, normalizedName } from "../../../state/hldLinks";
+import type { HldFile, HldGaps, HldIndex, HldPart } from "../../../types";
+import { plainHeadingText } from "../outline";
 
-/** Where one feature stands in the source text, as offsets. */
-export interface FeatureRange {
-  id: string;
+/** A place of a text that can start a part, as offsets of an editing surface. */
+export interface PartCandidate {
+  signature: string;
   start: number;
   end: number;
 }
 
-const FENCE = /^\s*(```|~~~)/;
-const HEADING = /^(#{1,6})\s+(.*)$/;
-/** A list item that starts with bold text: its indent and the text. */
-const LIST_TITLE = /^(\s*)(?:[-*+]|\d+[.)])\s+\*\*(.+?)\*\*/;
-
-/** HLI-FR-MJIS, HLI-FR-PRNP: the ID of a line with this title, visible or hidden, where it is one of `ids`. */
-function idOfLine(line: string, title: string, ids: ReadonlySet<string>): string | null {
-  const word = firstWord(title);
-  if (ids.has(word)) return word;
-  const hidden = hiddenIdOf(line, title);
-  return hidden !== null && ids.has(hidden) ? hidden : null;
-}
-
-/** A line that can start a feature: a titled list item, or a heading of level 3 to 6. */
-export interface TitledLine {
-  /** The 1-based line. */
-  line: number;
+/** Where one part of the index stands. */
+export interface PartRange {
+  key: string;
   start: number;
-  /** HLI-FR-OVEU: the title, less a final `.` and an ID marker. */
-  title: string;
-  level: number | null;
-  indent: number;
+  end: number;
 }
 
-/** HLE-FR-KWVJ: the titled lines of `source` outside code fences, in order. */
-export function titledLines(source: string): TitledLine[] {
-  const out: TitledLine[] = [];
-  let inFence = false;
-  let start = 0;
-  source.split("\n").forEach((line, i) => {
-    const at = start;
-    start += line.length + 1;
-    if (FENCE.test(line)) {
-      inFence = !inFence;
-      return;
-    }
-    if (inFence) return;
-    const heading = HEADING.exec(line);
-    const item = heading ? null : LIST_TITLE.exec(line);
-    if (heading ? heading[1].length < 3 : !item) return;
-    const text = heading ? withoutComments(heading[2]).replace(/\s+#+\s*$/, "") : item![2];
-    const title = text.trim().replace(/\.$/, "").trimEnd();
-    if (title === "") return;
-    out.push({
-      line: i + 1,
-      start: at,
-      title,
-      level: heading ? heading[1].length : null,
-      indent: item ? item[1].length : 0,
-    });
-  });
+/** HLI-FR-MCVE: the requirement ID that starts `text`, bare or in marks, or null. */
+export function leadingId(text: string): string | null {
+  const body = text.trimStart().replace(/^[*_`[(]+/, "");
+  const token = (/^[A-Za-z0-9.-]*/.exec(body)?.[0] ?? "").replace(/[.-]+$/, "");
+  return isRequirementId(token) ? token : null;
+}
+
+/** The signature of a heading (`h`) or of a block (`b`) with a requirement ID or a title. */
+export function signatureOf(heading: boolean, id: string | null, title: string): string {
+  return `${heading ? "h" : "b"}:${id ?? normalizedName(title)}`;
+}
+
+/**
+ * HLI-FR-QYDF: the range of each part among `candidates`. Parts with the same
+ * signature take the candidates in file order.
+ */
+export function partRanges(candidates: readonly PartCandidate[], parts: readonly HldPart[]): PartRange[] {
+  const waiting = new Map<string, HldPart[]>();
+  for (const part of parts) {
+    const signature = signatureOf(part.level !== null, part.requirementId, plainHeadingText(part.title));
+    const queue = waiting.get(signature);
+    if (queue) queue.push(part);
+    else waiting.set(signature, [part]);
+  }
+  const out: PartRange[] = [];
+  for (const { signature, start, end } of candidates) {
+    const part = waiting.get(signature)?.shift();
+    if (part) out.push({ key: part.key, start, end });
+  }
   return out;
 }
 
-/** A capability names its features by a code, as in `### FA: Factory`. It is no feature. */
-const CAPABILITY = /^[A-Z][A-Z0-9]*:/;
+/** HLE-FR-PNUW: the parts that hold `offset`, the innermost first. */
+export function partsAt(ranges: readonly PartRange[], offset: number): PartRange[] {
+  return ranges.filter((r) => offset >= r.start && offset < r.end).sort((a, b) => b.start - a.start);
+}
 
-/**
- * HLE-FR-KWVJ: the titled line with no feature ID that holds the text at
- * `offset`, or null. A heading over features is a capability and takes no ID.
- */
-export function titledLineAt(source: string, offset: number, ids: ReadonlySet<string>): TitledLine | null {
-  const lines = source.split("\n");
-  const at = lineOf(source, offset);
-  const own = lines[at - 1] ?? "";
-  const ownIndent = own.length - own.trimStart().length;
-  const ranges = featureRanges(source, ids);
-  const before = titledLines(source).filter((t) => t.line <= at);
-  for (const titled of before.reverse()) {
-    if (titled.level === null) {
-      // The text stands in the item when the item starts on this line, or when
-      // each line down to it is empty or is under the item.
-      const holds =
-        titled.line === at ||
-        (ownIndent > titled.indent &&
-          lines.slice(titled.line, at).every((l) => l.trim() === "" || l.length - l.trimStart().length > titled.indent));
-      if (holds) return titled;
-      continue;
+type Block = "heading" | "item" | "row" | "paragraph";
+
+const MARKER = /\s*<!--\s*id:\s*(\S+?)\s*-->/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+const BOLD = /^\*\*(.+?)\*\*/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+const indentOf = (line: string) => (/^[ \t]*/.exec(line)?.[0] ?? "").replace(/\t/g, "    ").length;
+
+/** HLI-FR-JZTS: whether each line is a fence or inside a fenced code block. */
+function fencedLines(lines: readonly string[]): boolean[] {
+  let open: string | null = null;
+  return lines.map((line) => {
+    const fence = FENCE.exec(line)?.[1] ?? null;
+    if (open === null) {
+      open = fence;
+      return fence !== null;
     }
-    const end = lines.findIndex((l, i) => i >= titled.line && (HEADING.exec(l)?.[1].length ?? 7) <= titled.level!);
-    const stop = end < 0 ? source.length : lines.slice(0, end).join("\n").length;
-    const holdsFeature = ranges.some((r) => r.start >= titled.start && r.start < stop);
-    return holdsFeature || CAPABILITY.test(titled.title) ? null : titled;
+    if (fence !== null && fence[0] === open[0] && fence.length >= open.length && line.trim() === fence) open = null;
+    return true;
+  });
+}
+
+interface Start {
+  signature: string;
+  block: Block;
+  level: number;
+}
+
+/** The part that `line` can start. `afterBlank` says that a paragraph can start here. */
+function startOf(line: string, afterBlank: boolean): Start | null {
+  const marker = MARKER.exec(line)?.[1] ?? null;
+  const plain = line.replace(MARKER, "");
+  const heading = HEADING.exec(plain);
+  if (heading) {
+    const text = (heading[2] ?? "").replace(/[ \t]*#+$/, "");
+    const id = leadingId(text) ?? marker;
+    const title = plainHeadingText(text);
+    return id === null && title === ""
+      ? null
+      : { signature: signatureOf(true, id, title), block: "heading", level: heading[1].length };
   }
-  return null;
-}
-
-/**
- * HLI-FR-MJIS / HLI-FR-JZTS: the range of each feature of `ids` in `source`.
- * A heading feature ends at the next heading of the same or a higher level. A
- * list feature ends at the next line that is not indented under it, or at the
- * next heading. A fenced code block holds no feature.
- */
-export function featureRanges(source: string, ids: ReadonlySet<string>): FeatureRange[] {
-  const ranges: FeatureRange[] = [];
-  let open: { id: string; start: number; level: number | null; indent: number } | null = null;
-  let inFence = false;
-  let offset = 0;
-  const close = (at: number) => {
-    if (open) ranges.push({ id: open.id, start: open.start, end: at });
-    open = null;
-  };
-  for (const line of source.split("\n")) {
-    const lineStart = offset;
-    offset += line.length + 1;
-    if (FENCE.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const heading = HEADING.exec(line);
-    if (heading) {
-      const level = heading[1].length;
-      const current = open as { level: number | null } | null;
-      if (current && (current.level === null || level <= current.level)) close(lineStart);
-      const id = level >= 3 ? idOfLine(line, heading[2], ids) : null;
-      if (id) {
-        close(lineStart);
-        open = { id, start: lineStart, level, indent: 0 };
-      }
-      continue;
-    }
-    const item = LIST_TITLE.exec(line);
-    const itemId = item ? idOfLine(line, item[2], ids) : null;
-    const held = open as { level: number | null; indent: number } | null;
-    if (held && held.level === null && line.trim() !== "") {
-      const indent = line.length - line.trimStart().length;
-      if (indent <= held.indent) close(lineStart);
-    }
-    if (itemId && item) {
-      close(lineStart);
-      open = { id: itemId, start: lineStart, level: null, indent: item[1].length };
-    }
+  const item = LIST_ITEM.exec(plain);
+  if (item) {
+    const bold = BOLD.exec(item[1])?.[1] ?? null;
+    const id = leadingId(item[1]) ?? (bold === null ? null : marker);
+    if (id === null && bold === null) return null;
+    return { signature: signatureOf(false, id, plainHeadingText(bold ?? "")), block: "item", level: 0 };
   }
-  close(source.length);
-  return ranges;
+  const trimmed = plain.trimStart();
+  const row = trimmed.startsWith("|");
+  if (!row && !afterBlank && !trimmed.startsWith("*") && !trimmed.startsWith("[")) return null;
+  const id = leadingId(row ? trimmed.slice(1) : trimmed);
+  return id === null ? null : { signature: signatureOf(false, id, ""), block: row ? "row" : "paragraph", level: 0 };
 }
 
-/** HLE-FR-PNUW: the feature whose text holds `offset`, or null. */
-export function featureAt(ranges: readonly FeatureRange[], offset: number): string | null {
-  return ranges.find((r) => offset >= r.start && offset < r.end)?.id ?? null;
+/** HLI-FR-ZKQA, HLI-FR-WPTD: the places of `source` that can start a part, with their extent. */
+export function sourceCandidates(source: string): PartCandidate[] {
+  const lines = source.split("\n").map((l) => l.replace(/\r$/, ""));
+  const offsets = [0];
+  for (const line of source.split("\n")) offsets.push(offsets[offsets.length - 1] + line.length + 1);
+  const fenced = fencedLines(lines);
+  const headingLevel = (at: number) => (fenced[at] ? null : (HEADING.exec(lines[at])?.[1].length ?? null));
+  const starts: (Start & { at: number })[] = [];
+  let afterBlank = true;
+  lines.forEach((line, at) => {
+    if (fenced[at]) {
+      afterBlank = true;
+      return;
+    }
+    const start = startOf(line, afterBlank);
+    if (start) starts.push({ ...start, at });
+    afterBlank = start ? start.block === "heading" : line.trim() === "" || headingLevel(at) !== null;
+  });
+  const begins = new Set(starts.map((s) => s.at));
+  return starts.map(({ signature, block, level, at }) => {
+    let end = at + 1;
+    for (; end < lines.length; end += 1) {
+      const next = lines[end];
+      const stop =
+        block === "row" ||
+        (block === "heading" && (headingLevel(end) ?? 7) <= level) ||
+        (block === "item" && (headingLevel(end) !== null || (next.trim() !== "" && indentOf(next) <= indentOf(lines[at])))) ||
+        (block === "paragraph" && (headingLevel(end) !== null || next.trim() === "" || LIST_ITEM.test(next) || begins.has(end)));
+      if (stop) break;
+    }
+    while (end > at + 1 && lines[end - 1].trim() === "") end -= 1;
+    return { signature, start: offsets[at], end: offsets[end] };
+  });
 }
 
-/** The line, counted from 1, of `offset`. */
-export function lineOf(source: string, offset: number): number {
-  let line = 1;
-  for (let i = 0; i < offset && i < source.length; i += 1) if (source[i] === "\n") line += 1;
-  return line;
+/** HLI-FR-DNWK: the part that `name` matches: its name, its title where one part alone has it, or `<section> > <title>`. */
+export function findPart(index: HldIndex, name: string): { file: HldFile; part: HldPart } | null {
+  const wanted = normalizedName(name);
+  const all = index.files.flatMap((file) => file.parts.map((part) => ({ file, part })));
+  const exact = all.find((e) => normalizedName(e.part.key) === wanted);
+  if (exact) return exact;
+  const titled = all.filter((e) => normalizedName(e.part.title) === wanted);
+  if (titled.length === 1) return titled[0];
+  const inSection = ({ part }: (typeof all)[number]) =>
+    part.section !== null && normalizedName(`${part.section} > ${part.title}`) === wanted;
+  return all.find(inSection) ?? null;
+}
+
+/** The plan items that link the part `name`, from `load_hld_gaps`. */
+export function linkedItems(gaps: HldGaps | null, name: string): string[] {
+  const wanted = normalizedName(name);
+  return gaps?.linked.find((l) => normalizedName(l.featureId) === wanted)?.itemIds ?? [];
+}
+
+/** The words that name a part: a requirement ID takes its title after it. */
+export function partLabel(part: HldPart): string {
+  return part.requirementId === part.key && part.title !== part.key ? `${part.key} ${part.title}` : part.key;
 }
 
 /** The part of a hunk that the model reads. */
@@ -201,85 +212,18 @@ export function isPendingHunk(hunk: HunkPlace): boolean {
   return !hunk.lost && (hunk.state === "pending" || hunk.state === "discussing");
 }
 
-/** HLE-FR-NYCS: the pending hunks that change each feature, in review order. */
-export function hunksByFeature(
-  source: string,
-  ranges: readonly FeatureRange[],
-  hunks: readonly HunkPlace[],
-): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const hunk of hunks) {
-    if (!isPendingHunk(hunk)) continue;
-    const id = featureAt(ranges, hunkOffset(source, hunk));
-    if (id) out.set(id, [...(out.get(id) ?? []), hunk.id]);
-  }
-  return out;
-}
-
-/** HLE-FR-RVOZ: the state dot of a feature. */
-export type FeatureDot = "ok" | "live" | null;
-
-/** HLE-FR-RVOZ: `live` where a run of a citing item is active, `ok` where an approved item cites it. */
-export function featureDot(state: FactoryState | null, featureId: string): FeatureDot {
-  if (!state) return null;
-  const citing = state.items.filter((i) => i.hld.includes(featureId));
-  if (citing.some((i) => i.status === "running")) return "live";
-  if (citing.some((i) => i.approval === "approved")) return "ok";
-  return null;
-}
-
-/** HLE-FR-RVOZ: the gap badges of a feature, from `load_hld_gaps`. */
-export function gapBadges(gaps: HldGaps | null, featureId: string): ("no plan" | "changed")[] {
-  if (!gaps) return [];
-  const out: ("no plan" | "changed")[] = [];
-  if (gaps.unplanned.includes(featureId)) out.push("no plan");
-  if (gaps.changedSincePlanned.some((c) => c.featureId === featureId)) out.push("changed");
-  return out;
-}
-
-/** HLE-FR-RVOZ: a feature with no plan item that a specification states. It is no gap. */
-export function isSpecified(gaps: HldGaps | null, featureId: string): boolean {
-  return gaps?.specified.includes(featureId) ?? false;
-}
-
-/** One capability of the outline, with its features in file order. */
-export interface OutlineCapability {
-  name: string | null;
-  features: HldFeature[];
-}
-
 /**
- * HLE-FR-WXMB / HLE-FR-ESMW: the capabilities of a file in file order. With
- * the Gaps filter on, only the features with a gap badge, and their
- * capabilities.
+ * HLE-FR-BUSC: the line of the action chip of one hunk. It names the innermost
+ * part around the hunk that plan items link.
  */
-export function outlineOf(file: HldFile, gaps: HldGaps | null, gapsOnly: boolean): OutlineCapability[] {
-  const out: OutlineCapability[] = [];
-  for (const feature of file.features) {
-    if (gapsOnly && gapBadges(gaps, feature.id).length === 0) continue;
-    const last = out[out.length - 1];
-    if (last && last.name === feature.capability) last.features.push(feature);
-    else out.push({ name: feature.capability, features: [feature] });
+export function linkNote(source: string, ranges: readonly PartRange[], gaps: HldGaps | null, hunk: HunkPlace): string | null {
+  if (!isPendingHunk(hunk)) return null;
+  for (const { key } of partsAt(ranges, hunkOffset(source, hunk))) {
+    const count = linkedItems(gaps, key).length;
+    if (count === 1) return `1 plan item links ${key}. After you accept, it shows as changed.`;
+    if (count > 1) return `${count} plan items link ${key}. After you accept, they show as changed.`;
   }
-  return out;
-}
-
-/** HLE-FR-NKEA: the other places of a duplicated ID, for the tooltip of a copy. */
-export function duplicatesOf(index: HldIndex, featureId: string, path: string, line: number): string[] {
-  const places: { path: string; line: number }[] = [];
-  for (const file of index.files) {
-    for (const feature of file.features) {
-      if (feature.id === featureId) places.push({ path: file.path, line: feature.line });
-    }
-  }
-  for (const dup of index.duplicates) if (dup.id === featureId) places.push({ path: dup.path, line: dup.line });
-  if (places.length < 2) return [];
-  return places.filter((p) => !(p.path === path && p.line === line)).map((p) => `${p.path}:${p.line}`);
-}
-
-/** HLE-FR-MJHZ: the count of the unplanned features of the project. */
-export function unplannedCount(gaps: HldGaps | null): number {
-  return gaps?.unplanned.length ?? 0;
+  return null;
 }
 
 /** The file name of a project-relative path. */
@@ -287,22 +231,15 @@ export function fileName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-/** HLE-FR-RKBB: the draft text that names the selected features. */
-export function decomposeDraft(featureIds: readonly string[], path: string): string {
-  if (featureIds.length === 0) return `Propose the roadmap items for the features of ${fileName(path)} that are not planned.`;
-  return `Propose the roadmap items for ${featureIds.join(", ")} of ${fileName(path)}.`;
+/** HLE-FR-RKBB: the draft text that names the selected part. */
+export function decomposeDraft(part: string | null, path: string): string {
+  return part
+    ? `Propose the roadmap items for ${part} of ${fileName(path)}.`
+    : `Propose the roadmap items for the gaps of ${fileName(path)}.`;
 }
 
-/** HLE-FR-UDGS: the draft text that asks for a gap analysis of the selected feature, or of the file. */
-export function analyzeDraft(featureId: string | null, path: string): string {
-  const scope = featureId ? `${featureId} of ${fileName(path)}` : fileName(path);
+/** HLE-FR-UDGS: the draft text that asks for a check of the selected part, or of the file. */
+export function analyzeDraft(part: string | null, path: string): string {
+  const scope = part ? `${part} of ${fileName(path)}` : fileName(path);
   return `Make a gap analysis of ${scope} against the specifications and the plan.`;
-}
-
-/** HLE-FR-BUSC: the line of the action chip of a hunk that changes a cited feature. */
-export function citedNote(state: FactoryState | null, featureId: string | null): string | null {
-  if (!state || !featureId) return null;
-  const count = state.items.filter((i) => i.hld.includes(featureId) && i.status !== "dropped").length;
-  if (count === 0) return null;
-  return `${count} plan ${count === 1 ? "item cites" : "items cite"} ${featureId}. After you accept, they show as changed since planned.`;
 }

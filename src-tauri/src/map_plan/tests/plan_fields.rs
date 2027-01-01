@@ -30,7 +30,7 @@ fn a_new_issue_writes_its_plan_fields() {
     let number = row_of(&done, "a").result.clone().unwrap().issue_number.unwrap().as_u64().unwrap();
     let fake = plan.h.fake.lock();
     let issue = fake.issues.iter().find(|i| i.number == number).unwrap();
-    assert_eq!(issue.body, "It crashes.\n\nHLD: PAY-1, PAY-2");
+    assert_eq!(issue.body, "It crashes.\n\nFrom the HLD: PAY-1\nFrom the HLD: PAY-2");
     let labels = fake.issue_labels.get(&number).cloned().unwrap_or_default();
     assert!(labels.contains(&"release:R1".to_string()), "{labels:?}");
     assert!(labels.contains(&"priority:high".to_string()), "{labels:?}");

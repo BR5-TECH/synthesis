@@ -48,6 +48,7 @@ import { LinkTaskDialog } from "./LinkTaskDialog";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useTaskTitles, useTaskNames } from "./useTaskTitles";
 import { citation, edgesAmong, overlapsAmong, proposedAmong, taskLabels, tasksOf, type Edge } from "./tabModel";
+import { hldMark } from "../../../state/hldLinks";
 
 type TaskTarget = Extract<FactoryTabTarget, { kind: "change_request" }>;
 
@@ -162,9 +163,9 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
     setSelectedId(tasks.find(waitsForApproval)?.itemId ?? rowIds[0]);
   }, [plan.data, tasks, rowIds, selectedId]);
 
-  // CRA-FR-QZWS: the label is the feature's citation and name.
+  // CRA-FR-QZWS: the label is the feature's HLD mark and name.
   const subjectItem = state.data?.items.find((i) => i.itemId === subject) ?? null;
-  const head = { cite: subjectItem?.hld[0] ?? "", name: plan.data?.byId.get(subject)?.name ?? subject };
+  const head = { cite: hldMark(subjectItem?.hld ?? []), name: plan.data?.byId.get(subject)?.name ?? subject };
   const label = `${head.cite} ${head.name}`.trim();
   useEffect(() => {
     if (plan.data) relabelFactoryTab(target, label);
@@ -495,7 +496,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
             selection={{
               ...(selected ? { itemId: selected.itemId } : {}),
               ...(selectedTask ? { draftId: selectedTask } : {}),
-              ...(subjectItem?.hld[0] ? { featureId: subjectItem.hld[0] } : {}),
+              ...(subjectItem?.linked[0] ? { featureId: subjectItem.linked[0] } : {}),
             }}
             about={selected && selectedLabel ? citation(selected, selectedLabel) : selectedTask ? taskTitle(selectedTask) : null}
             hidden={split.view.hidden}

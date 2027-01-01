@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use rig::tool::PortableTool;
 
+use super::hld::NO_PLAN_NOTE;
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
-    ListHldFeaturesArgs, ListSpecificationsArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs,
-    ReadFactoryStateArgs, ReadHldFeatureArgs, ReadRunFactsArgs, SpendScopeArg, NO_PLAN_NOTE,
+    ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs, ReadRunFactsArgs,
+    SpendScopeArg,
 };
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
@@ -58,11 +59,11 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is nineteen tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is twenty-one tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_nineteen_tools_with_fixed_definitions() {
+fn the_set_has_twenty_one_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
@@ -70,9 +71,11 @@ fn the_set_has_nineteen_tools_with_fixed_definitions() {
         <ReadFactoryBriefTool<M> as PortableTool>::NAME,
         <ReadFactoryStateTool<M> as PortableTool>::NAME,
         <ReadFactoryInboxTool<M> as PortableTool>::NAME,
-        <ReadHldFeatureTool<M> as PortableTool>::NAME,
-        <ListHldFeaturesTool<M> as PortableTool>::NAME,
+        <ReadHldPartTool<M> as PortableTool>::NAME,
+        <ListHldPartsTool<M> as PortableTool>::NAME,
         <ListSpecificationsTool<M> as PortableTool>::NAME,
+        <ReportHldCheckTool<M> as PortableTool>::NAME,
+        <NewRequirementIdsTool<M> as PortableTool>::NAME,
         <ReadFactorySpendTool<M> as PortableTool>::NAME,
         <ReadRunFactsTool<M> as PortableTool>::NAME,
         <ProposeQueueChangeTool<M> as PortableTool>::NAME,
@@ -94,8 +97,8 @@ fn the_set_has_nineteen_tools_with_fixed_definitions() {
     assert!(ReadRunFactsTool::new(app.clone())
         .description()
         .ends_with("It gives no source code and no diff."));
-    let params = ReadHldFeatureTool::new(app.clone()).parameters();
-    assert_eq!(params["required"], serde_json::json!(["feature_id"]));
+    let params = ReadHldPartTool::new(app.clone()).parameters();
+    assert_eq!(params["required"], serde_json::json!(["part"]));
     assert!(NAMES.iter().all(|n| !n.starts_with("start_")));
     for forbidden in ["approve", "resume", "merge", "autonomy", "limit", "publish"] {
         assert!(NAMES.iter().all(|n| !n.contains(forbidden)), "{forbidden}");
@@ -131,51 +134,44 @@ fn read_factory_inbox_returns_the_items() {
     assert!(wire["items"].is_array());
 }
 
-// FTL-FR-PXOO: one HLD feature with its text, its trace, and its gap state;
-// an unknown id is `unknown_feature`.
+// FTL-FR-PXOO: one HLD part with its text, its trace, and its state; an
+// unknown name is `unknown_part`.
 #[test]
-fn read_hld_feature_returns_text_and_trace() {
+fn read_hld_part_returns_text_and_trace() {
     let h = harness();
-    let tool = ReadHldFeatureTool::new(h.handle());
-    let out = tool.run(ReadHldFeatureArgs { feature_id: "A-1".into() }).unwrap();
-    assert_eq!(out.title, "Login");
+    let tool = ReadHldPartTool::new(h.handle());
+    let out = tool.run(ReadHldPartArgs { part: "A-1".into() }).unwrap();
+    assert_eq!((out.name.as_str(), out.title.as_str()), ("A-1", "Login"));
     assert_eq!(out.path, "docs/HLD.md");
     assert!(out.text.contains("signs in with a token"));
     assert!(out.trace.unwrap().items.iter().any(|i| i.item_id == "f1"));
-    assert_eq!((out.unplanned, out.plan_note), (Some(false), None));
-    assert_eq!(
-        tool.run(ReadHldFeatureArgs { feature_id: "Z-9".into() }).unwrap_err().code,
-        "unknown_feature"
-    );
+    assert_eq!((out.gap, out.plan_note), (Some(false), None));
+    assert_eq!(tool.run(ReadHldPartArgs { part: "Z-9".into() }).unwrap_err().code, "unknown_part");
 }
 
-// FTL-FR-CKYE, FTL-FR-JVQH: every feature of the HLD with its file and gap state,
-// the plan items that cite no HLD feature, and the HLD files with their counts,
-// also a file in which the index finds no feature.
+// FTL-FR-CKYE, FTL-FR-JVQH: every part of the HLD with its file, its links, and
+// its state, within a scope or all, and the HLD files with their counts.
 #[test]
-fn list_hld_features_returns_each_feature_with_its_gap_state() {
+fn list_hld_parts_returns_each_part_with_its_state() {
     let h = harness();
-    let tool = ListHldFeaturesTool::new(h.handle());
-    let out = tool.run(ListHldFeaturesArgs {}).unwrap();
-    assert_eq!(out.features.len(), 1);
-    let feature = &out.features[0];
-    assert_eq!(feature.id, "A-1");
-    assert_eq!(feature.title, "Login");
-    assert_eq!(feature.path, "docs/HLD.md");
-    assert_eq!(feature.unplanned, Some(false), "the plan cites it");
-    assert_eq!(feature.changed_since_planned, Some(false));
+    let list = |scope: Option<&str>| {
+        ListHldPartsTool::new(h.handle()).run(ListHldPartsArgs { scope: scope.map(str::to_string) })
+    };
+    let out = list(None).unwrap();
+    let names: Vec<&str> = out.parts.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["HLD", "Sign in", "A-1"]);
+    let part = &out.parts[2];
+    assert_eq!((part.title.as_str(), part.path.as_str()), ("Login", "docs/HLD.md"));
+    assert_eq!((part.gap, part.changed_since_planned), (Some(false), Some(false)));
+    assert!(part.items.iter().any(|i| i == "f1"), "{:?}", part.items);
     let wire = serde_json::to_value(&out).unwrap();
-    assert!(wire["features"][0]["changedSincePlanned"].is_boolean());
-    assert!(wire["offHld"].is_array());
-    assert!(wire["unknownCitations"].is_array());
+    assert!(wire["parts"][2]["changedSincePlanned"].is_boolean());
+    assert!(wire["offHld"].is_array() && wire["unknownCitations"].is_array());
     assert!(wire.get("planNote").is_none(), "the plan was read");
-    let file = |count: usize| serde_json::json!([{ "path": "docs/HLD.md", "featureCount": count, "missing": false }]);
-    assert_eq!(wire["hldFiles"], file(1));
-
-    h.write("docs/HLD.md", "# Target state\n\nA customer asks for a refund.\n");
-    let plain = serde_json::to_value(tool.run(ListHldFeaturesArgs {}).unwrap()).unwrap();
-    assert_eq!(plain["features"], serde_json::json!([]));
-    assert_eq!(plain["hldFiles"], file(0));
+    let file = |count: usize, path: &str, missing: bool| serde_json::json!([{ "path": path, "partCount": count, "missing": missing }]);
+    assert_eq!(wire["hldFiles"], file(3, "docs/HLD.md", false));
+    assert_eq!(list(Some("Sign in")).unwrap().parts.len(), 2);
+    assert_eq!(list(Some("Nowhere")).unwrap_err().code, "unknown_part");
 
     let settings = FactorySettings {
         hld_paths: Some(vec!["gone/HLD.md".into()]),
@@ -183,85 +179,81 @@ fn list_hld_features_returns_each_feature_with_its_gap_state() {
         ..FactorySettings::default()
     };
     set_settings_impl(&h.handle(), &BUFFER, settings).unwrap();
-    let gone = serde_json::to_value(tool.run(ListHldFeaturesArgs {}).unwrap()).unwrap();
-    assert_eq!(
-        gone["hldFiles"],
-        serde_json::json!([{ "path": "gone/HLD.md", "featureCount": 0, "missing": true }])
-    );
+    let gone = serde_json::to_value(list(None).unwrap()).unwrap();
+    assert_eq!(gone["hldFiles"], file(0, "gone/HLD.md", true));
 }
 
-// FTL-FR-CKYE: a project with an HLD no plan item cites reports each of its
-// features as unplanned.
+// FTL-FR-HEZJ: the specifications with their paths and titles.
 #[test]
-fn list_hld_features_reports_a_feature_with_no_plan_item() {
-    let h = flow_harness();
-    h.write(
-        "docs/HLD.md",
-        "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nText.\n\n#### A-2 Logout.\n\nText.\n",
-    );
-    let out = ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap();
-    assert_eq!(out.features.len(), 2);
-    let unplanned: Vec<&str> =
-        out.features.iter().filter(|f| f.unplanned == Some(true)).map(|f| f.id.as_str()).collect();
-    assert!(unplanned.contains(&"A-2"), "{unplanned:?}");
-}
-
-// FTL-FR-HEZJ, FTL-FR-CKYE, FTL-FR-PXOO: the specifications with their HLD
-// features, all or only those with no HLD line, and the specifications of a
-// feature in the two HLD tools.
-#[test]
-fn the_hld_tools_name_the_specifications_of_a_feature() {
+fn list_specifications_names_each_specification() {
     let h = harness();
-    h.write("docs/HLD.md", &format!("{HLD}\n#### A-2 Logout.\n\nText.\n"));
-    h.write("specifications/a.md", "# Alpha\n**HLD:** A-2\n");
-    h.write("specifications/b.md", "# Beta\n");
-    let list = |off_hld: Option<bool>| {
-        let tool = ListSpecificationsTool::new(h.handle());
-        serde_json::to_value(tool.run(ListSpecificationsArgs { off_hld }).unwrap()).unwrap()
-    };
-    let beta = serde_json::json!({ "path": "specifications/b.md", "title": "Beta", "hld": [], "hasHldLine": false });
-    let alpha = serde_json::json!({ "path": "specifications/a.md", "title": "Alpha", "hld": ["A-2"], "hasHldLine": true });
-    assert_eq!(list(None), serde_json::json!({ "specifications": [alpha, beta] }));
-    assert_eq!(list(Some(true)), serde_json::json!({ "specifications": [beta] }));
-
-    let features =
-        ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap().features;
-    let row = features.iter().find(|f| f.id == "A-2").unwrap();
-    assert_eq!(row.specifications, ["specifications/a.md"]);
-    assert_eq!((row.specified, row.unplanned), (Some(true), Some(false)));
-    let one = ReadHldFeatureTool::new(h.handle())
-        .run(ReadHldFeatureArgs { feature_id: "A-2".into() })
-        .unwrap();
-    assert_eq!(one.specifications, ["specifications/a.md"]);
-    assert_eq!((one.specified, one.unplanned), (Some(true), Some(false)));
+    h.write("specifications/a.md", "# Alpha\n");
+    let tool = ListSpecificationsTool::new(h.handle());
+    let out = tool.run(ListSpecificationsArgs {}).unwrap();
+    assert_eq!(
+        serde_json::to_value(out).unwrap(),
+        serde_json::json!({ "specifications": [{ "path": "specifications/a.md", "title": "Alpha" }] })
+    );
 }
 
-// FTL-FR-WZKD: a plan that can not be read hides no HLD text and no
-// specification, and the answer does not claim a state of the plan.
+// FTL-FR-WZKD: a plan that can not be read hides no HLD text, and the answer
+// does not claim a state of the plan. FTL-FR-CKYE: a finding still names its
+// part by the name of the part.
 #[test]
 fn the_hld_tools_answer_without_a_plan_that_can_not_be_read() {
     let h = harness();
-    h.write("specifications/a.md", "# Alpha\n**HLD:** A-1\n");
     h.write(FLOW, "{ this is no plan");
-    let out = ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap();
+    let finding = serde_json::json!({ "kind": "partial", "part": "a-1", "text": "No expiry." });
+    let report = serde_json::from_value(serde_json::json!({ "findings": [finding] })).unwrap();
+    ReportHldCheckTool::new(h.handle()).run(report).unwrap();
+    let out = ListHldPartsTool::new(h.handle()).run(ListHldPartsArgs::default()).unwrap();
     let wire = serde_json::to_value(&out).unwrap();
     assert_eq!(wire["planNote"], NO_PLAN_NOTE);
-    let row = &wire["features"][0];
-    assert_eq!((&row["id"], &row["title"]), (&"A-1".into(), &"Login".into()));
-    assert_eq!(row["specifications"], serde_json::json!(["specifications/a.md"]));
-    for state in ["unplanned", "specified", "changedSincePlanned"] {
+    let row = &wire["parts"][2];
+    assert_eq!((&row["name"], &row["title"]), (&"A-1".into(), &"Login".into()));
+    assert_eq!(wire["findings"][0]["part"], "A-1");
+    for state in ["gap", "changedSincePlanned"] {
         assert!(row[state].is_null(), "{state}: {row}");
     }
 
-    let read = |id: &str| {
-        ReadHldFeatureTool::new(h.handle()).run(ReadHldFeatureArgs { feature_id: id.into() })
-    };
+    let read =
+        |part: &str| ReadHldPartTool::new(h.handle()).run(ReadHldPartArgs { part: part.into() });
     let one = read("A-1").unwrap();
     assert!(one.text.contains("signs in with a token"));
-    assert_eq!(one.specifications, ["specifications/a.md"]);
     assert_eq!(one.plan_note, Some(NO_PLAN_NOTE));
-    assert!(one.trace.is_none() && one.unplanned.is_none());
-    assert_eq!(read("Z-9").unwrap_err().code, "unknown_feature");
+    assert!(one.trace.is_none() && one.gap.is_none());
+    assert_eq!(read("Z-9").unwrap_err().code, "unknown_part");
+}
+
+// FTL-FR-RMNT, FTL-FR-GDXL: a check is recorded and read back with the list; a
+// finding with no part or no text, a finding of an unknown part, an unknown
+// scope, and a count outside its range are refused.
+#[test]
+fn a_check_and_new_requirement_ids_write_only_the_hld_store() {
+    let h = harness();
+    let report = ReportHldCheckTool::new(h.handle());
+    let args = |value: serde_json::Value| serde_json::from_value(value).unwrap();
+    let finding = serde_json::json!({ "kind": "partial", "part": "A-1", "text": "No expiry." });
+    let out = report.run(args(serde_json::json!({ "findings": [finding] }))).unwrap();
+    assert_eq!(out.recorded, 1);
+    let listed = ListHldPartsTool::new(h.handle()).run(ListHldPartsArgs::default()).unwrap();
+    assert_eq!(listed.findings[0].text, "No expiry.");
+    assert!(listed.checked_at.is_some());
+
+    let blank = serde_json::json!({ "kind": "partial", "part": " ", "text": "x" });
+    let refused = |value| report.run(args(value)).unwrap_err().code;
+    assert_eq!(refused(serde_json::json!({ "findings": [blank] })), "bad_findings");
+    assert_eq!(refused(serde_json::json!({ "scope": "Nowhere", "findings": [] })), "unknown_part");
+    let wrong = serde_json::json!({ "kind": "no_ticket", "part": "Z-9", "text": "x" });
+    let refusal = report.run(args(serde_json::json!({ "findings": [wrong] }))).unwrap_err();
+    assert_eq!(refusal.code, "unknown_part");
+    assert!(refusal.message.contains("Z-9"), "{}", refusal.message);
+
+    let ids = NewRequirementIdsTool::new(h.handle());
+    assert_eq!(ids.run(NewRequirementIdsArgs { count: 2 }).unwrap().ids, ["RQ-1", "RQ-2"]);
+    for count in [0, 51] {
+        assert_eq!(ids.run(NewRequirementIdsArgs { count }).unwrap_err().code, "bad_count");
+    }
 }
 
 // FTL-FR-NGMM: the spend of a scope; an id that is not a milestone is
@@ -422,8 +414,8 @@ fn each_tool_refuses_without_a_project_and_logs_no_reason() {
             )
             .unwrap_err()
             .code,
-        ReadHldFeatureTool::new(app.clone())
-            .run(ReadHldFeatureArgs { feature_id: "A-1".into() })
+        ReadHldPartTool::new(app.clone())
+            .run(ReadHldPartArgs { part: "A-1".into() })
             .unwrap_err()
             .code,
         ReadFactorySpendTool::new(app.clone())

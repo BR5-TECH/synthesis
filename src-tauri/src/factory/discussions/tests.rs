@@ -138,8 +138,8 @@ fn each_surface_sees_the_focus() {
     }
 }
 
-// FDS-FR-ORXA: a feature sees itself with its stories, each HLD feature that
-// it cites with its text, the HLD coverage, and the plan of its release.
+// FDS-FR-ORXA: a feature sees itself with its stories, each HLD part that
+// it links with its text, the HLD coverage, and the plan of its release.
 #[test]
 fn a_feature_sees_its_stories_its_hld_and_its_release() {
     let h = harness();
@@ -155,8 +155,8 @@ fn a_feature_sees_its_stories_its_hld_and_its_release() {
     let text = section_text(&assemble(&reader, S::Feature, Some("f1"), &sel));
     assert!(text.contains("The user signs in with a token."), "{text}");
     assert!(text.contains("Given a story"), "{text}");
-    // HLI-FR-OQWN: no specification of this project names a feature.
-    assert!(text.contains("Specifications with no HLD line: not known"), "{text}");
+    // HLI-FR-KMWT: the coverage says that no check of the HLD ran.
+    assert!(text.contains("No check of the HLD against the tickets ran."), "{text}");
 }
 
 // FDS-FR-YUXW, FDS-FR-ZAOO, FDS-FR-ORXA: the task surface of a
@@ -220,7 +220,7 @@ fn the_task_surface_sees_the_feature_and_its_tasks() {
 }
 
 // FDS-FR-YUXW: a task sees its text, its feature, its edges, its
-// overlaps, and the HLD features of its item.
+// overlaps, and the HLD parts of its item.
 #[test]
 fn a_task_sees_its_text_feature_edges_and_overlaps() {
     let h = harness();
@@ -374,13 +374,13 @@ fn each_slot_prompt_states_the_limits() {
             assert_eq!(prompt.contains(tool), slot == FactorySlot::Floor, "{slot:?} {tool}");
         }
         // FDS-FR-HSXM, FDS-FR-BWYG, FDS-FR-VUAD: the two slots that plan know the package
-        // and the hidden ID of a new HLD feature.
+        // and the link of a new HLD part.
         for needle in [
             "loop of the built-in skill `grill-me`",
             "answer with one **package**",
             "each in one short line: the card shows them",
             "names the feature in `parent_row`",
-            "an HTML comment that holds `id: `",
+            "name the new part by its title in `hld`",
         ] {
             assert_eq!(
                 prompt.contains(needle),
@@ -440,7 +440,7 @@ fn the_slot_prompts_name_the_factory_skills() {
     }
     let floor = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Floor));
     for needle in [
-        "`hld-design` for a new HLD feature",
+        "`hld-design` for a new HLD part",
         "`feature-decomposition` for a new feature",
         "`task-planning` for a new task",
         "use `gap-analysis`",

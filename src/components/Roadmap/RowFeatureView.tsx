@@ -17,6 +17,7 @@ import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import type { FeatureCard } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
 import { factoryColumn } from "../../state/discussionColumn";
+import { linkedNames } from "../../state/hldLinks";
 
 /** RMP-FR-NAZM: the body of each row as the view first showed it, for the session. */
 const firstBodies = new Map<string, string>();
@@ -195,7 +196,7 @@ export function RowFeatureView({
           discussionId={roadmap.discussionId}
           selection={{
             ...(card?.itemId ? { itemId: card.itemId } : {}),
-            ...(card?.cites[0] ? { featureId: card.cites[0] } : {}),
+            ...(linkedNames(card?.cites ?? [])[0] ? { featureId: linkedNames(card?.cites ?? [])[0] } : {}),
             ...(storyId ? { story: storyId } : {}),
             ...(scenario ? { scenario: String(scenario.index + 1) } : {}),
           }}

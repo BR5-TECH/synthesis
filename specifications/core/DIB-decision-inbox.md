@@ -73,7 +73,7 @@ InboxItem {
   title,             // the name of the item, the feature, the milestone, or the file it is about
   item_id,           // plan item id or ad-hoc item id, or null
   item_ids,          // the items it names, or empty
-  feature_ids,       // HLD feature ids that those items cite
+  feature_ids,       // names of the HLD parts that those items link
   run_id,            // or null
   proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up" | "drift", id, discussion_id? } | null (DIB-FR-PGHP); discussion_id for a plan proposal alone
   from,              // the name of the source of a request, or null (DIB-FR-HYGC, DIB-FR-LREH)

@@ -24,14 +24,14 @@ pub enum Plan {
     None,
 }
 
-/// The plan, the Type mapping, and the ids of the HLD features.
+/// The plan, the Type mapping, and the names of the HLD parts.
 #[derive(Debug)]
 pub struct Basis {
     pub plan: Plan,
     pub settings: DeliverySettings,
     /// PPT-FR-CKTB: the feature ids of `HLI-hld-index.md`. Read only where a row
     /// names `hld`.
-    pub hld_ids: HashSet<String>,
+    pub hld: crate::factory::hld::HldIndex,
     /// PIR-FR-ERTZ: the Flow items whose delivery state is `done` or
     /// `dropped`. Empty for GitHub.
     pub closed_items: HashSet<String>,
@@ -128,7 +128,7 @@ impl Basis {
         Basis {
             plan: Plan::Github(facts),
             settings: DeliverySettings::default(),
-            hld_ids: HashSet::new(),
+            hld: Default::default(),
             closed_items: HashSet::new(),
             task_items: HashMap::new(),
             open_tasks: HashMap::new(),
@@ -212,11 +212,10 @@ pub fn settings_of(root: &RootFs) -> Result<DeliverySettings, DeliveryError> {
     load_settings(root)
 }
 
-/// PPT-FR-CKTB: the ids of the features of the HLD files of the project. A
-/// project with no HLD file has none.
-pub fn hld_ids(root: &RootFs) -> HashSet<String> {
+/// PPT-FR-CKTB: the index of the HLD files of the project. A project with no
+/// HLD file has no part.
+pub fn hld_index(root: &RootFs) -> crate::factory::hld::HldIndex {
     let record = crate::project_settings::factory_settings::load_factory_settings_from(root)
         .unwrap_or_default();
-    let (index, _) = crate::factory::hld::index::read_index(root, &record);
-    index.features().map(|f| f.id.clone()).collect()
+    crate::factory::hld::index::read_index(root, &record).0
 }

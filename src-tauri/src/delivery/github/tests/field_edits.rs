@@ -112,7 +112,7 @@ fn set_hld_writes_the_hld_line() {
         },
     )
     .unwrap();
-    assert_eq!(h.fake.lock().issues[1].body, "Body 2\n\nHLD: A-1, B-2");
+    assert_eq!(h.fake.lock().issues[1].body, "Body 2\n\nFrom the HLD: A-1\nFrom the HLD: B-2");
     assert_eq!(item(&plan, "issue-2").hld, Some(strings(&["A-1", "B-2"])));
     assert_eq!(item(&plan, "issue-2").description.as_deref(), Some("Body 2"));
 
@@ -126,13 +126,17 @@ fn set_hld_writes_the_hld_line() {
         },
     )
     .unwrap();
-    assert_eq!(h.fake.lock().issues[1].body, "New text\n\nHLD: A-1, B-2", "the line stays");
+    assert_eq!(
+        h.fake.lock().issues[1].body,
+        "New text\n\nFrom the HLD: A-1\nFrom the HLD: B-2",
+        "the line stays"
+    );
 
     let at = stamp(&plan, "issue-2");
     let plan =
         edit(&h, E::SetHld { item_id: "issue-2".into(), hld: strings(&["C-3"]), updated_at: at })
             .unwrap();
-    assert_eq!(h.fake.lock().issues[1].body, "New text\n\nHLD: C-3");
+    assert_eq!(h.fake.lock().issues[1].body, "New text\n\nFrom the HLD: C-3");
 
     let at = stamp(&plan, "issue-2");
     let plan =

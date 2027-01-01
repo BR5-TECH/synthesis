@@ -188,7 +188,7 @@ portable!(
                 "type": "object",
                 "properties": {
                     "title": { "type": "string", "description": "The subject in a few words. The same title changes the same part." },
-                    "features": { "type": "array", "items": { "type": "string" }, "description": "Ids of HLD features and of plan items." },
+                    "features": { "type": "array", "items": { "type": "string" }, "description": "Names of HLD parts and ids of plan items." },
                     "specifications": { "type": "array", "items": { "type": "string" }, "description": "Paths." },
                     "state": { "type": "string", "enum": ["checked", "partly_checked", "not_checked"] },
                     "why": { "type": "string", "description": "Why it is not checked whole." },
@@ -201,14 +201,14 @@ portable!(
                     "same_as": { "type": "string", "description": "The id of the known difference that says the same. The other fields then count for nothing." },
                     "question": { "type": "string", "description": "One short question for the author, in plain words." },
                     "statement": { "type": "string", "description": "One plain sentence: what is true now. For `missing_work`: the promise, as a sentence that is true after the work." },
-                    "feature_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of HLD features." },
+                    "feature_ids": { "type": "array", "items": { "type": "string" }, "description": "Names of HLD parts." },
                     "kind": { "type": "string", "enum": ["old_text", "missing_work", "your_call"], "description": "`old_text`: a specification follows a later decision than the HLD text, and `built` corrects that text. `missing_work`: a promise that no specification holds. `your_call`: each other one." },
                     "sides": { "type": "array", "minItems": 2, "maxItems": 6, "description": "What each level says: `hld` or `feature`, and `specification`. A level that says nothing is a side with its `level` alone.", "items": {
                         "type": "object",
                         "properties": {
                             "level": { "type": "string", "enum": ["hld", "feature", "specification"] },
                             "path": { "type": "string", "description": "The file. None for a `feature`." },
-                            "ref": { "type": "string", "description": "The plan item of a `feature`. Otherwise the id of the HLD feature or of the requirement." },
+                            "ref": { "type": "string", "description": "The plan item of a `feature`. Otherwise the name of the HLD part: its requirement id, title, or heading." },
                             "quote": { "type": "string", "description": "One or a few sentences, word for word." },
                         },
                         "required": ["level"],

@@ -745,6 +745,7 @@ fn the_open_items_of_the_plan_are_known() {
     use crate::factory::orchestrator::store::{home, update};
     use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
     let h = flow_harness();
+    h.write("docs/HLD.md", "- **A-1 Export.** The author saves the data.\n");
     crate::factory::orchestrator::tests_start_due::ready(&h, &FakeEffects::default());
     update(&home(&h.handle()).unwrap(), |state| {
         state.task_mut("d1").merged = true;

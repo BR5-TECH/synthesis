@@ -94,8 +94,10 @@ export interface FactoryItem {
   startAccepted?: boolean;
   /** FOR-FR-GCCA: its run was discarded, so only the author starts it again. Absent from an older backend's answer. */
   waitsAfterDiscard?: boolean;
-  /** HLD feature ids the item cites, its own or its feature's. */
+  /** The link entries of the item, its own or its feature's. */
   hld: string[];
+  /** HLI-FR-RIGY: the names of the HLD parts that the item links, also by a link in the HLD. */
+  linked: string[];
   offHld: boolean;
   /** FOR-FR-DQWM: GitHub reports the item as done, so it is not work of the Factory. */
   deliveredOutside: boolean;
@@ -439,29 +441,38 @@ export interface Spend {
   reached: boolean;
 }
 
-/** HLI contract surface: one feature of an HLD file. */
-export interface HldFeature {
-  id: string;
+/** HLI contract surface: what a part of the HLD is. */
+export type HldPartKind = "section" | "feature" | "requirement";
+
+/** HLI contract surface: one part of an HLD file. `key` is the name that a ticket uses (HLI-FR-QYDF). */
+export interface HldPart {
+  key: string;
+  kind: HldPartKind;
+  requirementId: string | null;
   title: string;
-  capability: string | null;
+  section: string | null;
   line: number;
+  level: number | null;
   textHash: string;
+  /** HLI-FR-EKPW: the ticket references that a person wrote in the part. */
+  tickets: string[];
 }
 
 export interface HldFile {
   path: string;
   component: string | null;
   missing: boolean;
-  features: HldFeature[];
+  parts: HldPart[];
 }
 
-/** HLI contract surface: `HldIndex`. */
+/** HLI contract surface: `HldIndex`. `legacyIds` says that a conversion applies (HLI-FR-WQSZ). */
 export interface HldIndex {
   files: HldFile[];
   duplicates: { id: string; path: string; line: number }[];
+  legacyIds: boolean;
 }
 
-/** HLI contract surface: `HldTrace`. */
+/** HLI contract surface: `HldTrace`. `feature.id` is the name of the part. */
 export interface HldTrace {
   feature: { id: string; title: string; path: string; line: number; textHash: string };
   /** HLI contract surface: the status of FOR, or null where the Factory holds no status for the item. */
@@ -471,19 +482,61 @@ export interface HldTrace {
   commits: { itemId: string; commit: string }[];
 }
 
-/** HLI contract surface: `HldGaps`. */
+/** HLI-FR-LWSD: what the author decided for a part. */
+export type HldPartDecision = "no_ticket" | "gap";
+
+/** HLI-FR-PFNE: one finding of the last check. */
+export interface HldCheckFinding {
+  kind: "no_ticket" | "partial" | "disagrees";
+  part: string;
+  ticket?: string;
+  text: string;
+}
+
+/** HLI contract surface: `HldGaps`. Each `featureId` is the name of a part. */
 export interface HldGaps {
-  /** HLI-FR-KMWT: no plan item and no specification. */
+  /** HLI-FR-KMWT: the gaps. */
   unplanned: string[];
-  /** HLI-FR-KMWT: no plan item, and a specification cites it. */
-  specified: string[];
   changedSincePlanned: { featureId: string; itemIds: string[] }[];
   offHld: string[];
+  /** HLI-FR-AZCB: names in links that match no part. */
   unknownCitations: { featureId: string; itemIds: string[] }[];
-  /** HLI-FR-SQWE: the specifications of each feature, and the ones that name none. */
-  specifications: { featureId: string; paths: string[] }[];
-  offHldSpecifications: string[];
-  unknownSpecificationCitations: { featureId: string; paths: string[] }[];
+  /** Each part with a link. */
+  linked: { featureId: string; itemIds: string[] }[];
+  decisions: { part: string; decision: HldPartDecision }[];
+  missingDecisions: string[];
+  findings: HldCheckFinding[];
+  checkedAt: string | null;
+  changedSections: string[];
+}
+
+/** HLC-FR-WJMA: what a conversion takes an ID as. */
+export type HldIdKind = "feature" | "requirement";
+
+/** HLC contract surface: the kind that the author gives an ID. */
+export interface HldIdChoice {
+  id: string;
+  kind: HldIdKind;
+}
+
+/** HLC contract surface: `HldConversion`, the preview. */
+export interface HldConversion {
+  basis: string;
+  ids: { id: string; kind: HldIdKind; path: string; title: string; name: string | null }[];
+  tickets: { itemId: string; name: string; before: string[]; after: string[] }[];
+  specifications: string[];
+  hldFiles: string[];
+  noTicket: { id: string; name: string; specifications: string[] }[];
+  unconverted: { id: string; reason: "no_title" | "name_taken" | "not_written" }[];
+}
+
+/** HLC contract surface: `HldConversionResult`. */
+export interface HldConversionResult {
+  tickets: number;
+  specifications: number;
+  hldFiles: number;
+  failures: { target: string; reason: string }[];
+  unconverted: HldConversion["unconverted"];
 }
 
 /** TCV-FR-UNQH: the status of a coverage check, which the backend computes. */

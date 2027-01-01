@@ -1,7 +1,7 @@
 /**
  * One feature card of the roadmap proposal tab (`RMP-roadmap-proposal.md`
  * RMP-FR-BTBA through RMP-FR-HUZJ): the decision state, the ID and name, the
- * cited HLD features, the summary, the muted facts line, and the actions of
+ * linked HLD parts, the summary, the muted facts line, and the actions of
  * its state. A selected card takes the keys `Space`, `A`, `R`, and `D`.
  */
 import { useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";

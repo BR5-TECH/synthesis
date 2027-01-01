@@ -51,12 +51,14 @@ pub const NAME: &str = "propose_plan_changes";
 
 /// PPT-FR-PMQL: the most rows of one call.
 pub const MAX_ROWS: usize = 20;
+/// PPT-FR-RKWB: the most rows of a call whose rows set `hld` alone.
+pub const MAX_LINK_ROWS: usize = 60;
 
 /// PPT-FR-QHVE: the most characters of `decided` and of `touches`.
 pub const NOTE_CHAR_LIMIT: usize = 300;
 
 /// PPT-FR-FFML: the fixed description of the contract surface.
-pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new tasks. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, `new_task`, `modify_task`, or `drop_task`. Plan the tasks of a feature as `new_task` rows, usually one or two and seldom more than three, and never as `create_issue` rows: the author adds the tasks to the plan later. Rework the tasks of a feature that are not in the plan yet with `modify_task` and `drop_task`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no task is created until they accept. Work that needs no plan item is a `new_task` row with no `parent_issue` and no `parent_row`: it is a task of its own, and it needs no delivery plan. A new issue can set title, body, Type, milestone, parent, and labels. An edit of an issue can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for an edit of one. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_task` that finishes it, in place of an issue. Name in its `parent_issue` the feature that the task belongs to, or the task issue or the defect that has no text yet: on the accept, the new task becomes the text of that item. New work starts with questions to the author, and not with a proposal, unless the author tells you to propose at once or the discussion settled each point already. To plan new work, send one package in one call: a `create_issue` row for the feature, and each of its tasks as a `new_task` row that names it in `parent_row`, with the order in `after`. A fix that belongs to no feature is a package too: a `create_issue` row of a defect Type, and its one task, which names it in `parent_row` and has no `after`. When the work is a ticket that exists on GitHub, give its number in `from_ticket` of the `create_issue` row, so that no second ticket is made. The title, the body, and the Type then come from the ticket: give one of them only to propose a change of the ticket. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
+pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new tasks. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, `new_task`, `modify_task`, or `drop_task`. Plan the tasks of a feature as `new_task` rows, usually one or two and seldom more than three, and never as `create_issue` rows: the author adds the tasks to the plan later. Rework the tasks of a feature that are not in the plan yet with `modify_task` and `drop_task`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no task is created until they accept. Work that needs no plan item is a `new_task` row with no `parent_issue` and no `parent_row`: it is a task of its own, and it needs no delivery plan. A new issue can set title, body, Type, milestone, parent, and labels. An edit of an issue can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for an edit of one. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_task` that finishes it, in place of an issue. Name in its `parent_issue` the feature that the task belongs to, or the task issue or the defect that has no text yet: on the accept, the new task becomes the text of that item. New work starts with questions to the author, and not with a proposal, unless the author tells you to propose at once or the discussion settled each point already. To plan new work, send one package in one call: a `create_issue` row for the feature, and each of its tasks as a `new_task` row that names it in `parent_row`, with the order in `after`. A fix that belongs to no feature is a package too: a `create_issue` row of a defect Type, and its one task, which names it in `parent_row` and has no `after`. When the work is a ticket that exists on GitHub, give its number in `from_ticket` of the `create_issue` row, so that no second ticket is made. The title, the body, and the Type then come from the ticket: give one of them only to propose a change of the ticket. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`, the link of an issue to the HLD. To map issues that exist, send one `modify_issue` row with `hld` for each issue of the scope in one call: such a call takes up to 60 rows. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
 
 const RATIONALE_DESCRIPTION: &str = "What you propose and why, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud. Required on the first successful call of a turn; a later call of the turn does not post it.";
 const DECIDED_DESCRIPTION: &str = "What the author decided in this conversation before the proposal, in one line of plain text of at most 300 characters, for example `Refresh at application start. Keep the old list when it fails.` The author sees it on the card. Leave it out when the author decided nothing yet. With `updates`, it replaces the line of the card.";
@@ -90,7 +92,7 @@ const NUMBER_DESCRIPTION: &str = "The number of the plan issue to change for `mo
 const RELEASE_DESCRIPTION: &str =
     "The release of a milestone or of a defect. `null` removes it. Another row takes no release.";
 const PRIORITY_DESCRIPTION: &str = "The priority of the issue: `high`, `normal`, or `low`. `create_issue` and `modify_issue` only.";
-const HLD_DESCRIPTION: &str = "The ids of the HLD features that the issue delivers. Each must be a feature of the HLD. `null` or an empty list removes them. `create_issue` and `modify_issue` only.";
+const HLD_DESCRIPTION: &str = "The link of the issue to the HLD: one entry for each link line, for example `Causal debugging above waveforms: TF-6.2, TF-6.10`, a title or heading alone, or requirement ids alone. Name a requirement by its id and each other part by its title or heading, as `list_hld_parts` gives it. `null` or an empty list removes the link. `create_issue` and `modify_issue` only.";
 const LABELS_ADD_DESCRIPTION: &str = "Labels to add. Each must already exist in the repository.";
 const LABELS_REMOVE_DESCRIPTION: &str =
     "Labels to remove. Each must already exist in the repository.";
@@ -204,12 +206,32 @@ pub struct PlanRowArg {
     /// PPT-FR-CKTB: `high`, `normal`, or `low`; `null` is `normal`.
     #[serde(default, deserialize_with = "nullable")]
     pub priority: Option<Option<String>>,
-    /// PPT-FR-CKTB: HLD feature ids; `null` removes them.
+    /// PPT-FR-CKTB: link entries; `null` removes them.
     #[serde(default, deserialize_with = "nullable")]
     pub hld: Option<Option<Vec<String>>>,
 }
 
 impl PlanRowArg {
+    /// PPT-FR-RKWB: whether the row changes the link of an issue and nothing
+    /// else.
+    pub(super) fn sets_link_only(&self) -> bool {
+        self.op == "modify_issue"
+            && self.hld.is_some()
+            && self.title.is_none()
+            && self.body.is_none()
+            && self.type_name.is_none()
+            && self.milestone.is_none()
+            && self.milestone_row.is_none()
+            && self.parent_issue.is_none()
+            && self.parent_row.is_none()
+            && self.labels_add.is_none()
+            && self.labels_remove.is_none()
+            && self.close_reason.is_none()
+            && self.status.is_none()
+            && self.release.is_none()
+            && self.priority.is_none()
+    }
+
     /// The GitHub number of `number`.
     pub fn number_i64(&self) -> Option<i64> {
         self.number.as_ref().and_then(ItemArg::as_i64)
@@ -289,14 +311,14 @@ pub fn parameters() -> serde_json::Value {
                 "type": "array",
                 "description": ROWS_DESCRIPTION,
                 "minItems": 1,
-                "maxItems": MAX_ROWS,
+                "maxItems": MAX_LINK_ROWS,
                 "items": row_schema(),
             },
             "updates": {
                 "type": "array",
                 "description": UPDATES_DESCRIPTION,
                 "minItems": 1,
-                "maxItems": MAX_ROWS,
+                "maxItems": MAX_LINK_ROWS,
                 "items": {
                     "type": "object",
                     "properties": {
@@ -560,7 +582,7 @@ where
 
     /// The plan that the rows are checked against: the facts of the plan, read
     /// from GitHub (PPT-FR-XMZF, PPT-FR-IPBW), or the Flow file, read once from
-    /// disk (PPT-FR-UYZS). The HLD is read where a row names a feature
+    /// disk (PPT-FR-UYZS). The HLD is read where a row names a part
     /// (PPT-FR-CKTB).
     async fn basis(
         &self,
@@ -580,7 +602,7 @@ where
                 basis::SourceAt::None => Default::default(),
                 _ => basis::settings_of(&root)?,
             };
-            let hld_ids = if wants_hld { basis::hld_ids(&root) } else { Default::default() };
+            let hld = if wants_hld { basis::hld_index(&root) } else { Default::default() };
             let factory = if wants_items { basis::factory_facts(&app) } else { Default::default() };
             let flow = match &source {
                 basis::SourceAt::File(flow_id) => {
@@ -591,13 +613,13 @@ where
                 basis::SourceAt::Github | basis::SourceAt::None => None,
             };
             let no_plan = source == basis::SourceAt::None;
-            Ok::<_, DeliveryError>((settings, hld_ids, factory, flow, no_plan))
+            Ok::<_, DeliveryError>((settings, hld, factory, flow, no_plan))
         })
         .await
         .join_logged(&crate::logging::Unpublished, "propose_plan_changes::basis")
         .map_err(|_| not_recorded())?
         .map_err(|e| plan_refusal(&self.app, &e))?;
-        let (settings, hld_ids, (task_items, open_tasks), flow, no_plan) = local;
+        let (settings, hld, (task_items, open_tasks), flow, no_plan) = local;
         let (plan, closed_items) = match flow {
             Some((doc, closed)) => (basis::Plan::Flow(doc), closed),
             None if no_plan => (basis::Plan::None, Default::default()),
@@ -624,7 +646,7 @@ where
         Ok(basis::Basis {
             plan,
             settings,
-            hld_ids,
+            hld,
             closed_items,
             task_items,
             open_tasks,

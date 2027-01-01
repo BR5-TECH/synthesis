@@ -1,8 +1,8 @@
 /**
  * The parts of the body of a feature (`RMP-roadmap-proposal.md` RMP-FR-BTBA,
  * RMP-FR-UUAH, RMP-FR-ZBFI): the summary, the value line, the stories with
- * their Gherkin scenarios, and the sections Qualities, Out of scope, and Open
- * questions.
+ * their Gherkin scenarios, and the sections Requirements, Qualities, Out of
+ * scope, and Open questions.
  *
  * RMP-FR-KILY: the body is Markdown in one form. A story is a level 3 heading
  * `### S<n> <title>`. A scenario is a line of a Gherkin fence that starts with
@@ -23,7 +23,7 @@ export interface FeatureStory {
   scenarios: number;
 }
 
-export type MoreName = "Qualities" | "Out of scope" | "Open questions";
+export type MoreName = "Requirements" | "Qualities" | "Out of scope" | "Open questions";
 
 export interface FeatureSection {
   name: MoreName;
@@ -54,6 +54,7 @@ const STORY_LEVEL = 3;
 const FENCE_OPEN = /^\s*(```|~~~)\s*([\w-]*)/;
 const SCENARIO = /^\s*(Scenario):\s*(.*)$/;
 const MORE: Readonly<Record<string, MoreName>> = {
+  requirements: "Requirements",
   qualities: "Qualities",
   "out of scope": "Out of scope",
   "open questions": "Open questions",

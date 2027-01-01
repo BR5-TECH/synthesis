@@ -2,7 +2,7 @@
 //! RNV-FR-SVCE). It runs the tasks of the main thread, keeps the labels of its
 //! windows, and answers each question about a screen with "none".
 //!
-//! Made from `test/mock_runtime.rs` of tauri 2.11, under the licence below.
+//! Made from `test/mock_runtime.rs` of tauri 2.11 and kept current with 2.13, under the licence below.
 
 // Copyright 2019-2024 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
@@ -40,6 +40,7 @@ use std::{
         mpsc::{channel, Receiver, Sender},
         Arc, Mutex,
     },
+    thread::{self, ThreadId},
 };
 
 enum Message {
@@ -59,6 +60,7 @@ struct Window {
 #[derive(Clone)]
 pub struct RuntimeContext {
     is_running: Arc<AtomicBool>,
+    main_thread: ThreadId,
     windows: Arc<Mutex<HashMap<WindowId, Window>>>,
     run_tx: Sender<Message>,
     next_window_id: Arc<AtomicU32>,
@@ -68,6 +70,15 @@ pub struct RuntimeContext {
 
 impl RuntimeContext {
     fn send_message(&self, message: Message) -> Result<()> {
+        // The cleanup of tauri at the end waits on the main thread for a task of its
+        // own, after the loop stopped.
+        let message = match message {
+            Message::Task(task) if thread::current().id() == self.main_thread => {
+                task();
+                return Ok(());
+            }
+            other => other,
+        };
         if self.is_running.load(Ordering::Relaxed) {
             self.run_tx.send(message).map_err(|_| Error::FailedToSendMessage)
         } else {
@@ -205,16 +216,16 @@ impl<T: UserEvent> RuntimeHandle<T> for WindowlessRuntimeHandle {
         Err(raw_window_handle::HandleError::Unavailable)
     }
 
-    fn primary_monitor(&self) -> Option<Monitor> {
-        None
+    fn primary_monitor(&self) -> Result<Option<Monitor>> {
+        Ok(None)
     }
 
-    fn monitor_from_point(&self, x: f64, y: f64) -> Option<Monitor> {
-        None
+    fn monitor_from_point(&self, x: f64, y: f64) -> Result<Option<Monitor>> {
+        Ok(None)
     }
 
-    fn available_monitors(&self) -> Vec<Monitor> {
-        Vec::new()
+    fn available_monitors(&self) -> Result<Vec<Monitor>> {
+        Ok(Vec::new())
     }
 
     fn set_theme(&self, theme: Option<Theme>) {}
@@ -250,6 +261,27 @@ impl<T: UserEvent> RuntimeHandle<T> for WindowlessRuntimeHandle {
         Ok(())
     }
 
+    #[cfg(any(target_os = "macos", windows))]
+    fn fetch_profile_identifiers<F: FnOnce(Vec<[u8; 16]>) + Send + 'static>(
+        &self,
+        data_directories: Vec<std::path::PathBuf>,
+        cb: F,
+    ) -> Result<()> {
+        cb(Vec::new());
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    fn remove_profile<F: FnOnce(Result<()>) + Send + 'static>(
+        &self,
+        data_directories: Vec<std::path::PathBuf>,
+        profile_identifier: [u8; 16],
+        cb: F,
+    ) -> Result<()> {
+        cb(Ok(()));
+        Ok(())
+    }
+
     fn cursor_position(&self) -> Result<PhysicalPosition<f64>> {
         Ok(PhysicalPosition::new(0.0, 0.0))
     }
@@ -277,6 +309,7 @@ impl WindowlessRuntime {
         let (tx, rx) = channel();
         let context = RuntimeContext {
             is_running: is_running.clone(),
+            main_thread: thread::current().id(),
             windows: Default::default(),
             run_tx: tx,
             next_window_id: Default::default(),
@@ -389,6 +422,9 @@ impl<T: UserEvent> Runtime<T> for WindowlessRuntime {
 
     #[cfg(target_os = "macos")]
     fn set_activation_policy(&mut self, activation_policy: tauri_runtime::ActivationPolicy) {}
+
+    #[cfg(target_os = "macos")]
+    fn set_activate_ignoring_other_apps(&mut self, ignore: bool) {}
 
     #[cfg(target_os = "macos")]
     fn set_dock_visibility(&mut self, visible: bool) {}

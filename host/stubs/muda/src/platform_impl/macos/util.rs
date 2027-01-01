@@ -2,15 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-use std::str;
+use objc2_app_kit::NSRunningApplication;
 
-/// Strips single `&` characters from the string.
-///
-/// `&` can be escaped as `&&` to prevent stripping, in which case a single `&` will be output.
-pub fn strip_mnemonic<S: AsRef<str>>(string: S) -> String {
-    string
-        .as_ref()
-        .replace("&&", "[~~]")
-        .replace('&', "")
-        .replace("[~~]", "&")
+pub(crate) fn app_name() -> Option<String> {
+    NSRunningApplication::currentApplication()
+        .localizedName()
+        .map(|name| name.to_string())
 }

@@ -188,11 +188,11 @@ impl<'r, 'de: 'r, R: Runtime, T: Default + Send + Sync + 'static> CommandArg<'de
 {
     fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
         let project_id = project_id_of(command.message.payload());
-        let state = command.message.state_ref();
-        if let Some(scopes) = state.try_get::<ProjectScopes>() {
+        let webview = command.message.webview_ref();
+        if let Some(scopes) = webview.try_state::<ProjectScopes>() {
             return Ok(Scoped::Owned(scopes.get::<T>(&project_id), project_id));
         }
-        state.try_get::<T>().map(Scoped::Managed).ok_or_else(|| {
+        webview.try_state::<T>().map(Scoped::Managed).ok_or_else(|| {
             InvokeError::from(format!(
                 "state not managed for field `{}` on command `{}`",
                 command.key, command.name

@@ -11,12 +11,13 @@
 
 [package]
 edition = "2021"
-rust-version = "1.73"
+rust-version = "1.92"
 name = "muda"
-version = "0.19.1"
-build = false
+version = "0.22.3"
+build = "build.rs"
 include = [
     "README.md",
+    "build.rs",
     "src/**/*.rs",
     "Cargo.toml",
     "LICENSE-APACHE",
@@ -41,17 +42,15 @@ repository = "https://github.com/tauri-apps/muda"
 
 [features]
 common-controls-v6 = []
-default = [
-    "libxdo",
-    "gtk",
-]
-gtk = ["dep:gtk"]
-libxdo = ["dep:libxdo"]
+default = ["gtk3"]
+gtk3 = ["dep:gtk"]
+gtk4 = []
 serde = [
     "dep:serde",
     "dpi/serde",
     "keyboard-types/serde",
 ]
+snapshot = []
 
 [lib]
 name = "muda"
@@ -64,10 +63,7 @@ version = "0.5"
 version = "0.1"
 
 [dependencies.keyboard-types]
-version = "0.7"
-
-[dependencies.once_cell]
-version = "1"
+version = "0.8"
 
 [dependencies.serde]
 version = "1"
@@ -76,26 +72,8 @@ optional = true
 [dependencies.thiserror]
 version = "2"
 
-[dev-dependencies.image]
-version = "0.25"
-features = ["png"]
-default-features = false
-
-[dev-dependencies.tao]
-version = "0.33"
-
-[dev-dependencies.winit]
-version = "0.30"
-
-[dev-dependencies.wry]
-version = "0.45"
-
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies.gtk]
-version = "0.18"
-optional = true
-
-[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies.libxdo]
-version = "0.6.0"
+version = "0.19"
 optional = true
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2]
@@ -107,6 +85,7 @@ features = [
     "std",
     "objc2-core-foundation",
     "NSApplication",
+    "NSAttributedString",
     "NSCell",
     "NSEvent",
     "NSImage",
@@ -114,6 +93,7 @@ features = [
     "NSMenuItem",
     "NSResponder",
     "NSRunningApplication",
+    "NSScreen",
     "NSView",
     "NSWindow",
 ]
@@ -157,4 +137,6 @@ features = [
     "Win32_UI_HiDpi",
     "Win32_System_LibraryLoader",
     "Win32_UI_Controls",
+    "Win32_System_SystemInformation",
+    "Wdk_System_SystemServices",
 ]

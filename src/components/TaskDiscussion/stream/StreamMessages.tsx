@@ -54,6 +54,8 @@ export interface StreamMessagesProps {
   /** CTA-FR-BJWN: each pending row's tool list, keyed by the turn it reads. */
   toolCallsByRow?: ReadonlyMap<string, readonly TurnToolCall[]>;
   onCancelTurn: (turnId: string) => void;
+  /** DLC-FR-WQTB: what stands after the pending contribution of a turn, outside its live region. */
+  afterTurn?: (turnId: string) => React.ReactNode;
   /** What stands after the last comment and before the pending rows. */
   afterComments?: React.ReactNode;
   /** CVP-FR-TGPV: the live bubble of voice mode, after the comments. */
@@ -104,14 +106,16 @@ export function StreamMessages(props: StreamMessagesProps) {
   const split = splitAroundBubble(props.pendingTurns, Boolean(liveBubble));
   const last = props.comments[props.comments.length - 1];
   const pendingRow = (turn: AgentTurn) => (
-    <PendingRow
-      key={turn.agentId}
-      turn={turn}
-      last={last}
-      roster={props.roster}
-      calls={props.toolCallsByRow?.get(turn.id)}
-      onCancel={props.onCancelTurn}
-    />
+    <Fragment key={turn.agentId}>
+      <PendingRow
+        turn={turn}
+        last={last}
+        roster={props.roster}
+        calls={props.toolCallsByRow?.get(turn.id)}
+        onCancel={props.onCancelTurn}
+      />
+      {props.afterTurn?.(turn.id)}
+    </Fragment>
   );
 
   return (

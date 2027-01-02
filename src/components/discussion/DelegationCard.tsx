@@ -1,10 +1,9 @@
 /**
  * The delegation card (`../../../specifications/ui/DLC-delegation-card.md`):
- * one row for each sub-agent or remote agent, with its state as a word, its
- * elapsed time, and a control that cancels it. A row opens to show what was
- * done.
+ * one quiet line for the delegated work, which opens to the list of the tasks.
+ * A row opens to show what was done.
  */
-import { useId } from "react";
+import { useId, useRef } from "react";
 
 import { browseForSavePath } from "../../api/content";
 import {
@@ -16,29 +15,12 @@ import {
 } from "../../api/delegation";
 import { useNow } from "../../hooks/useNow";
 import { logWarn } from "../../logging";
-import type {
-  DelegatedTask,
-  Delegation,
-  DelegationFailure,
-  DelegationTaskState,
-  RemoteFile,
-} from "../../types";
+import type { DelegatedTask, Delegation, DelegationFailure, RemoteFile } from "../../types";
+import { Mark } from "../Dashboard/line/lineStops";
 import { Icon } from "../icons";
-import { RemoteApproval, RemoteDetail } from "./RemoteTaskParts";
+import { hasNotEnded, STATE_MARKS, stateText, summaryOf, workTime } from "./delegationWords";
+import { AskedQuestion, RemoteApproval, RemoteDetail, ReturnedFiles } from "./RemoteTaskParts";
 import { ToolCallList } from "./ToolActivity";
-
-/** DLC-FR-PBHT: the word of each state, so colour never carries it alone. */
-const STATE_WORDS: Record<DelegationTaskState, string> = {
-  queued: "Queued",
-  working: "Working",
-  done: "Done",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  interrupted: "Interrupted",
-  awaiting_approval: "Waiting for approval",
-  input_required: "Needs input",
-  refused: "Not sent",
-};
 
 /** DLC-FR-WRHX: why a task failed, in words. */
 const FAILURE_WORDS: Record<DelegationFailure, string> = {
@@ -52,32 +34,7 @@ const CANCEL_FAILED = "The delegated work could not be cancelled. Try again.";
 const ANSWER_FAILED = "Your answer could not be recorded. Try again.";
 
 const isOpen = (task: DelegatedTask) => task.state === "queued" || task.state === "working";
-
-/** DLC-FR-VFWA: a remote task that waits has not ended. */
-const isNotEnded = (task: DelegatedTask) =>
-  isOpen(task) || task.state === "awaiting_approval" || task.state === "input_required";
-
-/** `m:ss`, or `h:mm:ss` from one hour. */
-function clock(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = String(total % 60).padStart(2, "0");
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
-    : `${minutes}:${seconds}`;
-}
-
-/** DLC-FR-NILP: from the start to the end, or to now while the task works. */
-function elapsed(task: DelegatedTask, now: number): string {
-  if (!task.startedAt) return "";
-  const end = task.endedAt
-    ? Date.parse(task.endedAt)
-    : task.state === "working"
-      ? now
-      : null;
-  return end === null ? "" : clock(end - Date.parse(task.startedAt));
-}
+const needsAuthor = (task: DelegatedTask) => task.state === "awaiting_approval";
 
 function TaskDetail({ task }: { task: DelegatedTask }) {
   const calls = task.toolCalls.map((call, at) => ({ ...call, activationSeq: at }));
@@ -120,72 +77,80 @@ function TaskRow({
   onSave: (file: RemoteFile) => void;
 }) {
   const detailId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   const remote = task.remote;
   const agent = remote ? remote.agentName : `@${task.agent}`;
   return (
     <li className="delegation__task" data-testid="delegation-row" data-state={task.state}>
-      <div className="delegation__line">
+      <Mark kind={STATE_MARKS[task.state]} />
+      <div className="delegation__body">
         <button
+          ref={toggle}
           type="button"
-          className="tool-disclosure delegation__toggle"
+          className="delegation__toggle"
           aria-expanded={expanded}
-          aria-controls={detailId}
+          aria-controls={expanded ? detailId : undefined}
           onClick={onToggle}
         >
-          <Icon.CaretRight
-            size={11}
-            className="icon tool-disclosure__chevron"
-            aria-hidden="true"
-          />
-          <span className="delegation__agent">{agent}</span>
-          {remote && <span className="badge">Remote</span>}
-          {remote?.background && <span className="badge">Background</span>}
-          <span className="delegation__title" title={task.title}>
-            {task.title}
-          </span>
-        </button>
+          <span className="delegation__agent">{agent}</span>{" "}
+          {remote && <span className="remote-mark">Remote</span>}{" "}
+          {remote?.background && <span className="remote-mark">Background</span>}{" "}
+          <span className="delegation__title">{task.title}</span>
+        </button>{" "}
         <span className="delegation__state" data-testid="delegation-state">
-          {STATE_WORDS[task.state]}
+          {stateText(task, now)}
         </span>
-        <span className="delegation__time" data-testid="delegation-time">
-          {elapsed(task, now)}
-        </span>
-        <span className="delegation__action">
-          {isNotEnded(task) && (
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              aria-label={`Cancel the delegated work “${task.title}” of ${agent}`}
-              onClick={onCancel}
-            >
-              Cancel
-            </button>
-          )}
-        </span>
+        {remote && task.state === "input_required" && <AskedQuestion remote={remote} />}
+        {hasNotEnded(task) && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm delegation__cancel"
+            aria-label={`Cancel the delegated work “${task.title}” of ${agent}`}
+            onClick={() => {
+              // The control goes away with the answer, and the row stays.
+              toggle.current?.focus();
+              onCancel();
+            }}
+          >
+            Cancel
+          </button>
+        )}
+        {remote && needsAuthor(task) && (
+          <RemoteApproval
+            remote={remote}
+            onAnswer={(send) => {
+              toggle.current?.focus();
+              return onAnswer(send);
+            }}
+          />
+        )}
+        {remote && <ReturnedFiles remote={remote} onSave={onSave} />}
+        {expanded && (
+          <div
+            id={detailId}
+            className="delegation__detail"
+            role="group"
+            aria-label={`Details of “${task.title}”`}
+            // WebKit gives a box that scrolls no focus of its own.
+            tabIndex={0}
+          >
+            {remote ? <RemoteDetail task={task} remote={remote} /> : <TaskDetail task={task} />}
+          </div>
+        )}
       </div>
-      {remote && task.state === "awaiting_approval" && (
-        <RemoteApproval remote={remote} onAnswer={onAnswer} />
-      )}
-      {expanded && (
-        <div id={detailId} className="delegation__detail">
-          {remote ? (
-            <RemoteDetail task={task} remote={remote} onSave={onSave} />
-          ) : (
-            <TaskDetail task={task} />
-          )}
-        </div>
-      )}
     </li>
   );
 }
 
-/** What the author did with one card: the open rows and the last cancel error. */
+/** What the author did with one card: the list, the open rows and the last error. */
 export interface CardView {
+  /** DLC-FR-BYLN: null until the author opens or closes the list. */
+  list: boolean | null;
   open: ReadonlySet<string>;
   error: string | null;
 }
 
-export const CLOSED_VIEW: CardView = { open: new Set(), error: null };
+export const CLOSED_VIEW: CardView = { list: null, open: new Set(), error: null };
 
 function toggled(view: CardView, taskId: string): CardView {
   const open = new Set(view.open);
@@ -206,8 +171,13 @@ export function DelegationCard({
   view: CardView;
   onView: (change: (view: CardView) => CardView) => void;
 }) {
-  const working = record.tasks.filter((task) => task.state === "working").length;
-  const now = useNow(working > 0);
+  const listId = useId();
+  const summaryButton = useRef<HTMLButtonElement>(null);
+  const now = useNow(record.tasks.some(hasNotEnded));
+  const summary = summaryOf(record.tasks);
+  const listOpen = view.list ?? record.tasks.some(needsAuthor);
+  // DLC-FR-HJNM: a message that waits shows also while the list is closed.
+  const shown = listOpen ? record.tasks : record.tasks.filter(needsAuthor);
   const setError = (error: string | null) => onView((held) => ({ ...held, error }));
 
   // DLC-FR-NIPA: a failed command shows here and changes no row.
@@ -241,41 +211,75 @@ export function DelegationCard({
       data-testid="delegation-card"
       aria-label={`Work delegated by @${record.coordinator}`}
     >
-      <header className="delegation__head">
-        <span className="delegation__heading">
-          Delegated work
-          <span className="delegation__count"> · {working} working</span>
-        </span>
-        {record.tasks.some(isOpen) && (
+      <div className="delegation__line">
+        <button
+          ref={summaryButton}
+          type="button"
+          className="tool-disclosure delegation__summary"
+          data-testid="delegation-summary"
+          aria-expanded={listOpen}
+          aria-controls={shown.length > 0 ? listId : undefined}
+          onClick={() => onView((held) => ({ ...held, list: !listOpen }))}
+        >
+          <Icon.CaretRight
+            size={11}
+            className="icon tool-disclosure__chevron"
+            aria-hidden="true"
+          />
+          <span className="delegation__marks">
+            {record.tasks.map((task) => (
+              <Mark key={task.id} kind={STATE_MARKS[task.state]} />
+            ))}
+          </span>
+          <span>
+            {summary.lead}
+            {summary.counts.map(({ state, text }) => (
+              <span key={state}>
+                , <span data-count={state}>{text}</span>
+              </span>
+            ))}
+          </span>
+        </button>
+        {listOpen && record.tasks.some(isOpen) && (
           <button
             type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={() => cancel(() => cancelDelegation(record.id))}
+            className="btn btn--ghost btn--sm delegation__cancel"
+            onClick={() => {
+              summaryButton.current?.focus();
+              cancel(() => cancelDelegation(record.id));
+            }}
           >
             Cancel all
           </button>
         )}
-      </header>
-      <ul className="delegation__tasks">
-        {record.tasks.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            now={now}
-            expanded={view.open.has(task.id)}
-            onToggle={() => onView((held) => toggled(held, task.id))}
-            onCancel={() => cancel(() => cancelDelegatedTask(record.id, task.id))}
-            onAnswer={(send) =>
-              attempt(
-                () => (send ? approveRemoteMessage : refuseRemoteMessage)(record.id, task.id),
-                "a remote message could not be answered",
-                ANSWER_FAILED,
-              )
-            }
-            onSave={(file) => save(task.id, file)}
-          />
-        ))}
-      </ul>
+        <span className="delegation__time" data-testid="delegation-time">
+          {workTime(record, now)}
+        </span>
+      </div>
+      {shown.length > 0 && (
+        <ul id={listId} className="delegation__tasks">
+          {shown.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              now={now}
+              expanded={view.open.has(task.id)}
+              onToggle={() => onView((held) => toggled(held, task.id))}
+              onCancel={() => cancel(() => cancelDelegatedTask(record.id, task.id))}
+              onAnswer={(send) => {
+                // DLC-FR-BYLN: the answer does not close the list.
+                onView((held) => ({ ...held, list: listOpen }));
+                return attempt(
+                  () => (send ? approveRemoteMessage : refuseRemoteMessage)(record.id, task.id),
+                  "a remote message could not be answered",
+                  ANSWER_FAILED,
+                );
+              }}
+              onSave={(file) => save(task.id, file)}
+            />
+          ))}
+        </ul>
+      )}
       {view.error && (
         <p className="delegation__error" role="alert">
           {view.error}

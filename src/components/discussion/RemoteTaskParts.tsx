@@ -6,6 +6,7 @@
 import { useState } from "react";
 
 import type { DelegatedTask, RemoteFile, RemoteMessage, RemoteTask } from "../../types";
+import { OpenCard } from "../Dashboard/cards/CardParts";
 import { sizeText } from "../move/moveText";
 
 /** DLC-FR-MRAE: why a remote task failed, in words. */
@@ -83,33 +84,92 @@ export function RemoteApproval({
       aria-label={`Message to ${remote.agentName} that waits for approval`}
       data-testid="delegation-approval"
     >
-      <p className="delegation__ask">
-        Nothing is sent to <span className="delegation__path">{remote.destination}</span> until you
-        approve this message.
-      </p>
-      <pre className="delegation__brief" data-testid="delegation-brief">
-        {message.brief}
-      </pre>
-      <SentFiles files={message.files} />
-      <div className="delegation__answers">
-        <button
-          type="button"
-          className="btn btn--primary btn--sm"
-          disabled={busy}
-          onClick={() => answer(true)}
-        >
-          Send
-        </button>
-        <button
-          type="button"
-          className="btn btn--default btn--sm"
-          disabled={busy}
-          onClick={() => answer(false)}
-        >
-          Do not send
-        </button>
-      </div>
+      <OpenCard
+        title="Send this message?"
+        lead={
+          // WebKit gives a box that scrolls no focus of its own.
+          <span className="delegation__message" role="group" aria-label="Message" tabIndex={0}>
+            {message.brief}
+          </span>
+        }
+        facts={[
+          ["To", <span className="delegation__path">{remote.destination}</span>],
+          ["Files", message.files.length > 0 ? <SentFiles files={message.files} /> : null],
+        ]}
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              disabled={busy}
+              onClick={() => answer(true)}
+            >
+              Send
+            </button>
+            <button
+              type="button"
+              className="btn btn--default btn--sm"
+              disabled={busy}
+              onClick={() => answer(false)}
+            >
+              Do not send
+            </button>
+          </>
+        }
+      />
     </div>
+  );
+}
+
+/** The characters of a question that a row shows. The open detail has the full text. */
+const QUESTION_START = 160;
+
+/** DLC-FR-QZEB: what the remote agent asks, in the text of the row. */
+export function AskedQuestion({ remote }: { remote: RemoteTask }) {
+  const question = (remote.question ?? "").replace(/\s+/g, " ").trim();
+  if (question === "") return null;
+  const start = [...question].slice(0, QUESTION_START).join("");
+  return (
+    <span className="delegation__asks" data-testid="delegation-asks">
+      . It asks: “{start}
+      {start.length < question.length && "…"}”
+    </span>
+  );
+}
+
+/** DLC-FR-CTVA, DLC-FR-XSFT: the files that came back, and how many are not kept. */
+export function ReturnedFiles({
+  remote,
+  onSave,
+}: {
+  remote: RemoteTask;
+  onSave: (file: RemoteFile) => void;
+}) {
+  return (
+    <>
+      {remote.files.length > 0 && (
+        <ul className="delegation__files delegation__files--returned" aria-label="Returned files">
+          {remote.files.map((file) => (
+            <li key={file.id} className="delegation__file">
+              <span className="delegation__path">{file.name}</span>
+              {file.size !== null && (
+                <span className="delegation__size">{sizeText(file.size)}</span>
+              )}
+              {file.host && <span className="delegation__size">from {file.host}</span>}
+              <button
+                type="button"
+                className="btn btn--default btn--sm"
+                aria-label={`Save the file ${file.name}`}
+                onClick={() => onSave(file)}
+              >
+                Save…
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <NotKept notKept={remote.notKept} />
+    </>
   );
 }
 
@@ -117,11 +177,9 @@ export function RemoteApproval({
 export function RemoteDetail({
   task,
   remote,
-  onSave,
 }: {
   task: DelegatedTask;
   remote: RemoteTask;
-  onSave: (file: RemoteFile) => void;
 }) {
   const sent = remote.messages.filter((message) => message.sentAt !== null);
   return (
@@ -162,31 +220,6 @@ export function RemoteDetail({
           </pre>
         </>
       )}
-      {remote.files.length > 0 && (
-        <>
-          <p className="delegation__label">Returned files</p>
-          <ul className="delegation__files" aria-label="Returned files">
-            {remote.files.map((file) => (
-              <li key={file.id} className="delegation__file">
-                <span className="delegation__path">{file.name}</span>
-                {file.size !== null && (
-                  <span className="delegation__size">{sizeText(file.size)}</span>
-                )}
-                {file.host && <span className="delegation__size">from {file.host}</span>}
-                <button
-                  type="button"
-                  className="btn btn--default btn--sm"
-                  aria-label={`Save the file ${file.name}`}
-                  onClick={() => onSave(file)}
-                >
-                  Save…
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <NotKept notKept={remote.notKept} />
     </>
   );
 }

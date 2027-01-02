@@ -1,9 +1,9 @@
 /**
- * The delegation card (`DLC-delegation-card.md`): its rows, its controls, its
- * place in a message list, and the change event that keeps it up to date.
+ * The delegation card (`DLC-delegation-card.md`): its line, its rows, its
+ * controls, its place in a message list, and the change event that keeps it up to date.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 
 const invokeMock = vi.fn();
@@ -28,7 +28,8 @@ import { resetDiscussionFocus } from "../../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../../state/discussionSession";
 import { clearQuestionSets } from "../../state/questionSets";
 import { otherCommand } from "../../test/invokeMocks";
-import type { DelegatedTask, Delegation, Discussion, RemoteTask } from "../../types";
+import { artifactDiscussionOrigin } from "../../test/origins";
+import type { AgentTurn, DelegatedTask, Delegation, Discussion, RemoteTask } from "../../types";
 import { CLOSED_VIEW, DelegationCard } from "./DelegationCard";
 import { DiscussionSurface } from "./DiscussionSurface";
 import { placeDelegations } from "./useDelegationCards";
@@ -59,6 +60,7 @@ const record = (tasks: DelegatedTask[], over: Partial<Delegation> = {}): Delegat
 /** What each delegation command answers, and the calls it got. */
 let listed: Delegation[] = [];
 let cancelFails = false;
+let answerFails = false;
 let calls: [string, unknown][] = [];
 
 beforeEach(() => {
@@ -69,6 +71,7 @@ beforeEach(() => {
   listeners.clear();
   listed = [];
   cancelFails = false;
+  answerFails = false;
   calls = [];
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args: unknown) => {
@@ -81,7 +84,7 @@ beforeEach(() => {
     }
     if (cmd === "approve_remote_message" || cmd === "refuse_remote_message") {
       calls.push([cmd, args]);
-      return Promise.resolve(listed[0]);
+      return answerFails ? Promise.reject("delegation_not_found") : Promise.resolve(listed[0]);
     }
     if (cmd === "browse_for_save_path") {
       return Promise.resolve({ selected: { path: "/home/me/report.pdf" } });
@@ -107,73 +110,76 @@ function Card({ record }: { record: Delegation }) {
 
 const rows = () => screen.getAllByTestId("delegation-row");
 const states = () => screen.getAllByTestId("delegation-state").map((e) => e.textContent);
-const times = () => screen.getAllByTestId("delegation-time").map((e) => e.textContent);
+const line = () => screen.getByTestId("delegation-summary");
+const time = () => screen.getByTestId("delegation-time").textContent;
+const openList = () => fireEvent.click(line());
 
 describe("DelegationCard", () => {
-  it("DLC-FR-PBHT, DLC-FR-NILP: each row reads its agent, title, state word and elapsed time, and the header counts the working tasks", () => {
+  it("DLC-FR-IHFP, DLC-FR-SJXE, DLC-FR-BYLN, DLC-FR-UCPG: the card is one line with a mark for each task, and opens to the rows", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-02-01T00:01:05Z"));
-    render(
+    const { container } = render(
       <Card
         record={record([
-          task("1", { state: "queued" }),
-          task("2", { state: "working", startedAt: "2026-02-01T00:00:00Z" }),
-          task("3", {
+          task("1", { state: "working", startedAt: "2026-02-01T00:00:15Z" }),
+          task("2", {
             state: "done",
-            startedAt: "2026-02-01T00:00:00Z",
-            endedAt: "2026-02-01T01:00:09Z",
+            startedAt: "2026-02-01T00:00:10Z",
+            endedAt: "2026-02-01T00:00:40Z",
           }),
-          task("4", { state: "failed", failure: "timed_out" }),
-          task("5", { state: "cancelled" }),
-          task("6", { state: "interrupted", startedAt: "2026-02-01T00:00:00Z" }),
+          task("3", { state: "failed", failure: "timed_out" }),
+          task("4"),
         ])}
       />,
     );
-    expect(states()).toEqual([
-      "Queued",
-      "Working",
-      "Done",
-      "Failed",
-      "Cancelled",
-      "Interrupted",
-    ]);
-    expect(times()).toEqual(["", "1:05", "1:00:09", "", "", ""]);
-    expect(rows()[1]).toHaveTextContent("@sec");
-    expect(rows()[1]).toHaveTextContent("Task 2");
-    expect(screen.getByTestId("delegation-card")).toHaveTextContent(
-      "Delegated work · 1 working",
-    );
+    expect(line()).toHaveTextContent("4 agents, 1 works, 1 is queued, 1 is done, 1 failed");
+    expect(line()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryAllByTestId("delegation-row")).toHaveLength(0);
+    const marks = [...container.querySelectorAll<HTMLElement>(".delegation__marks .dash-mark")];
+    expect(marks.map((mark) => mark.dataset.kind)).toEqual(["agent", "merged", "failed", "waits"]);
 
-    // A working row is updated in place.
+    openList();
+    expect(states()).toEqual(["Working 0:50", "Done in 0:30", "Failed", "Queued"]);
+    expect(rows()[0]).toHaveTextContent("@sec Task 1");
+    // DLC-FR-OVHD, DLC-FR-NILP: the line and a working row count in place.
+    expect(time()).toBe("0:55");
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    expect(times()[1]).toBe("1:06");
+    expect(time()).toBe("0:56");
+    expect(states()[0]).toBe("Working 0:51");
+    openList();
+    expect(screen.queryAllByTestId("delegation-row")).toHaveLength(0);
   });
 
-  it("DLC-FR-AGNI, DLC-FR-VFWA: a row cancels its task, the header cancels all, and an ended task has no control", async () => {
+  it("DLC-FR-VFWA: a row cancels its task, the open line cancels all, and an ended task has no control", async () => {
     render(
       <Card
         record={record([task("1", { state: "working" }), task("2", { state: "done" })])}
       />,
     );
+    expect(screen.queryByRole("button", { name: "Cancel all" })).toBeNull();
+    openList();
     expect(within(rows()[1]).queryByRole("button", { name: /^Cancel/ })).toBeNull();
-    // A card with no open task has no cancel-all control.
-    render(<Card record={record([task("3", { state: "failed" })], { id: "g2" })} />);
-    expect(screen.getAllByRole("button", { name: "Cancel all" })).toHaveLength(1);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Cancel the delegated work “Task 1” of @sec" }));
+    });
+    // The control goes away with the answer, so the focus goes to the row.
+    expect(within(rows()[0]).getByRole("button", { expanded: false })).toHaveFocus();
+    await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Cancel all" }));
     });
     expect(calls).toEqual([
       ["cancel_delegated_task", { delegationId: "g1", taskId: "1" }],
       ["cancel_delegation", { delegationId: "g1" }],
     ]);
+    expect(line()).toHaveFocus();
   });
 
   it("DLC-FR-NIPA: a refused cancel shows an error and changes no row", async () => {
     cancelFails = true;
     render(<Card record={record([task("1", { state: "working" })])} />);
+    openList();
     fireEvent.click(screen.getByRole("button", { name: "Cancel all" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The delegated work could not be cancelled. Try again.",
@@ -194,6 +200,7 @@ describe("DelegationCard", () => {
         ])}
       />,
     );
+    openList();
     expect(screen.queryByTestId("tool-call-list")).toBeNull();
     const toggles = rows().map((row) => within(row).getByRole("button", { expanded: false }));
     fireEvent.click(toggles[0]);
@@ -230,26 +237,33 @@ describe("DelegationCard: a remote task", () => {
     ...over,
   });
 
-  it("DLC-FR-HJNM, DLC-FR-PBHT: a waiting message shows in full without an opened row, and each answer goes to the backend", async () => {
+  it("DLC-FR-HJNM, DLC-FR-BYLN: a waiting message opens the list, shows in full also in a closed list, and each answer goes to the backend", async () => {
     render(
       <Card
         record={record([
           task("1", { state: "awaiting_approval", remote: remote() }),
-          task("2", { state: "input_required", remote: remote() }),
-          task("3", { state: "refused", remote: remote() }),
+          task("2", { state: "input_required", remote: remote({ question: `Which\n${"year ".repeat(60)}` }) }),
         ])}
       />,
     );
-    expect(states()).toEqual(["Waiting for approval", "Needs input", "Not sent"]);
+    expect(line()).toHaveTextContent("2 remote agents, 1 needs you, 1 needs input");
+    expect(line()).toHaveAttribute("aria-expanded", "true");
+    // DLC-FR-VFWA: Cancel all is for work that is queued or working.
+    expect(screen.queryByRole("button", { name: "Cancel all" })).toBeNull();
     expect(rows()[0]).toHaveTextContent("Reporter");
     expect(rows()[0]).toHaveTextContent("Remote");
-    // Only the task that waits for the author shows the message and the answers.
+    // DLC-FR-QZEB: the row has the start of the question, in one line.
+    expect(screen.getByTestId("delegation-asks").textContent).toMatch(/^\. It asks: “Which year year .*…”$/);
+    // DLC-FR-VFWA: a task that waits has not ended, so it can be cancelled.
+    expect(within(rows()[1]).getByRole("button", { name: /^Cancel/ })).toBeInTheDocument();
+
+    openList();
+    expect(line()).toHaveAttribute("aria-expanded", "false");
+    expect(states()).toEqual(["Waiting for approval"]);
     const approval = screen.getByTestId("delegation-approval");
     expect(approval).toHaveTextContent("https://gateway.example.com");
     expect(approval).toHaveTextContent("docs/a.md2 KB");
-    expect(screen.getByTestId("delegation-brief").textContent).toBe("Make the **report**");
-    // A task that waits has not ended, so it can be cancelled.
-    expect(within(rows()[1]).getByRole("button", { name: /^Cancel/ })).toBeInTheDocument();
+    expect(within(approval).getByText("Make the **report**")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(within(approval).getByRole("button", { name: "Send" }));
     });
@@ -262,7 +276,30 @@ describe("DelegationCard: a remote task", () => {
     ]);
   });
 
-  it("DLC-FR-QZEB, DLC-FR-MRAE, DLC-FR-CTVA, DLC-FR-XSFT: an open row shows what was sent and what came back, and saves a file at the selected place", async () => {
+  it("DLC-FR-HJNM: a refused answer shows an error, and the author can answer again", async () => {
+    answerFails = true;
+    render(<Card record={record([task("1", { state: "awaiting_approval", remote: remote() })])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your answer could not be recorded. Try again.",
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  });
+
+  it("DLC-FR-BYLN: the list stays open after the author answers", async () => {
+    const waiting = record([task("1", { state: "awaiting_approval", remote: remote() })]);
+    const view = render(<Card record={waiting} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    expect(within(rows()[0]).getByRole("button", { expanded: false })).toHaveFocus();
+    const asks = task("1", { state: "input_required", remote: remote({ question: "Which year?" }) });
+    view.rerender(<Card record={record([asks])} />);
+    expect(states()).toEqual(["Needs input"]);
+    expect(screen.getByTestId("delegation-asks").textContent).toBe(". It asks: “Which year?”");
+  });
+
+  it("DLC-FR-QZEB, DLC-FR-MRAE, DLC-FR-CTVA, DLC-FR-XSFT: a row shows and saves the files that came back, and opens to what was sent", async () => {
     const sent = remote().messages[0];
     render(
       <Card
@@ -290,16 +327,18 @@ describe("DelegationCard: a remote task", () => {
         ])}
       />,
     );
+    openList();
     expect(rows()[0]).toHaveTextContent("Background");
+    expect(rows()[0]).toHaveTextContent("from files.example.com");
+    expect(screen.getByRole("button", { name: "Save the file report.pdf" })).toBeInTheDocument();
+    expect(screen.getByTestId("delegation-not-kept")).toHaveTextContent(
+      "Not kept: 1 file larger than 25 MB, 2 files over the limit of 20 files.",
+    );
     fireEvent.click(within(rows()[0]).getByRole("button", { expanded: false }));
     expect(rows()[0]).toHaveTextContent("The remote agent reported a failure.");
     expect(screen.getByTestId("delegation-cause-detail").textContent).toBe("<b>quota</b>");
     expect(screen.getByTestId("delegation-sent")).toHaveTextContent("Make the **report**");
     expect(screen.getByTestId("delegation-question")).toHaveTextContent("Which year?");
-    expect(rows()[0]).toHaveTextContent("from files.example.com");
-    expect(screen.getByTestId("delegation-not-kept")).toHaveTextContent(
-      "Not kept: 1 file larger than 25 MB, 2 files over the limit of 20 files.",
-    );
 
     fireEvent.click(screen.getByRole("button", { name: "Save the file report.pdf" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -327,6 +366,15 @@ describe("DLC-FR-XHEC: the place of a card", () => {
     const placed = placeDelegations(comments, [created(second)], visibleFrom);
     expect([...placed.before].map(([index, list]) => [index, list.length])).toEqual(before);
     expect(placed.after).toHaveLength(after);
+  });
+
+  // DLC-FR-WQTB: a turn with no pending contribution leaves the card in the place of its time.
+  it.each([
+    ["of the turn of the record", "t1", 0, 1],
+    ["of another turn", "t2", 1, 0],
+  ])("DLC-FR-WQTB: looks at the pending contribution %s", (_name, pending, after, byTurn) => {
+    const placed = placeDelegations(comments, [created(40)], 0, [pending]);
+    expect([placed.after.length, placed.byTurn.get("t1")?.length ?? 0]).toEqual([after, byTurn]);
   });
 });
 
@@ -369,6 +417,7 @@ describe("DLC-FR-MQMI: the cards of a discussion", () => {
     );
     const view = render(surface(discussion));
     await screen.findByTestId("delegation-card");
+    openList();
     expect(states()).toEqual(["Working"]);
 
     emit(record([task("1", { state: "done" })]));
@@ -378,7 +427,7 @@ describe("DLC-FR-MQMI: the cards of a discussion", () => {
     expect(screen.getAllByTestId("delegation-card")).toHaveLength(1);
 
     // DLC-FR-XHEC: a later comment stands after the card, and the card keeps
-    // its open row when it moves.
+    // its open list and row when it moves.
     fireEvent.click(within(rows()[0]).getByRole("button", { expanded: false }));
     const reply = { ...discussion.comments[0], id: "c2", body: "merged answer" };
     view.rerender(
@@ -393,5 +442,36 @@ describe("DLC-FR-MQMI: the cards of a discussion", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(within(rows()[0]).getByRole("button", { expanded: true })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the card variant", undefined, "comment-pending"],
+    ["the stream", "stream", "dds-transient"],
+  ] as const)("DLC-FR-WQTB: in %s, the card stands after the pending contribution of its turn and outside its live region", async (_name, variant, testId) => {
+    listed = [record([task("1", { state: "working" })])];
+    const turn = {
+      id: "t1",
+      agentId: "agent-arch",
+      nickname: "arch",
+      origin: artifactDiscussionOrigin("d1", "a.md"),
+      state: "running",
+      startedAt: "2026-02-01T00:00:05Z",
+      endedAt: null,
+      activeToolCalls: [],
+    } as unknown as AgentTurn;
+    render(
+      <DiscussionSurface
+        discussion={discussion}
+        owner="rail"
+        variant={variant}
+        agents={[]}
+        liveTurns={false}
+        pendingTurns={[turn]}
+        onReply={vi.fn(async () => undefined)}
+        onSetResolved={vi.fn(async () => undefined)}
+      />,
+    );
+    const card = await screen.findByTestId("delegation-card");
+    expect(screen.getByTestId(testId).nextElementSibling).toBe(card);
   });
 });

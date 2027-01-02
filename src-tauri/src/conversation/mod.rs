@@ -16,6 +16,7 @@ pub mod labels;
 pub mod notices;
 pub mod pages;
 pub mod standing;
+mod subjects;
 pub mod timeline;
 pub mod topics;
 pub mod turn_topics;

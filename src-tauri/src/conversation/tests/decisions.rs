@@ -146,15 +146,6 @@ fn entries_are_cut_listed_between_two_instants_and_never_fail_a_decision() {
         (&entry.words.clone().into(), &entry.subject.name.clone().into())
     );
 
-    // CTL-FR-IXTQ: a mark gives its decisions to the surface.
-    let days = serde_json::to_value(load_timeline_impl(&w.h.handle()).unwrap()).unwrap();
-    let marks = days.as_array().unwrap().iter().flat_map(|d| d["marks"].as_array().unwrap());
-    let made = marks.map(|m| &m["decisions"]).find(|d| !d.as_array().unwrap().is_empty()).unwrap();
-    let (id, words) = (&entry.id, &entry.words);
-    let expected =
-        serde_json::json!([{ "entryId": id, "at": entry.at, "words": words, "commentId": null }]);
-    assert_eq!(*made, expected);
-
     let app = w.h.handle();
     w.h.close();
     let late = Decided::new(DecisionKind::Resume, DecisionSubject::project(), "x", None);

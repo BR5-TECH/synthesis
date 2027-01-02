@@ -52,6 +52,14 @@ pub struct Raised {
     pub reason: String,
 }
 
+/// CTL-FR-WHEW: one comment that the topic has, or that settles it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Talk {
+    pub at: String,
+    pub discussion_id: String,
+    pub comment_id: String,
+}
+
 /// TPL contract surface: `Topic`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +80,9 @@ pub struct Topic {
     /// The owner of the discussion, which finds it with one read.
     #[serde(skip)]
     pub target: DiscussionTarget,
+    /// In the order of the log.
+    #[serde(skip)]
+    pub talks: Vec<Talk>,
 }
 
 impl Topic {
@@ -161,7 +172,13 @@ pub fn fold(lines: Vec<TopicLine>) -> Vec<Topic> {
                 let Some(topic) = known.map(|i| &mut topics[i]) else {
                     let Some(title) = title else { continue };
                     place.insert(topic_id.clone(), topics.len());
+                    let talk = Talk {
+                        at: at.clone(),
+                        discussion_id: discussion_id.clone(),
+                        comment_id: comment_id.clone(),
+                    };
                     topics.push(Topic {
+                        talks: vec![talk],
                         id: topic_id,
                         title,
                         state,
@@ -212,7 +229,12 @@ pub fn fold(lines: Vec<TopicLine>) -> Vec<Topic> {
 /// The last comment of a topic. A label in another discussion moves the instant
 /// alone, because the last comment is one of the discussion of the topic.
 fn went_on(topic: &mut Topic, at: String, discussion_id: &str, comment_id: String) {
-    topic.last_at = at;
+    topic.last_at = at.clone();
+    topic.talks.push(Talk {
+        at,
+        discussion_id: discussion_id.to_string(),
+        comment_id: comment_id.clone(),
+    });
     if topic.discussion_id == discussion_id {
         topic.last_comment_id = comment_id;
     }

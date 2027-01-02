@@ -1,11 +1,13 @@
 /**
  * The line of marks at the left of the Dashboard conversation
- * (`TLN-dashboard-timeline.md`): the days, and one mark for each topic of a day. It has no words at rest, and shows them on hover and on focus.
+ * (`TLN-dashboard-timeline.md`): the days, and one mark for each
+ * subject that was discussed on a day. It has no words at rest, and shows them on
+ * hover and on focus.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { TimelineDay, TimelineMark } from "../../../types/conversation";
-import { dateWords, deedsOf, marksOf, rowAt, timelineRows, type TimelineRow } from "./timelineModel";
+import { dateWords, footOf, marksOf, rowAt, timelineRows, topicTitles, type TimelineRow } from "./timelineModel";
 
 const KIND_WORDS: Record<TimelineMark["kind"], string> = {
   decided: "Decided",
@@ -24,47 +26,42 @@ const localDay = (iso: string): string => {
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 };
 
-/** TLN-FR-MWFH: the most decisions, and the most marks of a day, that the details show. */
+/** TLN-FR-MWFH, TLN-FR-OSPC: the most titles that the details show. */
 const SHOWN = 8;
+
+function Titles({ titles }: { titles: readonly string[] }) {
+  return (
+    <>
+      {titles.slice(0, SHOWN).map((title, at) => (
+        <div key={at} className="dash-tip__fact">
+          {title}
+        </div>
+      ))}
+      {titles.length > SHOWN && <div className="dash-tip__fact">and {titles.length - SHOWN} more</div>}
+    </>
+  );
+}
 
 function Details({ row, today }: { row: TimelineRow; today: string }) {
   if (row.kind === "mark") {
     const { title, detail, at } = row.mark;
-    const deeds = deedsOf(row.mark);
-    const more = deeds.length - SHOWN;
     return (
       <>
         <div className="dash-tip__title">{title}</div>
         {detail && <div className="dash-tip__fact">{detail}</div>}
-        {more > 0 && <div className="dash-tip__fact">{more} before</div>}
-        {deeds.slice(-SHOWN).map((deed) => (
-          <div key={deed.at + deed.words} className="dash-tip__fact dash-tip__deed">
-            <time dateTime={deed.at}>{timeOf(deed.at)}</time>
-            <span>{deed.words}</span>
-          </div>
-        ))}
-        {deeds.length === 0 && (
-          <div className="dash-tip__when">
-            {dateWords(row.day.date, today)}, {timeOf(at)}
-          </div>
-        )}
+        <Titles titles={topicTitles(row.mark)} />
+        <div className="dash-tip__when">{footOf(row.mark, timeOf(at))}</div>
       </>
     );
   }
   const marks = marksOf(row);
-  const shown = marks.slice(0, SHOWN);
   return (
     <>
       <div className="dash-tip__title">
         {row.kind === "day" ? dateWords(row.day.date, today) : `${row.label}, ${row.days.length} ${row.days.length === 1 ? "day" : "days"}`}
       </div>
-      {shown.map((mark, at) => (
-        <div key={at} className="dash-tip__fact">
-          {mark.title}
-        </div>
-      ))}
-      {marks.length > shown.length && <div className="dash-tip__fact">and {marks.length - shown.length} more</div>}
-      {marks.length === 0 && <div className="dash-tip__fact">Nothing was decided</div>}
+      <Titles titles={marks.map((mark) => mark.title)} />
+      {marks.length === 0 && <div className="dash-tip__fact">Nothing was discussed</div>}
     </>
   );
 }
@@ -124,12 +121,24 @@ export function Timeline({
 
   // The ring stays in view where the line scrolls on its own (TLN-FR-GDGO).
   // Its own offset is set: `scrollIntoView` would move the page too.
+  // TLN-FR-QSMU: a month or a day that the author opened comes into view in place
+  // of it, and takes the focus, because the row of the fold is gone.
+  const shownOpened = useRef<string | null>(null);
   useEffect(() => {
     const list = root.current;
+    if (list && opened !== shownOpened.current) {
+      shownOpened.current = opened;
+      const first = list.querySelector<HTMLElement>(`[data-day^="${opened}"]`);
+      if (first) {
+        list.scrollTop = first.offsetTop - 12;
+        first.querySelector("button")?.focus({ preventScroll: true });
+        return;
+      }
+    }
     const row = list?.querySelector<HTMLElement>("[data-here]");
     if (!list || !row || list.scrollHeight <= list.clientHeight) return;
     list.scrollTop = row.offsetTop - list.clientHeight + row.offsetHeight + 12;
-  }, [here, rows]);
+  }, [here, rows, opened]);
 
   const tip = useRef<HTMLDivElement>(null);
   // TLN-FR-MWFH: the details of the first and of the last mark stay in the page.
@@ -145,7 +154,7 @@ export function Timeline({
   const searching = search !== null && search.open && search.query.trim() !== "";
   const foundDays = new Set((search?.times ?? []).map(localDay));
   const lit = (row: TimelineRow) =>
-    marksOf(row).some((m) => [m, ...(m.decisions ?? [])].some((at) => at.commentId !== null && search?.commentIds.has(at.commentId))) ||
+    marksOf(row).some((m) => (m.commentIds ?? [m.commentId]).some((id) => id !== null && search?.commentIds.has(id))) ||
     (row.kind === "day" ? foundDays.has(row.day.date) : row.kind !== "mark" && row.days.some((d) => foundDays.has(d.date)));
 
   const activate = (row: TimelineRow) => {
@@ -175,25 +184,34 @@ export function Timeline({
     const at = el.getBoundingClientRect();
     setNear({ key, top: frame ? at.top - frame.top + at.height / 2 : 0 });
   };
+  /** The keys scroll to a row that is out of view, and its details go with it. */
+  const onScroll = () => {
+    const [frame, focused] = [box.current?.getBoundingClientRect(), document.activeElement];
+    if (!near || near.key !== entry || !frame || !(focused instanceof HTMLElement) || !root.current?.contains(focused)) return setNear(null);
+    const at = focused.getBoundingClientRect();
+    if (at.top < frame.top || at.bottom > frame.bottom) setNear(null);
+    else show(near.key, focused);
+  };
   const hide = (key: string) => setNear((held) => (held?.key === key ? null : held));
   const open = rows.find((r) => r.key === near?.key);
   const tabStop = entry && rows.some((r) => r.key === entry) ? entry : here;
 
   return (
     <div ref={box} className="dash-timeline">
-    <nav ref={root} className="dash-timeline__rows" onScroll={() => setNear(null)} aria-label="Days and topics" data-testid="timeline" onKeyDown={onKeyDown}>
+    <nav ref={root} className="dash-timeline__rows" onScroll={onScroll} aria-label="Days and topics" data-testid="timeline" onKeyDown={onKeyDown}>
       {rows.map((row) => {
         const name =
           row.kind === "mark"
             ? `${dateWords(row.day.date, today)}. ${KIND_WORDS[row.mark.kind]}. ${row.mark.title}`
             : row.kind === "day"
-              ? `${dateWords(row.day.date, today)}${row.folded ? `, ${row.day.marks.length} entries. Open` : ""}`
+              ? `${dateWords(row.day.date, today)}${row.folded ? `, ${row.day.marks.length} ${row.day.marks.length === 1 ? "entry" : "entries"}. Open` : ""}`
               : `${row.label}, ${row.days.length} ${row.days.length === 1 ? "day" : "days"}. Open`;
         return (
           <div
             key={row.key}
             className="dash-timeline__row"
             data-row={row.kind}
+            data-day={row.kind === "day" ? row.key : undefined}
             data-mark={row.kind === "mark" ? row.mark.kind : undefined}
             data-month={(row.kind === "day" && row.month !== null) || undefined}
             data-here={row.key === here || undefined}

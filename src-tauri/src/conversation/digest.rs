@@ -71,6 +71,7 @@ mod tests {
             outcome: (!outcome.is_empty()).then(|| outcome.into()),
             raised: Vec::new(),
             target: crate::comments::DiscussionTarget::Project,
+            talks: Vec::new(),
         }
     }
 

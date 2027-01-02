@@ -4,7 +4,7 @@
 **HLD:** FA-11, FA-14
 
 ## Intent
-The backend of the memory line of the Dashboard. An author who returns after a day or after a year asks "when did we decide that?", and must not scroll through a year of talk for the answer. This module keeps a **decision record**: one entry for each decision that the author made in the project, on whatever surface. It joins these entries with the topics (per `TPL-conversation-topics.md`) into one timeline of days, with one mark for each subject of a day. It also serves the conversation in parts, because the one conversation of a project never ends and must stay fast. The module records what the author decided, and it decides nothing. Out of scope: the actions of the agent (per `MNT-maintainer.md`), and the history of the plan items (per `FBR-factory-brief.md`).
+The backend of the memory line of the Dashboard. An author who returns after a day or after a year asks "when did we decide that?", and must not scroll through a year of talk for the answer. This module keeps a **decision record**: one entry for each decision that the author made in the project, on whatever surface. It also makes a **work log** from the topics (per `TPL-conversation-topics.md`): a timeline of days, with one mark for each subject that was discussed on a day. It also serves the conversation in parts, because the one conversation of a project never ends and must stay fast. The module records what the author decided, and it decides nothing. Out of scope: the actions of the agent (per `MNT-maintainer.md`), and the history of the plan items (per `FBR-factory-brief.md`).
 
 ## Functional requirements
 1. **CTL-FR-YFYC** The **decision record** of a project is the append-only log `comments/decisions.jsonl` of the repository machine store. Each entry holds an id, the instant, the kind, the outcome, the subject with its name, the words of the decision, and, where they exist, the ids of the inbox item, the comment, the discussion, and the topic.
@@ -20,24 +20,30 @@ The backend of the memory line of the Dashboard. An author who returns after a d
 8. **CTL-FR-AXKT** An undo of a decision (per `PCP-prompt-change-proposals.md` PCP-FR-NTEQ), an undo of each answer of one `drift` (per `DRF-drift-checks.md` DRF-FR-KNXC), and an approval that is taken back, append one entry with the outcome `undone` that names the first one. The timeline and the conversation show neither of the two.
 9. **CTL-FR-FCTC** The input of a decision names the discussion and the comment where the author decided, where there is one, and holds the reason of CTL-FR-YLZL. An entry with no discussion belongs to the surface that made it.
 10. **CTL-FR-AOWA** An entry whose comment has a topic settles that topic on the terms of `TPL-conversation-topics.md` TPL-FR-OWUG.
-11. **CTL-FR-XVQH** `load_conversation_timeline()` returns the days on which the Dashboard conversation has a comment or the decision record has an entry, the oldest first, each with its first comment and its marks in order of time.
-12. **CTL-FR-WHEW** A **mark** stands for one group (CTL-FR-GRPW) on one day: each group with an entry on that day, and each topic that is open or has no entry, on the day of its last comment. The topics are those of the Dashboard conversation and the `decided` ones of other discussions.
+11. **CTL-FR-XVQH** `load_conversation_timeline()` returns the days on which the Dashboard conversation has a comment or a subject was discussed, the oldest first, each with its first comment and its marks in order of time. A day with decisions alone is not returned.
+12. **CTL-FR-WHEW** A **mark** stands for one **subject** (CTL-FR-KKAR) on one day on which it was discussed. A subject was discussed on a day where a comment of that day has one of its topics, or settles one. A decision alone makes no mark.
+    - *Why:* the conversation already shows each decision, and the author looks here for what was discussed.
+12. **CTL-FR-KKAR** All topics of the discussions of one task, one artifact, or one change are one subject, with the name of that task, that file, or that change. A topic of the Dashboard conversation is a subject with its own title, and it is the same subject as a task or a topic with the same title.
+12. **CTL-FR-JHAU** The topics of each other discussion, and those of a task that is gone, are one subject for each discussion. Its title on a day is that of its newest topic of that day.
+12. **CTL-FR-SRAM** A topic of the Dashboard conversation with no comment of the author has no mark, except while it is `open`. A topic that the author decided in words counts as one with a comment of the author.
+12. **CTL-FR-ERCZ** A decision counts on the mark of the subject that holds its topic, else on the mark whose title is the title of its group (CTL-FR-GRPW). The count leaves out an entry that was taken back, its undo, and the entry of a dropped topic.
 12. **CTL-FR-GRPW** Each decision entry has a **group**, a key with a title, so that the decisions about one subject stand together. It is the first that exists of: the topic of the entry, the topic with the same title as its subject, and its work (CTL-FR-NUFE). It is derived on each read and is not stored.
 12. **CTL-FR-NUFE** The **work** of an entry is the name of its item or of the task of its run. A feature with exactly one task in the plan is the same work as that task. The work of a file is its path. An entry about the project is a group of its own, titled by its words.
 12. **CTL-FR-CYOA** The core reads the plan for CTL-FR-NUFE from this machine alone, and makes no request for it. Where it cannot read the plan, a feature is a group of its own.
-12. **CTL-FR-MSRB** The kind of a mark is `open` on the day of the last comment of an open topic. Otherwise it is `decided` where the mark holds a decision or its topic is `decided`, and `talk` for each other one. A `dropped` topic is a `talk`, and its entry stands in no mark.
-12. **CTL-FR-IXTQ** A mark holds the title of its group, the detail of a topic that is open or undecided, and its decisions in order of time. Its instant is the newest of its decisions and of the last comment of a topic that is open or has no decision. It names the newest comment of these, else the first one of its topic on that day.
+12. **CTL-FR-MSRB** The kind of a mark is `open` on the day of the last comment of an open topic of its subject, where `"list open topics"` returns that topic. Otherwise it is `decided` where the subject has a decision on that day, or a `decided` topic with its last comment on that day. Each other mark is a `talk`.
+12. **CTL-FR-IXTQ** A mark holds the title of its subject, its topics of that day in order of time, and the count of its decisions of that day. Its detail is what the newest `open` topic waits for, else the outcome of the newest topic that ends on that day. Its instant is its first comment.
 13. **CTL-FR-AOVV** The first day of the timeline has the line `The project started`, but not where an older Dashboard conversation of the project stands on this machine. The line that opens the conversation (per `FDS-factory-discussions.md`) counts as no comment.
-14. **CTL-FR-FJVM** An entry for a comment that no longer exists has no place to go to. A conversation older than the decision record has the marks of its days with no decision.
+14. **CTL-FR-FJVM** A mark names the first comment of its day that the Dashboard conversation still holds, and each comment of that conversation that belongs to it. Where there is none, it names the first other discussion where the subject was discussed on that day, if there is one. A comment that no longer exists is no place to go to.
 15. **CTL-FR-TXES** `read_discussion_page(discussion_id, before?, around?, limit)` returns at most `limit` comments of a discussion in order of time, with the count of the earlier and of the later ones. `before` gives the comments before one comment, `around` those near one comment, and neither gives the newest. `limit` is at most 200.
-16. **CTL-FR-EMMK** `list_decisions(from, to)` returns the entries between two instants, each with its group (CTL-FR-GRPW), so that the conversation and the timeline show the same groups.
+16. **CTL-FR-EMMK** `list_decisions(from, to)` returns the entries between two instants, each with its group (CTL-FR-GRPW).
 17. **CTL-FR-JQRS** A new entry emits `"conversation timeline changed"`. A change of a topic of the Dashboard conversation emits it too.
 18. **CTL-FR-UKEF** Each operation logs its outcome, its duration, and its counts through `LGC-logging.md`. No record holds the words of an entry, a reason, a name, or a title.
 19. **CTL-FR-BRKM** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
 
 ## User stories
 - As an author, I want each decision that I made to have a place in time, so that I can go back to why it was made.
-- As an author who also decides on other tabs, I want those decisions to be there too, so that the Dashboard tells the full story of the project.
+- As an author who also talks and decides on other tabs, I want that work to be there too, so that the Dashboard tells the full story of the project.
+- As an author after a day with many approvals, I want to see the few subjects that I discussed, so that I find my way back.
 
 ## Contract surface
 ### Tauri commands
@@ -62,14 +68,16 @@ DecisionEntry {
   group                       // { key, title }, derived for `"list decisions (from, to)"` and never stored (CTL-FR-GRPW)
 }
 
-TimelineDay { date, first_comment_id, marks }   // date: local date of the machine; first_comment_id: null on a day with decisions alone
+TimelineDay { date, first_comment_id, marks }   // date: local date of the machine; first_comment_id: null on a day with talks in other discussions alone
 Mark {
+  key,                        // the subject, the same on each day
   kind,                       // "decided" | "open" | "talk"
   title, detail, at,
-  comment_id,                 // or null (CTL-FR-FJVM)
-  entry_id, topic_id,         // the newest decision, and the topic; one of the two, or both
-  decisions,                  // { entry_id, at, words, comment_id }[], the oldest first; empty for a topic alone
-  discussion_id               // of a topic that was decided in another discussion
+  comment_id,                 // the first comment of the day in the Dashboard conversation, or null (CTL-FR-FJVM)
+  comment_ids,                // each comment of the day in the Dashboard conversation, the oldest first
+  discussion_id,              // where comment_id is null: the first other discussion of the day, or null
+  topics,                     // { id, title }[], in order of time
+  decision_count
 }
 ```
 

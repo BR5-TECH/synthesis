@@ -2,6 +2,7 @@
 //! timeline (`CTL-conversation-timeline.md`). Each one is a thin shell over its
 //! `_impl` function.
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use tauri::{AppHandle, Runtime};
@@ -14,7 +15,7 @@ use super::timeline::{self, TimelineDay, TimelineInputs};
 use super::topics::{self, Topic};
 use super::Place;
 use crate::agent_conversations::OwnedRoots;
-use crate::comments::{self, FactorySurface};
+use crate::comments::{self, DiscussionTarget, FactorySurface};
 use crate::logging::{log_debug, log_warn, Domain, Fields, BUFFER};
 
 /// TPL-FR-TAVS, CTL-FR-BRKM.
@@ -123,6 +124,17 @@ fn close_question_set<R: Runtime>(app: &AppHandle<R>, discussion_id: &str) {
     }
 }
 
+/// CTL-FR-KKAR: the name of each task, by its id. The tasks are read only where a
+/// topic is about one.
+fn task_names(roots: &OwnedRoots, topics: &[Topic]) -> HashMap<String, String> {
+    if !topics.iter().any(|t| matches!(t.target, DiscussionTarget::Task { .. })) {
+        return HashMap::new();
+    }
+    let tasks = crate::tasks::list_tasks_impl(&roots.synthesis).tasks;
+    // A task whose record can not be read has its id for a name.
+    tasks.into_iter().filter(|t| t.name != t.id).map(|t| (t.id, t.name)).collect()
+}
+
 /// CTL-FR-XVQH: `load_conversation_timeline()`.
 pub fn load_timeline_impl<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<TimelineDay>, String> {
     operation(
@@ -138,6 +150,8 @@ pub fn load_timeline_impl<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Timeline
                 conversation: current,
                 older_conversation: older,
                 topics: &topics,
+                open: &topics::open_topics(roots.borrowed()).into_iter().map(|t| t.id).collect(),
+                task_names: &task_names(roots, &topics),
                 entries: &entries,
                 only_tasks: &OnlyTasks::read(app, roots, &entries),
             };

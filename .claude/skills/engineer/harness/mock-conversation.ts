@@ -268,45 +268,44 @@ const localDate = (iso: string) => {
 /** CTL-FR-GRPW: the group that the core gives. */
 const groupOf = (d: any) => d.group ?? (d.subject.kind === "project" ? { key: `entry:${d.id}`, title: d.words } : { key: `work:${d.subject.name}`, title: d.subject.name });
 
-/** CTL-FR-WHEW: one mark for each group of a day. */
+/** CTL-FR-KKAR: the talks in the tabs of tasks, on a busy day. */
+const threads = flag("talkEmpty")
+  ? []
+  : [
+      { at: before(2 * DAY + 180 * MIN), key: "task:x2", title: "Card fingerprint", topics: ["Where the key is kept", "Length of the token"], decided: true },
+      { at: before(2 * DAY + 120 * MIN), key: "task:x3", title: "Settlement export", topics: ["Columns of the file"], decided: false },
+      { at: before(DAY + 120 * MIN), key: "task:x2", title: "Card fingerprint", topics: ["Length of the token"], decided: true },
+    ];
+
+/** CTL-FR-WHEW: one mark for each subject of a day on which it was discussed. */
 function timeline() {
-  const slots = new Map<string, any>();
-  const slot = (key: string, at: string, title: string) => {
-    const id = `${localDate(at)} ${key}`;
-    if (!slots.has(id)) slots.set(id, { kind: "talk", title, detail: "", at, commentId: null, entryId: null, topicId: key.startsWith("topic:") ? key.slice(6) : null, decisions: [] });
-    const mark = slots.get(id);
-    if (at > mark.at) mark.at = at;
-    return mark;
-  };
-  const decided = new Set<string>();
-  for (const d of decisions.filter((d) => d.outcome !== "undone")) {
-    const { key, title } = groupOf(d);
-    decided.add(key);
-    const mark = slot(key, d.at, title);
-    mark.kind = "decided";
-    mark.entryId = d.id;
-    mark.commentId = d.commentId ?? mark.commentId;
-    mark.decisions.push({ entryId: d.id, at: d.at, words: d.words, commentId: d.commentId ?? null });
+  const marks = new Map<string, any>();
+  const countOf = (date: string, title: string, ids: string[]) =>
+    decisions.filter((d) => d.outcome !== "undone" && localDate(d.at) === date && (ids.some((id) => groupOf(d).key === `topic:${id}`) || groupOf(d).title === title)).length;
+  let following: string | undefined;
+  const said = [...comments()].reverse().map((c) => {
+    if (c.author === GERALD) following = c.topicId;
+    return { ...c, topicId: c.author === ME ? following : c.topicId };
+  });
+  for (const c of said.reverse()) {
+    const topic = topics.find((t) => t.id === c.topicId);
+    if (!topic) continue;
+    const date = localDate(c.createdAt);
+    const key = `title:${topic.title.toLowerCase()}`;
+    const mark = marks.get(`${date} ${key}`) ?? { key, title: topic.title, at: c.createdAt, commentId: c.id, commentIds: [], discussionId: null, topics: [{ id: topic.id, title: topic.title }], decisionCount: countOf(date, topic.title, [topic.id]) };
+    mark.commentIds.push(c.id);
+    const ends = !said.some((other) => other.topicId === topic.id && localDate(other.createdAt) > date);
+    mark.kind = ends && topic.state === "open" ? "open" : mark.decisionCount > 0 || (ends && topic.state === "decided") ? "decided" : "talk";
+    mark.detail = !ends ? "" : topic.state === "open" ? (topic.waitsFor ?? "") : (topic.outcome ?? "");
+    marks.set(`${date} ${key}`, mark);
   }
-  for (const topic of topics) {
-    const own = comments().filter((c) => c.topicId === topic.id);
-    const end = own[own.length - 1];
-    if (!end) continue;
-    const key = `topic:${topic.id}`;
-    if (topic.state !== "open" && decided.has(key)) {
-      const mark = slots.get(`${localDate(own[0].createdAt)} ${key}`);
-      if (mark) mark.commentId ??= own[0].id;
-      continue;
-    }
-    const mark = slot(key, end.createdAt, topic.title);
-    mark.kind = topic.state === "open" ? "open" : topic.state === "decided" ? "decided" : "talk";
-    mark.detail = topic.state === "open" ? (topic.waitsFor ?? "Open. A decision is expected") : (topic.outcome ?? "No decision needed");
-    mark.commentId = end.id;
+  for (const { at, key, title, topics: titles, decided } of threads) {
+    const date = localDate(at);
+    marks.set(`${date} ${key}`, { key, kind: decided ? "decided" : "talk", title, detail: "", at, commentId: null, commentIds: [], discussionId: `thread-${key}`, topics: titles.map((t) => ({ id: t, title: t })), decisionCount: countOf(date, title, []) });
   }
-  const marks = [...slots.values()];
   const days = new Map<string, any[]>();
   for (const c of comments()) if (!days.has(localDate(c.createdAt))) days.set(localDate(c.createdAt), []);
-  for (const m of marks) days.set(localDate(m.at), [...(days.get(localDate(m.at)) ?? []), m]);
+  for (const m of marks.values()) days.set(localDate(m.at), [...(days.get(localDate(m.at)) ?? []), m]);
   return [...days]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, list]) => ({ date, firstCommentId: comments().find((c) => localDate(c.createdAt) === date)?.id ?? null, marks: list.sort((a, b) => a.at.localeCompare(b.at)) }));

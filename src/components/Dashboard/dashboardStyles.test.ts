@@ -50,6 +50,12 @@ describe("the layout of the Dashboard", () => {
     }).toEqual(Object.fromEntries(Object.entries(ROW_HEIGHT).map(([row, height]) => [row, `${height}px`])));
   });
 
+  it("TLN-FR-AZGJ: a decision is filled, an open topic is an outline, and a talk is a dash", () => {
+    expect(value(".dash-timeline__row i", "background")).toBe("var(--accent)");
+    expect(value('.dash-timeline__row[data-mark="open"] i', "border")).toBe("2px solid var(--accent)");
+    expect(value('.dash-timeline__row[data-mark="talk"] i', "height")).toBe("3px");
+  });
+
   it("PRL-FR-PFQB: the ground and the border tell the kinds of a mark apart", () => {
     const form = (kind: string) => {
       const at = `.dash-mark[data-kind="${kind}"]`;

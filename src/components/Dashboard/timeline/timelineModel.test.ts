@@ -2,18 +2,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { TimelineDay } from "../../../types/conversation";
-import { dateWords, deedsOf, heightOf, marksOf, rowAt, timelineRows, type TimelineRow } from "./timelineModel";
+import { dateWords, footOf, heightOf, marksOf, rowAt, timelineRows, topicTitles, type TimelineRow } from "./timelineModel";
 
 const day = (date: string, marks = 1): TimelineDay => ({
   date,
   marks: Array.from({ length: marks }, (_, n) => ({
+    key: `s${n}`,
     kind: "decided" as const,
     title: `${date} ${n}`,
     detail: "",
     at: `${date}T1${n}:00:00`,
     commentId: null,
-    entryId: `${date}-${n}`,
-    topicId: null,
+    commentIds: [],
+    topics: [],
+    decisionCount: 0,
   })),
 });
 
@@ -47,28 +49,29 @@ describe("the rows that show", () => {
   it("TLN-FR-GSLE: the ring follows the time of the message that is read", () => {
     const rows = timelineRows([day("2026-12-10", 2), day(TODAY)], TODAY, 1000, null);
     const at = (iso: string | null) => rowAt(rows, iso);
-    expect(at(null)).toBe(`${TODAY}-0`);
-    expect(at("2026-12-10T10:30:00")).toBe("2026-12-10-0");
-    expect(at("2026-12-15T10:00:00")).toBe("2026-12-10-1");
+    expect(at(null)).toBe(`${TODAY} s0`);
+    expect(at("2026-12-10T10:30:00")).toBe("2026-12-10 s0");
+    expect(at("2026-12-15T10:00:00")).toBe("2026-12-10 s1");
     expect(at("2026-01-01T10:00:00")).toBe("2026-12-10");
     expect(rowAt([], null)).toBeNull();
-    // A mark stands at its newest decision, so an earlier message finds it by its topic.
+    // Two subjects can be discussed in turns, so a later message finds the first one by its topic.
     const topics = { ...day(TODAY, 2) };
-    topics.marks = topics.marks.map((m, n) => ({ ...m, topicId: `t${n}` }));
+    topics.marks = topics.marks.map((m, n) => ({ ...m, topics: [{ id: `x${n}`, title: "" }, { id: `t${n}`, title: "" }] }));
     const own = timelineRows([topics], TODAY, 1000, null);
-    expect(rowAt(own, `${TODAY}T10:30:00`, "t1")).toBe(`${TODAY}-1`);
-    expect(rowAt(own, `${TODAY}T10:30:00`, "gone")).toBe(`${TODAY}-0`);
+    expect(rowAt(own, `${TODAY}T11:30:00`, "t0")).toBe(`${TODAY} s0`);
+    expect(rowAt(own, `${TODAY}T10:30:00`, "gone")).toBe(`${TODAY} s0`);
     expect(rowAt(own, "2026-12-25T10:30:00", "t1")).toBe(TODAY);
   });
 
-  const deeds = (title: string, ...words: string[]) =>
-    deedsOf({ ...day(TODAY).marks[0], title, decisions: words.map((w, n) => ({ entryId: `e${n}`, at: `${TODAY}T10:0${n}:00`, words: w, commentId: null })) }).map((d) => d.words);
+  const topics = (...titles: string[]) => titles.map((title) => ({ id: title, title }));
   it.each([
-    ["the title is not said again", deeds("Card form", "You gave the go for Card form: 2 items approved", "You merged Card form"), ["You gave the go for it: 2 items approved", "You merged it"]],
-    ["equal neighbours are one line", deeds("Card form", "You discarded the run of Card form", "You discarded the run of Card form", "You merged Card form"), ["You discarded the run of it, 2 times", "You merged it"]],
-    ["one decision about the project is the title", deeds("You resumed new runs", "You resumed new runs"), []],
-    ["a topic with no decision", deedsOf(day(TODAY).marks[0]), []],
-  ])("TLN-FR-MWFH: %s", (_, lines, expected) => expect(lines).toEqual(expected));
+    ["one topic is the mark itself", topics("The key"), 0, [], "10:15"],
+    ["one decision", topics("The key"), 1, [], "1 decision, 10:15"],
+    ["the title is not said again", topics("The key", "CARD VAULT", "Retries"), 2, ["The key", "Retries"], "3 topics, 2 decisions, 10:15"],
+  ])("TLN-FR-OSPC, TLN-FR-WAVM: %s", (_, of, decisionCount, titles, foot) => {
+    const mark = { ...day(TODAY).marks[0], title: "Card vault", topics: of, decisionCount };
+    expect([topicTitles(mark), footOf(mark, "10:15")]).toEqual([titles, foot]);
+  });
 
   it("TLN-FR-MWFH: a day in words, with its year where that is not this one", () => {
     expect([dateWords(TODAY, TODAY), dateWords("2025-11-03", TODAY)]).toEqual(["Saturday 26 December", "Monday 3 November 2025"]);

@@ -375,7 +375,7 @@ export function decisionSummary(entries: readonly DecisionEntry[], groups: reado
  * DSH-FR-QWVA: the time of a decision. It has its day too where that is not the day of
  * `under`, the line that the row stands under, or where the row has several days.
  */
-export function decisionTimes(entries: readonly DecisionEntry[], now: Date, under: string | null): (iso: string) => string {
+export function decisionTimes(entries: readonly Pick<DecisionEntry, "at">[], now: Date, under: string | null): (iso: string) => string {
   const days = new Set([...entries.map((e) => e.at), ...(under ? [under] : [])].map((at) => dayWords(at, now)));
   return (iso) => (days.size > 1 ? `${dayWords(iso, now)} ${clockOf(iso)}` : clockOf(iso));
 }

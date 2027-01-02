@@ -1,128 +1,105 @@
-/* DLC-FR-IHFP: the delegation card. A quiet framed list in the message list:
-   the agent in mono, the task, the state as a word, the time, and Cancel. */
+/* DLC-FR-IHFP: the delegation card. One quiet line in the message list, with the
+   marks of the project line. It has no border and no ground. */
 .delegation {
   margin-top: var(--sp-2);
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-md);
-  padding: var(--sp-2);
-  font-size: var(--fs-ui-sm, 12px);
-  color: var(--fg-2);
-  container-type: inline-size;
+  font-size: var(--fs-ui-sm);
+  line-height: var(--lh-normal);
+  color: var(--fg-3);
   flex: none;
-}
-.delegation__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-.delegation__heading {
-  font-weight: var(--fw-medium, 500);
-  color: var(--fg-1);
-}
-.delegation__count {
-  font-weight: normal;
-  color: var(--fg-2);
-}
-.delegation__tasks {
-  list-style: none;
-  margin: var(--sp-1) 0 0;
-  padding: 0;
-}
-.delegation__task + .delegation__task {
-  border-top: 1px solid var(--border-1);
-}
-.delegation__line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(4ch, auto) minmax(7ch, auto);
-  column-gap: var(--sp-2);
-  align-items: center;
-  min-height: 28px;
-}
-.delegation__toggle {
   min-width: 0;
+}
+/* The quiet text is small, so it needs 4.5:1 in the dark theme too. */
+[data-theme="dark"] .delegation { --fg-3: color-mix(in srgb, var(--fg-2) 75%, var(--bg-canvas)); }
+/* The stream gives its own distance between two things. Below the contribution
+   of its turn, the line belongs to that contribution (DLC-FR-WQTB). */
+.dds-stream__column > .delegation { margin-top: 0; }
+.dds-stream__column > [data-testid="dds-transient"] + .delegation { margin-top: calc(var(--sp-2-5) * -1); }
+
+/* In a narrow discussion, the time and Cancel all go below the summary. */
+.delegation__line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); }
+.delegation__summary { gap: var(--sp-2); min-width: 0; }
+.delegation__summary:hover { color: var(--fg-1); }
+.delegation__marks { flex: none; display: inline-flex; gap: var(--sp-1); }
+.delegation [data-count="awaiting_approval"] { font-weight: var(--fw-medium); color: var(--accent-text); }
+.delegation__time {
+  flex: none;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui-xs);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.delegation__toggle > * {
-  flex: none;
+.delegation .dash-mark[data-kind="agent"] { animation: pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .delegation .dash-mark[data-kind="agent"] { animation: none; }
 }
-.delegation__agent {
-  font-family: var(--font-mono, monospace);
+
+/* DLC-FR-UCPG: the parts of a row follow each other as text. The rows stand
+   under the marks of the line: its chevron and the gap after it. */
+.delegation__tasks {
+  list-style: none;
+  margin: var(--sp-2) 0 0 calc(11px + var(--sp-2));
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2-5);
+}
+.delegation__task { display: flex; gap: var(--sp-2-5); min-width: 0; }
+.delegation__task > .dash-mark { margin-top: calc((1em * var(--lh-normal) - 9px) / 2); }
+.delegation__body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.delegation__toggle {
+  margin-right: var(--sp-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  font: inherit;
   color: var(--fg-1);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
-.delegation__toggle > .delegation__title {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg-2);
+.delegation__toggle:hover .delegation__title {
+  text-decoration: underline;
+  text-decoration-color: var(--border-3);
+  text-underline-offset: 3px;
 }
-.delegation__time {
-  font-family: var(--font-mono, monospace);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-.delegation__action {
-  justify-self: end;
-}
+.delegation__toggle:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.delegation__agent { font-weight: var(--fw-semi); }
+.delegation .remote-mark { margin-inline-start: 0; }
 /* The word carries the state; the colour only repeats it. */
-.delegation__task[data-state="working"] .delegation__state {
-  color: var(--fg-1);
-  font-weight: var(--fw-medium, 500);
-}
+.delegation__state { font-weight: var(--fw-medium); color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delegation__task[data-state="working"] .delegation__state { color: var(--live-text); }
+.delegation__task[data-state="done"] .delegation__state { color: var(--ok-text); }
+.delegation__task[data-state="awaiting_approval"] .delegation__state { color: var(--accent-text); }
 .delegation__task[data-state="failed"] .delegation__state,
 .delegation__reason,
-.delegation__error {
-  color: var(--danger, var(--fg-1));
-}
+.delegation__error { color: var(--danger); }
+.delegation__asks { color: var(--fg-2); }
+.delegation .delegation__cancel { flex: none; height: 20px; padding: 0 var(--sp-1-5); }
+
 /* The detail scrolls inside itself at a bounded height. */
 .delegation__detail {
+  container-type: inline-size;
   max-height: 240px;
   overflow: auto;
-  padding: 0 0 var(--sp-2) var(--sp-4, 16px);
+  margin-top: var(--sp-2);
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--border-2);
+}
+.delegation__detail > :first-child { margin-top: 0; }
+.delegation :is(.delegation__detail, .delegation__message):focus-visible { outline: none; border-radius: var(--r-xs); box-shadow: var(--shadow-focus); }
+/* In a narrow detail, the input of a tool call takes a line of its own. */
+@container (max-width: 300px) {
+  .delegation .tool-calls__entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .delegation .tool-calls__name { overflow-wrap: anywhere; }
+  .delegation .tool-calls__input { grid-area: 2 / 1 / auto / -1; }
+  .delegation .tool-calls__state { grid-column: 2; }
 }
 .delegation__reason,
 .delegation__empty,
-.delegation__error {
-  margin: var(--sp-1) 0 0;
-}
-.delegation__result {
-  margin: var(--sp-2) 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  color: var(--fg-1);
-  -webkit-user-select: text;
-  user-select: text;
-}
-/* DLC-FR-HJNM: a message that waits stands under its row, without an opened
-   row, and is framed so it is not read as a result. */
-.delegation__approval {
-  margin: 0 0 var(--sp-2) var(--sp-4);
-  padding: var(--sp-2);
-  border: 1px solid var(--border-2);
-  border-radius: var(--r-sm);
-  background: var(--bg-canvas);
-  max-height: 320px;
-  overflow: auto;
-}
-.delegation__task[data-state="awaiting_approval"] .delegation__state,
-.delegation__task[data-state="input_required"] .delegation__state {
-  color: var(--fg-1);
-  font-weight: var(--fw-medium, 500);
-}
-.delegation__ask,
-.delegation__label {
-  margin: var(--sp-2) 0 0;
-}
-.delegation__approval > .delegation__ask {
-  margin-top: 0;
-  color: var(--fg-1);
-}
-.delegation__label {
-  font-size: var(--fs-ui-xs);
-  color: var(--fg-3);
-}
+.delegation__error { margin: var(--sp-1) 0 0; }
+.delegation__label { margin: var(--sp-2) 0 0; font-size: var(--fs-ui-xs); }
+.delegation__result,
 .delegation__brief {
   margin: var(--sp-1) 0 0;
   white-space: pre-wrap;
@@ -132,41 +109,29 @@
   -webkit-user-select: text;
   user-select: text;
 }
-.delegation__files {
-  list-style: none;
-  margin: var(--sp-1) 0 0;
-  padding: 0;
+.delegation__result { margin-top: var(--sp-2); }
+
+/* DLC-FR-HJNM: the only part with a border, because the author can act there. */
+.delegation__approval { margin-top: var(--sp-2); color: var(--fg-1); }
+.delegation__message {
+  display: block;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg-1);
+  -webkit-user-select: text;
+  user-select: text;
 }
-.delegation__file {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  min-height: 24px;
-}
+.delegation__files { list-style: none; margin: 0; padding: 0; }
+.delegation__files--returned { margin-top: var(--sp-1); max-height: 240px; overflow: auto; }
+.delegation__file { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--sp-2); }
+.delegation__files--returned .delegation__file { min-height: 28px; }
 .delegation__path {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui-xs);
   color: var(--fg-1);
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.delegation__size {
-  color: var(--fg-3);
-}
-.delegation__answers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-}
-/* In a narrow margin the title takes a line of its own. */
-@container (max-width: 340px) {
-  .delegation__line {
-    grid-template-columns: auto auto 1fr;
-    row-gap: var(--sp-1);
-    padding: var(--sp-1) 0;
-  }
-  .delegation__toggle {
-    grid-column: 1 / -1;
-  }
-}
+.delegation__size { color: var(--fg-3); }

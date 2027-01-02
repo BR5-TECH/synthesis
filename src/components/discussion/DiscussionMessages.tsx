@@ -74,6 +74,8 @@ export interface DiscussionMessagesProps {
   /** CTA-FR-BJWN: each pending row's tool list, keyed by the turn it reads. */
   toolCallsByRow?: ReadonlyMap<string, readonly TurnToolCall[]>;
   onCancelTurn: (turnId: string) => void;
+  /** DLC-FR-WQTB: what stands after the pending contribution of a turn, outside its live region. */
+  afterTurn?: (turnId: string) => React.ReactNode;
   /** Absent where the composer is absent, so no control does visibly nothing. */
   onQuote?: (commentId: string, host: HTMLElement | null) => void;
   authorOf: (commentId: string) => string;
@@ -97,6 +99,7 @@ export function DiscussionMessages({
   pendingTurns,
   toolCallsByRow,
   onCancelTurn,
+  afterTurn,
   onQuote,
   authorOf,
   threadActions,
@@ -120,14 +123,16 @@ export function DiscussionMessages({
   const split = splitAroundBubble(pendingTurns, Boolean(liveBubble));
   const last = thread.comments[thread.comments.length - 1];
   const pendingRow = (turn: AgentTurn) => (
-    <PendingMessage
-      key={turn.agentId}
-      turn={turn}
-      last={last}
-      roster={roster}
-      calls={toolCallsByRow?.get(turn.id)}
-      onCancel={onCancelTurn}
-    />
+    <Fragment key={turn.agentId}>
+      <PendingMessage
+        turn={turn}
+        last={last}
+        roster={roster}
+        calls={toolCallsByRow?.get(turn.id)}
+        onCancel={onCancelTurn}
+      />
+      {afterTurn?.(turn.id)}
+    </Fragment>
   );
 
   return (

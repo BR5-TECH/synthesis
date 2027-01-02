@@ -199,8 +199,6 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
     const comments = shownComments(discussion.comments);
     return comments === discussion.comments ? discussion : { ...discussion, comments };
   }, [discussion]);
-  // DLC-FR-MQMI: the delegated work of this discussion, by its place.
-  const delegated = useDelegationCards(thread.id, thread.comments, props.visibleFrom ?? 0);
   // MMU-FR-AXXS: what the default agent remembered, after the comment of its turn.
   const remembered = useMemoryLines(thread.id, thread.comments, (thread.earlierComments ?? 0) > 0);
   const stream = props.variant === "stream";
@@ -216,6 +214,8 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
     props.pendingTurns ?? runtime.pendingTurns,
     props.onCancelTurn ?? runtime.cancelTurn,
   );
+  // DLC-FR-MQMI: the delegated work of this discussion, by its place.
+  const delegated = useDelegationCards(thread.id, thread.comments, props.visibleFrom ?? 0, pendingTurns);
   // CVP-FR-JSHF / CVP-FR-ZRWW: every running turn, not one row per agent.
   const runningTurns = props.pendingTurns ?? runtime.pendingTurns;
   const turnDeadline = useMemo(() => barDeadlineOf(runningTurns), [runningTurns]);
@@ -539,6 +539,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               pendingTurns={pendingTurns}
               toolCallsByRow={toolCallsByRow}
               onCancelTurn={onCancelTurn}
+              afterTurn={delegated.afterTurn}
               afterComments={
                 <>
                   {remembered.after(thread.comments.length - 1)}
@@ -566,6 +567,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               pendingTurns={pendingTurns}
               toolCallsByRow={toolCallsByRow}
               onCancelTurn={onCancelTurn}
+              afterTurn={delegated.afterTurn}
               onQuote={quoteOffered ? quoteFrom : undefined}
               authorOf={authorOf}
               threadActions={messageActions}

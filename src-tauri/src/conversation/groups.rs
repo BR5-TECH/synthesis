@@ -1,6 +1,6 @@
 //! The group of a decision (CTL-FR-GRPW to CTL-FR-CYOA): the subject that it
-//! belongs to. The conversation and the timeline read it from here, so that they
-//! always show the same groups.
+//! belongs to. The conversation shows its decisions in these groups, and the
+//! timeline counts a decision on the mark of its group.
 
 use std::collections::HashMap;
 

@@ -61,6 +61,7 @@ fn each_answer_gets_its_topic_and_no_tag_is_stored() {
     assert_eq!((first.waits_for.as_deref(), first.outcome.as_deref()), (None, Some("60 days")));
     assert_eq!((first.first_comment_id.as_str(), first.last_comment_id.as_str()), ("c1", "c5"));
     assert_eq!(first.last_at, "2026-01-02T09:00:00Z");
+    assert_eq!(talks(first), ["c1", "c2", "c3", "c5"]);
 
     // By its id a closed topic opens again, and the reason stays on it.
     let again = format!(
@@ -71,6 +72,11 @@ fn each_answer_gets_its_topic_and_no_tag_is_stored() {
     let first = &w.topics()[0];
     assert_eq!((first.state, first.raised.len()), (TopicState::Open, 1));
     assert_eq!(first.title, "refunds");
+}
+
+/// CTL-FR-WHEW: the comments that the timeline finds a topic by.
+fn talks(topic: &Topic) -> Vec<&str> {
+    topic.talks.iter().map(|t| t.comment_id.as_str()).collect()
 }
 
 // TPL-FR-KSGE, TPL-FR-POYV, CTL-FR-WHEW: an answer about one topic closes another
@@ -102,6 +108,7 @@ fn an_answer_settles_the_other_topics_that_the_author_decided() {
         (first.last_comment_id.as_str(), first.last_at.as_str()),
         ("c1", "2026-01-03T09:00:00Z")
     );
+    assert_eq!(talks(first), ["c0", "c1"]);
 }
 
 // TPL-FR-APXU: a line that can not be read costs the others nothing.

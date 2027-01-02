@@ -92,25 +92,31 @@ export const withReason = (at: DecisionContext | undefined, reason: string): Dec
 /** The `decidedAt` argument of a decision command. Absent where the author decided on another surface. */
 export const decidedOn = (decidedAt?: DecisionContext): { decidedAt?: DecisionContext } => (decidedAt ? { decidedAt } : {});
 
-/** CTL-FR-WHEW. */
+/** CTL-FR-WHEW: one subject on one day. A host of an earlier build does not give the optional fields. */
 export interface TimelineMark {
+  /** The subject, the same on each day. */
+  key?: string;
   kind: "decided" | "open" | "talk";
   title: string;
   detail: string;
+  /** Its first comment of the day. */
   at: string;
+  /** CTL-FR-FJVM: its first comment in the Dashboard conversation. */
   commentId: string | null;
-  entryId: string | null;
-  topicId: string | null;
-  /** CTL-FR-IXTQ: its decisions, the oldest first. A host of an earlier build gives none. */
-  decisions?: { entryId: string; at: string; words: string; commentId: string | null }[];
-  /** The discussion of a topic that was decided in another place. */
+  /** Each of its comments in the Dashboard conversation. */
+  commentIds?: string[];
+  /** Where it has no comment there: the discussion to open. */
   discussionId?: string | null;
+  /** CTL-FR-IXTQ: in order of time. */
+  topics?: { id: string; title: string }[];
+  /** CTL-FR-ERCZ. */
+  decisionCount?: number;
 }
 
 export interface TimelineDay {
   /** The local date of the machine, `YYYY-MM-DD`. */
   date: string;
-  /** The first comment of the day, or null on a day with decisions alone. */
+  /** The first comment of the day, or null on a day with talks in other discussions alone. */
   firstCommentId?: string | null;
   marks: TimelineMark[];
 }

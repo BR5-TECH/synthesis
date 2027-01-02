@@ -570,7 +570,7 @@ export function Dashboard({
     const id = [...comments.slice(0, visibleFrom)].reverse().find((c) => c.topicId)?.topicId;
     if (!id) return null;
     return (
-      timeline.state.data?.flatMap((d) => d.marks).find((m) => m.topicId === id)?.title ??
+      timeline.state.data?.flatMap((d) => d.marks).flatMap((m) => m.topics ?? []).find((t) => t.id === id)?.title ??
       openTopics.find((t) => t.id === id)?.title ??
       null
     );
@@ -778,20 +778,7 @@ export function Dashboard({
             search={search}
             onMark={(mark) => {
               if (mark.commentId) return void goTo(mark.commentId);
-              if (mark.discussionId) return onRevealDiscussion?.(mark.discussionId);
-              if (!mark.entryId) return;
-              const known = conversation.entries.find((e) => e.id === mark.entryId);
-              if (known) return openEntry(known);
-              // The conversation holds the entries of its own part alone.
-              // An open topic can have a later instant than its newest decision.
-              const at = mark.decisions?.[mark.decisions.length - 1]?.at ?? mark.at;
-              void api.listDecisions(at, at).then(
-                (list) => {
-                  const entry = list.find((e) => e.id === mark.entryId);
-                  if (entry) openEntry(entry);
-                },
-                (e: unknown) => logWarn(["frontend"], "a decision could not be read", { code: factoryErrorCode(e) }),
-              );
+              if (mark.discussionId) onRevealDiscussion?.(mark.discussionId);
             }}
             onDay={(day) => {
               if (day.firstCommentId) void goTo(day.firstCommentId);

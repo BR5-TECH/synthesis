@@ -32,8 +32,8 @@ export function dateWords(date: string, today: string): string {
   return yearOf(date) === yearOf(today) ? words : `${words} ${year}`;
 }
 
-/** The identity of a mark, for a key and for the search. */
-export const markKey = (mark: TimelineMark): string => mark.entryId ?? mark.topicId ?? `${mark.at}:${mark.title}`;
+/** The identity of a mark. A subject can have a mark on each day. */
+const markKey = (day: TimelineDay, mark: TimelineMark): string => `${day.date} ${mark.key ?? `${mark.at}:${mark.title}`}`;
 
 function rowsOf(days: readonly TimelineDay[], today: string, folded: ReadonlySet<string>): TimelineRow[] {
   const rows: TimelineRow[] = [];
@@ -63,7 +63,7 @@ function rowsOf(days: readonly TimelineDay[], today: string, folded: ReadonlySet
       folded: isFolded && day.marks.length > 0,
     });
     month = thisMonth;
-    if (!isFolded) for (const mark of day.marks) rows.push({ kind: "mark", key: markKey(mark), day, mark });
+    if (!isFolded) for (const mark of day.marks) rows.push({ kind: "mark", key: markKey(day, mark), day, mark });
   }
   return rows;
 }
@@ -126,20 +126,19 @@ export function marksOf(row: TimelineRow): TimelineMark[] {
   }
 }
 
-/**
- * TLN-FR-MWFH: the decisions of a mark under its title: `You merged it`. Equal
- * neighbours are one line. One decision about the project is the title already.
- */
-export function deedsOf({ title, decisions = [] }: TimelineMark): { at: string; words: string }[] {
-  if (decisions.length === 1 && decisions[0].words === title) return [];
-  const lines: { at: string; words: string; count: number }[] = [];
-  for (const decision of decisions) {
-    const words = decision.words.replace(title, "it");
-    const last = lines[lines.length - 1];
-    if (last?.words === words) last.count += 1;
-    else lines.push({ at: decision.at, words, count: 1 });
-  }
-  return lines.map(({ at, words, count }) => ({ at, words: count === 1 ? words : `${words}, ${count} times` }));
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** TLN-FR-OSPC: the titles of the topics of a mark. That of the mark itself is not said again. */
+export const topicTitles = ({ title, topics = [] }: TimelineMark): string[] =>
+  topics.length < 2 ? [] : topics.map((t) => t.title).filter((t) => t.toLowerCase() !== title.toLowerCase());
+
+/** TLN-FR-WAVM: `2 topics, 2 decisions, 10:15`. */
+export function footOf({ topics = [], decisionCount = 0 }: TimelineMark, time: string): string {
+  return [
+    ...(topics.length > 1 ? [counted(topics.length, "topic")] : []),
+    ...(decisionCount > 0 ? [counted(decisionCount, "decision")] : []),
+    time,
+  ].join(", ");
 }
 
 /**
@@ -151,7 +150,7 @@ export function rowAt(rows: readonly TimelineRow[], at: string | null, topicId: 
   if (at === null) return rows[rows.length - 1].key;
   const time = Date.parse(at);
   const day = new Date(time).toDateString();
-  const own = rows.find((r) => r.kind === "mark" && topicId !== null && r.mark.topicId === topicId && new Date(r.mark.at).toDateString() === day);
+  const own = rows.find((r) => r.kind === "mark" && r.mark.topics?.some((t) => t.id === topicId) && new Date(r.mark.at).toDateString() === day);
   if (own) return own.key;
   let here: string | null = null;
   for (const row of rows) {

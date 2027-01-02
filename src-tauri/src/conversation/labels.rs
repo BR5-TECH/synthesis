@@ -181,7 +181,7 @@ pub fn questions_posted(root: &RootFs, discussion: &Discussion, topic_id: &str, 
 
 /// TPL-FR-FACI: each comment with its topic, the newest first. A comment of the
 /// author has the topic of the answer that follows it.
-fn newest_with_topics(
+pub(super) fn newest_with_topics(
     discussion: &Discussion,
 ) -> impl Iterator<Item = (&Comment, Option<&str>)> + '_ {
     let mut following: Option<&str> = None;

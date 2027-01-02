@@ -478,18 +478,19 @@ describe("requests of other surfaces", () => {
     expect(await screen.findByText("It changes the API.")).toBeInTheDocument();
   });
 
-  it("TLN-FR-MLBS, TLN-FR-YOEH, DSH-FR-RNTX: the marks are read again on a change, and a mark with no comment opens its subject in the side", async () => {
+  it("TLN-FR-MLBS, TLN-FR-YOEH, DSH-FR-RNTX: the marks are read again on a change, a mark goes to its message, and a mark of a talk in another discussion opens it", async () => {
     backend.comments = [said("gerald", "Card form is next.", 4)];
     renderPage();
     await screen.findByText("Card form is next.");
     expect(screen.queryByTestId("timeline")).toBeNull();
-    backend.entries = [{ id: "e1", at: ago(1), kind: "go", outcome: "done", subject: { kind: "milestone", ref: "m1", name: "Beta" }, words: "You gave the Go for Beta" }];
     backend.timeline = [
-      { date: "2026-12-26", firstCommentId: backend.comments[0].id, marks: [{ kind: "decided", title: "You gave the Go for Beta", detail: "", at: ago(1), commentId: null, entryId: "e1", topicId: null }] },
+      { date: "2026-12-26", firstCommentId: null, marks: [{ key: "task:t9", kind: "decided", title: "Refund API", detail: "", at: ago(1), commentId: null, commentIds: [], discussionId: "d-api", topics: [{ id: "tp9", title: "Late-refund error code" }], decisionCount: 1 }, { key: "title:card form", kind: "talk", title: "Card form", detail: "", at: ago(4), commentId: backend.comments[0].id, commentIds: [backend.comments[0].id], discussionId: null, topics: [{ id: "tp1", title: "Card form" }], decisionCount: 0 }] },
     ];
     backend.emit("conversation-timeline-changed");
-    await userEvent.click(await screen.findByRole("button", { name: /Decided. You gave the Go for Beta/ }));
-    expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "milestone");
+    await userEvent.click(await screen.findByRole("button", { name: /Decided. Refund API/ }));
+    expect(onRevealDiscussion).toHaveBeenCalledWith("d-api");
+    await userEvent.click(screen.getByRole("button", { name: /Talk, no decision needed. Card form/ }));
+    await waitFor(() => expect(document.querySelector(`[data-comment-id="${backend.comments[0].id}"]`)).toHaveAttribute("data-found", "true"));
   });
 
   it("DSH-FR-IIZX: a second request waits for the part that is read, and is not lost", async () => {
@@ -509,28 +510,6 @@ describe("requests of other surfaces", () => {
     await waitFor(() => expect(waiting).toHaveLength(2));
     waiting[1]();
     expect(await screen.findByText("Which countries?")).toBeInTheDocument();
-  });
-
-  it("TLN-FR-YOEH: an old decision with no comment opens its subject, also before the part that is held", async () => {
-    backend.comments = [said("gerald", "Card form is next.", 4)];
-    const at = ago(60 * 24 * 9);
-    backend.entries = [{ id: "e1", at, kind: "go", outcome: "done", subject: { kind: "milestone", ref: "m1", name: "Beta" }, words: "You gave the Go for Beta" }];
-    backend.timeline = [
-      { date: "2026-12-17", firstCommentId: null, marks: [{ kind: "decided", title: "You gave the Go for Beta", detail: "", at, commentId: null, entryId: "e1", topicId: null }] },
-    ];
-    renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /Decided. You gave the Go for Beta/ }));
-    expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "milestone");
-  });
-
-  it("TLN-FR-YOEH, CTL-FR-WHEW: the mark of a topic that was decided in a thread opens that thread", async () => {
-    backend.comments = [said("gerald", "Card form is next.", 4)];
-    backend.timeline = [
-      { date: "2026-12-26", firstCommentId: null, marks: [{ kind: "decided", title: "Late-refund error code", detail: "", at: ago(1), commentId: null, entryId: null, topicId: "tp9", discussionId: "d-api" }] },
-    ];
-    renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /Decided. Late-refund error code/ }));
-    expect(onRevealDiscussion).toHaveBeenCalledWith("d-api");
   });
 
   it("DSH-FR-EWBC: a question from the search is a message of the author, and a refused one waits in the composer", async () => {

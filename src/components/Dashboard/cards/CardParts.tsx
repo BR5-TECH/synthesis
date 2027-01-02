@@ -33,7 +33,7 @@ export function OpenCard({
 }: {
   title: ReactNode;
   /** One line under the title. */
-  lead?: string | null;
+  lead?: ReactNode;
   /** A short fact at the end of the title, such as the minutes that are left. */
   aside?: ReactNode;
   facts?: readonly Fact[];
